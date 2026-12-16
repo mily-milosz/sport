@@ -26,12 +26,20 @@ Jedno i drugie robisz raz na przeglądarkę (osobno w telefonie i na komputerze)
 - Klucz API, stałe i dane z Intervals zostają w `localStorage` przeglądarki. Do repozytorium nie trafia nic osobistego —
   w `js/config.js` leży tylko przykład.
 - Strona łączy się wyłącznie z `intervals.icu` (wymusza to nagłówek Content-Security-Policy w `index.html`);
-  nie ma zewnętrznych skryptów, czcionek ani analityki.
+  nie ma zewnętrznych skryptów, czcionek ani analityki (D3 i krój pisma leżą w `vendor/`).
 - „Zapisz” na karcie Jedzenie to jedyne miejsce, które coś zapisuje w Intervals (makro dnia w wellness).
 
-## Trzy interfejsy
+## Interfejsy
 
-Przełącznik w nagłówku i w ustawieniach (albo `?ui=kokpit|dziennik|lab` w adresie). Te same karty i liczby, inny układ:
+Przełącznik w nagłówku i w ustawieniach (albo `?ui=droga|kokpit|dziennik|lab` w adresie).
+
+**Droga** (domyślna) to inny sposób czytania tych samych danych: zamiast kart — jedna trasa od dziś do startu.
+Na górze odliczanie i oś sezonu, niżej sześć przystanków, a każdy odpowiada na jedno pytanie jednym słowem,
+jednym zdaniem i jednym rysunkiem: Trening, Bufet (z wpisywaniem jedzenia), Serwis (regeneracja), Waga, Tydzień, Forma.
+Kolor znaku przy przystanku to światło: zielone, żółte, czerwone. Liczby i metoda są o jedno kliknięcie dalej;
+„← Droga” (albo wstecz w przeglądarce) wraca w to samo miejsce trasy.
+
+Pozostałe trzy to te same karty w innym układzie:
 
 | Interfejs | Dla kogo | Układ |
 |---|---|---|
@@ -39,15 +47,15 @@ Przełącznik w nagłówku i w ustawieniach (albo `?ui=kokpit|dziennik|lab` w ad
 | **Dziennik** | telefon | jedna kolumna, duża typografia, dolny pasek |
 | **Lab** | przegląd tygodnia na dużym ekranie | wszystko na jednej stronie, panel boczny, gęsto |
 
-Nad kartami zawsze widać **puls dnia** — cztery odpowiedzi: trening, jedzenie, regeneracja, waga.
-Kropki przy zakładkach pokazują, gdzie coś wymaga uwagi.
+W tych trzech nad kartami widać **puls dnia** — cztery odpowiedzi: trening, jedzenie, regeneracja, waga —
+a kropki przy zakładkach pokazują, gdzie coś wymaga uwagi.
 
 ## Pliki
 
 | Plik | Rola |
 |---|---|
 | `index.html` | szkielet strony i kart |
-| `css/ironroad.css` | style: żetony trzech interfejsów + wspólne komponenty |
+| `css/ironroad.css` | style: żetony interfejsów, Droga, wspólne komponenty |
 | `js/config.js` | przykładowe stałe (nadpisywane plikiem prywatnym) |
 | `js/ir.js` | modele: waga, energia, regeneracja, plan vs wykonanie, prognozy — czyste funkcje |
 | `js/store.js` | dane: API Intervals, pamięć podręczna, zapis jedzenia |
@@ -55,6 +63,7 @@ Kropki przy zakładkach pokazują, gdzie coś wymaga uwagi.
 | `js/app.js` | widoki Dziś / Waga / Tydzień / Sezon, puls, nawigacja, ustawienia |
 | `js/twin.js` | Bliźniak: model formy i masy, symulator startu |
 | `vendor/d3.min.js` | D3 v7 (licencja ISC, `vendor/d3.LICENSE`) |
+| `vendor/fonts/` | Big Shoulders — krój nagłówków Drogi, trzymany lokalnie (licencja OFL 1.1) |
 
 ### Stałe (`ironroad-prywatne.json` → `config`)
 

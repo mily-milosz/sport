@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pl" data-ui="kokpit" data-theme="light">
+<html lang="pl" data-ui="droga" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -34,6 +34,7 @@
     <div class="ir-tools">
       <button class="ir-sync" id="ir-sync" type="button" title="Odśwież dane z Intervals"><span class="ir-dot"></span><span id="ir-sync-t">wczytuję…</span></button>
       <div class="ir-seg" id="ir-ui" role="group" aria-label="Interfejs">
+        <button type="button" data-ui="droga" title="Droga: dzień jako trasa, jedno pytanie na przystanek">Droga</button>
         <button type="button" data-ui="kokpit" title="Kokpit: zakładki i siatka kart">Kokpit</button>
         <button type="button" data-ui="dziennik" title="Dziennik: jedna kolumna na telefon">Dziennik</button>
         <button type="button" data-ui="lab" title="Lab: wszystko na jednej stronie">Lab</button>
@@ -44,6 +45,26 @@
 
   <main class="ir-main">
     <div class="ir-banner" id="ir-banner" hidden></div>
+
+    <button class="rd-back" id="rd-back" type="button" hidden>← Droga</button>
+
+    <section class="rd" id="droga" hidden>
+      <header class="rd-hero">
+        <p class="rd-date" id="rd-date">&nbsp;</p>
+        <h2 class="rd-count"><b id="rd-days">—</b><span id="rd-to">dni do startu</span></h2>
+        <div class="rd-season" id="rd-season"></div>
+        <p class="rd-lead" id="rd-lead"></p>
+      </header>
+      <ol class="rd-road">
+        <li class="rd-stop" id="rs-train"><i class="rd-sign"></i><div class="rd-say"><p class="rd-k"><b>01</b>Trening</p><h3 class="rd-h">—</h3><p class="rd-s"></p><button class="rd-more" type="button" data-go="dzis">Liczby i metoda</button></div><div class="rd-x" id="rx-train"></div></li>
+        <li class="rd-stop" id="rs-food"><i class="rd-sign"></i><div class="rd-say"><p class="rd-k"><b>02</b>Bufet</p><h3 class="rd-h">—</h3><p class="rd-s"></p><button class="rd-more" type="button" data-go="dzis">Liczby i metoda</button></div><div class="rd-x"><div class="rd-fuel" id="rx-fuel"></div><div id="rx-edit"></div></div></li>
+        <li class="rd-stop" id="rs-ready"><i class="rd-sign"></i><div class="rd-say"><p class="rd-k"><b>03</b>Serwis</p><h3 class="rd-h">—</h3><p class="rd-s"></p><button class="rd-more" type="button" data-go="dzis">Liczby i metoda</button></div><div class="rd-x rd-vitals" id="rx-ready"></div></li>
+        <li class="rd-stop" id="rs-weight"><i class="rd-sign"></i><div class="rd-say"><p class="rd-k"><b>04</b>Waga</p><h3 class="rd-h">—</h3><p class="rd-s"></p><button class="rd-more" type="button" data-go="waga">Liczby i metoda</button></div><div class="rd-x"><div class="ir-chart" id="rx-weight" style="min-height:200px"></div></div></li>
+        <li class="rd-stop" id="rs-week"><i class="rd-sign"></i><div class="rd-say"><p class="rd-k"><b>05</b>Tydzień</p><h3 class="rd-h">—</h3><p class="rd-s"></p><button class="rd-more" type="button" data-go="tydzien">Dzień po dniu</button></div><div class="rd-x rd-week" id="rx-week"></div></li>
+        <li class="rd-stop" id="rs-form"><i class="rd-sign"></i><div class="rd-say"><p class="rd-k"><b>06</b>Forma</p><h3 class="rd-h">—</h3><p class="rd-s"></p><span class="ir-row"><button class="rd-more" type="button" data-go="sezon">Sezon</button><button class="rd-more" type="button" data-go="blizniak">Bliźniak</button></span></div><div class="rd-x rd-gauges" id="rx-form"></div></li>
+        <li class="rd-stop rd-finish" id="rs-finish"><i class="rd-sign"></i><div class="rd-say"><p class="rd-k"><b>META</b></p><h3 class="rd-h">—</h3><p class="rd-s"></p></div></li>
+      </ol>
+    </section>
 
     <section class="ir-pulse" id="pulse" aria-label="Puls dnia">
       <button class="ir-pt" id="p-train" type="button" data-go="dzis"><span class="k"><i class="ir-dot"></i>Trening</span><b class="v ir-skel">—</b><small class="s">&nbsp;</small></button>
@@ -76,6 +97,7 @@
         <div class="ir-stack-wrap"><div class="ir-stack" id="f-stack"></div><span class="ir-target" id="f-target" style="left:100%"><em>cel</em></span><div id="f-eam"></div></div>
         <div class="ir-macros" id="f-macros"></div>
         <p class="ir-note" id="f-plan"></p>
+        <div id="f-slot">
         <div id="f-edit">
           <div class="ir-form" style="grid-template-columns:1fr auto auto">
             <label for="f-in">Węgle / białko / tłuszcz (g)<input class="ir-in" id="f-in" inputmode="decimal" placeholder="np. 210/180/60" autocomplete="off"></label>
@@ -83,6 +105,7 @@
             <button class="ir-btn pri" id="f-save" type="button" disabled>Zapisz</button>
           </div>
           <p class="ir-note" id="f-st" aria-live="polite"></p>
+        </div>
         </div>
         <details class="ir-method"><summary>Metoda</summary><p class="ir-fx" id="f-sub"></p></details>
       </article>
@@ -171,6 +194,7 @@
     <fieldset>
       <h3>Wygląd</h3>
       <div class="ir-uis" id="s-ui">
+        <button type="button" data-ui="droga"><b>Droga</b><span>dzień jako trasa: jedno pytanie na przystanek, szczegóły na żądanie</span></button>
         <button type="button" data-ui="kokpit"><b>Kokpit</b><span>zakładki u góry, siatka kart — komputer i telefon</span></button>
         <button type="button" data-ui="dziennik"><b>Dziennik</b><span>jedna kolumna, dolny pasek — pod telefon</span></button>
         <button type="button" data-ui="lab"><b>Lab</b><span>wszystko na jednej stronie, panel boczny — duży ekran</span></button>

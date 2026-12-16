@@ -245,7 +245,7 @@ function calcNow() {
   const q = parseFood($('f-in').value), d = edDay || vday;
   if (!q || q.empty || busy) return;
   calc = { d, v: { kcal: q.kcal, carbs: q.w, protein: q.b, fat: q.t } };
-  drawPage('dzis');
+  drawPage(page === 'droga' ? 'droga' : 'dzis');
 }
 const stMsg = (t, c) => { const e = $('f-st'); e.textContent = t || ''; e.className = 'ir-note' + (c ? ' ir-' + c : ''); };
 function preview() {
@@ -533,6 +533,166 @@ function drawPulse(days, acts, cal) {
   light('sezon', (tsb != null && tsb < -30) || (acwr != null && acwr > 1.5) ? 'bad' : acwr != null && acwr > 1.3 ? 'warn' : 'ok');
 }
 
+// ══════════════ DROGA: dzień jako trasa — każdy przystanek to jedno pytanie, jedno zdanie i jeden rysunek ══════════════
+const isRoad = () => R.dataset.ui === 'droga';
+const home = () => isRoad() ? 'droga' : 'dzis';
+const plDni = n => Math.abs(n) === 1 ? 'dzień' : 'dni';
+const plTyg = n => { n = Math.abs(n); return n === 1 ? 'tydzień' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'tygodnie' : 'tygodni'; };
+const longDate = d => new Intl.DateTimeFormat('pl-PL', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(parseD(d));
+const stop = (id, st, h, s) => { const el = $(id); el.dataset.st = st || ''; const hh = el.querySelector('.rd-h'); hh.innerHTML = h; hh.classList.toggle('long', hh.textContent.length > 16); el.querySelector('.rd-s').innerHTML = s || ''; };
+// mały wykres-iskra: seria [{i, v}], opcjonalna linia odniesienia
+function spark(el, pts, base, n) {
+  el.innerHTML = ''; if (pts.length < 2) return;
+  const W = 160, H = 34, svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('preserveAspectRatio', 'none');
+  const x = d3.scaleLinear([0, n - 1], [2, W - 4]), ext = d3.extent(pts, p => p.v), pad = (ext[1] - ext[0]) * 0.2 || 1;
+  const y = d3.scaleLinear([Math.min(ext[0], base != null ? base : ext[0]) - pad, Math.max(ext[1], base != null ? base : ext[1]) + pad], [H - 3, 3]);
+  if (base != null) svg.append('line').attr('x1', 0).attr('x2', W).attr('y1', y(base)).attr('y2', y(base)).style('stroke', 'var(--ref)').style('stroke-dasharray', '2 3').attr('vector-effect', 'non-scaling-stroke');
+  svg.append('path').datum(pts).attr('d', d3.line().x(p => x(p.i)).y(p => y(p.v))).style('fill', 'none').style('stroke', 'var(--fg)').style('stroke-width', 1.8).style('stroke-linejoin', 'round').attr('vector-effect', 'non-scaling-stroke');
+  const last = pts[pts.length - 1];
+  svg.append('circle').attr('cx', x(last.i)).attr('cy', y(last.v)).attr('r', 3).style('fill', 'var(--paint)');
+}
+const vital = (cls, k, v, sub) => `<div class="rd-vit ${cls || ''}"><span>${k}</span><b>${v}</b><em>${sub || ''}</em><div class="sp"></div></div>`;
+
+// pas sezonu: od pierwszego dnia sezonu do startu, przejechane grubą farbą, punkty z konfiguracji jako słupki
+function seasonRoad() {
+  const el = $('rd-season'), W = el.clientWidth || 600, H = 86, narrow = W < 560;
+  el.innerHTML = '';
+  const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', 'Oś sezonu od początku do startu');
+  const a = C.SEASON, b = C.RACE.date, x = d3.scaleUtc([parseD(a), parseD(b)], [6, W - 22]).clamp(true), yR = 30;
+  svg.append('line').attr('x1', x.range()[0]).attr('x2', x.range()[1]).attr('y1', yR).attr('y2', yR).style('stroke', 'var(--axis)').style('stroke-width', 5).style('stroke-dasharray', '14 12');
+  const xt = x(parseD(T0));
+  svg.append('line').attr('x1', x.range()[0]).attr('x2', xt).attr('y1', yR).attr('y2', yR).style('stroke', 'var(--paint)').style('stroke-width', 9);
+  // meta: flaga w szachownicę
+  const fx = x.range()[1]; [0, 1, 2].forEach(i => [0, 1, 2].forEach(j => svg.append('rect').attr('x', fx + i * 6).attr('y', yR - 9 + j * 6).attr('width', 6).attr('height', 6).style('fill', (i + j) % 2 ? 'var(--bg)' : 'var(--fg)').style('stroke', 'var(--fg)').style('stroke-width', .6)));
+  // punkty na trasie; podpisy tylko tam, gdzie się mieszczą
+  let lastEnd = -1e9;
+  const lbl = (xx, t, strong) => { const w = t.length * 6.4 + 10; let x0 = Math.max(0, Math.min(W - w, xx - w / 2)); if (x0 < lastEnd) return false; lastEnd = x0 + w;
+    svg.append('text').attr('x', x0 + w / 2).attr('y', H - 22).attr('text-anchor', 'middle').text(t).style('font-family', 'var(--mono)').style('font-size', '10.5px').style('letter-spacing', '.06em').style('text-transform', 'uppercase').style('fill', strong ? 'var(--fg)' : 'var(--muted)'); return true; };
+  svg.append('circle').attr('cx', xt).attr('cy', yR).attr('r', 9).style('fill', 'var(--bg)').style('stroke', 'var(--fg)').style('stroke-width', 4);
+  lbl(xt, 'dziś ' + dm(T0), true);
+  C.MARKS.filter(k => k.from > T0 && k.from < b && (k.kind === 'goal' || k.kind === 'race')).slice(0, narrow ? 2 : 6).forEach(k => {
+    const xx = x(parseD(k.from));
+    svg.append('line').attr('x1', xx).attr('x2', xx).attr('y1', yR - 12).attr('y2', yR + 12).style('stroke', 'var(--fg)').style('stroke-width', 2);
+    if (k.label) lbl(xx, k.label + ' ' + dm(k.from));
+  });
+  const second = (t, xx, anchor) => svg.append('text').attr('x', xx).attr('y', H - 6).attr('text-anchor', anchor).text(t).style('font-family', 'var(--mono)').style('font-size', '10.5px').style('letter-spacing', '.06em').style('text-transform', 'uppercase').style('fill', 'var(--muted)');
+  second('start sezonu ' + dm(a), 0, 'start'); second('meta ' + dm(b), W, 'end');
+}
+
+function drawTrasa(days, acts, cal) {
+  const c = col(), M = mon(T0), wk = IR.week(cal, acts, M, T0), sess = wk.sessions.filter(s => s.date === T0), rd = IR.readiness(days, T0);
+  const left = diff(T0, C.RACE.date), total = Math.max(1, diff(C.SEASON, C.RACE.date)), gone = Math.max(0, Math.min(total, diff(C.SEASON, T0)));
+  // ── hero ──
+  $('rd-date').textContent = longDate(T0) + (C.DEMO ? ' · demo' : '');
+  $('rd-days').textContent = left > 0 ? left : left === 0 ? 'Dziś' : 'Meta';
+  $('rd-to').textContent = left > 0 ? plDni(left) + ' do startu' : left === 0 ? 'jest start' : 'za tobą';
+  seasonRoad();
+
+  // ── 01 trening ──
+  const recentSick = [1, 2, 3].some(k => wk.sick.has(add(T0, -k))) && !wk.sick.has(T0);
+  const adv = adviceFor(sess, rd, recentSick, IR.acwrRun(acts, T0), rd.night.sleep != null && rd.night.sleep < 6 ? rd.night.sleep : null);
+  const open = sess.filter(s => s.e && s.status === 'today' && !s.swappedTo && !s.repaid), done = sess.filter(s => s.status === 'done');
+  const main = open.filter(s => s.disc !== 'str').sort((a, b) => (b.e.tss || 0) - (a.e.tss || 0))[0] || open[0];
+  const tSt = main ? adv.cls : done.length ? 'ok' : '';
+  stop('rs-train', tSt, main ? escapeHtml(main.base) : done.length ? 'Zrobione' : wk.sick.has(T0) ? 'Choroba' : 'Wolne', escapeHtml(adv.t));
+  const sesRow = (s, when) => { const isDone = s.status === 'done', src = isDone ? s.a : s.e || {};
+    const sub = [when, hm(src.secs), isDone && s.a.dist ? (s.disc === 'swim' ? f0(s.a.dist) + ' m' : f1(s.a.dist / 1000) + ' km') : '', src.tss ? f0(src.tss) + ' TSS' : ''].filter(Boolean).join(' · ');
+    return `<div class="rd-ses ${isDone ? 'done' : s.status === 'today' || s.status === 'planned' ? 'open' : 'gone'}"><i style="background:${(isDone ? c[s.disc + 'D'] : c[s.disc]) || 'var(--muted)'}"></i><div><b>${escapeHtml(s.base || s.name || '')}</b><span>${sub}</span></div><em>${isDone ? (s.sc ? s.sc.pct + '%' : '✓') : ''}</em></div>`; };
+  const todayRows = sess.filter(s => !s.swappedTo && !s.repaid);
+  let rowsT = todayRows.map(s => sesRow(s, ''));
+  if (!open.length) { // nic nie czeka: pokaż, co stoi następne na trasie
+    const nextWk = IR.week(cal, acts, add(M, 7), T0);
+    const nx = [...wk.sessions, ...nextWk.sessions].filter(s => s.e && s.status === 'planned' && s.date > T0 && !s.swappedTo && !s.repaid).sort((a, b) => a.date < b.date ? -1 : 1)[0];
+    if (nx) rowsT.push(sesRow(nx, diff(T0, nx.date) === 1 ? 'jutro' : WDL[IR.dow(nx.date)] + ' ' + dm(nx.date)));
+  }
+  $('rx-train').innerHTML = rowsT.join('') || '<p class="ir-note">Brak sesji w planie.</p>';
+
+  // ── 02 bufet ──
+  const P = IR.intakePlan(days, acts, cal, T0), row0 = days.find(r => r.date === T0) || {}, row = calc && calc.d === T0 ? Object.assign({}, row0, calc.v) : row0;
+  const eaten = row.kcal || 0, kLeft = P.I - eaten;
+  const fSt = !eaten ? '' : kLeft < -150 ? 'warn' : Math.abs(kLeft) <= 150 ? 'ok' : '';
+  const tP = C.PROT, tF = C.FAT, tC = Math.max(0, (P.I - tP * 4 - tF * 9) / 4), prot = row.protein || 0;
+  stop('rs-food', fSt, eaten ? (kLeft >= 0 ? f0(kLeft) + '<small>kcal zostało</small>' : '+' + f0(-kLeft) + '<small>kcal ponad cel</small>') : f0(P.I) + '<small>kcal na dziś</small>',
+    eaten ? `Zjedzone <b>${f0(eaten)}</b> z ${f0(P.I)} kcal. Białko ${f0(prot)} z ${f0(tP)} g${prot >= tP - 5 ? ' — komplet.' : ` — brakuje <b>${f0(tP - prot)} g</b>.`} Wydatek dnia ≈ ${f0(P.E)} kcal.`
+          : `Jeszcze nic nie wpisane. Cel wynika z wydatku ≈ ${f0(P.E)} kcal i planowanego deficytu ${f0(P.E - P.I)} kcal; białka ${f0(tP)} g.`);
+  const mac = [['Węgle', row.carbs || 0, tC, 4, 'var(--carb)'], ['Białko', prot, tP, 4, 'var(--fg)'], ['Tłuszcz', row.fat || 0, tF, 9, 'var(--fatc)']];
+  const scale = Math.max(P.I, eaten) * 1.06 || 1, macK = sum(mac.map(m => m[1] * m[3]));
+  $('rx-fuel').innerHTML = `<div class="rd-tank" role="img" aria-label="Zjedzone ${f0(eaten)} z ${f0(P.I)} kcal">` +
+    (macK > 0 ? mac.map(m => `<i style="width:${m[1] * m[3] / scale * 100}%;background:${m[4]}"></i>`).join('') : eaten ? `<i style="width:${eaten / scale * 100}%;background:var(--muted)"></i>` : '') +
+    `<u style="left:${P.I / scale * 100}%"></u></div><div class="rd-mac">` + mac.map(m => `<span><i style="background:${m[4]}"></i>${m[0]}<b>${f0(m[1])}</b>/ ${f0(m[2])} g</span>`).join('') + '</div>';
+
+  // ── 03 serwis ──
+  const rSt = rd.bad >= 2 ? 'bad' : rd.bad >= 1 || rd.warn >= 1 ? 'warn' : ['hrv', 'rhr', 'sleep'].every(k => rd.st[k] === 'na') ? '' : 'ok';
+  const SIG = [['hrv', 'HRV', r => r.hrv, v => f0(v) + '<small>ms</small>', rd.hrv7, rd.st.hrvBase, v => f0(v) + ' ms'],
+    ['rhr', 'Tętno spocz.', r => r.rhr, v => f0(v) + '<small>bpm</small>', rd.rhr7, rd.st.rhrBase, v => f0(v) + ' bpm'],
+    ['sleep', 'Sen', r => r.sleep_s ? r.sleep_s / 3600 : null, v => f1(v) + '<small>h</small>', rd.sl7, 7, v => f1(v) + ' h']];
+  const off = SIG.filter(s => rd.st[s[0]] === 'warn' || rd.st[s[0]] === 'bad').map(s => s[1].toLowerCase());
+  stop('rs-ready', rSt, rSt === 'bad' ? 'Słaba' : rd.bad >= 1 || rd.warn >= 2 ? 'Obniżona' : rd.warn === 1 ? 'Uważnie' : rSt ? 'Dobra' : 'Brak danych',
+    !rSt ? 'Brak pomiarów HRV, tętna i snu z ostatnich 7 dni.' : (off.length ? `Poza normą: <b>${off.join(', ')}</b>.` : 'Wszystkie trzy sygnały w normie.') + ' Liczą się średnie z 7 dni wobec bazy z 40 dni' + (rd.night.sleep != null && rd.night.sleep < 6 ? `; ostatnia noc była krótka (<b>${f1(rd.night.sleep)} h</b>).` : '.'));
+  $('rx-ready').innerHTML = SIG.map(([k, n, get, fmt, v7, base, plain]) => { const v = get(row0); return vital(rd.st[k] === 'na' ? '' : rd.st[k], n, v != null ? fmt(v) : v7 != null ? fmt(v7) : '—', v7 != null ? `śr. 7 dni ${plain(v7)}${base != null && k !== 'sleep' ? ' · baza ' + plain(base) : ''}` : 'brak pomiarów'); }).join('');
+  SIG.forEach(([k, n, get, fmt, v7, base], i) => { const pts = []; for (let j = 13; j >= 0; j--) { const r = days.find(q => q.date === add(T0, -j)), v = r ? get(r) : null; if (v != null) pts.push({ i: 13 - j, v }); } spark($('rx-ready').children[i].querySelector('.sp'), pts, base, 14); });
+
+  // ── 04 waga ──
+  const wm = IR.weightModel(days, T0); let wSt = '';
+  if (wm) {
+    wm.F = IR.forecast(days, acts, cal, T0, wm);
+    const ahead = wm.now - wm.pathNow, F = wm.F, goalOpen = T0 <= C.GOAL.date;
+    wSt = ahead <= 0.2 ? 'ok' : ahead <= 0.8 ? 'warn' : 'bad';
+    stop('rs-weight', wSt, f1(wm.now) + '<small>kg</small>',
+      (ahead <= 0 ? `<b>${f1(-ahead)} kg przed ścieżką</b>` : `<b>${f1(ahead)} kg za ścieżką</b>`) + ` do ${fkg(C.GOAL.kg)} kg.` +
+      (wm.rate != null ? ` Tempo ${f2(wm.rate)} kg/tydz przy potrzebnych ${f2(wm.need)}.` : ` Za mało ważeń na tempo (${wm.nW28}/6 w 28 dni).`) +
+      (F && goalOpen ? ` Prognoza na ${dm(C.GOAL.date)}: <b>${f1(F.mid)} kg</b> (${f1(F.lo)}–${f1(F.hi)}).` : ''));
+    const from = add(T0, -56) > add(C.W_START.date, -3) ? add(T0, -56) : add(C.W_START.date, -3);
+    safe(() => weightChart($('rx-weight'), wm, 210, from));
+  } else { stop('rs-weight', '', '—', 'Brak ważeń — pierwszy pomiar w Intervals uruchomi trend i prognozę.'); $('rx-weight').innerHTML = ''; }
+
+  // ── 05 tydzień ──
+  const nDone = sum(ORDER.map(k => wk.disc[k].doneN)), nPlan = sum(ORDER.map(k => wk.disc[k].planN));
+  const debt = ['swim', 'run', 'bike'].filter(k => wk.disc[k].debtT > 300).map(k => `${NAME[k].toLowerCase()} ${hm(wk.disc[k].debtT)}`);
+  const kSt = wk.swimWarn || debt.length ? 'warn' : 'ok';
+  stop('rs-week', kSt, `${nDone}<small>z ${nPlan} sesji</small>`,
+    `Za tobą <b>${hm(wk.tot.doneT)}</b> z ${hm(wk.tot.planT)} i ${f0(wk.tot.doneTss)} z ${f0(wk.tot.planTss)} TSS. ` + (debt.length ? `Do odrobienia: <b>${debt.join(', ')}</b>.` : 'Bez zaległości.') + (wk.swimWarn ? ' Pływanie poniżej dwóch wejść do wody w tym tygodniu.' : ''));
+  const perDay = [0, 1, 2, 3, 4, 5, 6].map(i => { const d = add(M, i); return { d, ss: wk.sessions.filter(s => s.date === d && !s.swappedTo && !s.repaid) }; });
+  const secs = s => (s.status === 'done' ? s.a.secs : s.e && s.e.secs) || 1800, maxDay = Math.max(3600, ...perDay.map(p => sum(p.ss.map(secs))));
+  $('rx-week').innerHTML = perDay.map(p => `<div class="rd-day${p.d === T0 ? ' now' : ''}"><div class="z"></div>` + p.ss.map(s => { const st = s.status === 'done' ? 'done' : s.status === 'today' || s.status === 'planned' ? 'open' : 'miss';
+    return `<div class="b ${st}" style="--c:${(st === 'done' ? c[s.disc + 'D'] : c[s.disc]) || 'var(--muted)'};height:${Math.max(10, Math.round(secs(s) / maxDay * 150))}px" title="${escapeHtml((s.base || s.name || '') + ' · ' + hm(secs(s)) + (st === 'done' ? ' · zrobione' : st === 'open' ? ' · w planie' : ' · nie odbyło się'))}"></div>`; }).join('') + `<div class="d">${WD[IR.dow(p.d)]}</div></div>`).join('');
+
+  // ── 06 forma ──
+  const fitRows = days.filter(r => r.date <= T0 && r.ctl != null && r.atl != null), fit = fitRows[fitRows.length - 1];
+  let mSt = '';
+  if (fit) {
+    const s0 = fitRows.find(r => r.date >= C.SEASON) || fitRows[0], span = diff(s0.date, C.RACE.date);
+    const pathNow = span > 0 ? s0.ctl + (C.CTL_GOAL - s0.ctl) * diff(s0.date, T0) / span : null;
+    const w7 = fitRows.find(r => r.date === add(fit.date, -7)), ramp = w7 ? fit.ctl - w7.ctl : null, tsb = fit.ctl - fit.atl, acwr = IR.acwrRun(acts, T0);
+    const zone = tsb > 5 ? 'świeży' : tsb >= -10 ? 'neutralnie' : tsb >= -30 ? 'strefa budowania' : 'przeciążenie';
+    mSt = tsb < -30 || (acwr != null && acwr > 1.5) ? 'bad' : acwr != null && acwr > 1.3 ? 'warn' : 'ok';
+    const gap = pathNow != null ? fit.ctl - pathNow : null;
+    stop('rs-form', mSt, `${f0(fit.ctl)}<small>CTL · cel ${C.CTL_GOAL}</small>`,
+      (gap == null ? '' : gap >= -1 ? `<b>Na ścieżce</b> do ${C.CTL_GOAL} na start (${sgn(gap, f0)} pkt).` : `<b>${f0(-gap)} pkt pod ścieżką</b> do ${C.CTL_GOAL} na start.`) +
+      ` Bilans świeżości ${sgn(tsb, f0)} — ${zone}.` + (ramp != null ? ` W tydzień ${sgn(ramp)} pkt.` : ''));
+    $('rx-form').innerHTML = vital(gap == null ? '' : gap >= -1 ? 'ok' : gap >= -6 ? 'warn' : 'bad', 'Forma (CTL)', f0(fit.ctl), pathNow != null ? 'ścieżka ' + f0(pathNow) : '') +
+      vital(tsb < -30 ? 'bad' : 'ok', 'Świeżość (TSB)', sgn(tsb, f0), zone) +
+      vital(acwr == null ? '' : acwr > 1.5 ? 'bad' : acwr > 1.3 ? 'warn' : 'ok', 'ACWR biegu', acwr != null ? f2(acwr) : '—', 'bezpiecznie do 1,3');
+    const tail = fitRows.slice(-42), g = $('rx-form').children;
+    spark(g[0].querySelector('.sp'), tail.map((r, i) => ({ i, v: r.ctl })), null, tail.length);
+    spark(g[1].querySelector('.sp'), tail.map((r, i) => ({ i, v: r.ctl - r.atl })), 0, tail.length);
+  } else { stop('rs-form', '', '—', 'Brak danych o obciążeniu z Intervals.'); $('rx-form').innerHTML = ''; }
+
+  // ── meta ──
+  const nextMark = C.MARKS.filter(k => k.from > T0 && k.from < C.RACE.date && k.label).sort((a, b) => a.from < b.from ? -1 : 1)[0];
+  stop('rs-finish', '', escapeHtml(C.RACE.name),
+    left > 0 ? `${longDate(C.RACE.date)} — za <b>${left} ${plDni(left)}</b>, czyli ${Math.round(left / 7)} ${plTyg(Math.round(left / 7))}. Za tobą ${Math.round(gone / total * 100)}% drogi.` + (nextMark ? ` Najbliższy punkt: <b>${escapeHtml(nextMark.label)}</b>, ${dm(nextMark.from)} (za ${diff(T0, nextMark.from)} ${plDni(diff(T0, nextMark.from))}).` : '')
+      : left === 0 ? 'To dziś. Powodzenia na trasie.' : `Start był ${dm(C.RACE.date)}. Ustaw nowy cel w pliku prywatnym.`);
+
+  // ── zdanie otwierające: światła na trasie ──
+  const L = [['trening', tSt], ['bufet', fSt], ['serwis', rSt], ['waga', wSt], ['tydzień', kSt], ['forma', mSt]];
+  const red = L.filter(x => x[1] === 'bad').map(x => x[0]), yel = L.filter(x => x[1] === 'warn').map(x => x[0]);
+  $('rd-lead').innerHTML = (red.length ? `Czerwone światło: <b>${red.join(', ')}</b>. ` : '') + (yel.length ? `Żółte: <b>${yel.join(', ')}</b>. ` : '') + (!red.length && !yel.length ? '<b>Cała trasa na zielonym.</b> ' : 'Reszta na zielonym. ') +
+    (main ? `Dziś przed tobą: <b>${escapeHtml(main.base)}</b>.` : done.length ? 'Trening dnia zrobiony.' : 'Dziś bez treningu.');
+}
+// edytor jedzenia jest jeden: na Drodze stoi przy bufecie, w szczegółach wraca na kartę Jedzenie
+function placeEditor() { const ed = $('f-edit'), to = page === 'droga' ? $('rx-edit') : $('f-slot'); if (ed.parentNode !== to) to.appendChild(ed); }
+
 // ══════════════ powłoka: podtytuł, stan danych, baner ══════════════
 function drawShell(s) {
   const left = diff(T0, C.RACE.date), goalOpen = T0 <= C.GOAL.date;
@@ -560,6 +720,7 @@ $('ir-sync').addEventListener('click', () => Store.load(true));
 // ══════════════ rysowanie ══════════════
 const safe = fn => { try { fn(); } catch (e) { console.error(e); } };
 const DRAW = {
+  droga: (days, acts, cal) => { drawFood(days, acts, cal); drawTrasa(days, acts, cal); },
   dzis: (days, acts, cal) => { drawToday(days, acts, cal); drawFood(days, acts, cal); },
   waga: (days, acts, cal) => { drawWeight(days, acts, cal); drawWeeks(days); drawBal(days, acts, cal); },
   tydzien: (days, acts, cal) => drawWeek([], acts, cal),
@@ -580,10 +741,13 @@ const tabs = [...document.querySelectorAll('.ir-tabs button')];
 const mark = p => tabs.forEach(b => b.setAttribute('aria-selected', String(b.dataset.p === p)));
 let spyOff = 0;
 function show(p, scroll) {
-  if (!PAGES.includes(p)) p = 'dzis';
+  if (p === 'droga' ? !isRoad() : !PAGES.includes(p)) p = home();
+  if (p === 'droga') vday = T0;
   page = p; window.IRpage = p; window.IRall = onePage(); mark(p);
-  PAGES.forEach(id => { $(id).hidden = !onePage() && id !== p; });
-  try { history.replaceState(null, '', location.pathname + location.search + (p === 'dzis' ? '' : '#' + p)); } catch (e) {}
+  $('droga').hidden = p !== 'droga'; $('rd-back').hidden = !isRoad() || p === 'droga';
+  PAGES.forEach(id => { $(id).hidden = p === 'droga' || (!onePage() && id !== p); });
+  placeEditor();
+  try { history.replaceState(null, '', location.pathname + location.search + (p === home() ? '' : '#' + p)); } catch (e) {}
   draw();
   window.dispatchEvent(new CustomEvent('ir-page', { detail: p }));
   if (onePage()) { if (scroll) { spyOff = Date.now() + 900; $(p).scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
@@ -591,6 +755,11 @@ function show(p, scroll) {
 }
 tabs.forEach(b => b.addEventListener('click', () => show(b.dataset.p, true)));
 document.querySelectorAll('.ir-pt').forEach(b => b.addEventListener('click', () => show(b.dataset.go, true)));
+// Droga: przystanek → szczegóły → z powrotem w to samo miejsce trasy (działa też przycisk wstecz przeglądarki)
+let roadY = 0, deep = false;
+document.querySelectorAll('.rd-more').forEach(b => b.addEventListener('click', () => { roadY = scrollY; try { history.pushState(null, '', '#' + b.dataset.go); deep = true; } catch (e) {} show(b.dataset.go, true); }));
+$('rd-back').addEventListener('click', () => { if (deep) history.back(); else { show('droga', false); scrollTo(0, roadY); } });
+addEventListener('popstate', () => { deep = false; show(location.hash.slice(1) || home(), false); if (page === 'droga') scrollTo(0, roadY); });
 // Lab: zakładka podąża za przewijaniem
 const spy = new IntersectionObserver(es => {
   if (!onePage() || Date.now() < spyOff) return;
@@ -616,7 +785,7 @@ function paintPrefs() {
   document.querySelectorAll('#s-theme button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.theme === th)));
   const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = THEME_BG();
 }
-function setUI(ui) { if (!window.IR_BOOT.UIS.includes(ui)) return; R.dataset.ui = ui; Store.pref('ui', ui); paintPrefs(); show(page, false); }
+function setUI(ui) { if (!window.IR_BOOT.UIS.includes(ui)) return; R.dataset.ui = ui; Store.pref('ui', ui); window.IR_BOOT.apply(); paintPrefs(); show(ui === 'droga' ? 'droga' : page, false); }
 document.querySelectorAll('#ir-ui button, #s-ui button').forEach(b => b.addEventListener('click', () => setUI(b.dataset.ui)));
 document.querySelectorAll('#s-theme button').forEach(b => b.addEventListener('click', () => { Store.pref('theme', b.dataset.theme); window.IR_BOOT.apply(); paintPrefs(); draw(); }));
 
@@ -675,7 +844,7 @@ const rollDay = () => { const t = todayLocal(); if (t !== T0) { if (vday === T0)
 document.addEventListener('visibilitychange', () => { if (!document.hidden) rollDay(); });
 setInterval(() => { if (!document.hidden) rollDay(); }, 10 * 60 * 1000);
 paintPrefs();
-show(location.hash.slice(1) || 'dzis', false);
+show(location.hash.slice(1) || home(), false);
 Store.load();
 if (onePage() && location.hash.length > 1) setTimeout(() => $(page).scrollIntoView({ block: 'start' }), 300);
 })();

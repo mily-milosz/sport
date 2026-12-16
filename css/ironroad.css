@@ -280,3 +280,93 @@ html[data-ui=lab] .ir-advice.warn{border-color:var(--warn)}html[data-ui=lab] .ir
 @media (prefers-reduced-motion:no-preference){.ir-card{animation:irIn .45s cubic-bezier(.2,.7,.2,1) both}@keyframes irIn{from{transform:translateY(8px);opacity:.001}to{transform:none;opacity:1}}}
 @media (max-width:520px){.ir-big{font-size:3rem}.ir-card{padding:16px}.ir-form{grid-template-columns:1fr auto}.ir-metric{grid-template-columns:5.6rem 1fr 4.6rem 4.6rem}.ir-macros div{padding:8px 10px}}.ir-big small,.ir-mid small{font-weight:400}
 .ir-dlg *{box-sizing:border-box}
+
+/* ════ 0 · Droga — dzień jako trasa: asfalt, farba drogowa, jedno pytanie na przystanek ════ */
+@font-face{font-family:"Big Shoulders";font-style:normal;font-weight:100 900;font-display:swap;src:url(../vendor/fonts/big-shoulders-latin-ext-wght-normal.woff2) format("woff2");
+  unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Big Shoulders";font-style:normal;font-weight:100 900;font-display:swap;src:url(../vendor/fonts/big-shoulders-latin-wght-normal.woff2) format("woff2");
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+html{--disp:"Big Shoulders","Arial Narrow",var(--sans)}
+html[data-ui=droga]{font-size:16px;--bg:#e9e7e0;--panel:#f6f5f0;--fg:#15171a;--muted:#6d6f72;--line:#d2cfc6;--grid:#dddad1;--axis:#b5b2a8;--ref:#8f8c83;
+  --acc:#c99700;--paint:#c99700;--acc-soft:rgba(201,151,0,.12);--num:var(--disp);--num-w:700;--r-card:6px;--r-tile:4px;--r-ctl:4px;--shadow:none}
+html[data-ui=droga][data-theme=dark]{--bg:#131416;--panel:#1b1d20;--fg:#f3f0e8;--muted:#8d9095;--line:#2b2e33;--grid:#22252a;--axis:#3c4047;--ref:#5b6068;
+  --acc:#ffd23f;--paint:#ffd23f;--acc-soft:rgba(255,210,63,.1)}
+html[data-ui=droga] .ir{max-width:1120px;padding:16px clamp(16px,4vw,40px) 80px}
+html[data-ui=droga] .ir-tabs,html[data-ui=droga] .ir-pulse{display:none}
+html[data-ui=droga] .ir-title{font-family:var(--disp);font-weight:800;font-size:1.25rem;letter-spacing:.14em;text-transform:uppercase}
+html[data-ui=droga] .ir-sub{display:none}
+html[data-ui=droga] .ir-card h2{font-family:var(--disp);font-weight:700;font-size:1.2rem;letter-spacing:.06em;text-transform:uppercase}
+html[data-ui=droga] .ir-big,html[data-ui=droga] .ir-mid{letter-spacing:0}
+html[data-ui=droga] .ir-kv b,html[data-ui=droga] .ir-macros b{font-size:1.3rem;letter-spacing:.01em;white-space:normal}
+.rd-back{appearance:none;align-self:flex-start;position:sticky;top:10px;z-index:15;font:inherit;font-family:var(--disp);font-weight:700;font-size:1rem;letter-spacing:.1em;text-transform:uppercase;color:var(--bg);background:var(--fg);border:0;border-radius:999px;padding:8px 18px;cursor:pointer}
+.rd{display:flex;flex-direction:column;--rail:clamp(21px,3.2vw,44px)}
+.rd-hero{padding:clamp(20px,5vw,56px) 0 clamp(26px,4vw,44px);display:flex;flex-direction:column;gap:14px}
+.rd-date{margin:0;font-family:var(--mono);font-size:.78rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.rd-count{margin:0;font-family:var(--disp);font-weight:900;text-transform:uppercase;line-height:.8;display:flex;align-items:flex-end;gap:.18em;flex-wrap:wrap}
+.rd-count b{font-size:clamp(6.5rem,27vw,17rem);font-weight:900;letter-spacing:-.02em;margin-left:-.04em}
+.rd-count span{font-size:clamp(1.5rem,5.4vw,3.4rem);font-weight:800;line-height:.92;max-width:6.5em;padding-bottom:.28em;color:var(--paint)}
+.rd-season{width:100%;min-height:86px;margin-top:6px}
+.rd-season svg{display:block;overflow:visible}
+.rd-lead{margin:0;font-size:1.02rem;line-height:1.5;max-width:44em;color:var(--muted)}
+.rd-lead b{color:var(--fg);font-weight:600}
+/* pas ruchu: przerywana linia po lewej, znaki-światła na przystankach */
+.rd-road{list-style:none;margin:0;padding:0 0 0 calc(var(--rail)*2);position:relative}
+.rd-road::before{content:"";position:absolute;left:calc(var(--rail) - 2.5px);top:0;bottom:0;width:5px;background:repeating-linear-gradient(to bottom,var(--paint) 0 26px,transparent 26px 52px);opacity:.9}
+.rd-stop{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:22px;padding:clamp(34px,6vw,68px) 0;border-top:1px solid var(--line)}
+@media (min-width:940px){.rd-stop{grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:48px;align-items:center}}
+.rd-sign{position:absolute;left:calc(var(--rail)*-1 - 15px);top:clamp(34px,6vw,68px);width:30px;height:30px;border-radius:50%;background:var(--muted);border:5px solid var(--bg);box-sizing:border-box}
+.rd-stop[data-st=ok] .rd-sign{background:var(--ok)}.rd-stop[data-st=warn] .rd-sign{background:var(--warn)}.rd-stop[data-st=bad] .rd-sign{background:var(--bad)}
+.rd-say{display:flex;flex-direction:column;align-items:flex-start;gap:12px;min-width:0}
+.rd-k{margin:0;font-family:var(--mono);font-size:.74rem;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);display:flex;gap:12px}
+.rd-k b{color:var(--paint);font-weight:600}
+.rd-h{margin:0;font-family:var(--disp);font-weight:900;text-transform:uppercase;font-size:clamp(3rem,10.5vw,6.2rem);line-height:.86;letter-spacing:-.005em;overflow-wrap:anywhere}
+.rd-h small{font-size:.36em;font-weight:700;letter-spacing:.04em;color:var(--muted);margin-left:.3em;white-space:nowrap}
+.rd-stop[data-st=warn] .rd-h{color:var(--warn)}.rd-stop[data-st=bad] .rd-h{color:var(--bad)}
+.rd-s{margin:0;font-size:1.06rem;line-height:1.5;max-width:34em}
+.rd-s b{font-weight:600}
+.rd-more{appearance:none;font:inherit;font-family:var(--mono);font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--fg);background:transparent;border:1.5px solid var(--fg);border-radius:999px;padding:8px 16px;cursor:pointer;transition:background .15s,color .15s}
+.rd-more::after{content:" →"}
+.rd-more:hover{background:var(--fg);color:var(--bg)}
+.rd-more:focus-visible,.rd-back:focus-visible{outline:2px solid var(--paint);outline-offset:3px}
+.rd-x{min-width:0;display:flex;flex-direction:column;gap:14px}
+/* 01 sesje */
+.rd-ses{display:grid;grid-template-columns:8px minmax(0,1fr) auto;gap:14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.rd-ses:last-child{border-bottom:0}
+.rd-ses i{align-self:stretch;border-radius:2px;min-height:38px}
+.rd-ses b{display:block;font-family:var(--disp);font-weight:700;font-size:1.45rem;text-transform:uppercase;letter-spacing:.02em;line-height:1.05;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rd-ses span{font-size:.84rem;color:var(--muted)}
+.rd-ses em{font-style:normal;font-family:var(--disp);font-weight:800;font-size:1.5rem}
+.rd-ses.open i{opacity:.45}.rd-ses.gone{opacity:.5}.rd-ses.gone b{text-decoration:line-through}
+/* 02 paliwo */
+.rd-fuel{display:flex;flex-direction:column;gap:8px}
+.rd-tank{position:relative;height:30px;background:var(--grid);border-radius:3px;overflow:visible;display:flex}
+.rd-tank i{height:100%}.rd-tank i:first-child{border-radius:3px 0 0 3px}
+.rd-tank u{position:absolute;top:-6px;bottom:-6px;width:3px;background:var(--fg);text-decoration:none}
+.rd-tank u::after{content:"cel";position:absolute;bottom:100%;left:50%;transform:translate(-50%,-2px);font-family:var(--mono);font-size:.62rem;letter-spacing:.1em;text-transform:uppercase}
+.rd-mac{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:.84rem;color:var(--muted)}
+.rd-mac b{color:var(--fg);font-family:var(--disp);font-weight:700;font-size:1.25rem;margin:0 3px 0 6px}
+.rd-mac i{display:inline-block;width:9px;height:9px;border-radius:50%}
+html[data-ui=droga] #rx-edit .ir-form{border-top:0;padding-top:4px}
+/* 03 serwis */
+.rd-vitals{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.rd-vit{display:flex;flex-direction:column;gap:4px;min-width:0;padding-top:10px;border-top:4px solid var(--muted)}
+.rd-vit.ok{border-color:var(--ok)}.rd-vit.warn{border-color:var(--warn)}.rd-vit.bad{border-color:var(--bad)}
+.rd-vit span{font-family:var(--mono);font-size:.66rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.rd-vit b{font-family:var(--disp);font-weight:800;font-size:clamp(2rem,6vw,3.2rem);line-height:.95}
+.rd-vit b small{font-size:.4em;font-weight:600;color:var(--muted);margin-left:4px}
+.rd-vit em{font-style:normal;font-size:.78rem;color:var(--muted)}
+.rd-vit svg{display:block;width:100%;height:34px;overflow:visible;margin-top:4px}
+/* 05 tydzień: siedem kolumn, klocek = sesja (wypełniony = zrobiona, obrys = w planie) */
+.rd-week{display:grid!important;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;align-items:end;min-height:190px}
+.rd-day{display:flex;flex-direction:column;justify-content:flex-end;gap:4px;height:100%;min-width:0}
+.rd-day .b{border-radius:3px;border:2px solid var(--c);min-height:10px;box-sizing:border-box}
+.rd-day .b.done{background:var(--c)}.rd-day .b.miss{border-style:dashed;opacity:.4}
+.rd-day .d{font-family:var(--disp);font-weight:700;font-size:1.05rem;text-transform:uppercase;text-align:center;padding-top:6px;border-top:3px solid var(--line);color:var(--muted)}
+.rd-day.now .d{color:var(--fg);border-color:var(--paint)}
+.rd-day .z{flex:1}
+/* 06 forma */
+.rd-gauges{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+/* meta */
+.rd-finish .rd-sign{border-radius:0;background:conic-gradient(var(--fg) 25%,var(--bg) 0 50%,var(--fg) 0 75%,var(--bg) 0) 0 0/15px 15px;border:2px solid var(--fg)}
+.rd-finish .rd-h{font-size:clamp(2.4rem,8vw,5rem)}
+@media (max-width:560px){.rd-vitals,.rd-gauges{gap:10px}.rd-ses b{font-size:1.25rem}}
