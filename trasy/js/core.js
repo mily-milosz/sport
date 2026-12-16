@@ -244,8 +244,9 @@
       const map = new Int32Array(c.ids.length).fill(-1);
       const node = i => {
         if (map[i] >= 0) return map[i];
-        let j = nodeIndex.get(c.ids[i]);
-        if (j === undefined) { j = nN++; nLat = cap(nLat, nN); nLon = cap(nLon, nN); nLat[j] = c.lat[i]; nLon[j] = c.lon[i]; nodeIndex.set(c.ids[i], j); }
+        const id = c.ids[i]; // 0 = punkt geometrii jednej drogi (kafel z repozytorium), nigdy nie scalany
+        let j = id ? nodeIndex.get(id) : undefined;
+        if (j === undefined) { j = nN++; nLat = cap(nLat, nN); nLon = cap(nLon, nN); nLat[j] = c.lat[i]; nLon[j] = c.lon[i]; if (id) nodeIndex.set(id, j); }
         return map[i] = j;
       };
       for (let w = 0; w < c.wid.length; w++) {
@@ -770,7 +771,99 @@
         'way[highway~"^(footway|path|pedestrian|bridleway)$"][bicycle~"^(yes|designated|permissive)$"];);';
     return head + body + 'out body qt;>;out skel qt;';
   };
+  // to samo co overpassQuery, dla gotowych danych: do której warstwy trafia droga ('R', 'P' albo null)
+  const R_HW = /^(trunk|primary|secondary|tertiary|unclassified|residential|living_street|road|busway|cycleway|track)(_link)?$/;
+  const layerOf = t => {
+    const hw = t.highway, bike = /^(yes|designated|permissive)$/.test(t.bicycle || '');
+    if (!hw) return null;
+    if (R_HW.test(hw)) return 'R';
+    if (hw === 'service') return /^(parking_aisle|driveway|drive-through|emergency_access)$/.test(t.service || '') ? null : 'R';
+    if (/^(footway|path|pedestrian|bridleway)$/.test(hw)) return bike ? 'R' : 'P';
+    return hw === 'steps' && !bike ? 'P' : null;
+  };
 
-  const TR = { dist, move, CLS, CLS_PL, SURF_PL, pack, baseFactor, shownSurf, parseOverpass, createGraph, vkey, TZ, tileBox, tilesFor, overpassQuery, MPD, RAD };
+  // ── zwarty zapis kafla (gotowe dane z repozytorium): węzły i drogi posortowane po id, różnice jako varinty ──
+  // Liczby do ~2^53 (id węzłów OSM przekraczają 2^32), więc bez operatorów bitowych.
+  const MAGIC = [84, 82, 66, 1]; // "TRB" + wersja 1
+
+  // Odchudzenie kafla przed zapisem: punkt, którego używa tylko jedna droga i który leży w kaflu, nie może być
+  // skrzyżowaniem z drogą z innego kafla (taka droga też dotyka kafla, więc byłaby tu) — nie potrzebuje numeru (id 0).
+  // Takie punkty leżące prawie na prostej (≤ tol m) wypadają.
+  const thinCompact = (c, box, tol = 1.5) => {
+    const nn = c.ids.length, nw = c.wid.length, refs = new Uint16Array(nn);
+    for (let w = 0; w < nw; w++) for (let r = c.wstart[w]; r < c.wstart[w + 1]; r++) if (refs[c.wrefs[r]] < 65535) refs[c.wrefs[r]]++;
+    const inside = i => c.lat[i] > box[0] && c.lat[i] < box[2] && c.lon[i] > box[1] && c.lon[i] < box[3];
+    const keepId = i => refs[i] > 1 || !inside(i);
+    const off = (i, a, b) => { // odległość punktu i od odcinka a–b w metrach
+      const k = Math.cos(c.lat[i] * RAD) * MPD;
+      const ax = c.lon[a] * k, ay = c.lat[a] * MPD, bx = c.lon[b] * k - ax, by = c.lat[b] * MPD - ay, px = c.lon[i] * k - ax, py = c.lat[i] * MPD - ay;
+      const l = bx * bx + by * by, t = l ? Math.max(0, Math.min(1, (px * bx + py * by) / l)) : 0;
+      return Math.hypot(px - t * bx, py - t * by);
+    };
+    const wrefs = [], wstart = [0], used = new Uint8Array(nn);
+    for (let w = 0; w < nw; w++) {
+      const s = c.wstart[w], e = c.wstart[w + 1], keep = new Uint8Array(e - s);
+      keep[0] = keep[e - s - 1] = 1;
+      for (let r = s; r < e; r++) if (keepId(c.wrefs[r])) keep[r - s] = 1;
+      // Douglas–Peucker między kolejnymi punktami stałymi
+      const dp = (a, b) => {
+        let m = -1, md = tol;
+        for (let r = a + 1; r < b; r++) { const d = off(c.wrefs[s + r], c.wrefs[s + a], c.wrefs[s + b]); if (d > md) { md = d; m = r; } }
+        if (m >= 0) { keep[m] = 1; dp(a, m); dp(m, b); }
+      };
+      let a = 0;
+      for (let r = 1; r < e - s; r++) if (keep[r]) { if (r > a + 1) dp(a, r); a = r; }
+      for (let r = s; r < e; r++) if (keep[r - s]) { wrefs.push(c.wrefs[r]); used[c.wrefs[r]] = 1; }
+      wstart.push(wrefs.length);
+    }
+    const map = new Int32Array(nn).fill(-1), ids = [], lat = [], lon = [];
+    for (let i = 0; i < nn; i++) if (used[i]) { map[i] = ids.length; ids.push(keepId(i) ? c.ids[i] : 0); lat.push(c.lat[i]); lon.push(c.lon[i]); }
+    return { ids: Float64Array.from(ids), lat: Float64Array.from(lat), lon: Float64Array.from(lon), wid: Float64Array.from(c.wid), wattr: Int32Array.from(c.wattr),
+      wstart: Uint32Array.from(wstart), wrefs: Uint32Array.from(wrefs, i => map[i]) };
+  };
+  const encodeCompact = c => {
+    let buf = new Uint8Array(1 << 16), n = 0;
+    const room = k => { if (n + k > buf.length) { const b = new Uint8Array(Math.max(buf.length * 2, n + k)); b.set(buf); buf = b; } };
+    const uv = v => { room(10); while (v >= 128) { buf[n++] = (v % 128) + 128; v = Math.floor(v / 128); } buf[n++] = v; };
+    const sv = v => uv(v >= 0 ? v * 2 : -v * 2 - 1);
+    const nn = c.ids.length, nw = c.wid.length, nr = c.wrefs.length;
+    // drogi po id, węzły w kolejności pierwszego wystąpienia na drogach — sąsiednie węzły leżą obok siebie,
+    // więc różnice współrzędnych i numerów są małe; węzły bez drogi na końcu
+    const wOrd = Array.from({ length: nw }, (_, i) => i).sort((a, b) => c.wid[a] - c.wid[b]);
+    const nNew = new Int32Array(nn).fill(-1), nOrd = [];
+    for (const o of wOrd) for (let r = c.wstart[o]; r < c.wstart[o + 1]; r++) { const k = c.wrefs[r]; if (nNew[k] < 0) { nNew[k] = nOrd.length; nOrd.push(k); } }
+    room(4); MAGIC.forEach(b => { buf[n++] = b; });
+    uv(nOrd.length); uv(nw); uv(nr);
+    // id 0 = punkt geometrii tylko tej jednej drogi (zob. thinCompact): zapisany jednym bajtem
+    let p = 0; for (const o of nOrd) { if (!c.ids[o]) uv(0); else { const d = c.ids[o] - p; uv((d >= 0 ? d * 2 : -d * 2 - 1) + 1); p = c.ids[o]; } }
+    p = 0; for (const o of nOrd) { const q = Math.round(c.lat[o] * 1e6); sv(q - p); p = q; }
+    p = 0; for (const o of nOrd) { const q = Math.round(c.lon[o] * 1e6); sv(q - p); p = q; }
+    p = 0; for (const o of wOrd) { uv(c.wid[o] - p); p = c.wid[o]; }
+    for (const o of wOrd) uv(c.wattr[o]);
+    for (const o of wOrd) uv(c.wstart[o + 1] - c.wstart[o]);
+    p = -1; for (const o of wOrd) for (let r = c.wstart[o]; r < c.wstart[o + 1]; r++) { const q = nNew[c.wrefs[r]]; sv(q - p - 1); p = q; }
+    return buf.slice(0, n);
+  };
+  const decodeCompact = bytes => {
+    const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    let n = 4;
+    for (let i = 0; i < 4; i++) if (b[i] !== MAGIC[i]) throw new Error('nieznany format kafla');
+    const uv = () => { let v = 0, m = 1, x; do { x = b[n++]; v += (x & 127) * m; m *= 128; } while (x >= 128); return v; };
+    const sv = () => { const z = uv(); return z % 2 ? -(z + 1) / 2 : z / 2; };
+    const nn = uv(), nw = uv(), nr = uv();
+    const ids = new Float64Array(nn), lat = new Float64Array(nn), lon = new Float64Array(nn);
+    let p = 0; for (let i = 0; i < nn; i++) { const z = uv(); if (z) { p += (z - 1) % 2 ? -z / 2 : (z - 1) / 2; ids[i] = p; } }
+    p = 0; for (let i = 0; i < nn; i++) lat[i] = (p += sv()) / 1e6;
+    p = 0; for (let i = 0; i < nn; i++) lon[i] = (p += sv()) / 1e6;
+    const wid = new Float64Array(nw), wattr = new Int32Array(nw), wstart = new Uint32Array(nw + 1), wrefs = new Uint32Array(nr);
+    p = 0; for (let i = 0; i < nw; i++) wid[i] = p += uv();
+    for (let i = 0; i < nw; i++) wattr[i] = uv();
+    for (let i = 0; i < nw; i++) wstart[i + 1] = wstart[i] + uv();
+    p = -1; for (let r = 0; r < nr; r++) wrefs[r] = p += sv() + 1;
+    if (n !== b.length || wstart[nw] !== nr) throw new Error('uszkodzony kafel');
+    return { ids, lat, lon, wid, wattr, wstart, wrefs };
+  };
+
+  const TR = { dist, move, CLS, CLS_PL, SURF_PL, pack, baseFactor, shownSurf, parseOverpass, createGraph, vkey, TZ, tileBox, tilesFor, tileX, tileY, overpassQuery, layerOf, thinCompact, encodeCompact, decodeCompact, MPD, RAD };
   if (typeof module !== 'undefined' && module.exports) module.exports = TR; else root.TR = TR;
 })(typeof self !== 'undefined' ? self : this);

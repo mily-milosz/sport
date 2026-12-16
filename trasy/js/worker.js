@@ -9,30 +9,77 @@ importScripts('idb.js', 'core.js');
   const mem = { R: new Set(), P: new Set() }, inflight = new Map();
   let needP = false, turn = 0;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const fetchT = async (url, ms, init) => {
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
+    try { return await fetch(url, Object.assign({ signal: ac.signal }, init)); } finally { clearTimeout(t); }
+  };
+  const EMPTY = () => ({ ids: new Float64Array(0), lat: new Float64Array(0), lon: new Float64Array(0), wid: new Float64Array(0), wattr: new Int32Array(0), wstart: new Uint32Array(1), wrefs: new Uint32Array(0) });
 
-  // Publiczne serwery Overpass bywają przeciążone (502 / 429 / zerwane połączenie) — wtedy cierpliwie ponawiam,
-  // na zmianę na obu, z rosnącą przerwą. Raz pobrany kafel zostaje w IndexedDB, więc to koszt jednorazowy.
+  // ── gotowa mapa dróg z repozytorium (gałąź osm-data, buduje ją GitHub Action z danych Geofabrik) ──
+  // Strona na <konto>.github.io/<repo>/ czyta z tego samego repozytorium; poza GitHub Pages — z repozytorium autora.
+  const REPO = (() => {
+    const m = /^([\w-]+)\.github\.io$/i.exec(self.location.hostname), seg = self.location.pathname.split('/')[1];
+    return m && seg && seg !== 'trasy' ? `${m[1]}/${seg}` : 'mily-milosz/sport';
+  })();
+  const DATA = `https://raw.githubusercontent.com/${REPO}/osm-data/`;
+  let indexP = null;
+  const getIndex = () => indexP || (indexP = (async () => {
+    const prep = i => ({ built: i.built, full: new Set(i.full), R: new Set(i.R), P: new Set(i.P) });
+    let cached = null;
+    try { cached = await IDB.get('kv', 'osm.index'); } catch (e) {}
+    if (cached && Date.now() - cached.t < 6 * 36e5) return prep(cached.idx);
+    try {
+      const r = await fetchT(DATA + 'index.json', 15000);
+      if (!r.ok) throw new Error(r.status);
+      const idx = await r.json();
+      if (!idx || idx.v !== 1 || idx.z !== TR.TZ) throw new Error('format');
+      IDB.put('kv', 'osm.index', { t: Date.now(), idx }).catch(() => {});
+      return prep(idx);
+    } catch (e) {
+      if (cached) return prep(cached.idx);
+      setTimeout(() => { indexP = null; }, 60000); // spróbuj znowu za minutę
+      return null;
+    }
+  })());
+  const fetchStatic = async (layer, x, y) => {
+    const r = await fetchT(`${DATA}${layer}/${x}/${y}.bin`, 45000);
+    if (!r.ok) throw new Error('gotowa mapa niedostępna (' + r.status + ')');
+    const buf = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    return TR.decodeCompact(new Uint8Array(buf));
+  };
+
+  // ── Overpass: tylko poza gotową mapą (inne kraje, pas przy granicy) ──
+  // Publiczne serwery bywają przeciążone (502 / 429 / zerwane połączenie) — wtedy cierpliwie ponawiam,
+  // na zmianę na obu, z rosnącą przerwą. Najwyżej 2 zapytania naraz (tyle Overpass daje jednemu adresowi).
   const WAIT = [1500, 3000, 6000, 10000, 15000, 20000, 20000];
-  const fetchOverpass = async (layer, box, note) => {
+  let slots = 2;
+  const queue = [];
+  const slot = async () => { if (slots > 0) { slots--; return; } await new Promise(r => queue.push(r)); };
+  const release = () => { const r = queue.shift(); if (r) r(); else slots++; };
+  const fetchOverpass = async (layer, box, note, tries = WAIT.length) => {
     const body = 'data=' + encodeURIComponent(TR.overpassQuery(layer, box));
     let last = null;
-    for (let i = 0; i <= WAIT.length; i++) {
-      const url = MIRRORS[(turn++) % MIRRORS.length];
-      try {
-        const res = await fetch(url, { method: 'POST', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
-        if (!res.ok) throw new Error('serwer zajęty (' + res.status + ')');
-        const text = await res.text();
-        if (text[0] !== '{') throw new Error('serwer chwilowo nie działa');
-        const json = JSON.parse(text);
-        if (!Array.isArray(json.elements) || /error|timed out/i.test(json.remark || '')) throw new Error(json.remark || 'pusta odpowiedź');
-        return TR.parseOverpass(json);
-      } catch (e) {
-        last = e;
-        if (i < WAIT.length) { if (i >= 1 && note) note(true); await sleep(i % MIRRORS.length === MIRRORS.length - 1 ? WAIT[i] : 400); }
+    await slot();
+    try {
+      for (let i = 0; i <= tries; i++) {
+        const url = MIRRORS[(turn++) % MIRRORS.length];
+        try {
+          const res = await fetchT(url, 100000, { method: 'POST', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+          if (!res.ok) throw new Error('serwer zajęty (' + res.status + ')');
+          const text = await res.text();
+          if (text[0] !== '{') throw new Error('serwer chwilowo nie działa');
+          const json = JSON.parse(text);
+          if (!Array.isArray(json.elements) || /error|timed out/i.test(json.remark || '')) throw new Error(json.remark || 'pusta odpowiedź');
+          return TR.parseOverpass(json);
+        } catch (e) {
+          last = e.name === 'AbortError' ? new Error('serwer nie odpowiada') : e;
+          if (i < tries) { if (note) note(true); await sleep(i % MIRRORS.length === MIRRORS.length - 1 ? WAIT[i] : 400); }
+        }
       }
-    }
+    } finally { release(); }
     throw new Error('Serwery OpenStreetMap są teraz przeciążone i nie oddały mapy dróg (' + (last && last.message || 'sieć') + '). Spróbuj za chwilę — to, co już pobrane, zostaje w pamięci.');
   };
+
   const loadTile = (layer, x, y, note) => {
     const key = `${layer}/${TR.TZ}/${x}/${y}`;
     if (mem[layer].has(key)) return null;
@@ -41,13 +88,21 @@ importScripts('idb.js', 'core.js');
       let c = null;
       try { c = await IDB.get('osm', key); } catch (e) {}
       if (c && c.v !== CV) c = null;
-      if (!c || Date.now() - c.t > TTL) {
-        try {
-          const fresh = await fetchOverpass(layer, TR.tileBox(x, y), note);
-          fresh.v = CV; fresh.t = Date.now();
-          IDB.put('osm', key, fresh).catch(() => {});
-          c = fresh;
-        } catch (e) { if (!c) throw e; } // stare dane są lepsze niż żadne
+      const idx = await getIndex(), k = `${x}/${y}`;
+      const full = !!idx && idx.full.has(k), has = !!idx && idx[layer].has(k);
+      const save = d => { IDB.put('osm', key, d).catch(() => {}); return d; };
+      const fromStatic = async () => save(Object.assign(has ? await fetchStatic(layer, x, y) : EMPTY(), { v: CV, t: Date.now(), src: 'static', built: idx.built }));
+      const fromOverpass = async tries => save(Object.assign(await fetchOverpass(layer, TR.tileBox(x, y), note, tries), { v: CV, t: Date.now(), src: 'overpass' }));
+      const fresh = c && (c.src === 'static' ? !idx || c.built === idx.built : Date.now() - c.t <= TTL);
+      if (!fresh) {
+        if (full) {
+          try { c = await fromStatic(); } catch (e) { if (!c) c = await fromOverpass(); }
+        } else {
+          // pas przy granicy gotowej mapy: Overpass ma całość, gotowy kafel tylko polską część — jest planem B
+          try { c = await fromOverpass(has ? 3 : WAIT.length); } catch (e) {
+            if (!c) { if (has) c = await fromStatic(); else throw e; } // stare dane są lepsze niż żadne
+          }
+        }
       }
       G.addCompact(c);
       mem[layer].add(key);
@@ -55,7 +110,7 @@ importScripts('idb.js', 'core.js');
     inflight.set(key, p);
     return p;
   };
-  // dociągnij brakujące kafle; najwyżej 2 zapytania naraz
+  // dociągnij brakujące kafle; gotowe po 6 naraz (Overpass i tak ma własny limit 2)
   const ensureTiles = async (tiles, progress) => {
     const jobs = [];
     for (const [x, y] of tiles) for (const layer of needP ? ['R', 'P'] : ['R']) if (!mem[layer].has(`${layer}/${TR.TZ}/${x}/${y}`)) jobs.push([layer, x, y]);
@@ -65,7 +120,7 @@ importScripts('idb.js', 'core.js');
     const tell = () => progress && progress({ what: 'map', done, total: jobs.length, slow });
     const one = async () => { while (next < jobs.length && !fail) { const j = jobs[next++]; try { await loadTile(j[0], j[1], j[2], () => { slow = true; tell(); }); } catch (e) { fail = e; } done++; tell(); } };
     tell();
-    await Promise.all([one(), one()]); // Overpass daje jednemu adresowi dwa równoległe zapytania
+    await Promise.all([one(), one(), one(), one(), one(), one()]);
     if (fail) throw fail;
   };
   const ensure = (box, progress) => ensureTiles(TR.tilesFor(box), progress);
@@ -120,7 +175,7 @@ importScripts('idb.js', 'core.js');
     },
     async style(q, progress) { await ensureTiles(q.tiles, progress); return G.style(q.grp); },
     stats() { return Object.assign(G.stats(), { tiles: mem.R.size + mem.P.size }); },
-    async forget() { await IDB.clear('osm'); return true; }
+    async forget() { await IDB.clear('osm'); await IDB.del('kv', 'osm.index').catch(() => {}); indexP = null; return true; }
   };
 
   const buffers = r => {

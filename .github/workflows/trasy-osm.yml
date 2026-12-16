@@ -1,0 +1,74 @@
+# Trasy — gotowa mapa dróg z OpenStreetMap.
+# Raz w miesiącu (albo ręcznie: Actions → „Trasy: mapa dróg" → Run workflow) pobiera wycinek OSM z download.geofabrik.de,
+# buduje z niego kafle (trasy/tools/build-tiles.js) i publikuje je na osobnej gałęzi osm-data (zawsze jeden commit,
+# bez historii). Strona /trasy/ czyta je z raw.githubusercontent.com zamiast pytać przeciążone serwery Overpass.
+name: 'Trasy: mapa dróg'
+
+on:
+  workflow_dispatch:
+    inputs:
+      regions:
+        description: 'Regiony z download.geofabrik.de, oddzielone spacją (np. europe/poland albo europe/poland/mazowieckie europe/germany/sachsen)'
+        default: 'europe/poland'
+        required: true
+  schedule:
+    - cron: '23 2 3 * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: trasy-osm
+  cancel-in-progress: false
+
+jobs:
+  tiles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      REGIONS: ${{ inputs.regions || 'europe/poland' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Narzędzia
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+
+      - name: Pobierz OSM i zostaw same drogi
+        run: |
+          set -euo pipefail
+          mkdir -p work
+          for r in $REGIONS; do
+            [[ "$r" =~ ^[a-z0-9_/-]+$ ]] || { echo "zła nazwa regionu: $r"; exit 1; }
+            n="${r//\//-}"
+            curl -fsSL --retry 5 --retry-delay 20 -o "work/$n.osm.pbf" "https://download.geofabrik.de/$r-latest.osm.pbf"
+            curl -fsSL --retry 5 --retry-delay 20 -o "work/$n.poly" "https://download.geofabrik.de/$r.poly"
+            osmium tags-filter "work/$n.osm.pbf" w/highway -o "work/$n.hw.pbf" --overwrite
+            rm "work/$n.osm.pbf"
+          done
+          osmium merge work/*.hw.pbf -o work/all.pbf --overwrite
+          ls -la work
+
+      - name: Zbuduj kafle
+        run: |
+          set -euo pipefail
+          osmium add-locations-to-ways work/all.pbf -f opl,add_metadata=false -o - \
+            | node --max-old-space-size=6144 trasy/tools/build-tiles.js tiles work/*.poly
+          du -sh tiles
+
+      - name: Opublikuj na gałęzi osm-data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd tiles
+          printf '%s\n' '# Mapa dróg dla /trasy/' '' "Zbudowane automatycznie z OpenStreetMap ($REGIONS, download.geofabrik.de)." \
+            'Dane © autorzy OpenStreetMap, licencja ODbL: https://www.openstreetmap.org/copyright' > README.md
+          git init -q -b osm-data
+          git add -A
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "Mapa dróg OSM: $REGIONS ($(date -u +%F))"
+          git push -f -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" osm-data

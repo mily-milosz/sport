@@ -120,4 +120,33 @@ t('styl: przejechane vs dostępne', () => {
   const s = G.style(0);
   near(s.ridden, 2900, 150, 'przejechane'); assert(s.rc[4] > 2500, 'głównie powiatowa');
 });
+t('gotowe kafle: warstwa, zapis, odczyt, te same trasy w dwóch kawałkach', () => {
+  assert.strictEqual(TR.layerOf({ highway: 'residential' }), 'R');
+  assert.strictEqual(TR.layerOf({ highway: 'service', service: 'parking_aisle' }), null);
+  assert.strictEqual(TR.layerOf({ highway: 'footway' }), 'P');
+  assert.strictEqual(TR.layerOf({ highway: 'path', bicycle: 'designated' }), 'R');
+  assert.strictEqual(TR.layerOf({ highway: 'steps' }), 'P');
+  assert.strictEqual(TR.layerOf({ highway: 'motorway' }), null);
+  // siatka z dodatkowymi punktami na prostych (do wycięcia) i podział na dwa „kafle" w połowie miasta
+  const full = TR.parseOverpass(C), mid = C.at(15, 0).lat;
+  const half = south => {
+    const w = C.elements.filter(e => e.type === 'way' && e.nodes.some(id => { const n = C.elements.find(x => x.type === 'node' && x.id === id); return south ? n.lat <= mid : n.lat >= mid; }));
+    const need = new Set(w.flatMap(e => e.nodes));
+    return TR.parseOverpass({ elements: C.elements.filter(e => e.type === 'node' && need.has(e.id)).concat(w) });
+  };
+  const a = C.at(0, 0), b = C.at(30, 30);
+  const box = [a.lat, a.lon, b.lat, b.lon], boxS = [a.lat, a.lon, mid, b.lon], boxN = [mid, a.lon, b.lat, b.lon];
+  const thin = TR.thinCompact(full, box);
+  const rt = TR.decodeCompact(TR.encodeCompact(thin));
+  assert.strictEqual(rt.wid.length, full.wid.length);
+  near(rt.lat[5], thin.lat[5], 1e-6, 'szerokość'); near(rt.lon[5], thin.lon[5], 1e-6, 'długość');
+  const G1 = TR.createGraph(); G1.setProfile(road); G1.addCompact(full);
+  const G2 = TR.createGraph(); G2.setProfile(road);
+  for (const [c, bx] of [[half(true), boxS], [half(false), boxN]]) G2.addCompact(TR.decodeCompact(TR.encodeCompact(TR.thinCompact(c, bx))));
+  for (const [p, q] of [[C.at(2, 3), C.at(27, 25)], [C.at(14, 1), C.at(16, 28)], [C.at(29, 2), C.at(1, 29)]]) {
+    const r1 = G1.route(p, q, {}), r2 = G2.route(p, q, {});
+    assert(r1.ok && r2.ok, 'trasa przez granicę kafli');
+    near(r2.dist, r1.dist, r1.dist * 0.002, 'ta sama długość');
+  }
+});
 console.log(n + ' testów OK');
