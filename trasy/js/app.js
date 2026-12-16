@@ -12,6 +12,7 @@
   const km = (m, d) => (m / 1000).toLocaleString('pl-PL', { minimumFractionDigits: d == null ? 1 : d, maximumFractionDigits: d == null ? 1 : d });
   const pct = v => Math.round(v * 100) + '%';
   const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  const COMPASS16 = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 
   const prefs = Object.assign({ mode: 'road', hardRoad: true, hardRun: false, norep: true, mine: false, nov: 0.5, traffic: 0.5, base: 'osm', heat: true, unr: false,
     color: 'plain', tab: 'route', loopKm: { road: 60, gravel: 40, run: 10 }, loopDir: 'any', zgap: 250, zang: -5 }, read('prefs', {}));
@@ -29,7 +30,7 @@
     if (text && !sticky) toastT = setTimeout(() => { if (!busyN) toastEl.hidden = true; }, warn ? 6000 : 3200);
   };
   const progress = label => p => {
-    if (p.what === 'map') toast(p.done < p.total ? `Pobieram mapę dróg z OpenStreetMap… ${p.done}/${p.total}` : label, false, true);
+    if (p.what === 'map') toast(p.done < p.total ? `Pobieram mapę dróg z OpenStreetMap… ${p.done}/${p.total}` + (p.slow ? ' — serwer jest zajęty, ponawiam, to może potrwać' : '') : label, false, true);
     else toast(`${label} ${Math.round(100 * p.done / p.total)}%`, false, true);
   };
   const busy = async (label, fn) => {
@@ -367,7 +368,7 @@
   let cands = [];
   const showCands = sel => {
     const known = !!Hist.summary(grp());
-    $('l-res').innerHTML = cands.map((c, i) => `<li><button type="button" data-i="${i}" aria-pressed="${i === sel}"><b>${km(c.dist)} km · ${COMPASS[Math.round(c.dir / 45) % 8]}</b><span>${known ? pct(c.fresh) + ' nowych dróg · ' : ''}powtórki ${pct(c.rep)}</span></button></li>`).join('');
+    $('l-res').innerHTML = cands.map((c, i) => `<li><button type="button" data-i="${i}" aria-pressed="${i === sel}"><b>${km(c.dist)} km · ${COMPASS16[Math.round(c.dir / 22.5) % 16]}</b><span>${known ? pct(c.fresh) + ' nowych dróg · ' : ''}powtórki ${pct(c.rep)}</span></button></li>`).join('');
   };
   const applyCand = i => { const c = cands[i]; if (!c) return; setRoute(c.wps, c.legs); showCands(i); fit(); };
   $('l-res').addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) { pushUndo(); applyCand(+b.dataset.i); } });

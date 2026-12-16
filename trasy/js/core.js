@@ -502,15 +502,60 @@
       for (let i = 0; i < surf.length; i++) { const l = dist(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3]); len += l; if (!(surf[i] & 32)) fresh += l; }
       return Object.assign({}, leg, { pts, surf, cls: leg.cls.slice(s0, s1), edges: leg.edges.slice(s0, s1), dist: len, fresh, a: [pts[0], pts[1]], b: [pts[pts.length - 2], pts[pts.length - 1]] });
     };
-    // punkt pośredni na bocznej drodze robi „język": dojazd i powrót tą samą drogą. Cofam punkt do rozwidlenia.
-    const trimSpurs = (wps, legs) => {
+    // Punkt pośredni postawiony z boku robi „kieszeń": trasa zjeżdża do niego z głównej linii i wraca na nią
+    // (tą samą drogą albo sąsiednią). Jeśli dojazd i wyjazd mają wspólny węzeł, wycinam wszystko między nimi.
+    const trimPockets = (wps, legs) => {
       for (let k = 1; k < legs.length; k++) {
-        const A = legs[k - 1], B = legs[k], na = A.pts.length / 2, nb = B.pts.length / 2;
-        let m = 0;
-        while (m + 1 < na - 1 && m + 1 < nb - 1 && Math.abs(A.pts[2 * (na - 2 - m)] - B.pts[2 * (m + 1)]) < 1e-9 && Math.abs(A.pts[2 * (na - 2 - m) + 1] - B.pts[2 * (m + 1) + 1]) < 1e-9) m++;
-        if (!m) continue;
-        legs[k - 1] = sliceLeg(A, 0, na - 1 - m); legs[k] = sliceLeg(B, m, nb - 1);
+        const A = legs[k - 1], B = legs[k], na = A.pts.length / 2, nb = B.pts.length / 2, budget = 0.5 * (A.dist + B.dist);
+        const at = new Map();
+        let back = 0;
+        for (let i = na - 2; i >= 1; i--) { // od końca A wstecz: najwcześniejsze wystąpienie = największe cięcie
+          back += dist(A.pts[2 * i], A.pts[2 * i + 1], A.pts[2 * i + 2], A.pts[2 * i + 3]);
+          if (back > budget) break;
+          at.set(A.pts[2 * i] + ',' + A.pts[2 * i + 1], [i, back]);
+        }
+        let fwd = 0, cut = null;
+        for (let j = 1; j < nb - 1; j++) {
+          fwd += dist(B.pts[2 * j - 2], B.pts[2 * j - 1], B.pts[2 * j], B.pts[2 * j + 1]);
+          const hit = at.get(B.pts[2 * j] + ',' + B.pts[2 * j + 1]);
+          if (hit && hit[1] + fwd <= budget && (!cut || hit[1] + fwd > cut[2])) cut = [hit[0], j, hit[1] + fwd];
+        }
+        if (!cut) continue;
+        legs[k - 1] = sliceLeg(A, 0, cut[0]); legs[k] = sliceLeg(B, cut[1], nb - 1);
         wps[k] = legs[k].a.slice();
+      }
+    };
+
+    const joinLegs = (x, y) => {
+      const cat = (p, q) => { const r = new p.constructor(p.length + q.length); r.set(p); r.set(q, p.length); return r; };
+      const pts = new Float64Array(x.pts.length + y.pts.length - 2);
+      pts.set(x.pts); pts.set(y.pts.subarray(2), x.pts.length);
+      return Object.assign({}, x, { pts, surf: cat(x.surf, y.surf), cls: cat(x.cls, y.cls), edges: cat(x.edges, y.edges), dist: x.dist + y.dist, fresh: x.fresh + y.fresh, b: y.b });
+    };
+    // Czy punkt pośredni naprawdę kształtuje pętlę, czy tylko ściąga trasę w bok? Biorę punkt kawałek przed nim i kawałek
+    // za nim; jeśli da się je połączyć wyraźnie krócej niż przez punkt pośredni, objazd wypada, a punkt siada na skrócie.
+    const relaxWaypoints = (wps, legs, L, o) => {
+      for (let k = 1; k < legs.length; k++) {
+        for (const frac of [0.1, 0.05]) {
+          const A = legs[k - 1], B = legs[k], na = A.pts.length / 2, nb = B.pts.length / 2;
+          const x = Math.min(frac * L, 0.6 * A.dist, 0.6 * B.dist);
+          if (x < 200 || na < 4 || nb < 4) continue;
+          let ia = na - 1, da = 0, ib = 0, db = 0;
+          while (ia > 1 && da < x) { ia--; da += dist(A.pts[2 * ia], A.pts[2 * ia + 1], A.pts[2 * ia + 2], A.pts[2 * ia + 3]); }
+          while (ib < nb - 2 && db < x) { db += dist(B.pts[2 * ib], B.pts[2 * ib + 1], B.pts[2 * ib + 2], B.pts[2 * ib + 3]); ib++; }
+          used.fill(0);
+          legs.forEach((l, j) => { if (j !== k - 1 && j !== k) addUsed(l.edges); });
+          addUsed(A.edges.subarray(0, ia)); addUsed(B.edges.subarray(ib));
+          const sc = route({ lat: A.pts[2 * ia], lon: A.pts[2 * ia + 1] }, { lat: B.pts[2 * ib], lon: B.pts[2 * ib + 1] }, o);
+          if (!sc.ok || sc.dist > 0.6 * (da + db) || sc.pts.length < 4) continue;
+          const ns = sc.pts.length / 2 - 1;
+          let m = 0, half = 0;
+          while (m < ns - 1 && half < sc.dist / 2) { half += dist(sc.pts[2 * m], sc.pts[2 * m + 1], sc.pts[2 * m + 2], sc.pts[2 * m + 3]); m++; }
+          m = Math.max(1, m);
+          legs[k - 1] = joinLegs(sliceLeg(A, 0, ia), sliceLeg(sc, 0, m));
+          legs[k] = joinLegs(sliceLeg(sc, m, ns), sliceLeg(B, ib, nb - 1));
+          wps[k] = legs[k].a.slice();
+        }
       }
     };
 
@@ -525,7 +570,7 @@
         const C = move(S.lat, S.lon, beta, r), wps = [[S.lat, S.lon]];
         for (let k = 1; k <= 3; k++) {
           const p = move(C[0], C[1], beta + 180 + (cw ? 90 : -90) * k, r);
-          const w = pickNear(p[0], p[1], Math.max(250, r * 0.3), wantComp, bit, nov);
+          const w = pickNear(p[0], p[1], Math.max(250, r * 0.22), wantComp, bit, nov);
           if (!w) return null;
           wps.push(w);
         }
@@ -541,34 +586,43 @@
           legs.push(leg); len += leg.dist; fresh += leg.fresh;
           for (let j = 0; j < leg.edges.length; j++) { const w = eW[leg.edges[j]]; cost += eLen[leg.edges[j]] * (Math.max(wF[w], wB[w]) || 1); }
         }
-        trimSpurs(wps, legs);
+        relaxWaypoints(wps, legs, L, o);
+        trimPockets(wps, legs);
         len = 0; fresh = 0; rep = 0;
         const cnt = new Map();
         for (const leg of legs) { len += leg.dist; fresh += leg.fresh; for (let j = 0; j < leg.edges.length; j++) { const e = leg.edges[j]; if (cnt.has(e)) rep += eLen[e]; else cnt.set(e, 1); } }
         if (len < 100) return null;
         const c = { wps, legs, dist: len, fresh: fresh / len, rep: Math.min(1, rep / len), dir: ((beta % 360) + 360) % 360, r, cw };
-        c.score = 2.5 * Math.abs(len - L) / L + 1.5 * c.rep + 0.6 * (cost / len - 1) - (nov > 0 ? 1.2 * nov : 0.2) * c.fresh;
+        c.score = 2.5 * Math.abs(len - L) / L + 1.5 * c.rep + 0.6 * (cost / len - 1) - (0.2 + nov) * c.fresh; // suwak „nowe drogi": od kary za nowe po nagrodę
         return c;
       };
       const dirs = q.dir == null ? [0, 45, 90, 135, 180, 225, 270, 315] : [q.dir - 25, q.dir, q.dir + 25];
       const r0 = L / 7.4;
       let cands = [], done = 0;
-      const total = dirs.length + Math.min(4, dirs.length) * 2;
+      const total = dirs.length + Math.min(4, dirs.length) * 5;
       dirs.forEach((b, i) => { const c = build(b, r0, i % 2 === 0); if (c) cands.push(c); if (onProgress) onProgress(++done, total); });
       cands.sort((x, y) => x.score - y.score);
       cands = cands.slice(0, 4).map(c => {
         let cur = c;
-        for (let it = 0; it < 2; it++) {
-          if (Math.abs(cur.dist - L) / L < 0.04) { done++; continue; }
-          const n = build(cur.dir, cur.r * Math.pow(L / cur.dist, 0.9), cur.cw);
-          if (onProgress) onProgress(++done, total);
-          if (n && n.score < cur.score) cur = n; else if (!n) break;
+        // promień koła dobieram do dystansu: gdy mam próbę za krótką i za długą, celuję między nie; zostaje najlepsza
+        let best = c, lo = null, hi = null;
+        for (let it = 0; it < 5; it++) {
+          if (onProgress) onProgress(Math.min(total, ++done), total);
+          if (Math.abs(cur.dist - L) / L < 0.03) break;
+          if (cur.dist < L) { if (!lo || cur.r > lo.r) lo = cur; } else if (!hi || cur.r < hi.r) hi = cur;
+          let r = cur.r * Math.pow(L / cur.dist, 0.85);
+          if (lo && hi && hi.r > lo.r) { if (hi.r - lo.r < 0.02 * lo.r) break; r = lo.r + (hi.r - lo.r) * Math.max(0.15, Math.min(0.85, (L - lo.dist) / (hi.dist - lo.dist))); }
+          const n = build(cur.dir, r, cur.cw);
+          if (!n) break;
+          cur = n;
+          if (n.score < best.score) best = n;
         }
-        return cur;
+        return best;
       });
       used.fill(0);
       cands.sort((x, y) => x.score - y.score);
-      return cands.slice(0, q.n || 3);
+      const close = cands.filter(c => Math.abs(c.dist - L) / L <= 0.1); // wyraźnie nietrafione długości odpadają, jeśli jest z czego wybierać
+      return (close.length >= 2 ? close : cands).slice(0, q.n || 3);
     };
 
     // zygzak: znajdź równoległe ulice w obszarze i przejdź je wężykiem. Zwraca punkty; trasę liczy routeMany.

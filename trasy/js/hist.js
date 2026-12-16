@@ -238,7 +238,7 @@ window.Hist = (() => {
   const segLayer = (getSegs, color) => new CanvasLayer((ctx, v) => {
     const s = getSegs();
     if (!s || !s.length) return;
-    ctx.strokeStyle = color; ctx.lineWidth = v.zoom >= 15 ? 3 : 2; ctx.lineCap = 'round';
+    ctx.strokeStyle = color; ctx.lineWidth = v.zoom >= 16 ? 3 : v.zoom >= 14 ? 2 : 1.3; ctx.lineCap = 'round';
     ctx.beginPath();
     for (let i = 0; i < s.length; i += 4) {
       ctx.moveTo((s[i + 1] + 180) / 360 * v.scale - v.ox, mercY(s[i]) * v.scale - v.oy);
