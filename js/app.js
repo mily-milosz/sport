@@ -1,4 +1,4 @@
-// Ironroad · widoki i sterowanie: karty (Dziś, Waga, Tydzień, Sezon), puls dnia, nawigacja, ustawienia.
+// Ironroad · widoki i sterowanie: odprawa dnia, karty z danymi (Dzień, Waga, Tydzień, Sezon), nawigacja, ustawienia.
 // Modele liczy ir.js, dane dostarcza store.js; ten plik tylko rysuje.
 (() => {
 const IR = window.IR, Store = window.Store;
@@ -17,11 +17,10 @@ const hm = s => { if (!s) return '0′'; const m = Math.round(s / 60); return m 
 const mmss = s => Math.floor(Math.round(s) / 60) + ':' + String(Math.round(s) % 60).padStart(2, '0');
 const parseD = s => new Date(s + 'T12:00:00Z');
 const hhmm = t => { const h = new Date(t); return String(h.getHours()).padStart(2, '0') + ':' + String(h.getMinutes()).padStart(2, '0'); };
-const PAGES = ['dzis', 'waga', 'tydzien', 'sezon', 'blizniak'];
+const PAGES = ['odprawa', 'dzis', 'waga', 'tydzien', 'sezon', 'blizniak'], HOME = 'odprawa';
 const R = document.documentElement;
-const onePage = () => R.dataset.ui === 'lab'; // Lab: wszystkie sekcje naraz, zakładki przewijają
 let T0 = todayLocal(); // aktualizowane po północy (rollDay)
-let page = 'dzis', vday = T0, wkM = mon(T0);
+let page = HOME, vday = T0, wkM = mon(T0);
 const rows = id => Store.state[id] || null;
 const col = () => ({ swim: 'var(--swim)', bike: 'var(--bike)', run: 'var(--run)', str: 'var(--str)', swimD: 'var(--swimD)', bikeD: 'var(--bikeD)', runD: 'var(--runD)', strD: 'var(--strD)', w: 'var(--ctl)', acc: 'var(--atl)' });
 
@@ -245,7 +244,7 @@ function calcNow() {
   const q = parseFood($('f-in').value), d = edDay || vday;
   if (!q || q.empty || busy) return;
   calc = { d, v: { kcal: q.kcal, carbs: q.w, protein: q.b, fat: q.t } };
-  drawPage(page === 'droga' ? 'droga' : 'dzis');
+  drawPage(page === HOME ? HOME : 'dzis');
 }
 const stMsg = (t, c) => { const e = $('f-st'); e.textContent = t || ''; e.className = 'ir-note' + (c ? ' ir-' + c : ''); };
 function preview() {
@@ -497,201 +496,132 @@ function drawCons(acts, cal) {
   if (k.openGap != null && k.openGap >= 4) kv.push(['Bez treningu od', k.openGap + ' dni', sinceCls]);
   $('p-cons').innerHTML = kv.map(([a, b, c2]) => `<div><span>${a}</span><b class="${c2}">${b}</b></div>`).join('');
 }
-// ══════════════ PULS: cztery odpowiedzi na „jak dziś stoję” + światła na zakładkach ══════════════
-const tile = (id, st, v, s) => { const el = $(id); el.dataset.st = st || ''; el.querySelector('.ir-dot').className = 'ir-dot ' + (st || ''); const b = el.querySelector('.v'); b.classList.remove('ir-skel'); b.innerHTML = v; el.querySelector('.s').textContent = s || ''; };
-const light = (p, st) => { const d = document.querySelector(`#tab-${p} .ir-dot`); if (d) d.className = 'ir-dot ' + (st || ''); };
-function drawPulse(days, acts, cal) {
-  const wk = IR.week(cal, acts, mon(T0), T0), sess = wk.sessions.filter(s => s.date === T0), rd = IR.readiness(days, T0);
-  // trening: najważniejsza sesja, która jeszcze czeka — z tą samą radą co karta Dziś
-  const recentSick = [1, 2, 3].some(k => wk.sick.has(add(T0, -k))) && !wk.sick.has(T0);
-  const adv = adviceFor(sess, rd, recentSick, IR.acwrRun(acts, T0), rd.night.sleep != null && rd.night.sleep < 6 ? rd.night.sleep : null);
-  const open = sess.filter(s => s.e && s.status === 'today' && !s.swappedTo && !s.repaid), done = sess.filter(s => s.status === 'done');
-  const main = open.filter(s => s.disc !== 'str').sort((a, b) => (b.e.tss || 0) - (a.e.tss || 0))[0] || open[0];
-  tile('p-train', main ? adv.cls : done.length ? 'ok' : '',
-    main ? escapeHtml(main.base) : done.length ? 'Zrobione' : wk.sick.has(T0) ? 'Choroba' : 'Wolne',
-    main ? [hm(main.e.secs), main.e.tss ? f0(main.e.tss) + ' TSS' : '', open.length > 1 ? `+${open.length - 1} w planie` : '', done.length ? `${done.length} zrobione` : ''].filter(Boolean).join(' · ') : done.length ? done.map(s => s.base).join(' · ') : C.OFF.has(T0) ? 'podróż / dzień wolny' : 'bez treningu w planie');
-  // jedzenie: ile zostało do celu dnia
-  const P = IR.intakePlan(days, acts, cal, T0), row = days.find(r => r.date === T0) || {}, eaten = row.kcal || 0, left = P.I - eaten;
-  tile('p-food', !eaten ? '' : left < -150 ? 'warn' : Math.abs(left) <= 150 ? 'ok' : '',
-    eaten ? (left >= 0 ? f0(left) + '<small>kcal zostało</small>' : f0(-left) + '<small>kcal ponad cel</small>') : f0(P.I) + '<small>kcal na dziś</small>',
-    eaten ? `zjedzone ${f0(eaten)} z ${f0(P.I)}` : 'brak wpisu jedzenia');
-  // regeneracja: ile sygnałów poza normą
-  const rSt = rd.bad >= 2 ? 'bad' : rd.bad >= 1 || rd.warn >= 1 ? 'warn' : ['hrv', 'rhr', 'sleep'].every(k => rd.st[k] === 'na') ? '' : 'ok';
-  const pick = (a, b) => a != null ? a : b;
-  tile('p-ready', rSt, rSt === 'bad' ? 'Słaba' : rd.bad >= 1 || rd.warn >= 2 ? 'Obniżona' : rd.warn === 1 ? 'Uważnie' : rSt ? 'Dobra' : '—',
-    [pick(rd.night.hrv, rd.hrv7) != null ? 'HRV ' + f0(pick(rd.night.hrv, rd.hrv7)) : '', pick(rd.night.rhr, rd.rhr7) != null ? 'tętno ' + f0(pick(rd.night.rhr, rd.rhr7)) : '', pick(rd.night.sleep, rd.sl7) != null ? 'sen ' + f1(pick(rd.night.sleep, rd.sl7)) + ' h' : ''].filter(Boolean).join(' · ') || 'brak pomiarów');
-  // waga: trend względem ścieżki do celu
-  const wm = IR.weightModel(days, T0), F = wm ? IR.forecast(days, acts, cal, T0, wm) : null, ahead = wm ? wm.now - wm.pathNow : null;
-  const wSt = ahead == null ? '' : ahead <= 0.2 ? 'ok' : ahead <= 0.8 ? 'warn' : 'bad';
-  tile('p-weight', wSt, wm ? f1(wm.now) + '<small>kg</small>' : '—',
-    wm ? (ahead <= 0 ? `${f1(-ahead)} kg przed ścieżką` : `${f1(ahead)} kg za ścieżką`) + (F ? ` · prognoza ${f1(F.mid)}` : '') : 'brak ważeń');
-  // światła zakładek
-  const fitNow = [...days].reverse().find(r => r.ctl != null && r.atl != null), tsb = fitNow ? fitNow.ctl - fitNow.atl : null, acwr = IR.acwrRun(acts, T0);
-  light('dzis', main ? adv.cls : '');
-  light('waga', wSt);
-  light('tydzien', wk.swimWarn || ['swim', 'bike', 'run'].some(k => wk.disc[k].debtT > 300) ? 'warn' : 'ok');
-  light('sezon', (tsb != null && tsb < -30) || (acwr != null && acwr > 1.5) ? 'bad' : acwr != null && acwr > 1.3 ? 'warn' : 'ok');
-}
-
-// ══════════════ DROGA: dzień jako trasa — każdy przystanek to jedno pytanie, jedno zdanie i jeden rysunek ══════════════
-const isRoad = () => R.dataset.ui === 'droga';
-const home = () => isRoad() ? 'droga' : 'dzis';
-const plDni = n => Math.abs(n) === 1 ? 'dzień' : 'dni';
-const plTyg = n => { n = Math.abs(n); return n === 1 ? 'tydzień' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'tygodnie' : 'tygodni'; };
-const longDate = d => new Intl.DateTimeFormat('pl-PL', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(parseD(d));
-const stop = (id, st, h, s) => { const el = $(id); el.dataset.st = st || ''; const hh = el.querySelector('.rd-h'); hh.innerHTML = h; hh.classList.toggle('long', hh.textContent.length > 16); el.querySelector('.rd-s').innerHTML = s || ''; };
-// mały wykres-iskra: seria [{i, v}], opcjonalna linia odniesienia
-function spark(el, pts, base, n) {
-  el.innerHTML = ''; if (pts.length < 2) return;
-  const W = 160, H = 34, svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('preserveAspectRatio', 'none');
-  const x = d3.scaleLinear([0, n - 1], [2, W - 4]), ext = d3.extent(pts, p => p.v), pad = (ext[1] - ext[0]) * 0.2 || 1;
-  const y = d3.scaleLinear([Math.min(ext[0], base != null ? base : ext[0]) - pad, Math.max(ext[1], base != null ? base : ext[1]) + pad], [H - 3, 3]);
-  if (base != null) svg.append('line').attr('x1', 0).attr('x2', W).attr('y1', y(base)).attr('y2', y(base)).style('stroke', 'var(--ref)').style('stroke-dasharray', '2 3').attr('vector-effect', 'non-scaling-stroke');
-  svg.append('path').datum(pts).attr('d', d3.line().x(p => x(p.i)).y(p => y(p.v))).style('fill', 'none').style('stroke', 'var(--fg)').style('stroke-width', 1.8).style('stroke-linejoin', 'round').attr('vector-effect', 'non-scaling-stroke');
-  const last = pts[pts.length - 1];
-  svg.append('circle').attr('cx', x(last.i)).attr('cy', y(last.v)).attr('r', 3).style('fill', 'var(--paint)');
-}
-const vital = (cls, k, v, sub) => `<div class="rd-vit ${cls || ''}"><span>${k}</span><b>${v}</b><em>${sub || ''}</em><div class="sp"></div></div>`;
-
-// pas sezonu: od pierwszego dnia sezonu do startu, przejechane grubą farbą, punkty z konfiguracji jako słupki
-function seasonRoad() {
-  const el = $('rd-season'), W = el.clientWidth || 600, H = 86, narrow = W < 560;
-  el.innerHTML = '';
-  const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', 'Oś sezonu od początku do startu');
-  const a = C.SEASON, b = C.RACE.date, x = d3.scaleUtc([parseD(a), parseD(b)], [6, W - 22]).clamp(true), yR = 30;
-  svg.append('line').attr('x1', x.range()[0]).attr('x2', x.range()[1]).attr('y1', yR).attr('y2', yR).style('stroke', 'var(--axis)').style('stroke-width', 5).style('stroke-dasharray', '14 12');
-  const xt = x(parseD(T0));
-  svg.append('line').attr('x1', x.range()[0]).attr('x2', xt).attr('y1', yR).attr('y2', yR).style('stroke', 'var(--paint)').style('stroke-width', 9);
-  // meta: flaga w szachownicę
-  const fx = x.range()[1]; [0, 1, 2].forEach(i => [0, 1, 2].forEach(j => svg.append('rect').attr('x', fx + i * 6).attr('y', yR - 9 + j * 6).attr('width', 6).attr('height', 6).style('fill', (i + j) % 2 ? 'var(--bg)' : 'var(--fg)').style('stroke', 'var(--fg)').style('stroke-width', .6)));
-  // punkty na trasie; podpisy tylko tam, gdzie się mieszczą
-  let lastEnd = -1e9;
-  const lbl = (xx, t, strong) => { const w = t.length * 6.4 + 10; let x0 = Math.max(0, Math.min(W - w, xx - w / 2)); if (x0 < lastEnd) return false; lastEnd = x0 + w;
-    svg.append('text').attr('x', x0 + w / 2).attr('y', H - 22).attr('text-anchor', 'middle').text(t).style('font-family', 'var(--mono)').style('font-size', '10.5px').style('letter-spacing', '.06em').style('text-transform', 'uppercase').style('fill', strong ? 'var(--fg)' : 'var(--muted)'); return true; };
-  svg.append('circle').attr('cx', xt).attr('cy', yR).attr('r', 9).style('fill', 'var(--bg)').style('stroke', 'var(--fg)').style('stroke-width', 4);
-  lbl(xt, 'dziś ' + dm(T0), true);
-  C.MARKS.filter(k => k.from > T0 && k.from < b && (k.kind === 'goal' || k.kind === 'race')).slice(0, narrow ? 2 : 6).forEach(k => {
-    const xx = x(parseD(k.from));
-    svg.append('line').attr('x1', xx).attr('x2', xx).attr('y1', yR - 12).attr('y2', yR + 12).style('stroke', 'var(--fg)').style('stroke-width', 2);
-    if (k.label) lbl(xx, k.label + ' ' + dm(k.from));
-  });
-  const second = (t, xx, anchor) => svg.append('text').attr('x', xx).attr('y', H - 6).attr('text-anchor', anchor).text(t).style('font-family', 'var(--mono)').style('font-size', '10.5px').style('letter-spacing', '.06em').style('text-transform', 'uppercase').style('fill', 'var(--muted)');
-  second('start sezonu ' + dm(a), 0, 'start'); second('meta ' + dm(b), W, 'end');
-}
-
-function drawTrasa(days, acts, cal) {
-  const c = col(), M = mon(T0), wk = IR.week(cal, acts, M, T0), sess = wk.sessions.filter(s => s.date === T0), rd = IR.readiness(days, T0);
-  const left = diff(T0, C.RACE.date), total = Math.max(1, diff(C.SEASON, C.RACE.date)), gone = Math.max(0, Math.min(total, diff(C.SEASON, T0)));
-  // ── hero ──
-  $('rd-date').textContent = longDate(T0) + (C.DEMO ? ' · demo' : '');
-  $('rd-days').textContent = left > 0 ? left : left === 0 ? 'Dziś' : 'Meta';
-  $('rd-to').textContent = left > 0 ? plDni(left) + ' do startu' : left === 0 ? 'jest start' : 'za tobą';
-  seasonRoad();
-
-  // ── 01 trening ──
-  const recentSick = [1, 2, 3].some(k => wk.sick.has(add(T0, -k))) && !wk.sick.has(T0);
-  const adv = adviceFor(sess, rd, recentSick, IR.acwrRun(acts, T0), rd.night.sleep != null && rd.night.sleep < 6 ? rd.night.sleep : null);
-  const open = sess.filter(s => s.e && s.status === 'today' && !s.swappedTo && !s.repaid), done = sess.filter(s => s.status === 'done');
-  const main = open.filter(s => s.disc !== 'str').sort((a, b) => (b.e.tss || 0) - (a.e.tss || 0))[0] || open[0];
-  const tSt = main ? adv.cls : done.length ? 'ok' : '';
-  stop('rs-train', tSt, main ? escapeHtml(main.base) : done.length ? 'Zrobione' : wk.sick.has(T0) ? 'Choroba' : 'Wolne', escapeHtml(adv.t));
-  const sesRow = (s, when) => { const isDone = s.status === 'done', src = isDone ? s.a : s.e || {};
-    const sub = [when, hm(src.secs), isDone && s.a.dist ? (s.disc === 'swim' ? f0(s.a.dist) + ' m' : f1(s.a.dist / 1000) + ' km') : '', src.tss ? f0(src.tss) + ' TSS' : ''].filter(Boolean).join(' · ');
-    return `<div class="rd-ses ${isDone ? 'done' : s.status === 'today' || s.status === 'planned' ? 'open' : 'gone'}"><i style="background:${(isDone ? c[s.disc + 'D'] : c[s.disc]) || 'var(--muted)'}"></i><div><b>${escapeHtml(s.base || s.name || '')}</b><span>${sub}</span></div><em>${isDone ? (s.sc ? s.sc.pct + '%' : '✓') : ''}</em></div>`; };
-  const todayRows = sess.filter(s => !s.swappedTo && !s.repaid);
-  let rowsT = todayRows.map(s => sesRow(s, ''));
-  if (!open.length) { // nic nie czeka: pokaż, co stoi następne na trasie
-    const nextWk = IR.week(cal, acts, add(M, 7), T0);
-    const nx = [...wk.sessions, ...nextWk.sessions].filter(s => s.e && s.status === 'planned' && s.date > T0 && !s.swappedTo && !s.repaid).sort((a, b) => a.date < b.date ? -1 : 1)[0];
-    if (nx) rowsT.push(sesRow(nx, diff(T0, nx.date) === 1 ? 'jutro' : WDL[IR.dow(nx.date)] + ' ' + dm(nx.date)));
+// ══════════════ ODPRAWA: dwie decyzje dnia, lista wyjątków, cele. Stany „w normie” nie zajmują miejsca. ══════════════
+// Każdy model strony ma tu jedno pytanie kontrolne; odpowiedź „źle” trafia na listę z powodem i odesłaniem do danych,
+// odpowiedź „dobrze” — do jednego wiersza „sprawdzone”. Kolejność listy: bezpieczeństwo → regeneracja → cel wagi → tydzień → obciążenie → dane.
+function checks(days, acts, cal) {
+  const I = [], OK = [], add1 = (st, t, s, go, card, extra) => I.push(Object.assign({ st, t, s, go, card }, extra || {})), ok = (t, go, card) => OK.push({ t, go, card });
+  const M = mon(T0), wk = IR.week(cal, acts, M, T0), rd = IR.readiness(days, T0), yd = add(T0, -1);
+  // 1 · dostępność energii (niedojadanie)
+  const L = IR.lea(days, acts, T0);
+  if (L.level === 'bad') add1('bad', 'Niedojadanie', `Niska dostępność energii${L.poor ? ', słaba regeneracja' : ''}${L.fast ? ', szybki spadek wagi' : ''}. Podnieś jedzenie, żeby średnia EA wróciła do ≥ ${L.eaT} — zwłaszcza węgle wokół długich sesji i akcentów.`, 'waga', 'c-bal');
+  else if (L.level === 'warn') add1('warn', 'Energia blisko progu', L.eaLow ? `Dostępność energii nisko, regeneracja jeszcze w normie. Pilnuj średniej EA ≥ ${L.eaT} w dni z długimi sesjami.` : `EA blisko progu, a regeneracja słabnie. W najbliższe dni treningowe dojedz, żeby średnia EA była ≥ ${L.eaT}.`, 'waga', 'c-bal');
+  else if (L.n7 >= 3) ok('dostępność energii', 'waga', 'c-bal');
+  // 2 · regeneracja
+  const SIG = [['hrv', 'HRV', rd.hrv7, rd.st.hrvBase, v => f0(v) + ' ms'], ['rhr', 'tętno spoczynkowe', rd.rhr7, rd.st.rhrBase, v => f0(v) + ' bpm'], ['sleep', 'sen', rd.sl7, null, v => f1(v) + ' h']];
+  const off = SIG.filter(x => rd.st[x[0]] === 'warn' || rd.st[x[0]] === 'bad');
+  const rSt = rd.bad >= 2 ? 'bad' : off.length ? 'warn' : SIG.every(x => rd.st[x[0]] === 'na') ? '' : 'ok';
+  if (off.length) add1(rSt, rd.bad >= 2 ? 'Regeneracja słaba' : 'Regeneracja obniżona', off.map(([k, n, v7, base, f]) => `${n} ${f(v7)}${base != null ? ' przy bazie ' + f(base) : ' (średnia 7 dni)'}`).join(', ') + '. Rada przy treningu już to uwzględnia.', 'dzis', 'c-today');
+  else if (rSt === 'ok') ok('regeneracja', 'dzis', 'c-today');
+  // 3 · cel wagi: liczy się prognoza na termin, nie stan na dziś
+  const wm = IR.weightModel(days, T0), goalOpen = T0 <= C.GOAL.date, P = IR.intakePlan(days, acts, cal, T0), rb = IR.realBurn(days, acts, T0);
+  const F = wm ? IR.forecast(days, acts, cal, T0, wm) : null, dd = rb.ok ? rb.deficitReal - P.Dstar : null;
+  let wSt = '';
+  if (wm && goalOpen && F) {
+    const miss = F.mid - C.GOAL.kg;
+    if (miss > 0.2) {
+      wSt = F.lo > C.GOAL.kg ? 'bad' : 'warn';
+      const eta = F.rate > 0.02 ? add(T0, Math.ceil((wm.now - C.GOAL.kg) / F.rate * 7)) : null, late = eta ? diff(C.GOAL.date, eta) : null;
+      add1(wSt, 'Cel wagi się oddala', `Przy obecnym tempie (${f2(F.rate)} kg/tydz) ${dm(C.GOAL.date)} będzie ${f1(F.mid)} kg zamiast ${fkg(C.GOAL.kg)}` + (late > 0 ? ` — ${fkg(C.GOAL.kg)} kg wypada ok. ${dm(eta)}, ${late} dni po terminie.` : '.') + ` Żeby zdążyć, trzeba ${f2(wm.need)} kg/tydz` + (dd != null && dd < -100 ? `; realnie tniesz o ${f0(-dd)} kcal/d mniej, niż zakłada plan — trzymaj dzienny cel.` : '.'), 'waga', 'c-weight');
+    } else { wSt = 'ok'; ok('prognoza wagi', 'waga', 'c-weight'); }
   }
-  $('rx-train').innerHTML = rowsT.join('') || '<p class="ir-note">Brak sesji w planie.</p>';
-
-  // ── 02 bufet ──
-  const P = IR.intakePlan(days, acts, cal, T0), row0 = days.find(r => r.date === T0) || {}, row = calc && calc.d === T0 ? Object.assign({}, row0, calc.v) : row0;
-  const eaten = row.kcal || 0, kLeft = P.I - eaten;
-  const fSt = !eaten ? '' : kLeft < -150 ? 'warn' : Math.abs(kLeft) <= 150 ? 'ok' : '';
-  const tP = C.PROT, tF = C.FAT, tC = Math.max(0, (P.I - tP * 4 - tF * 9) / 4), prot = row.protein || 0;
-  stop('rs-food', fSt, eaten ? (kLeft >= 0 ? f0(kLeft) + '<small>kcal zostało</small>' : '+' + f0(-kLeft) + '<small>kcal ponad cel</small>') : f0(P.I) + '<small>kcal na dziś</small>',
-    eaten ? `Zjedzone <b>${f0(eaten)}</b> z ${f0(P.I)} kcal. Białko ${f0(prot)} z ${f0(tP)} g${prot >= tP - 5 ? ' — komplet.' : ` — brakuje <b>${f0(tP - prot)} g</b>.`} Wydatek dnia ≈ ${f0(P.E)} kcal.`
-          : `Jeszcze nic nie wpisane. Cel wynika z wydatku ≈ ${f0(P.E)} kcal i planowanego deficytu ${f0(P.E - P.I)} kcal; białka ${f0(tP)} g.`);
-  const mac = [['Węgle', row.carbs || 0, tC, 4, 'var(--carb)'], ['Białko', prot, tP, 4, 'var(--fg)'], ['Tłuszcz', row.fat || 0, tF, 9, 'var(--fatc)']];
-  const scale = Math.max(P.I, eaten) * 1.06 || 1, macK = sum(mac.map(m => m[1] * m[3]));
-  $('rx-fuel').innerHTML = `<div class="rd-tank" role="img" aria-label="Zjedzone ${f0(eaten)} z ${f0(P.I)} kcal">` +
-    (macK > 0 ? mac.map(m => `<i style="width:${m[1] * m[3] / scale * 100}%;background:${m[4]}"></i>`).join('') : eaten ? `<i style="width:${eaten / scale * 100}%;background:var(--muted)"></i>` : '') +
-    `<u style="left:${P.I / scale * 100}%"></u></div><div class="rd-mac">` + mac.map(m => `<span><i style="background:${m[4]}"></i>${m[0]}<b>${f0(m[1])}</b>/ ${f0(m[2])} g</span>`).join('') + '</div>';
-
-  // ── 03 serwis ──
-  const rSt = rd.bad >= 2 ? 'bad' : rd.bad >= 1 || rd.warn >= 1 ? 'warn' : ['hrv', 'rhr', 'sleep'].every(k => rd.st[k] === 'na') ? '' : 'ok';
-  const SIG = [['hrv', 'HRV', r => r.hrv, v => f0(v) + '<small>ms</small>', rd.hrv7, rd.st.hrvBase, v => f0(v) + ' ms'],
-    ['rhr', 'Tętno spocz.', r => r.rhr, v => f0(v) + '<small>bpm</small>', rd.rhr7, rd.st.rhrBase, v => f0(v) + ' bpm'],
-    ['sleep', 'Sen', r => r.sleep_s ? r.sleep_s / 3600 : null, v => f1(v) + '<small>h</small>', rd.sl7, 7, v => f1(v) + ' h']];
-  const off = SIG.filter(s => rd.st[s[0]] === 'warn' || rd.st[s[0]] === 'bad').map(s => s[1].toLowerCase());
-  stop('rs-ready', rSt, rSt === 'bad' ? 'Słaba' : rd.bad >= 1 || rd.warn >= 2 ? 'Obniżona' : rd.warn === 1 ? 'Uważnie' : rSt ? 'Dobra' : 'Brak danych',
-    !rSt ? 'Brak pomiarów HRV, tętna i snu z ostatnich 7 dni.' : (off.length ? `Poza normą: <b>${off.join(', ')}</b>.` : 'Wszystkie trzy sygnały w normie.') + ' Liczą się średnie z 7 dni wobec bazy z 40 dni' + (rd.night.sleep != null && rd.night.sleep < 6 ? `; ostatnia noc była krótka (<b>${f1(rd.night.sleep)} h</b>).` : '.'));
-  $('rx-ready').innerHTML = SIG.map(([k, n, get, fmt, v7, base, plain]) => { const v = get(row0); return vital(rd.st[k] === 'na' ? '' : rd.st[k], n, v != null ? fmt(v) : v7 != null ? fmt(v7) : '—', v7 != null ? `śr. 7 dni ${plain(v7)}${base != null && k !== 'sleep' ? ' · baza ' + plain(base) : ''}` : 'brak pomiarów'); }).join('');
-  SIG.forEach(([k, n, get, fmt, v7, base], i) => { const pts = []; for (let j = 13; j >= 0; j--) { const r = days.find(q => q.date === add(T0, -j)), v = r ? get(r) : null; if (v != null) pts.push({ i: 13 - j, v }); } spark($('rx-ready').children[i].querySelector('.sp'), pts, base, 14); });
-
-  // ── 04 waga ──
-  const wm = IR.weightModel(days, T0); let wSt = '';
-  if (wm) {
-    wm.F = IR.forecast(days, acts, cal, T0, wm);
-    const ahead = wm.now - wm.pathNow, F = wm.F, goalOpen = T0 <= C.GOAL.date;
-    wSt = ahead <= 0.2 ? 'ok' : ahead <= 0.8 ? 'warn' : 'bad';
-    stop('rs-weight', wSt, f1(wm.now) + '<small>kg</small>',
-      (ahead <= 0 ? `<b>${f1(-ahead)} kg przed ścieżką</b>` : `<b>${f1(ahead)} kg za ścieżką</b>`) + ` do ${fkg(C.GOAL.kg)} kg.` +
-      (wm.rate != null ? ` Tempo ${f2(wm.rate)} kg/tydz przy potrzebnych ${f2(wm.need)}.` : ` Za mało ważeń na tempo (${wm.nW28}/6 w 28 dni).`) +
-      (F && goalOpen ? ` Prognoza na ${dm(C.GOAL.date)}: <b>${f1(F.mid)} kg</b> (${f1(F.lo)}–${f1(F.hi)}).` : ''));
-    const from = add(T0, -56) > add(C.W_START.date, -3) ? add(T0, -56) : add(C.W_START.date, -3);
-    safe(() => weightChart($('rx-weight'), wm, 210, from));
-  } else { stop('rs-weight', '', '—', 'Brak ważeń — pierwszy pomiar w Intervals uruchomi trend i prognozę.'); $('rx-weight').innerHTML = ''; }
-
-  // ── 05 tydzień ──
-  const nDone = sum(ORDER.map(k => wk.disc[k].doneN)), nPlan = sum(ORDER.map(k => wk.disc[k].planN));
-  const debt = ['swim', 'run', 'bike'].filter(k => wk.disc[k].debtT > 300).map(k => `${NAME[k].toLowerCase()} ${hm(wk.disc[k].debtT)}`);
-  const kSt = wk.swimWarn || debt.length ? 'warn' : 'ok';
-  stop('rs-week', kSt, `${nDone}<small>z ${nPlan} sesji</small>`,
-    `Za tobą <b>${hm(wk.tot.doneT)}</b> z ${hm(wk.tot.planT)} i ${f0(wk.tot.doneTss)} z ${f0(wk.tot.planTss)} TSS. ` + (debt.length ? `Do odrobienia: <b>${debt.join(', ')}</b>.` : 'Bez zaległości.') + (wk.swimWarn ? ' Pływanie poniżej dwóch wejść do wody w tym tygodniu.' : ''));
-  const perDay = [0, 1, 2, 3, 4, 5, 6].map(i => { const d = add(M, i); return { d, ss: wk.sessions.filter(s => s.date === d && !s.swappedTo && !s.repaid) }; });
-  const secs = s => (s.status === 'done' ? s.a.secs : s.e && s.e.secs) || 1800, maxDay = Math.max(3600, ...perDay.map(p => sum(p.ss.map(secs))));
-  $('rx-week').innerHTML = perDay.map(p => `<div class="rd-day${p.d === T0 ? ' now' : ''}"><div class="z"></div>` + p.ss.map(s => { const st = s.status === 'done' ? 'done' : s.status === 'today' || s.status === 'planned' ? 'open' : 'miss';
-    return `<div class="b ${st}" style="--c:${(st === 'done' ? c[s.disc + 'D'] : c[s.disc]) || 'var(--muted)'};height:${Math.max(10, Math.round(secs(s) / maxDay * 150))}px" title="${escapeHtml((s.base || s.name || '') + ' · ' + hm(secs(s)) + (st === 'done' ? ' · zrobione' : st === 'open' ? ' · w planie' : ' · nie odbyło się'))}"></div>`; }).join('') + `<div class="d">${WD[IR.dow(p.d)]}</div></div>`).join('');
-
-  // ── 06 forma ──
-  const fitRows = days.filter(r => r.date <= T0 && r.ctl != null && r.atl != null), fit = fitRows[fitRows.length - 1];
-  let mSt = '';
+  if (wSt !== 'bad' && wSt !== 'warn' && dd != null) { if (dd < -100) add1('warn', 'Deficyt mniejszy niż w planie', `Z wagi wychodzi ${f0(rb.deficitReal)} kcal/d, plan zakłada ${f0(P.Dstar)}. Trzymaj dzienny cel jedzenia.`, 'waga', 'c-bal'); else ok('deficyt', 'waga', 'c-bal'); }
+  // 4 · tydzień: dług i pływanie
+  const debt = ['swim', 'run', 'bike'].filter(k => wk.disc[k].debtT > 300).map(k => `${NAME[k].toLowerCase()} ${k === 'swim' && wk.disc.swim.debtM > 50 ? f0(wk.disc.swim.debtM) + ' m' : hm(wk.disc[k].debtT)}`);
+  if (debt.length) add1('warn', 'Dług treningowy', `Do odrobienia do niedzieli, kolejność P → B → R: ${debt.join(' · ')}. Tylko Z1–Z2, najwyżej +10% sesji.`, 'tydzien', 'c-week'); else ok('tydzień bez długu', 'tydzien', 'c-week');
+  if (wk.swimWarn) add1('warn', 'Za mało pływania', `${wk.swimsDone} wykonane + ${wk.swimsLeft} w planie — poniżej dwóch w tygodniu.`, 'tydzien', 'c-wdays');
+  // 5 · obciążenie: świeżość, przyrost biegu, plan na 4 tygodnie, odciążenie, długi bieg
+  const fitRows = days.filter(r => r.date <= T0 && r.ctl != null && r.atl != null), fit = fitRows[fitRows.length - 1], acwr = IR.acwrRun(acts, T0);
+  let lSt = 'ok', form = null;
+  if (fit && fit.ctl - fit.atl < -30) { lSt = 'bad'; add1('bad', 'Przeciążenie', `Bilans świeżości (TSB) ${sgn(fit.ctl - fit.atl, f0)} — poniżej −30. Najbliższe dni łatwo.`, 'sezon', 'c-pmc'); }
+  if (acwr != null && acwr > 1.3) { lSt = acwr > 1.5 ? 'bad' : lSt === 'bad' ? 'bad' : 'warn'; add1(acwr > 1.5 ? 'bad' : 'warn', 'Bieg rośnie za szybko', `ACWR biegu ${f2(acwr)} — ${acwr > 1.5 ? 'powyżej 1,5: skróć najbliższe biegi' : 'powyżej 1,3: bez dokładania kilometrów w tym tygodniu'}.`, 'sezon', 'c-long'); }
+  const lr = IR.longRun(acts, cal, T0), dl = IR.deload(cal, T0), pc = IR.planCheck(cal, T0, 28);
+  let pOk = true;
+  if (lr.stale) { pOk = false; add1('warn', 'Długi bieg stoi', `Brak biegu podtrzymującego progresję od ${lr.lastProg ? dm(lr.lastProg.date) : 'dawna'} (ponad 14 dni). Limit na teraz: ${f1(lr.capNow)} km.`, 'sezon', 'c-long'); }
+  if (dl.since >= 5) { pOk = false; add1('warn', 'Pora na odciążenie', `${dl.since} tyg. od ostatniego odciążenia` + (dl.next ? `, następne w planie od ${dm(dl.next)}` : ', w planie brak') + ' (cel co 4–5).', 'tydzien', 'c-week'); }
+  dl.fake.forEach(f => { pOk = false; add1('warn', 'Odciążenie tylko z nazwy', `Tydzień od ${dm(f.week)} ma tylko ${f0(Math.max(0, f.drop * 100))}% mniej obciążenia niż typowe (${f0(f.tss)} vs ${f0(f.ref)} TSS) — odciążenie to −30–40%.`, 'tydzien', 'c-week'); });
+  if (pc && pc.maxRatio.v > 1.6) { pOk = false; add1('warn', 'Plan za stromy', `ATL/CTL ${f2(pc.maxRatio.v)} w planie na ${dm(pc.maxRatio.date)} — powyżej 1,6, zmęczenie rośnie za szybko względem formy.`, 'sezon', 'c-pmc'); }
+  if (pc && pc.minTsb.v < -30) { pOk = false; add1('warn', 'Plan za głęboki', `TSB ${sgn(pc.minTsb.v, f0)} w planie na ${dm(pc.minTsb.date)} — poniżej −30.`, 'sezon', 'c-pmc'); }
+  if (lSt === 'ok' && fit) ok('obciążenie', 'sezon', 'c-pmc');
+  if (pOk) ok('plan na 4 tygodnie', 'tydzien', 'c-week');
+  // 6 · forma względem ścieżki do startu i ciągłość
   if (fit) {
-    const s0 = fitRows.find(r => r.date >= C.SEASON) || fitRows[0], span = diff(s0.date, C.RACE.date);
-    const pathNow = span > 0 ? s0.ctl + (C.CTL_GOAL - s0.ctl) * diff(s0.date, T0) / span : null;
-    const w7 = fitRows.find(r => r.date === add(fit.date, -7)), ramp = w7 ? fit.ctl - w7.ctl : null, tsb = fit.ctl - fit.atl, acwr = IR.acwrRun(acts, T0);
-    const zone = tsb > 5 ? 'świeży' : tsb >= -10 ? 'neutralnie' : tsb >= -30 ? 'strefa budowania' : 'przeciążenie';
-    mSt = tsb < -30 || (acwr != null && acwr > 1.5) ? 'bad' : acwr != null && acwr > 1.3 ? 'warn' : 'ok';
-    const gap = pathNow != null ? fit.ctl - pathNow : null;
-    stop('rs-form', mSt, `${f0(fit.ctl)}<small>CTL · cel ${C.CTL_GOAL}</small>`,
-      (gap == null ? '' : gap >= -1 ? `<b>Na ścieżce</b> do ${C.CTL_GOAL} na start (${sgn(gap, f0)} pkt).` : `<b>${f0(-gap)} pkt pod ścieżką</b> do ${C.CTL_GOAL} na start.`) +
-      ` Bilans świeżości ${sgn(tsb, f0)} — ${zone}.` + (ramp != null ? ` W tydzień ${sgn(ramp)} pkt.` : ''));
-    $('rx-form').innerHTML = vital(gap == null ? '' : gap >= -1 ? 'ok' : gap >= -6 ? 'warn' : 'bad', 'Forma (CTL)', f0(fit.ctl), pathNow != null ? 'ścieżka ' + f0(pathNow) : '') +
-      vital(tsb < -30 ? 'bad' : 'ok', 'Świeżość (TSB)', sgn(tsb, f0), zone) +
-      vital(acwr == null ? '' : acwr > 1.5 ? 'bad' : acwr > 1.3 ? 'warn' : 'ok', 'ACWR biegu', acwr != null ? f2(acwr) : '—', 'bezpiecznie do 1,3');
-    const tail = fitRows.slice(-42), g = $('rx-form').children;
-    spark(g[0].querySelector('.sp'), tail.map((r, i) => ({ i, v: r.ctl })), null, tail.length);
-    spark(g[1].querySelector('.sp'), tail.map((r, i) => ({ i, v: r.ctl - r.atl })), 0, tail.length);
-  } else { stop('rs-form', '', '—', 'Brak danych o obciążeniu z Intervals.'); $('rx-form').innerHTML = ''; }
-
-  // ── meta ──
-  const nextMark = C.MARKS.filter(k => k.from > T0 && k.from < C.RACE.date && k.label).sort((a, b) => a.from < b.from ? -1 : 1)[0];
-  stop('rs-finish', '', escapeHtml(C.RACE.name),
-    left > 0 ? `${longDate(C.RACE.date)} — za <b>${left} ${plDni(left)}</b>, czyli ${Math.round(left / 7)} ${plTyg(Math.round(left / 7))}. Za tobą ${Math.round(gone / total * 100)}% drogi.` + (nextMark ? ` Najbliższy punkt: <b>${escapeHtml(nextMark.label)}</b>, ${dm(nextMark.from)} (za ${diff(T0, nextMark.from)} ${plDni(diff(T0, nextMark.from))}).` : '')
-      : left === 0 ? 'To dziś. Powodzenia na trasie.' : `Start był ${dm(C.RACE.date)}. Ustaw nowy cel w pliku prywatnym.`);
-
-  // ── zdanie otwierające: światła na trasie ──
-  const L = [['trening', tSt], ['bufet', fSt], ['serwis', rSt], ['waga', wSt], ['tydzień', kSt], ['forma', mSt]];
-  const red = L.filter(x => x[1] === 'bad').map(x => x[0]), yel = L.filter(x => x[1] === 'warn').map(x => x[0]);
-  $('rd-lead').innerHTML = (red.length ? `Czerwone światło: <b>${red.join(', ')}</b>. ` : '') + (yel.length ? `Żółte: <b>${yel.join(', ')}</b>. ` : '') + (!red.length && !yel.length ? '<b>Cała trasa na zielonym.</b> ' : 'Reszta na zielonym. ') +
-    (main ? `Dziś przed tobą: <b>${escapeHtml(main.base)}</b>.` : done.length ? 'Trening dnia zrobiony.' : 'Dziś bez treningu.');
+    const s0 = fitRows.find(r => r.date >= C.SEASON) || fitRows[0], span = diff(s0.date, C.RACE.date), path = span > 0 ? s0.ctl + (C.CTL_GOAL - s0.ctl) * diff(s0.date, T0) / span : null;
+    form = { ctl: fit.ctl, path, gap: path != null ? fit.ctl - path : null };
+    if (form.gap != null && form.gap < -6) add1('warn', 'Forma pod ścieżką', `CTL ${f0(fit.ctl)} przy ścieżce ${f0(path)} do ${C.CTL_GOAL} na start — ${f0(-form.gap)} pkt do nadrobienia.`, 'sezon', 'c-pmc'); else if (form.gap != null) ok('forma', 'sezon', 'c-pmc');
+  }
+  const k = IR.continuity(acts, cal, T0);
+  if (k.openGap != null && k.openGap >= 4) add1(k.openGap >= 7 ? 'bad' : 'warn', 'Przerwa w treningu', `${k.openGap} dni bez treningu.`, 'sezon', 'c-eff');
+  else if (k.pct != null && k.pct < 70) add1('warn', 'Plan realizowany w ' + f0(k.pct) + '%', `Z ostatnich 8 tygodni wykonane ${k.done} z ${k.due} sesji pływania, roweru i biegu.`, 'sezon', 'c-eff');
+  else if (k.pct != null) ok('ciągłość', 'sezon', 'c-eff');
+  // 7 · dane, na których stoją modele: ważenie i jedzenie
+  const lastW = wm ? wm.wi[wm.wi.length - 1].date : null, ageW = lastW ? diff(lastW, T0) : null;
+  if (!wm) add1('warn', 'Brak ważeń', 'Bez ważenia nie ma trendu, prognozy ani celu jedzenia dopasowanego do wagi.', 'waga', 'c-weight');
+  else if (ageW >= 4) add1('warn', 'Brak ważenia od ' + ageW + ' dni', `Ostatnie ${dm(lastW)}. Trend i prognoza stoją na starych danych.`, 'waga', 'c-weight');
+  const fed = d => { const r = days.find(q => q.date === d); return !!(r && r.kcal > 0); }, miss7 = [1, 2, 3, 4, 5, 6, 7].filter(i => !fed(add(T0, -i))).length;
+  if (!fed(yd)) add1('warn', 'Wczoraj bez wpisu jedzenia', (miss7 > 1 ? `Brakuje ${miss7} z ostatnich 7 dni. ` : '') + 'Bez tego bilans energii i realny deficyt są szacowane.', 'dzis', 'c-food', { day: yd, label: 'Uzupełnij' });
+  else if (miss7 >= 3) add1('warn', 'Dziury w jedzeniu', `Brakuje ${miss7} z ostatnich 7 dni — bilans energii i realny deficyt są szacowane.`, 'dzis', 'c-food');
+  else if (wm && ageW < 4) ok('komplet danych', 'waga', 'c-wweeks');
+  I.sort((a, b) => (a.st === 'bad' ? 0 : 1) - (b.st === 'bad' ? 0 : 1)); // sort stabilny: w obrębie koloru zostaje kolejność ważności
+  return { I, OK, wk, rd, wm, F, P, form, wSt, lSt };
 }
-// edytor jedzenia jest jeden: na Drodze stoi przy bufecie, w szczegółach wraca na kartę Jedzenie
-function placeEditor() { const ed = $('f-edit'), to = page === 'droga' ? $('rx-edit') : $('f-slot'); if (ed.parentNode !== to) to.appendChild(ed); }
+
+function drawBrief(days, acts, cal) {
+  const X = checks(days, acts, cal), { wk, rd, wm, F, P } = X;
+  $('o-date').textContent = longDate(T0) + (C.DEMO ? ' · dane demo' : '');
+  // ── decyzja 1: trening ──
+  const sess = wk.sessions.filter(s => s.date === T0), recentSick = [1, 2, 3].some(i => wk.sick.has(add(T0, -i))) && !wk.sick.has(T0);
+  const adv = adviceFor(sess, rd, recentSick, IR.acwrRun(acts, T0), rd.night.sleep != null && rd.night.sleep < 6 ? rd.night.sleep : null);
+  const live = s => s.e && !s.swappedTo && !s.repaid, open = sess.filter(s => live(s) && s.status === 'today'), done = sess.filter(s => s.status === 'done');
+  const main = open.filter(s => s.disc !== 'str').sort((a, b) => (b.e.tss || 0) - (a.e.tss || 0))[0] || open[0];
+  const th = $('o-th'); th.classList.remove('ir-skel');
+  th.innerHTML = main ? escapeHtml(main.base) + `<small>${[hm(main.e.secs), main.e.tss ? f0(main.e.tss) + ' TSS' : ''].filter(Boolean).join(' · ')}</small>` : done.length ? 'Na dziś zrobione' : wk.sick.has(T0) ? 'Choroba — odpoczynek' : 'Dziś bez treningu';
+  const tp = $('o-tp'); tp.className = 'ob-p ' + (main && adv.cls !== 'ok' ? adv.cls : ''); tp.textContent = main || done.length ? adv.t : C.OFF.has(T0) ? 'Podróż / dzień wolny.' : '';
+  const rest = sess.filter(s => s !== main && (s.status === 'done' || (live(s) && s.status === 'today')));
+  $('o-sess').innerHTML = [done.length ? 'Zrobione: ' + done.map(s => `<b>${escapeHtml(s.base)}</b>${s.sc ? ' ' + s.sc.pct + '%' : ''}`).join(' · ') : '',
+    rest.filter(s => s.status !== 'done').length ? 'Poza tym dziś: ' + rest.filter(s => s.status !== 'done').map(s => `<b>${escapeHtml(s.base)}</b> ${hm(s.e.secs)}`).join(' · ') : ''].filter(Boolean).join('<br>');
+  const nextWk = IR.week(cal, acts, add(mon(T0), 7), T0), tm = add(T0, 1);
+  const ahead = [...wk.sessions, ...nextWk.sessions].filter(s => live(s) && s.status === 'planned' && s.date > T0).sort((a, b) => a.date < b.date ? -1 : 1);
+  const nx = ahead.filter(s => s.date === (ahead[0] && ahead[0].date));
+  const nDone = sum(ORDER.map(k => wk.disc[k].doneN)), nPlan = sum(ORDER.map(k => wk.disc[k].planN)), leftT = Math.max(0, wk.tot.planT - wk.tot.doneT);
+  $('o-next').innerHTML = (nx.length ? `${nx[0].date === tm ? 'Jutro' : WDL[IR.dow(nx[0].date)][0].toUpperCase() + WDL[IR.dow(nx[0].date)].slice(1) + ' ' + dm(nx[0].date)}: ` + nx.map(s => `<b>${escapeHtml(s.base)}</b> ${hm(s.e.secs)}${s.key ? ' ★' : ''}`).join(' · ') + '<br>' : '') +
+    `W tym tygodniu ${nDone} z ${nPlan} sesji` + (leftT > 600 ? `, zostało ${hm(leftT)}.` : '.');
+  // ── decyzja 2: jedzenie ──
+  const row0 = days.find(r => r.date === T0) || {}, row = calc && calc.d === T0 ? Object.assign({}, row0, calc.v) : row0, eaten = row.kcal || 0, left = P.I - eaten;
+  const tP = C.PROT, tF = C.FAT, tC = Math.max(0, (P.I - tP * 4 - tF * 9) / 4);
+  const fh = $('o-fh'); fh.classList.remove('ir-skel');
+  fh.innerHTML = !eaten ? `${f0(P.I)} kcal<small>cel na dziś</small>` : left > 150 ? `Zostało ${f0(left)} kcal<small>z ${f0(P.I)}</small>` : left >= -150 ? `Cel domknięty<small>${f0(eaten)} z ${f0(P.I)} kcal</small>` : `${f0(-left)} kcal ponad cel<small>${f0(eaten)} z ${f0(P.I)}</small>`;
+  const rem = [['węgle', tC - (row.carbs || 0)], ['białko', tP - (row.protein || 0)], ['tłuszcz', tF - (row.fat || 0)]];
+  $('o-fp').textContent = !eaten ? `Węgle ${f0(tC)} g · białko ${f0(tP)} g · tłuszcz ${f0(tF)} g. Wydatek dnia ≈ ${f0(P.E)} kcal, planowany deficyt ${f0(P.E - P.I)}.`
+    : left > 150 ? 'Do zjedzenia jeszcze: ' + rem.filter(m => m[1] > 5).map(m => `${m[0]} ${f0(m[1])} g`).join(' · ') + '.'
+    : rem[1][1] > 10 ? `Białka brakuje jeszcze ${f0(rem[1][1])} g.` : '';
+  // ── wyjątki ──
+  const I = X.I, nb = I.filter(i => i.st === 'bad').length, n = $('o-n'); n.textContent = I.length || ''; n.className = nb ? 'bad' : '';
+  $('o-issues').innerHTML = I.length ? I.map((i, ix) => `<li><i class="ir-dot ${i.st}"></i><div><b>${escapeHtml(i.t)}</b><p>${escapeHtml(i.s)}</p></div><button class="ob-go" type="button" data-ix="${ix}">${i.label || 'Dane'} →</button></li>`).join('') : '<li class="ob-clear" style="display:block">Nic. Rób plan.</li>';
+  $('o-ok').innerHTML = X.OK.length ? 'Sprawdzone, w normie: ' + X.OK.map((o, ix) => `<button type="button" data-ok="${ix}">${o.t}</button>`).join(' · ') : '';
+  briefLinks = { I, OK: X.OK };
+  const mk = C.MARKS.filter(m => m.label && m.from > T0 && diff(T0, m.from) <= 14).sort((a, b) => a.from < b.from ? -1 : 1)[0];
+  $('o-ahead').innerHTML = mk ? `Przed tobą: <b>${escapeHtml(mk.label)}</b> — ${dm(mk.from)}${mk.to && mk.to !== mk.from ? '–' + dm(mk.to) : ''}, za ${diff(T0, mk.from)} ${plDni(diff(T0, mk.from))}.` : '';
+  // ── cele: czy zdążę ──
+  const goalOpen = T0 <= C.GOAL.date, left0 = diff(T0, C.RACE.date), G = [];
+  if (goalOpen) G.push([X.wSt, `${fkg(C.GOAL.kg)} kg do ${dm(C.GOAL.date)}`, `${diff(T0, C.GOAL.date)} ${plDni(diff(T0, C.GOAL.date))}`, !wm ? 'brak ważeń' : `dziś ${f1(wm.now)} kg` + (F ? ` → prognoza ${f1(F.mid)} kg (${f1(F.lo)}–${f1(F.hi)})` : ' · za mało danych na prognozę'), 'waga', 'c-weight']);
+  G.push([X.form && X.form.gap != null ? (X.form.gap < -6 ? 'warn' : X.lSt === 'bad' ? 'bad' : 'ok') : '', C.RACE.name, left0 > 0 ? `${dm(C.RACE.date)} · ${left0} ${plDni(left0)}` : dm(C.RACE.date), X.form ? `forma ${f0(X.form.ctl)}` + (X.form.path != null ? `, ścieżka na dziś ${f0(X.form.path)} → ${C.CTL_GOAL} na start` : '') : 'brak danych o formie', 'sezon', 'c-pmc']);
+  $('o-rows').innerHTML = G.map(([st, t, sub, v, go, card]) => `<button class="ob-goal" type="button" data-go="${go}" data-card="${card}"><i class="ir-dot ${st}"></i><b>${escapeHtml(t)}<small>${sub}</small></b><span>${escapeHtml(v)}</span></button>`).join('');
+}
+let briefLinks = { I: [], OK: [] };
+function checksLights(days, acts, cal) { const I = checks(days, acts, cal).I; ['dzis', 'waga', 'tydzien', 'sezon'].forEach(p => { const w = I.filter(i => i.go === p); light(p, w.some(i => i.st === 'bad') ? 'bad' : w.length ? 'warn' : 'ok'); }); }
+const plDni = n => Math.abs(n) === 1 ? 'dzień' : 'dni';
+const longDate = d => { const t = new Intl.DateTimeFormat('pl-PL', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(parseD(d)); return t[0].toUpperCase() + t.slice(1); };
+const light = (p, st) => { const d = document.querySelector(`#tab-${p} .ir-dot`); if (d) d.className = 'ir-dot ' + (st || ''); };
+// odesłanie do danych: strona + karta, która odpowiada na pytanie (krótko podświetlona)
+function goCard(go, card, day) {
+  if (day) vday = day;
+  show(go, true);
+  const el = card && $(card); if (!el) return;
+  setTimeout(() => { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }, 60);
+}
+// edytor jedzenia jest jeden: na odprawie stoi przy decyzji o jedzeniu, na stronie Dzień wraca na kartę Jedzenie
+function placeEditor() { const ed = $('f-edit'), to = page === 'odprawa' ? $('o-edit') : $('f-slot'); if (ed.parentNode !== to) to.appendChild(ed); }
 
 // ══════════════ powłoka: podtytuł, stan danych, baner ══════════════
 function drawShell(s) {
@@ -720,53 +650,43 @@ $('ir-sync').addEventListener('click', () => Store.load(true));
 // ══════════════ rysowanie ══════════════
 const safe = fn => { try { fn(); } catch (e) { console.error(e); } };
 const DRAW = {
-  droga: (days, acts, cal) => { drawFood(days, acts, cal); drawTrasa(days, acts, cal); },
+  odprawa: (days, acts, cal) => { drawFood(days, acts, cal); drawBrief(days, acts, cal); },
   dzis: (days, acts, cal) => { drawToday(days, acts, cal); drawFood(days, acts, cal); },
   waga: (days, acts, cal) => { drawWeight(days, acts, cal); drawWeeks(days); drawBal(days, acts, cal); },
   tydzien: (days, acts, cal) => drawWeek([], acts, cal),
   sezon: (days, acts, cal) => { safe(() => drawPmc(days, cal)); safe(() => drawVol(acts, cal)); safe(() => drawLong(acts, cal)); safe(() => drawCons(acts, cal)); safe(() => drawEff(acts)); }
 };
-const visible = p => onePage() || page === p;
+const visible = p => page === p;
 function drawPage(p) { const s = Store.state; if (s.days && s.acts && s.cal && DRAW[p] && visible(p)) safe(() => DRAW[p](s.days, s.acts, s.cal)); }
 function draw() {
   const s = Store.state;
   safe(() => drawShell(s));
   if (!s.days || !s.acts || !s.cal) return;
-  safe(() => drawPulse(s.days, s.acts, s.cal));
+  if (page !== HOME) safe(() => checksLights(s.days, s.acts, s.cal));
   Object.keys(DRAW).forEach(drawPage);
 }
 
 // ══════════════ nawigacja ══════════════
 const tabs = [...document.querySelectorAll('.ir-tabs button')];
 const mark = p => tabs.forEach(b => b.setAttribute('aria-selected', String(b.dataset.p === p)));
-let spyOff = 0;
 function show(p, scroll) {
-  if (p === 'droga' ? !isRoad() : !PAGES.includes(p)) p = home();
-  if (p === 'droga') vday = T0;
-  page = p; window.IRpage = p; window.IRall = onePage(); mark(p);
-  $('droga').hidden = p !== 'droga'; $('rd-back').hidden = !isRoad() || p === 'droga';
-  PAGES.forEach(id => { $(id).hidden = p === 'droga' || (!onePage() && id !== p); });
+  if (!PAGES.includes(p)) p = HOME;
+  if (p === HOME) vday = T0;
+  page = p; window.IRpage = p; R.dataset.page = p; mark(p);
+  PAGES.forEach(id => { $(id).hidden = id !== p; });
   placeEditor();
-  try { history.replaceState(null, '', location.pathname + location.search + (p === home() ? '' : '#' + p)); } catch (e) {}
+  try { history.replaceState(null, '', location.pathname + location.search + (p === HOME ? '' : '#' + p)); } catch (e) {}
   draw();
   window.dispatchEvent(new CustomEvent('ir-page', { detail: p }));
-  if (onePage()) { if (scroll) { spyOff = Date.now() + 900; $(p).scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
-  else if (scroll) window.scrollTo({ top: 0 });
+  if (scroll) window.scrollTo({ top: 0 });
 }
 tabs.forEach(b => b.addEventListener('click', () => show(b.dataset.p, true)));
-document.querySelectorAll('.ir-pt').forEach(b => b.addEventListener('click', () => show(b.dataset.go, true)));
-// Droga: przystanek → szczegóły → z powrotem w to samo miejsce trasy (działa też przycisk wstecz przeglądarki)
-let roadY = 0, deep = false;
-document.querySelectorAll('.rd-more').forEach(b => b.addEventListener('click', () => { roadY = scrollY; try { history.pushState(null, '', '#' + b.dataset.go); deep = true; } catch (e) {} show(b.dataset.go, true); }));
-$('rd-back').addEventListener('click', () => { if (deep) history.back(); else { show('droga', false); scrollTo(0, roadY); } });
-addEventListener('popstate', () => { deep = false; show(location.hash.slice(1) || home(), false); if (page === 'droga') scrollTo(0, roadY); });
-// Lab: zakładka podąża za przewijaniem
-const spy = new IntersectionObserver(es => {
-  if (!onePage() || Date.now() < spyOff) return;
-  const top = es.filter(e => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-  if (top) { page = top.target.id; window.IRpage = page; mark(page); }
-}, { rootMargin: '-15% 0px -70% 0px' });
-PAGES.forEach(id => spy.observe($(id)));
+$('odprawa').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.ix != null) { const i = briefLinks.I[+b.dataset.ix]; if (i) goCard(i.go, i.card, i.day); }
+  else if (b.dataset.ok != null) { const o = briefLinks.OK[+b.dataset.ok]; if (o) goCard(o.go, o.card); }
+  else if (b.dataset.go) goCard(b.dataset.go, b.dataset.card);
+});
 
 $('f-in').addEventListener('input', preview);
 $('f-in').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); calcNow(); } });
@@ -777,16 +697,13 @@ $('d-next').addEventListener('click', () => { if (vday < add(T0, 7)) { vday = ad
 $('w-prev').addEventListener('click', () => { if (wkM > mon(C.PRE)) { wkM = add(wkM, -7); drawPage('tydzien'); } });
 $('w-next').addEventListener('click', () => { if (wkM < add(mon(T0), 21)) { wkM = add(wkM, 7); drawPage('tydzien'); } });
 
-// ══════════════ wygląd: interfejs i motyw ══════════════
+// ══════════════ wygląd: motyw ══════════════
 const THEME_BG = () => getComputedStyle(R).getPropertyValue('--bg').trim();
 function paintPrefs() {
-  document.querySelectorAll('[data-ui]:not(html)').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.ui === R.dataset.ui)));
   const th = Store.pref('theme') || 'auto';
   document.querySelectorAll('#s-theme button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.theme === th)));
   const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = THEME_BG();
 }
-function setUI(ui) { if (!window.IR_BOOT.UIS.includes(ui)) return; R.dataset.ui = ui; Store.pref('ui', ui); window.IR_BOOT.apply(); paintPrefs(); show(ui === 'droga' ? 'droga' : page, false); }
-document.querySelectorAll('#ir-ui button, #s-ui button').forEach(b => b.addEventListener('click', () => setUI(b.dataset.ui)));
 document.querySelectorAll('#s-theme button').forEach(b => b.addEventListener('click', () => { Store.pref('theme', b.dataset.theme); window.IR_BOOT.apply(); paintPrefs(); draw(); }));
 
 // ══════════════ ustawienia ══════════════
@@ -844,7 +761,6 @@ const rollDay = () => { const t = todayLocal(); if (t !== T0) { if (vday === T0)
 document.addEventListener('visibilitychange', () => { if (!document.hidden) rollDay(); });
 setInterval(() => { if (!document.hidden) rollDay(); }, 10 * 60 * 1000);
 paintPrefs();
-show(location.hash.slice(1) || home(), false);
+show(location.hash.slice(1) || HOME, false);
 Store.load();
-if (onePage() && location.hash.length > 1) setTimeout(() => $(page).scrollIntoView({ block: 'start' }), 300);
 })();
