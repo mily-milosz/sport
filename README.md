@@ -69,3 +69,37 @@ wczytanie w ustawieniach (albo eksport → edycja → import).
 
 Poza Claude nie ma konektora Stravy, więc „Odśwież historię” buduje historię tylko z Intervals (ostatnie 365 dni).
 Dłuższą historię (ze Stravy) wczytuje się z pliku prywatnego (`twin`).
+
+## Trasy — planowanie tras (`/trasy/`)
+
+Druga strona w tym samym repo: mapa do układania tras rowerowych i biegowych. Też statyczna, bez serwera;
+trasy liczy w przeglądarce własny silnik na danych [OpenStreetMap](https://www.openstreetmap.org/copyright).
+
+- **Tryby:** szosa (domyślnie *tylko asfalt* — grunt i szuter są wykluczone, kostka i bruk mocno karane), gravel, bieg.
+- **Trasa:** klikasz punkty, linia idzie drogami; punkty da się przeciągać, klik w linię wstawia nowy.
+  *Nie powtarzaj dróg* sprawia, że powrót idzie inną drogą.
+- **Pętla:** start + dystans + kierunek (albo „gdziekolwiek") → kilka pętli do wyboru, bez powtórek.
+- **Zygzak:** zaznaczasz obszar, trasa przechodzi wężykiem po równoległych ulicach (odstęp i kierunek do ustawienia).
+- **Ślady:** import z Intervals.icu (ten sam klucz API co pulpit) i z plików GPX; mapa cieplna; warstwa dróg,
+  którymi jeszcze nie jechałeś; suwak *Nowe drogi* prowadzi trasy po nieznanym (albo po znanym).
+- **Mój styl:** porównuje drogi, którymi jeździsz, z tymi, które są w okolicy; *Po mojemu* używa tego przy układaniu.
+- **Wynik:** dystans, przewyższenie i profil, czas, udział nowych dróg, pasek nawierzchni; eksport **GPX**, zapis w przeglądarce.
+
+Z czym się łączy (lista jest w nagłówku CSP w `trasy/index.html`): kafle mapy (OpenStreetMap, CyclOSM, zdjęcia Esri),
+Overpass API (sieć dróg, zapamiętywana w IndexedDB na 60 dni), kafle wysokości Terrarium (AWS Open Data),
+wyszukiwarka Photon, Intervals.icu. Ślady, trasy i ustawienia zostają w przeglądarce.
+
+Aktywności, które Intervals ma tylko ze Stravy, nie są dostępne przez API — te trzeba wczytać z plików GPX
+(Strava → *Eksport danych* albo pojedynczo *Eksportuj GPX*).
+
+| Plik | Rola |
+|---|---|
+| `trasy/index.html`, `trasy/css/trasy.css` | strona i style (kolory i motyw z `css/ironroad.css`) |
+| `trasy/js/core.js` | silnik: tagi OSM → profile, graf, A*, pętle, zygzaki, „gdzie już byłem" — czyste funkcje |
+| `trasy/js/worker.js` | worker: pobieranie dróg z Overpass, pamięć podręczna, liczenie tras poza wątkiem strony |
+| `trasy/js/hist.js` | ślady: Intervals, GPX, mapa cieplna |
+| `trasy/js/elev.js` | wysokości i profil |
+| `trasy/js/app.js` | mapa, edycja trasy, panel |
+| `trasy/js/idb.js` | IndexedDB |
+| `trasy/vendor/leaflet/` | Leaflet 1.9.4 (licencja BSD-2, `LICENSE` obok) |
+| `trasy/test/` | testy silnika na sztucznej siatce ulic: `node trasy/test/core.test.js` |

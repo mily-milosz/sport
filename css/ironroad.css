@@ -36,6 +36,7 @@ body{background:var(--bg);color:var(--fg);font-family:var(--sans);-webkit-text-s
 .ir-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .ir-sync{appearance:none;font:inherit;font-size:.74rem;color:var(--muted);background:transparent;border:1px solid var(--hair);border-radius:999px;padding:5px 11px;display:inline-flex;align-items:center;gap:7px;cursor:pointer;white-space:nowrap}
 .ir-sync:hover{color:var(--fg)}
+a.ir-sync{text-decoration:none}
 .ir-sync.busy .ir-dot{animation:irPulse 1s ease-in-out infinite}
 @keyframes irPulse{50%{opacity:.25}}
 .ir-seg{display:inline-flex;padding:2px;gap:2px;border:1px solid var(--hair);border-radius:calc(var(--r-ctl) + 2px);background:var(--panel)}

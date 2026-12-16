@@ -1,0 +1,567 @@
+// Ironroad · Trasy — strona: mapa, edycja trasy, pętle, zygzaki, ślady, eksport GPX.
+// Liczenie tras robi worker (js/worker.js + js/core.js); tu jest tylko stan i rysowanie.
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const { dist, SURF_PL, CLS_PL } = window.TR;
+  const LS = 'ironroad.trasy.';
+  const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(LS + k)); return v == null ? d : v; } catch (e) { return d; } };
+  const write = (k, v) => { try { localStorage.setItem(LS + k, JSON.stringify(v)); } catch (e) {} };
+  const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const km = (m, d) => (m / 1000).toLocaleString('pl-PL', { minimumFractionDigits: d == null ? 1 : d, maximumFractionDigits: d == null ? 1 : d });
+  const pct = v => Math.round(v * 100) + '%';
+  const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+
+  const prefs = Object.assign({ mode: 'road', hardRoad: true, hardRun: false, norep: true, mine: false, nov: 0.5, traffic: 0.5, base: 'osm', heat: true, unr: false,
+    color: 'plain', tab: 'route', loopKm: { road: 60, gravel: 40, run: 10 }, loopDir: 'any', zgap: 250, zang: -5 }, read('prefs', {}));
+  const savePrefs = () => write('prefs', prefs);
+  const styles = read('style', {}); // { 0: wynik analizy dla roweru, 1: dla biegu }
+  const grp = () => prefs.mode === 'run' ? 1 : 0;
+  const hard = () => prefs.mode === 'road' ? prefs.hardRoad : prefs.mode === 'run' ? prefs.hardRun : false;
+
+  // ── komunikaty ──
+  const toastEl = $('toast');
+  let toastT = null, busyN = 0;
+  const toast = (text, warn, sticky) => {
+    clearTimeout(toastT);
+    toastEl.textContent = text; toastEl.hidden = !text; toastEl.classList.toggle('warn', !!warn);
+    if (text && !sticky) toastT = setTimeout(() => { if (!busyN) toastEl.hidden = true; }, warn ? 6000 : 3200);
+  };
+  const progress = label => p => {
+    if (p.what === 'map') toast(p.done < p.total ? `Pobieram mapę dróg z OpenStreetMap… ${p.done}/${p.total}` : label, false, true);
+    else toast(`${label} ${Math.round(100 * p.done / p.total)}%`, false, true);
+  };
+  const busy = async (label, fn) => {
+    busyN++; toast(label, false, true);
+    try { return await fn(progress(label)); }
+    finally { if (!--busyN && !toastEl.classList.contains('warn')) toastEl.hidden = true; }
+  };
+
+  // ── worker ──
+  const worker = new Worker('js/worker.js');
+  const pend = new Map();
+  let rpc = 0;
+  worker.onmessage = e => {
+    const m = e.data, p = pend.get(m.id);
+    if (!p) return;
+    if (m.progress) { if (p.onProgress) p.onProgress(m.progress); return; }
+    pend.delete(m.id);
+    if (m.err) p.rej(new Error(m.err)); else p.res(m.res);
+  };
+  worker.onerror = e => toast('Błąd silnika tras: ' + (e.message || ''), true);
+  const call = (cmd, args, onProgress) => new Promise((res, rej) => { const id = ++rpc; pend.set(id, { res, rej, onProgress }); worker.postMessage({ id, cmd, args }); });
+  const pushProfile = () => {
+    const s = prefs.mine && styles[grp()];
+    return call('profile', { mode: prefs.mode, hard: hard(), traffic: prefs.traffic, mCls: s ? s.mCls : null, mSurf: s ? s.mSurf : null });
+  };
+  const ropts = avoid => ({ nov: prefs.nov, grp: grp(), rep: prefs.norep ? 3 : 0, avoid: prefs.norep ? avoid || [] : [] });
+
+  // ── mapa ──
+  const view = read('view', null), home0 = [52.2297, 21.0122];
+  const map = L.map('map', { zoomControl: false, center: view ? view.c : home0, zoom: view ? view.z : 12, doubleClickZoom: false });
+  window.__trasy = { map, call }; // do podglądu z konsoli i testów
+  L.control.zoom({ position: 'bottomright' }).addTo(map);
+  L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
+  const OSM = '© autorzy <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
+  const BASES = {
+    osm: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: OSM }),
+    cycle: L.tileLayer('https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', { maxZoom: 20, subdomains: 'abc', attribution: OSM + ' · styl <a href="https://www.cyclosm.org" target="_blank" rel="noopener">CyclOSM</a>' }),
+    sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Zdjęcia © Esri, Maxar, Earthstar Geographics · drogi ' + OSM })
+  };
+  let baseNow = null;
+  const setBase = k => {
+    if (!BASES[k]) k = 'osm';
+    if (baseNow) map.removeLayer(baseNow);
+    baseNow = BASES[k].addTo(map); baseNow.bringToBack();
+    prefs.base = k; savePrefs();
+    for (const b of $('layers').querySelectorAll('button[data-v]')) b.setAttribute('aria-pressed', b.dataset.v === k);
+  };
+  $('layers').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) setBase(b.dataset.v); });
+  $('locate').addEventListener('click', () => {
+    if (!navigator.geolocation) return toast('Ta przeglądarka nie podaje lokalizacji', true);
+    navigator.geolocation.getCurrentPosition(p => map.setView([p.coords.latitude, p.coords.longitude], Math.max(map.getZoom(), 14)), () => toast('Nie udało się ustalić lokalizacji', true), { timeout: 8000 });
+  });
+  map.on('moveend', debounce(() => { const c = map.getCenter(); write('view', { c: [+c.lat.toFixed(5), +c.lng.toFixed(5)], z: map.getZoom() }); }, 500));
+
+  // ── ślady: mapa cieplna i nieprzejechane ──
+  let unrSegs = null;
+  const heat = Hist.heatLayer(() => grp() ? [false, true] : [true, false]);
+  const unrLayer = Hist.segLayer(() => unrSegs, 'rgba(0,150,136,.75)');
+  const showHeat = () => { if (prefs.heat && Hist.tracks.length) heat.addTo(map); else map.removeLayer(heat); };
+  const refreshUnr = debounce(async () => {
+    const info = $('unr-info');
+    if (!prefs.unr) { unrSegs = null; map.removeLayer(unrLayer); info.textContent = ''; return; }
+    if (map.getZoom() < 12) { unrSegs = null; unrLayer.addTo(map); unrLayer.redraw(); info.textContent = 'Przybliż mapę, żeby zobaczyć drogi, którymi jeszcze nie jechałeś.'; return; }
+    const b = map.getBounds();
+    try {
+      const r = await busy('Szukam nieprzejechanych dróg…', p => call('unridden', { box: [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()], grp: grp() }, p));
+      if (!prefs.unr) return;
+      unrSegs = r.segs; unrLayer.addTo(map); unrLayer.redraw();
+      info.innerHTML = r.far ? 'Przybliż mapę, żeby zobaczyć drogi, którymi jeszcze nie jechałeś.'
+        : r.total ? `W tym widoku jest <b>${km(r.total, 0)} km</b> dróg dla tego trybu — <b>${pct(1 - r.fresh / r.total)}</b> już znasz, zielone są nowe.` : 'W tym widoku nie ma dróg dla tego trybu.';
+    } catch (e) { toast(e.message, true); }
+  }, 350);
+  map.on('moveend', () => { if (prefs.unr) refreshUnr(); });
+  const syncTracks = debounce(async () => {
+    await call('tracks', Hist.forWorker());
+    heat.redraw(); showHeat(); histInfo();
+    if (prefs.unr) refreshUnr();
+  }, 250);
+
+  // ── trasa ──
+  // wps[i] = { lat, lon } · legs[i] łączy wps[i] z wps[i+1] · free[i] = odcinek po prostej
+  const R = { wps: [], legs: [], free: [], name: '' };
+  const undoStack = [];
+  const Z = { pts: [], closed: false, base: null };
+  const snapshot = () => ({ wps: R.wps.map(w => ({ lat: w.lat, lon: w.lon })), legs: R.legs.slice(), free: R.free.slice() });
+  const restore = s => { R.wps = s.wps.map(w => ({ lat: w.lat, lon: w.lon })); R.legs = s.legs.slice(); R.free = s.free.slice(); };
+  const pushUndo = keepZ => { undoStack.push(snapshot()); if (undoStack.length > 80) undoStack.shift(); if (!keepZ) Z.base = null; };
+  const lineGroup = L.layerGroup().addTo(map), markGroup = L.layerGroup().addTo(map), zigGroup = L.layerGroup().addTo(map);
+  let cursor = null;
+
+  const SURF_COL = ['#aab2bf', '#3d4654', '#7d8794', '#d29a1a', '#d64545', '#b78952', '#9a6a36', '#77502c', '#e0bd4f', '#58a85c', '#8a6f4d'];
+  const lineColor = (s, free) => {
+    if (free) return '#8a94a6';
+    if (prefs.color === 'surf') return SURF_COL[s & 15];
+    if (prefs.color === 'new') return s & 32 ? '#f27a1f' : '#0f9d77';
+    return '#2f6fed';
+  };
+  const legLatLngs = leg => { const a = []; for (let i = 0; i < leg.pts.length; i += 2) a.push([leg.pts[i], leg.pts[i + 1]]); return a; };
+
+  const render = () => {
+    lineGroup.clearLayers(); markGroup.clearLayers();
+    R.legs.forEach((leg, i) => {
+      const a = R.wps[i], b = R.wps[i + 1];
+      if (!leg || leg.pending) { L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { color: '#8a94a6', weight: 3, dashArray: '2 7', interactive: false }).addTo(lineGroup); return; }
+      if (!leg.ok) { L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { color: '#d64545', weight: 3, dashArray: '6 7', interactive: false }).addTo(lineGroup); return; }
+      const ll = legLatLngs(leg);
+      L.polyline(ll, { color: '#fff', weight: 8, opacity: 0.9, interactive: false }).addTo(lineGroup);
+      // kolejne kawałki tej samej barwy jako jedna linia
+      let from = 0, col = lineColor(leg.surf[0], leg.free);
+      for (let s = 1; s <= leg.surf.length; s++) {
+        const c = s < leg.surf.length ? lineColor(leg.surf[s], leg.free) : null;
+        if (c !== col) { L.polyline(ll.slice(from, s + 1), { color: col, weight: 4.5, opacity: 0.95, interactive: false, dashArray: leg.free ? '7 7' : null }).addTo(lineGroup); from = s; col = c; }
+      }
+      L.polyline(ll, { color: '#000', weight: 18, opacity: 0, className: 'tr-hit' }).addTo(lineGroup)
+        .on('click', e => { L.DomEvent.stop(e); if (tabNow() === 'zig' && !Z.closed) return; insertPoint(i, e.latlng); });
+    });
+    const n = R.wps.length;
+    R.wps.forEach((w, k) => {
+      const first = k === 0, last = k === n - 1 && n > 1, closing = last && dist(w.lat, w.lon, R.wps[0].lat, R.wps[0].lon) < 15;
+      if (closing) return; // meta w miejscu startu: jeden znacznik wystarczy
+      const cls = first ? 'start' : last ? 'end' : 'mid', size = first || last ? 22 : 14;
+      const m = L.marker([w.lat, w.lon], { draggable: true, autoPan: true, zIndexOffset: first || last ? 500 : 0,
+        icon: L.divIcon({ className: 'tr-wp ' + cls, iconSize: [size, size], html: first ? 'S' : last ? 'M' : '' }) }).addTo(markGroup);
+      m.on('dragend', () => { const p = m.getLatLng(); movePoint(k, p); });
+      m.on('click', e => {
+        L.DomEvent.stop(e);
+        const box = L.DomUtil.create('div', 'tr-pop'), del = L.DomUtil.create('button', 'tr-btn', box);
+        del.type = 'button'; del.textContent = 'Usuń punkt';
+        del.onclick = () => { map.closePopup(); removePoint(k); };
+        if (!first && k < n - 1) { const st = L.DomUtil.create('button', 'tr-btn', box); st.type = 'button'; st.textContent = 'Zakończ tutaj'; st.onclick = () => { map.closePopup(); pushUndo(); R.wps.length = k + 1; R.legs.length = k; R.free.length = k; changed(); }; }
+        L.popup({ offset: [0, -6] }).setLatLng(m.getLatLng()).setContent(box).openOn(map);
+      });
+    });
+  };
+
+  const totals = () => {
+    let d = 0, routed = 0, fresh = 0, pending = false, failed = 0;
+    const surf = new Float64Array(33);
+    for (const leg of R.legs) {
+      if (!leg || leg.pending) { pending = true; continue; }
+      if (!leg.ok) { failed++; continue; }
+      d += leg.dist;
+      if (leg.free) { surf[32] += leg.dist; continue; }
+      routed += leg.dist; fresh += leg.fresh;
+      for (let s = 0; s < leg.surf.length; s++) surf[leg.surf[s] & 31] += dist(leg.pts[2 * s], leg.pts[2 * s + 1], leg.pts[2 * s + 2], leg.pts[2 * s + 3]);
+    }
+    return { d, routed, fresh, surf, pending, failed };
+  };
+  const allPts = () => {
+    const out = [];
+    for (const leg of R.legs) if (leg && leg.ok) for (let i = out.length ? 2 : 0; i < leg.pts.length; i += 2) out.push(leg.pts[i], leg.pts[i + 1]);
+    return Float64Array.from(out);
+  };
+
+  let prof = null, profSeq = 0;
+  const DEF_SPEED = { road: 7.2, gravel: 5.8, run: 2.9 };
+  const fmtTime = s => { const m = Math.round(s / 60); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); };
+  const summarize = () => {
+    const t = totals(), has = R.legs.length > 0;
+    $('sum').hidden = !R.wps.length;
+    $('quick').textContent = has ? km(t.d) + ' km' : '';
+    $('s-km').textContent = has ? km(t.d) : '–';
+    const hs = Hist.summary(grp());
+    $('s-new').textContent = hs && t.routed > 0 ? pct(t.fresh / t.routed) : '–';
+    let v = hs && hs.speed ? hs.speed * (prefs.mode === 'gravel' ? 0.85 : 1) : DEF_SPEED[prefs.mode];
+    const gain = prof ? prof.gain : 0;
+    $('s-up').textContent = prof ? Math.round(prof.gain).toLocaleString('pl-PL') : '–';
+    $('s-time').textContent = t.d > 0 ? '~' + fmtTime(t.d / v * (1 + (t.d ? gain / t.d : 0) * (grp() ? 6 : 8))) : '–';
+    // pasek nawierzchni: tag z OSM albo — jaśniej — nawierzchnia przyjęta z klasy drogi
+    const rows = [];
+    for (let i = 0; i < 32; i++) if (t.surf[i] > 0) rows.push({ name: SURF_PL[i & 15] + (i & 16 ? ' (wg klasy drogi)' : ''), col: SURF_COL[i & 15], op: i & 16 ? 0.55 : 1, m: t.surf[i] });
+    if (t.surf[32] > 0) rows.push({ name: 'po prostej', col: '#8a94a6', op: 0.5, m: t.surf[32] });
+    rows.sort((a, b) => b.m - a.m);
+    $('s-surf').innerHTML = rows.map(r => `<i style="width:${(100 * r.m / t.d).toFixed(2)}%;background:${r.col};opacity:${r.op}" title="${esc(r.name)}"></i>`).join('');
+    $('s-legend').innerHTML = rows.slice(0, 6).map(r => `<li><i style="background:${r.col};opacity:${r.op}"></i>${esc(r.name)} <b>${r.m >= 950 ? km(r.m) + ' km' : Math.round(r.m / 10) * 10 + ' m'}</b></li>`).join('');
+    for (const id of ['undo', 'close', 'reverse', 'clear', 'gpx', 'save']) $(id).disabled = id === 'undo' ? !undoStack.length : id === 'clear' ? !R.wps.length : id === 'close' ? R.wps.length < 2 : !has;
+    if (t.failed) toast('Między niektórymi punktami nie ma drogi dozwolonej w tym trybie — przesuń punkt albo poluzuj ustawienia.', true);
+    drawProfile();
+  };
+
+  // profil wysokości (i pod nim pasek nawierzchni)
+  const drawProfile = () => {
+    const c = $('prof'), wrap = $('prof-wrap');
+    wrap.hidden = !prof;
+    if (!prof) return;
+    const w = c.clientWidth || 320, h = 120, dpr = Math.min(2, window.devicePixelRatio || 1);
+    c.width = w * dpr; c.height = h * dpr;
+    const ctx = c.getContext('2d'), cs = getComputedStyle(document.documentElement);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const D = prof.d[prof.d.length - 1], lo = Math.floor(prof.min / 10) * 10, hi = Math.max(lo + 30, Math.ceil(prof.max / 10) * 10), top = 14, bot = h - 16;
+    const X = d => d / D * w, Y = v => bot - (v - lo) / (hi - lo) * (bot - top);
+    ctx.clearRect(0, 0, w, h);
+    ctx.beginPath(); ctx.moveTo(0, bot);
+    for (let i = 0; i < prof.d.length; i++) ctx.lineTo(X(prof.d[i]), Y(prof.h[i]));
+    ctx.lineTo(w, bot); ctx.closePath();
+    ctx.fillStyle = cs.getPropertyValue('--acc-soft') || 'rgba(47,127,196,.12)'; ctx.fill();
+    ctx.beginPath();
+    for (let i = 0; i < prof.d.length; i++) i ? ctx.lineTo(X(prof.d[i]), Y(prof.h[i])) : ctx.moveTo(X(prof.d[i]), Y(prof.h[i]));
+    ctx.strokeStyle = cs.getPropertyValue('--acc') || '#2f7fc4'; ctx.lineWidth = 1.6; ctx.lineJoin = 'round'; ctx.stroke();
+    let x = 0;
+    for (const leg of R.legs) {
+      if (!leg || !leg.ok) continue;
+      for (let s = 0; s < leg.surf.length; s++) {
+        const l = dist(leg.pts[2 * s], leg.pts[2 * s + 1], leg.pts[2 * s + 2], leg.pts[2 * s + 3]);
+        ctx.fillStyle = leg.free ? '#8a94a6' : SURF_COL[leg.surf[s] & 15];
+        ctx.fillRect(X(x), bot + 3, Math.max(0.6, X(l)), 4); x += l;
+      }
+    }
+    ctx.fillStyle = cs.getPropertyValue('--muted') || '#667085'; ctx.font = '10px system-ui, sans-serif';
+    ctx.textAlign = 'left'; ctx.fillText(Math.round(prof.max) + ' m', 2, 10); ctx.fillText(Math.round(prof.min) + ' m', 2, bot - 3);
+    ctx.textAlign = 'right'; ctx.fillText(km(D) + ' km', w - 2, h - 1);
+    prof.X = X; prof.Y = Y; prof.w = w;
+  };
+  const hoverProfile = e => {
+    if (!prof || !prof.w) return;
+    const r = $('prof').getBoundingClientRect(), d = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * prof.d[prof.d.length - 1];
+    let i = 0; while (i < prof.d.length - 1 && prof.d[i] < d) i++;
+    const j = Math.max(0, i - 2), k = Math.min(prof.d.length - 1, i + 2), slope = prof.d[k] > prof.d[j] ? (prof.h[k] - prof.h[j]) / (prof.d[k] - prof.d[j]) * 100 : 0;
+    $('prof-tip').hidden = false;
+    $('prof-tip').textContent = `${km(prof.d[i])} km · ${Math.round(prof.h[i])} m · ${slope >= 0 ? '+' : ''}${slope.toFixed(1)}%`;
+    const p = [prof.pts[2 * i], prof.pts[2 * i + 1]];
+    if (!cursor) cursor = L.circleMarker(p, { radius: 6, color: '#fff', weight: 2, fillColor: '#12161c', fillOpacity: 1, interactive: false }).addTo(map); else cursor.setLatLng(p);
+  };
+  $('prof').addEventListener('pointermove', hoverProfile);
+  $('prof').addEventListener('pointerdown', hoverProfile);
+  $('prof').addEventListener('pointerleave', () => { $('prof-tip').hidden = true; if (cursor) { map.removeLayer(cursor); cursor = null; } });
+
+  const loadProfile = debounce(async () => {
+    const seq = ++profSeq, t = totals();
+    if (t.pending || t.d < 50) { if (!t.pending) { prof = null; summarize(); } return; }
+    const p = await Elev.profile(allPts(), t.d).catch(() => null);
+    if (seq !== profSeq) return;
+    prof = p; summarize();
+  }, 350);
+  const saveDraft = debounce(() => { IDB.put('kv', 'draft', pack()).catch(() => {}); }, 700);
+  const changed = () => { render(); summarize(); loadProfile(); saveDraft(); };
+
+  // policz odcinki i0…i1; wynik trafia tylko do tych, które w międzyczasie nie zniknęły (bilety)
+  const routeRange = async (i0, i1) => {
+    i0 = Math.max(0, i0); i1 = Math.min(R.legs.length - 1, i1);
+    if (i1 < i0) { changed(); return; }
+    const tickets = [];
+    for (let i = i0; i <= i1; i++) tickets.push(R.legs[i] = { pending: true });
+    changed();
+    const wps = R.wps.slice(i0, i1 + 2).map(w => [w.lat, w.lon]);
+    const avoid = R.legs.filter((l, i) => (i < i0 || i > i1) && l && l.ok && l.edges && l.edges.length).map(l => l.edges);
+    try {
+      const legs = await busy('Układam trasę…', p => call('route', { wps, free: R.free.slice(i0, i1 + 1), o: ropts(avoid) }, p));
+      legs.forEach((leg, k) => {
+        const i = R.legs.indexOf(tickets[k]);
+        if (i < 0) return;
+        R.legs[i] = leg;
+        if (leg.ok && !leg.free) { // punkty przyklejają się do drogi
+          if (i === 0 || R.free[i - 1] || !(R.legs[i - 1] && R.legs[i - 1].ok)) { R.wps[i].lat = leg.a[0]; R.wps[i].lon = leg.a[1]; }
+          R.wps[i + 1].lat = leg.b[0]; R.wps[i + 1].lon = leg.b[1];
+        }
+      });
+    } catch (e) {
+      tickets.forEach(t => { const i = R.legs.indexOf(t); if (i >= 0) R.legs[i] = { ok: false, why: 'error' }; });
+      toast(e.message, true);
+    }
+    changed();
+  };
+  const routeAll = () => routeRange(0, R.legs.length - 1);
+
+  const addPoint = ll => {
+    pushUndo();
+    R.wps.push({ lat: ll.lat, lon: ll.lng });
+    if (R.wps.length > 1) { R.legs.push(null); R.free.push(!!$('free').checked); routeRange(R.legs.length - 1, R.legs.length - 1); } else changed();
+  };
+  const insertPoint = (i, ll) => { pushUndo(); R.wps.splice(i + 1, 0, { lat: ll.lat, lon: ll.lng }); R.legs.splice(i, 1, null, null); R.free.splice(i, 1, R.free[i], R.free[i]); routeRange(i, i + 1); };
+  const movePoint = (k, ll) => { pushUndo(); R.wps[k] = { lat: ll.lat, lon: ll.lng }; if (!R.legs.length) return changed(); routeRange(k - 1, k); };
+  const removePoint = k => {
+    pushUndo();
+    R.wps.splice(k, 1);
+    if (k === 0) { R.legs.shift(); R.free.shift(); changed(); }
+    else if (k === R.wps.length) { R.legs.pop(); R.free.pop(); changed(); }
+    else { R.legs.splice(k - 1, 2, null); R.free.splice(k - 1, 2, R.free[k - 1] && R.free[k]); routeRange(k - 1, k - 1); }
+  };
+  const clearRoute = () => { if (!R.wps.length) return; pushUndo(); R.wps = []; R.legs = []; R.free = []; R.name = ''; $('name').value = ''; prof = null; changed(); };
+  const setRoute = (wps, legs, free) => { R.wps = wps.map(p => ({ lat: p[0], lon: p[1] })); R.legs = legs.slice(); R.free = free || legs.map(() => false); changed(); };
+  const fit = () => { const p = allPts(); if (p.length < 4) return; const b = L.latLngBounds([]); for (let i = 0; i < p.length; i += 2) b.extend([p[i], p[i + 1]]); map.fitBounds(b, { padding: [40, 40], maxZoom: 15 }); };
+
+  $('undo').addEventListener('click', () => { const s = undoStack.pop(); if (s) { restore(s); Z.base = null; changed(); } });
+  $('clear').addEventListener('click', clearRoute);
+  $('close').addEventListener('click', () => { if (R.wps.length > 1) addPoint({ lat: R.wps[0].lat, lng: R.wps[0].lon }); });
+  $('reverse').addEventListener('click', () => { if (R.legs.length) { pushUndo(); R.wps.reverse(); R.free.reverse(); R.legs = R.legs.map(() => null); routeAll(); } });
+  document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); $('undo').click(); } });
+
+  // ── zapis, eksport ──
+  const pack = () => ({ name: R.name, mode: prefs.mode, wps: R.wps.map(w => [w.lat, w.lon]), free: R.free.slice(),
+    legs: R.legs.map(l => l && l.ok ? { ok: true, free: !!l.free, pts: l.pts, cls: l.cls, surf: l.surf, dist: l.dist, fresh: l.fresh, a: l.a, b: l.b } : null) });
+  // numery krawędzi grafu są ważne tylko w bieżącej sesji — po wczytaniu trasa zachowuje kształt, ale „nie powtarzaj" jej nie widzi
+  const unpack = p => { R.name = p.name || ''; $('name').value = R.name; setRoute(p.wps, p.legs.map(l => l ? Object.assign({}, l, { edges: new Int32Array(0) }) : null), p.free); if (R.legs.some(l => !l)) routeAll(); };
+  const gpxText = async name => {
+    const pts = allPts();
+    let ele = null;
+    try { ele = await Elev.at(pts); } catch (e) {}
+    const rows = [];
+    for (let i = 0; i < pts.length; i += 2) rows.push(`<trkpt lat="${pts[i].toFixed(6)}" lon="${pts[i + 1].toFixed(6)}">${ele && isFinite(ele[i / 2]) ? `<ele>${ele[i / 2].toFixed(1)}</ele>` : ''}</trkpt>`);
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Ironroad Trasy" xmlns="http://www.topografix.com/GPX/1/1">\n<metadata><name>${esc(name)}</name></metadata>\n<trk><name>${esc(name)}</name><type>${grp() ? 'running' : 'cycling'}</type><trkseg>\n${rows.join('\n')}\n</trkseg></trk>\n</gpx>\n`;
+  };
+  const defaultName = () => { const t = totals(), d = new Date(); return `${prefs.mode === 'run' ? 'Bieg' : prefs.mode === 'gravel' ? 'Gravel' : 'Szosa'} ${km(t.d, 0)} km · ${d.getDate()}.${String(d.getMonth() + 1).padStart(2, '0')}`; };
+  $('name').addEventListener('input', () => { R.name = $('name').value; saveDraft(); });
+  $('gpx').addEventListener('click', async () => {
+    const name = R.name.trim() || defaultName(), text = await busy('Przygotowuję GPX…', () => gpxText(name));
+    const a = document.createElement('a'), url = URL.createObjectURL(new Blob([text], { type: 'application/gpx+xml' }));
+    a.href = url; a.download = name.replace(/[^\p{L}\p{N} _.-]+/gu, '').trim().replace(/\s+/g, '-') + '.gpx';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  });
+  const listSaved = async () => {
+    const rows = (await IDB.all('routes').catch(() => [])).sort((a, b) => b.at - a.at);
+    $('saved').hidden = !rows.length;
+    $('saved-list').innerHTML = rows.map(r => `<li><button type="button" class="tr-open" data-id="${esc(r.id)}">${esc(r.name)}<small>${km(r.dist)} km${r.gain ? ' · ' + Math.round(r.gain) + ' m' : ''}</small></button><button type="button" class="tr-del" data-id="${esc(r.id)}" aria-label="Usuń trasę ${esc(r.name)}">×</button></li>`).join('');
+  };
+  $('save').addEventListener('click', async () => {
+    const p = pack(), t = totals();
+    p.name = R.name.trim() || defaultName(); p.id = 'r' + Date.now(); p.at = Date.now(); p.dist = t.d; p.gain = prof ? prof.gain : null;
+    await IDB.put('routes', p.id, p);
+    toast('Zapisano „' + p.name + '"'); listSaved();
+  });
+  $('saved-list').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-id]');
+    if (!b) return;
+    if (b.classList.contains('tr-del')) { await IDB.del('routes', b.dataset.id); return listSaved(); }
+    const p = await IDB.get('routes', b.dataset.id);
+    if (!p) return;
+    pushUndo();
+    if (p.mode && p.mode !== prefs.mode) { prefs.mode = p.mode; savePrefs(); syncControls(); await pushProfile(); }
+    unpack(p); fit();
+  });
+
+  // ── pętla ──
+  let cands = [];
+  const showCands = sel => {
+    const known = !!Hist.summary(grp());
+    $('l-res').innerHTML = cands.map((c, i) => `<li><button type="button" data-i="${i}" aria-pressed="${i === sel}"><b>${km(c.dist)} km · ${COMPASS[Math.round(c.dir / 45) % 8]}</b><span>${known ? pct(c.fresh) + ' nowych dróg · ' : ''}powtórki ${pct(c.rep)}</span></button></li>`).join('');
+  };
+  const applyCand = i => { const c = cands[i]; if (!c) return; setRoute(c.wps, c.legs); showCands(i); fit(); };
+  $('l-res').addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) { pushUndo(); applyCand(+b.dataset.i); } });
+  $('l-go').addEventListener('click', async () => {
+    const s = R.wps[0], L_ = Math.max(2, Math.min(300, +$('l-km').value || 0));
+    if (!s) return toast('Najpierw kliknij na mapie miejsce startu.', true);
+    prefs.loopKm[prefs.mode] = L_; savePrefs();
+    $('l-go').disabled = true;
+    try {
+      const res = await busy('Układam pętle…', p => call('loop', { start: { lat: s.lat, lon: s.lon }, dist: L_ * 1000, dir: prefs.loopDir === 'any' ? null : +prefs.loopDir, nov: prefs.nov, grp: grp() }, p));
+      if (!res.length) return toast('Nie udało się ułożyć pętli z tego miejsca — spróbuj innego startu albo trybu.', true);
+      cands = res; pushUndo(); applyCand(0);
+    } catch (e) { toast(e.message, true); } finally { $('l-go').disabled = false; }
+  });
+  $('l-km').addEventListener('change', () => { const v = +$('l-km').value; if (v >= 2 && v <= 300) { prefs.loopKm[prefs.mode] = v; savePrefs(); } });
+  $('rose').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; prefs.loopDir = b.dataset.v; savePrefs(); syncControls(); });
+
+  // ── zygzak ──
+  const drawZig = () => {
+    zigGroup.clearLayers();
+    if (!Z.pts.length) return;
+    const style = { color: '#d6336c', weight: 2, dashArray: '5 6', interactive: false };
+    (Z.closed ? L.polygon(Z.pts, Object.assign({ fillOpacity: 0.06 }, style)) : L.polyline(Z.pts, style)).addTo(zigGroup);
+    if (!Z.closed) Z.pts.forEach((p, i) => {
+      const m = L.marker(p, { icon: L.divIcon({ className: 'tr-zv', iconSize: i ? [10, 10] : [16, 16] }), keyboard: false }).addTo(zigGroup);
+      if (!i) m.on('click', e => { L.DomEvent.stop(e); if (Z.pts.length >= 3) { Z.closed = true; drawZig(); zigHint(); } });
+    });
+  };
+  const zigHint = () => {
+    $('z-info').textContent = Z.closed ? '' : Z.pts.length ? `Narożników: ${Z.pts.length}. Zamknij obszar, klikając pierwszy punkt (albo od razu „Ułóż zygzak").` : '';
+    map.getContainer().classList.toggle('tr-draw', tabNow() === 'zig' && !Z.closed);
+  };
+  const genZig = async () => {
+    if (!Z.closed) { if (Z.pts.length < 3) return toast('Zaznacz na mapie obszar — co najmniej trzy narożniki.', true); Z.closed = true; drawZig(); zigHint(); }
+    const base = Z.base || snapshot(), last = base.wps[base.wps.length - 1];
+    const avoid = base.legs.filter(l => l && l.ok && l.edges && l.edges.length).map(l => l.edges);
+    try {
+      const r = await busy('Układam zygzak…', p => call('zigzag', { poly: Z.pts, gap: prefs.zgap, angle: prefs.zang < 0 ? null : prefs.zang, start: last ? [last.lat, last.lon] : null, o: ropts(avoid) }, p));
+      if (!r.wps.length) return toast('Nie widzę tu równoległych ulic dla tego trybu — zmień kierunek, odstęp albo obszar.', true);
+      if (!Z.base) pushUndo(true);
+      Z.base = base; restore(base);
+      const add = last ? r.wps.slice(1) : r.wps;
+      for (const p of add) R.wps.push({ lat: p[0], lon: p[1] });
+      for (const l of r.legs) { R.legs.push(l); R.free.push(false); }
+      if (!last) { /* pierwszy punkt zygzaka jest startem trasy */ }
+      changed();
+      const len = r.legs.reduce((s, l) => s + (l.ok ? l.dist : 0), 0);
+      $('z-info').innerHTML = `<b>${r.lanes}</b> ulic wężykiem, kierunek <b>${Math.round(r.angle)}°</b>, razem <b>${km(len)} km</b>. Zmień odstęp albo kierunek — zygzak ułoży się od nowa.`;
+    } catch (e) { toast(e.message, true); }
+  };
+  const regenZig = debounce(() => { if (Z.base && Z.closed) genZig(); }, 400);
+  $('z-go').addEventListener('click', genZig);
+  $('z-clear').addEventListener('click', () => { Z.pts = []; Z.closed = false; Z.base = null; drawZig(); zigHint(); });
+  $('z-gap').addEventListener('input', () => { prefs.zgap = +$('z-gap').value; savePrefs(); syncControls(); regenZig(); });
+  $('z-ang').addEventListener('input', () => { prefs.zang = +$('z-ang').value; savePrefs(); syncControls(); regenZig(); });
+
+  // ── klik w mapę zależy od zakładki ──
+  const tabNow = () => prefs.tab;
+  map.on('click', e => {
+    if ($('q-res').hidden === false) { $('q-res').hidden = true; return; }
+    const tab = tabNow();
+    if (tab === 'zig' && !Z.closed) {
+      if (Z.pts.length >= 3 && map.latLngToContainerPoint(Z.pts[0]).distanceTo(e.containerPoint) < 16) Z.closed = true; else Z.pts.push([e.latlng.lat, e.latlng.lng]);
+      drawZig(); zigHint();
+    } else if (tab === 'loop') {
+      pushUndo(); R.wps = [{ lat: e.latlng.lat, lon: e.latlng.lng }]; R.legs = []; R.free = []; cands = []; showCands(-1); changed();
+    } else addPoint(e.latlng);
+  });
+
+  // ── ślady ──
+  const histInfo = () => {
+    const b = Hist.summary(0), f = Hist.summary(1), part = (s, what) => s ? `<b>${s.n}</b> ${what} (${km(s.total, 0)} km, zwykle ${km(s.med, 0)} km, ${pct(s.loops)} to pętle)` : '';
+    const parts = [part(b, 'przejazdów'), part(f, 'biegów i marszów')].filter(Boolean);
+    $('h-info').innerHTML = parts.length ? 'Mam ' + parts.join(' i ') + '.' : 'Nie mam jeszcze żadnych Twoich śladów. Pobierz je z Intervals.icu albo wczytaj pliki GPX (np. z eksportu Stravy) — wtedy pokażę mapę cieplną i poprowadzę trasy tam, gdzie Cię jeszcze nie było.';
+    $('h-key').hidden = !!Hist.creds().key;
+    const s = styles[grp()];
+    $('l-mine').classList.toggle('off', !s); $('mine').disabled = !s;
+    $('mine-t').textContent = s ? '— tak, jak zwykle jeżdżę' : '— najpierw „Mój styl" w zakładce Ślady';
+    renderStyle();
+  };
+  const setProg = v => { $('h-prog').hidden = v == null; if (v != null) $('h-prog').firstElementChild.style.width = Math.round(v * 100) + '%'; };
+  $('h-icu').addEventListener('click', async () => {
+    if (!Hist.creds().key) { $('h-key').hidden = false; $('h-keyin').focus(); return; }
+    $('h-icu').disabled = true; setProg(0); $('h-msg').textContent = 'Czytam listę aktywności…';
+    try {
+      const r = await Hist.importIntervals(12, p => {
+        if (p.listing) $('h-msg').textContent = `Czytam listę aktywności… rok ${p.listing} z 12`;
+        else { setProg(p.total ? p.done / p.total : 1); $('h-msg').textContent = `Pobieram ślady: ${p.done} z ${p.total}`; }
+      });
+      histInfo();
+      $('h-msg').textContent = r.total ? `Gotowe: doszło ${r.added} śladów.` : 'Wszystko aktualne — nie ma nowych śladów.';
+      if (r.stubs) $('h-msg').textContent += ` ${r.stubs} aktywności Intervals ma tylko ze Stravy i nie udostępnia ich przez API — te wczytaj z plików GPX.`;
+    } catch (e) { $('h-msg').textContent = e.message; if (/klucz/i.test(e.message)) $('h-key').hidden = false; }
+    finally { $('h-icu').disabled = false; setProg(null); }
+  });
+  $('h-keysave').addEventListener('click', () => { const k = $('h-keyin').value.trim(); if (!k) return; try { localStorage.setItem('ironroad.key', k); } catch (e) {} $('h-keyin').value = ''; $('h-key').hidden = true; $('h-icu').click(); });
+  const takeFiles = async files => {
+    const list = [...files].filter(f => /\.gpx$/i.test(f.name));
+    if (!list.length) return toast('To nie są pliki GPX.', true);
+    const r = await busy(`Wczytuję ${list.length} plików GPX…`, () => Hist.importFiles(list, grp()));
+    $('h-msg').textContent = `Z plików: doszło ${r.added}` + (r.dup ? `, ${r.dup} już było` : '') + (r.bad ? `, ${r.bad} nie dało się odczytać` : '') + '.';
+    toast($('h-msg').textContent);
+    if (r.added && !view && !R.wps.length) { const h = Hist.home(); if (h) map.setView(h, 12); }
+  };
+  $('h-files').addEventListener('change', e => { takeFiles(e.target.files); e.target.value = ''; });
+  window.addEventListener('dragover', e => e.preventDefault());
+  window.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer && e.dataTransfer.files.length) takeFiles(e.dataTransfer.files); });
+  $('h-clear').addEventListener('click', async () => { if (confirm('Usunąć wszystkie ślady z tej przeglądarki? (W Intervals i na dysku zostają.)')) { await Hist.clear(); $('h-msg').textContent = 'Ślady usunięte.'; } });
+  $('osm-clear').addEventListener('click', async () => { await call('forget'); toast('Pamięć mapy dróg wyczyszczona — po odświeżeniu strony pobiorę ją na nowo.'); });
+
+  // „mój styl": czym jeżdżę częściej, niż wynikałoby z tego, co jest w okolicy
+  const renderStyle = () => {
+    const s = styles[grp()], box = $('st-bars');
+    if (!s || !s.ridden) { box.innerHTML = ''; return; }
+    const rows = (r, a, names) => r.map((v, i) => ({ name: names[i], r: v / s.ridden, a: a[i] / s.avail })).filter(x => x.r > 0.01 || x.a > 0.03).sort((x, y) => y.r - x.r).slice(0, 6);
+    const draw = list => list.map(x => `<div class="tr-st"><span title="${esc(x.name)}">${esc(x.name)}</span><div><i style="width:${(100 * Math.min(1, x.r)).toFixed(1)}%"></i><i style="width:${(100 * Math.min(1, x.a)).toFixed(1)}%"></i></div><b>${pct(x.r)}</b></div>`).join('');
+    box.innerHTML = `<p class="tr-note">Z <b>${km(s.ridden, 0)} km</b> ${grp() ? 'przebiegniętych' : 'przejechanych'} dróg (ciemny pasek) na tle tego, co jest w okolicy (jasny):</p>` + draw(rows(s.rc, s.ac, CLS_PL)) + '<p class="tr-note">Nawierzchnia:</p>' + draw(rows(s.rs, s.as, SURF_PL));
+  };
+  $('st-go').addEventListener('click', async () => {
+    const tiles = Hist.topTiles(grp(), 9);
+    if (!tiles.length) return toast('Najpierw wczytaj swoje ślady.', true);
+    $('st-go').disabled = true;
+    try {
+      const s = await busy('Porównuję Twoje ślady z mapą dróg…', p => call('style', { grp: grp(), tiles }, p));
+      styles[grp()] = s; write('style', styles); histInfo();
+      if (s.ridden < 20000) toast('Za mało dopasowanych kilometrów, żeby coś twierdzić — „Po mojemu" zadziała, gdy śladów będzie więcej.', true);
+    } catch (e) { toast(e.message, true); } finally { $('st-go').disabled = false; }
+  });
+
+  // ── wyszukiwarka (Photon) ──
+  $('search').addEventListener('submit', async e => {
+    e.preventDefault();
+    const q = $('q').value.trim(), box = $('q-res');
+    if (q.length < 2) return;
+    const m = q.match(/^\s*(-?\d+(?:[.,]\d+)?)[,;\s]+(-?\d+(?:[.,]\d+)?)\s*$/);
+    if (m) { map.setView([+m[1].replace(',', '.'), +m[2].replace(',', '.')], 14); return; }
+    try {
+      const c = map.getCenter(), r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lat=${c.lat.toFixed(3)}&lon=${c.lng.toFixed(3)}`).then(x => x.json());
+      const f = (r.features || []).filter(x => x.geometry && x.geometry.coordinates);
+      box.innerHTML = f.length ? f.map((x, i) => { const p = x.properties || {}; return `<li><button type="button" data-i="${i}">${esc(p.name || p.street || q)}<small>${esc([p.city || p.county, p.state, p.country].filter(Boolean).join(', '))}</small></button></li>`; }).join('') : '<li><button type="button" disabled>Nic nie znalazłem</button></li>';
+      box.hidden = false;
+      box.onclick = ev => { const b = ev.target.closest('button[data-i]'); if (!b) return; const g = f[+b.dataset.i].geometry.coordinates; map.setView([g[1], g[0]], 14); box.hidden = true; };
+    } catch (err) { toast('Wyszukiwarka nie odpowiada.', true); }
+  });
+  $('q').addEventListener('input', () => { $('q-res').hidden = true; });
+
+  // ── przełączniki ──
+  const syncControls = () => {
+    $('app').dataset.tab = prefs.tab;
+    for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.v === prefs.tab);
+    for (const b of $('mode').children) b.setAttribute('aria-pressed', b.dataset.v === prefs.mode);
+    for (const b of $('color').children) b.setAttribute('aria-pressed', b.dataset.v === prefs.color);
+    for (const b of $('rose').children) b.setAttribute('aria-pressed', b.dataset.v === String(prefs.loopDir));
+    $('l-hard').hidden = prefs.mode === 'gravel';
+    $('hard-t').textContent = prefs.mode === 'run' ? 'Trzymaj się twardych nawierzchni' : 'Tylko asfalt';
+    $('hard').checked = hard(); $('norep').checked = prefs.norep; $('mine').checked = prefs.mine && !!styles[grp()];
+    $('nov').value = prefs.nov; $('traffic').value = prefs.traffic;
+    $('heat').checked = prefs.heat; $('unr').checked = prefs.unr;
+    $('l-km').value = prefs.loopKm[prefs.mode];
+    $('z-gap').value = prefs.zgap; $('z-gap-t').textContent = prefs.zgap + ' m';
+    $('z-ang').value = prefs.zang; $('z-ang-t').textContent = prefs.zang < 0 ? 'sam dobierz' : prefs.zang + '° (' + COMPASS[Math.round(prefs.zang / 45) % 8] + '–' + COMPASS[(Math.round(prefs.zang / 45) + 4) % 8] + ')';
+    zigHint();
+  };
+  // zmiana sposobu prowadzenia: profil do workera i cała trasa od nowa
+  const reprofile = debounce(async () => { await pushProfile(); if (R.legs.length) { pushUndo(); R.legs = R.legs.map(() => null); routeAll(); } if (prefs.unr) refreshUnr(); }, 250);
+  const onPref = fn => () => { fn(); savePrefs(); syncControls(); reprofile(); };
+  $('hard').addEventListener('change', onPref(() => { if (prefs.mode === 'run') prefs.hardRun = $('hard').checked; else prefs.hardRoad = $('hard').checked; }));
+  $('norep').addEventListener('change', onPref(() => { prefs.norep = $('norep').checked; }));
+  $('mine').addEventListener('change', onPref(() => { prefs.mine = $('mine').checked; }));
+  $('nov').addEventListener('change', onPref(() => { prefs.nov = +$('nov').value; }));
+  $('traffic').addEventListener('change', onPref(() => { prefs.traffic = +$('traffic').value; }));
+  $('mode').addEventListener('click', e => {
+    const b = e.target.closest('button[data-v]');
+    if (!b || b.dataset.v === prefs.mode) return;
+    prefs.mode = b.dataset.v; savePrefs(); syncControls(); heat.redraw(); histInfo(); reprofile();
+  });
+  $('tabs').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; prefs.tab = b.dataset.v; savePrefs(); syncControls(); });
+  $('color').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; prefs.color = b.dataset.v; savePrefs(); syncControls(); render(); });
+  $('heat').addEventListener('change', () => { prefs.heat = $('heat').checked; savePrefs(); showHeat(); });
+  $('unr').addEventListener('change', () => { prefs.unr = $('unr').checked; savePrefs(); refreshUnr(); });
+  $('fold').addEventListener('click', () => { $('panel').classList.toggle('folded'); setTimeout(() => map.invalidateSize(), 50); });
+  window.addEventListener('resize', debounce(drawProfile, 150));
+
+  // ── start ──
+  (async () => {
+    if (matchMedia('(max-width:760px)').matches) $('prefs').open = false; // na telefonie panel jest niski — ustawienia zwinięte
+    setBase(prefs.base); syncControls();
+    await pushProfile();
+    Hist.subscribe(syncTracks);
+    const n = await Hist.load();
+    histInfo(); listSaved();
+    if (n) { const med = Hist.summary(grp()); if (med && med.med && !read('prefs', null)) { prefs.loopKm[prefs.mode] = Math.max(2, Math.round(med.med / 1000)); syncControls(); } }
+    if (!view) { const h = Hist.home(); if (h) map.setView(h, 12); }
+    const d = await IDB.get('kv', 'draft').catch(() => null);
+    if (d && d.wps && d.wps.length) { if (d.mode && d.mode !== prefs.mode) { prefs.mode = d.mode; syncControls(); await pushProfile(); } unpack(d); } else summarize();
+  })();
+})();
