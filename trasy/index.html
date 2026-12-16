@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="pl" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Trasy · Ironroad</title>
+<meta name="description" content="Ironroad Trasy — planowanie tras rowerowych i biegowych: tylko asfalt, nowe drogi, pętle i zygzaki, mapa cieplna własnych śladów.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self'; connect-src https://intervals.icu https://overpass-api.de https://overpass.private.coffee https://photon.komoot.io https://s3.amazonaws.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile-cyclosm.openstreetmap.fr https://server.arcgisonline.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="theme-color" content="#f3f4f6">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="../css/ironroad.css">
+<link rel="stylesheet" href="css/trasy.css">
+<script src="../js/boot.js"></script>
+</head>
+<body class="tr-body">
+<div class="tr" id="app" data-tab="route">
+  <div class="tr-stage">
+    <div class="tr-map" id="map" aria-label="Mapa"></div>
+    <div class="tr-toast" id="toast" role="status" aria-live="polite" hidden></div>
+    <div class="tr-layers" id="layers" role="group" aria-label="Podkład mapy">
+      <button type="button" data-v="osm">Mapa</button><button type="button" data-v="cycle">Rowerowa</button><button type="button" data-v="sat">Satelita</button>
+      <button type="button" id="locate" title="Moja lokalizacja" aria-label="Moja lokalizacja">◎</button>
+    </div>
+    <div class="tr-tools" id="tools" role="group" aria-label="Edycja trasy">
+      <button type="button" id="undo" title="Cofnij (Ctrl+Z)">↶<span> Cofnij</span></button>
+      <button type="button" id="close" title="Dołóż powrót do startu">⟲<span> Zamknij pętlę</span></button>
+      <button type="button" id="reverse" title="Odwróć kierunek trasy">⇄<span> Odwróć</span></button>
+      <button type="button" id="clear" title="Usuń całą trasę">✕<span> Wyczyść</span></button>
+    </div>
+  </div>
+
+  <aside class="tr-panel" id="panel">
+    <header class="tr-head">
+      <a class="tr-back" href="../" title="Wróć do pulpitu Ironroad" aria-label="Wróć do pulpitu Ironroad">←</a>
+      <h1>Trasy</h1>
+      <span class="tr-quick" id="quick"></span>
+      <button class="tr-fold" id="fold" type="button" aria-label="Zwiń lub rozwiń panel">▾</button>
+    </header>
+
+    <div class="tr-scroll">
+      <form class="tr-search" id="search" autocomplete="off">
+        <input class="tr-in" id="q" type="search" placeholder="Szukaj miejsca…" aria-label="Szukaj miejsca">
+        <ul class="tr-results" id="q-res" hidden></ul>
+      </form>
+
+      <div class="tr-seg" id="mode" role="group" aria-label="Rodzaj trasy">
+        <button type="button" data-v="road">Szosa</button><button type="button" data-v="gravel">Gravel</button><button type="button" data-v="run">Bieg</button>
+      </div>
+
+      <details class="tr-box" id="prefs" open>
+        <summary>Jak prowadzić</summary>
+        <div class="tr-pair">
+          <label class="tr-check" id="l-hard"><input type="checkbox" id="hard"><span id="hard-t">Tylko asfalt</span></label>
+          <label class="tr-check"><input type="checkbox" id="norep"><span>Nie powtarzaj dróg</span></label>
+        </div>
+        <label class="tr-check" id="l-mine"><input type="checkbox" id="mine"><span>Po mojemu <small id="mine-t">— najpierw „Mój styl" w zakładce Ślady</small></span></label>
+        <label class="tr-range"><span>Nowe drogi</span><input type="range" id="nov" min="-1" max="1" step="0.25"><span class="tr-ends"><i>znane</i><i>obojętnie</i><i>nowe</i></span></label>
+        <label class="tr-range"><span>Ruchliwe drogi</span><input type="range" id="traffic" min="0" max="1" step="0.25"><span class="tr-ends"><i>bez różnicy</i><i>omijaj</i></span></label>
+      </details>
+
+      <nav class="tr-tabs" id="tabs" role="tablist" aria-label="Narzędzia">
+        <button type="button" role="tab" data-v="route">Trasa</button><button type="button" role="tab" data-v="loop">Pętla</button><button type="button" role="tab" data-v="zig">Zygzak</button><button type="button" role="tab" data-v="hist">Ślady</button>
+      </nav>
+
+      <section class="tr-tab" data-tab="route">
+        <p class="tr-hint">Klikaj na mapie — każdy klik dokłada punkt, a trasa sama idzie drogami. Punkt możesz przeciągnąć, klik w linię wstawia nowy.</p>
+        <label class="tr-check"><input type="checkbox" id="free"><span>Następny odcinek po prostej <small>(gdy na mapie nie ma drogi)</small></span></label>
+      </section>
+
+      <section class="tr-tab" data-tab="loop">
+        <p class="tr-hint">Kliknij na mapie miejsce startu, podaj dystans i kierunek. Pętla wraca inną drogą, niż wyjechała.</p>
+        <label class="tr-field"><span>Dystans</span><input class="tr-in" type="number" id="l-km" min="2" max="300" step="1" inputmode="numeric"><span>km</span></label>
+        <div class="tr-rose" id="rose" role="group" aria-label="Kierunek pętli">
+          <button type="button" data-v="315">NW</button><button type="button" data-v="0">N</button><button type="button" data-v="45">NE</button>
+          <button type="button" data-v="270">W</button><button type="button" data-v="any" title="Sprawdź wszystkie kierunki i wybierz najlepszy">gdziekolwiek</button><button type="button" data-v="90">E</button>
+          <button type="button" data-v="225">SW</button><button type="button" data-v="180">S</button><button type="button" data-v="135">SE</button>
+        </div>
+        <button class="tr-btn tr-primary" id="l-go" type="button">Ułóż pętlę</button>
+        <ul class="tr-cands" id="l-res"></ul>
+      </section>
+
+      <section class="tr-tab" data-tab="zig">
+        <p class="tr-hint">Zaznacz obszar: klikaj jego narożniki i zamknij, klikając pierwszy. Trasa przejdzie wężykiem po równoległych ulicach — tam i z powrotem sąsiednią.</p>
+        <label class="tr-range"><span>Odstęp między ulicami: <b id="z-gap-t"></b></span><input type="range" id="z-gap" min="50" max="1000" step="25"></label>
+        <label class="tr-range"><span>Kierunek ulic: <b id="z-ang-t"></b></span><input type="range" id="z-ang" min="-5" max="175" step="5"></label>
+        <div class="tr-row"><button class="tr-btn tr-primary" id="z-go" type="button">Ułóż zygzak</button><button class="tr-btn" id="z-clear" type="button">Zaznacz od nowa</button></div>
+        <p class="tr-note" id="z-info"></p>
+      </section>
+
+      <section class="tr-tab" data-tab="hist">
+        <label class="tr-check"><input type="checkbox" id="heat"><span>Mapa cieplna moich śladów</span></label>
+        <label class="tr-check"><input type="checkbox" id="unr"><span>Drogi, którymi jeszcze nie jechałem</span></label>
+        <p class="tr-note" id="unr-info"></p>
+        <p class="tr-note" id="h-info"></p>
+        <div class="tr-row">
+          <button class="tr-btn" id="h-icu" type="button">Pobierz z Intervals.icu</button>
+          <label class="tr-btn tr-file">Wczytaj pliki GPX<input type="file" id="h-files" accept=".gpx,application/gpx+xml" multiple hidden></label>
+        </div>
+        <div class="tr-row" id="h-key" hidden>
+          <input class="tr-in" type="password" id="h-keyin" placeholder="Klucz API Intervals.icu" autocomplete="off" aria-label="Klucz API Intervals.icu">
+          <button class="tr-btn" id="h-keysave" type="button">Zapisz</button>
+        </div>
+        <div class="tr-progress" id="h-prog" hidden><i></i></div>
+        <p class="tr-note" id="h-msg"></p>
+
+        <h2 class="tr-h">Mój styl</h2>
+        <p class="tr-note" id="st-info">Porównuję drogi, którymi jeździsz, z tymi, które masz w okolicy. Z tego wychodzi, co wybierasz chętniej, a co omijasz.</p>
+        <button class="tr-btn" id="st-go" type="button">Przeanalizuj moje ślady</button>
+        <div class="tr-style" id="st-bars"></div>
+
+        <details class="tr-box">
+          <summary>Dane w tej przeglądarce</summary>
+          <p class="tr-note">Ślady, pobrane fragmenty mapy dróg i zapisane trasy leżą tylko w pamięci tej przeglądarki.</p>
+          <div class="tr-row"><button class="tr-btn" id="h-clear" type="button">Usuń ślady</button><button class="tr-btn" id="osm-clear" type="button">Odśwież mapę dróg</button></div>
+        </details>
+      </section>
+
+      <section class="tr-sum" id="sum" hidden>
+        <div class="tr-nums">
+          <div><b id="s-km">–</b><span>km</span></div>
+          <div><b id="s-up">–</b><span>m w górę</span></div>
+          <div><b id="s-time">–</b><span>czas</span></div>
+          <div><b id="s-new">–</b><span>nowych dróg</span></div>
+        </div>
+        <div class="tr-bar" id="s-surf" role="img" aria-label="Nawierzchnia na trasie"></div>
+        <ul class="tr-legend" id="s-legend"></ul>
+        <div class="tr-prof" id="prof-wrap"><canvas id="prof" height="120"></canvas><span class="tr-prof-tip" id="prof-tip" hidden></span></div>
+        <div class="tr-seg tr-seg-s" id="color" role="group" aria-label="Kolor linii trasy">
+          <button type="button" data-v="plain">Jedna barwa</button><button type="button" data-v="surf">Nawierzchnia</button><button type="button" data-v="new">Nowe / znane</button>
+        </div>
+        <div class="tr-row">
+          <input class="tr-in" id="name" placeholder="Nazwa trasy" aria-label="Nazwa trasy">
+          <button class="tr-btn tr-primary" id="gpx" type="button">GPX</button><button class="tr-btn" id="save" type="button">Zapisz</button>
+        </div>
+      </section>
+
+      <section class="tr-saved" id="saved" hidden>
+        <h2 class="tr-h">Zapisane trasy</h2>
+        <ul class="tr-list" id="saved-list"></ul>
+      </section>
+
+      <p class="tr-foot">Drogi i nawierzchnie: © autorzy <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>. Wysokości: EU-DEM / Terrarium. Nawierzchnia jest tak dobra, jak jej opis w OSM — podejrzane odcinki sprawdź na zdjęciach satelitarnych.</p>
+    </div>
+  </aside>
+</div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="js/idb.js"></script>
+<script src="js/core.js"></script>
+<script src="js/hist.js"></script>
+<script src="js/elev.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

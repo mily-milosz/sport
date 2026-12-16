@@ -1,0 +1,123 @@
+// node trasy/test/core.test.js
+const assert = require('assert');
+const TR = require('../js/core.js');
+const city = require('./city.js');
+const near = (a, b, tol, msg) => assert(Math.abs(a - b) <= tol, `${msg}: ${a} vs ${b}`);
+let n = 0; const t = (name, fn) => { fn(); n++; console.log('ok', name); };
+
+const C = city(30);
+const mk = (profile) => { const G = TR.createGraph(); G.setProfile(profile); G.addCompact(TR.parseOverpass(C)); return G; };
+const road = { mode: 'road', hard: true, traffic: 0.5 };
+
+t('tagi: pakowanie i profile', () => {
+  const a = TR.pack({ highway: 'residential', surface: 'asphalt' });
+  assert.strictEqual(a & 31, 6); assert.strictEqual((a >> 5) & 15, 1);
+  assert.strictEqual(TR.pack({ highway: 'construction' }), -1);
+  assert.strictEqual(TR.baseFactor(TR.pack({ highway: 'track', surface: 'ground' }), road), 0, 'grunt zakazany przy „tylko asfalt"');
+  assert(TR.baseFactor(TR.pack({ highway: 'track', surface: 'ground' }), { mode: 'gravel', traffic: 0.5 }) > 0);
+  assert.strictEqual(TR.baseFactor(TR.pack({ highway: 'trunk', motorroad: 'yes' }), road), 0);
+  assert.strictEqual(TR.baseFactor(TR.pack({ highway: 'footway' }), road), 0);
+  assert(TR.baseFactor(TR.pack({ highway: 'footway' }), { mode: 'run', traffic: 0.5 }) === 1);
+  assert(TR.baseFactor(TR.pack({ highway: 'residential', access: 'private' }), road) === 0);
+  assert(TR.baseFactor(TR.pack({ highway: 'primary' }), road) > TR.baseFactor(TR.pack({ highway: 'tertiary' }), road));
+});
+
+t('trasa po siatce: długość manhattańska, punkty na krawędziach', () => {
+  const G = mk(road);
+  const r = G.route(C.at(0, 0), C.at(3, 4), {});
+  assert(r.ok); near(r.dist, 700, 5, 'długość');
+  const p = C.at(2, 2.5), q = C.at(2, 6.25); // środek krawędzi → ułamek krawędzi
+  const r2 = G.route(p, q, {}); assert(r2.ok); near(r2.dist, 375, 3, 'ta sama ulica');
+  const r3 = G.route({ lat: C.lat0 + 2 * C.dLat, lon: C.lon0 + 2.5 * C.dLon }, { lat: C.lat0 + 2 * C.dLat, lon: C.lon0 + 2.75 * C.dLon }, {});
+  near(r3.dist, 25, 1, 'ta sama krawędź');
+});
+
+t('tylko asfalt: omija kostkę i grunt', () => {
+  const G = mk(road);
+  const r = G.route(C.at(5, 2.5), C.at(5, 12.5), {}); // start i meta leżą na ulicy z kostki
+  assert(r.ok);
+  const kostka = Array.from(r.surf).filter(s => (s & 15) === 3).length;
+  assert(kostka <= 2, 'kostka tylko na dojściu: ' + kostka);
+  const r7 = G.route(C.at(7, 2.5), C.at(7, 12.5), {}); // ulica gruntowa: punkty przyklejają się do sąsiednich asfaltów
+  assert(r7.ok && Array.from(r7.surf).every(s => (s & 15) !== 7), 'bez gruntu');
+  const Gg = mk({ mode: 'gravel', traffic: 0.5 });
+  const rg = Gg.route(C.at(7, 2.5), C.at(7, 12.5), {});
+  assert(rg.ok && Array.from(rg.surf).some(s => (s & 15) === 7), 'gravel jedzie gruntem'); near(rg.dist, 1000, 5, 'gravel prosto');
+});
+
+t('jednokierunkowa: rower nie pod prąd, biegacz tak', () => {
+  const G = mk(road);
+  near(G.route(C.at(9, 2.5), C.at(9, 6.5), {}).dist, 400, 3, 'z prądem');
+  assert(G.route(C.at(9, 6.5), C.at(9, 2.5), {}).dist > 550, 'pod prąd naokoło');
+  const Gr = mk({ mode: 'run', traffic: 0.5 });
+  near(Gr.route(C.at(9, 6.5), C.at(9, 2.5), {}).dist, 400, 3, 'bieg pod prąd');
+  near(Gr.route(C.at(11, 6.5), C.at(11, 2.5), {}).dist, 400, 3, 'bieg chodnikiem');
+});
+
+t('bez powtórek: powrót inną drogą', () => {
+  const G = mk(road);
+  const legs = G.routeMany([[C.at(2, 2).lat, C.at(2, 2).lon], [C.at(2, 12).lat, C.at(2, 12).lon], [C.at(2, 2).lat, C.at(2, 2).lon]], { rep: 4 });
+  assert(legs[0].ok && legs[1].ok);
+  const a = new Set(legs[0].edges), common = Array.from(legs[1].edges).filter(e => a.has(e)).length;
+  assert(common === 0, 'wspólne krawędzie: ' + common);
+  const plain = G.routeMany([[C.at(2, 2).lat, C.at(2, 2).lon], [C.at(2, 12).lat, C.at(2, 12).lon], [C.at(2, 2).lat, C.at(2, 2).lon]], { rep: 0 });
+  assert(Array.from(plain[1].edges).filter(e => new Set(plain[0].edges).has(e)).length > 5, 'bez kary wraca tą samą');
+});
+
+t('historia: przejechane ulice i nowość', () => {
+  const G = mk(road);
+  // ślad wzdłuż ulicy r=2 od c=0 do c=20, punkty co ~33 m z szumem ~5 m
+  const pts = [];
+  for (let i = 0; i <= 60; i++) { const p = C.at(2 + (i % 2 ? 0.05 : -0.05), i / 3); pts.push(Math.round(p.lat * 1e6), Math.round(p.lon * 1e6)); }
+  G.setTracks([{ g: 0, pts: Int32Array.from(pts) }]);
+  const base = G.route(C.at(2, 1), C.at(2, 19), { nov: 0 });
+  near(base.dist, 1800, 5, 'neutralnie prosto'); assert(base.fresh < 100, 'znana droga: ' + base.fresh);
+  const fresh = G.route(C.at(2, 1), C.at(2, 19), { nov: 1 });
+  assert(fresh.fresh > 1500, 'nowe drogi: ' + fresh.fresh); assert(fresh.dist <= 2100, 'niewielki objazd: ' + fresh.dist);
+  const known = G.route(C.at(3, 1), C.at(3, 19), { nov: -1 });
+  assert(known.fresh < 400, 'woli znane: ' + known.fresh);
+  const u = G.unridden([C.lat0 - 1, C.lon0 - 1, C.lat0 + 1, C.lon0 + 1], 0);
+  assert(u.fresh < u.total && u.total - u.fresh > 1900 && u.total - u.fresh < 2600, 'przejechane ~2 km: ' + (u.total - u.fresh));
+  assert(G.route(C.at(2, 1), C.at(2, 19), { nov: 1, grp: 1 }).fresh > 1700, 'bieg ma osobną historię');
+});
+
+t('pętla: zadany dystans, mało powtórek, kierunek', () => {
+  const big = city(80), G = TR.createGraph(); G.setProfile(road); G.addCompact(TR.parseOverpass(big));
+  const t0 = Date.now();
+  const res = G.loop({ start: big.at(40, 40), dist: 12000, dir: null, nov: 0, grp: 0 });
+  assert(res.length >= 2, 'kandydaci');
+  for (const c of res) {
+    near(c.dist, 12000, 1500, 'dystans pętli'); assert(c.rep < 0.12, 'powtórki ' + c.rep);
+    assert.strictEqual(c.wps.length, c.legs.length + 1);
+    c.legs.forEach((l, i) => { near(l.pts[0], c.wps[i][0], 1e-9, 'odcinek zaczyna się w punkcie'); near(l.pts[l.pts.length - 2], c.wps[i + 1][0], 1e-9, 'i kończy w następnym'); assert.strictEqual(l.edges.length, l.pts.length / 2 - 1); });
+    // bez „języków": w żadnym punkcie pośrednim trasa nie zawraca po własnym śladzie
+    for (let k = 1; k < c.legs.length; k++) { const A = c.legs[k - 1].pts, B = c.legs[k].pts; assert(!(A.length >= 4 && B.length >= 4 && A[A.length - 4] === B[2] && A[A.length - 3] === B[3]), 'język w punkcie ' + k); }
+  }
+  const east = G.loop({ start: big.at(40, 40), dist: 8000, dir: 90, nov: 0, grp: 0 })[0];
+  let mx = 0; for (const l of east.legs) for (let i = 1; i < l.pts.length; i += 2) mx += l.pts[i] - big.at(40, 40).lon;
+  assert(mx > 0, 'pętla na wschód leży na wschód od startu');
+  console.log('   pętle:', res.map(c => (c.dist / 1000).toFixed(1) + ' km / kier. ' + c.dir + '° / powt. ' + (c.rep * 100).toFixed(0) + '%').join(' · '), Date.now() - t0, 'ms');
+});
+
+t('zygzak: wężyk po równoległych ulicach', () => {
+  const G = mk(road);
+  const a = C.at(13.5, 3.5), b = C.at(20.5, 14.5);
+  const poly = [[a.lat, a.lon], [a.lat, b.lon], [b.lat, b.lon], [b.lat, a.lon]];
+  const z = G.zigzag({ poly, gap: 150, angle: 90, start: [C.at(13, 3).lat, C.at(13, 3).lon] }); // ulice W–E (wiersze 14…20 co 100 m, pas co ≥150 m → co drugi)
+  assert(z.lanes >= 3 && z.lanes <= 4, 'pasy: ' + z.lanes);
+  const legs = G.routeMany(z.wps, { rep: 4 });
+  assert(legs.every(l => l.ok));
+  const total = legs.reduce((s, l) => s + l.dist, 0);
+  assert(total > z.lanes * 900 && total < z.lanes * 1500, 'długość wężyka: ' + total);
+  const auto = G.zigzag({ poly, gap: 80 });
+  assert(auto.lanes >= 5, 'auto: ' + auto.lanes + ' pasów, kierunek ' + auto.angle.toFixed(0));
+});
+
+t('styl: przejechane vs dostępne', () => {
+  const G = mk(road);
+  const pts = []; for (let i = 0; i <= 290; i++) { const p = C.at(i / 10, 3); pts.push(Math.round(p.lat * 1e6), Math.round(p.lon * 1e6)); }
+  G.setTracks([{ g: 0, pts: Int32Array.from(pts) }]);
+  const s = G.style(0);
+  near(s.ridden, 2900, 150, 'przejechane'); assert(s.rc[4] > 2500, 'głównie powiatowa');
+});
+console.log(n + ' testów OK');
