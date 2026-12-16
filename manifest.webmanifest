@@ -1,0 +1,12 @@
+{
+  "name": "Ironroad",
+  "short_name": "Ironroad",
+  "description": "Pulpit treningowy: plan dnia, jedzenie, regeneracja, waga i forma z Intervals.icu.",
+  "lang": "pl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3f4f6",
+  "theme_color": "#12161c",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

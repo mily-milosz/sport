@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="pl" data-ui="kokpit" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ironroad</title>
+<meta name="description" content="Ironroad — pulpit treningowy: plan dnia, jedzenie, regeneracja, waga i forma z Intervals.icu.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://intervals.icu; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="theme-color" content="#f3f4f6">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ironroad">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="css/ironroad.css">
+<script src="js/boot.js"></script>
+</head>
+<body>
+<div class="ir" id="ironroad">
+  <header class="ir-head">
+    <div class="ir-brand">
+      <h1 class="ir-title">Ironroad</h1>
+      <p class="ir-sub" id="ir-sub">&nbsp;</p>
+    </div>
+    <nav class="ir-tabs" role="tablist" aria-label="Widoki">
+      <button role="tab" id="tab-dzis" data-p="dzis" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/></svg><span>Dziś</span><i class="ir-dot"></i></button>
+      <button role="tab" id="tab-waga" data-p="waga" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 9.5a5 5 0 0 1 7 0M12 8.5l1.2 3"/></svg><span>Waga</span><i class="ir-dot"></i></button>
+      <button role="tab" id="tab-tydzien" data-p="tydzien" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/></svg><span>Tydzień</span><i class="ir-dot"></i></button>
+      <button role="tab" id="tab-sezon" data-p="sezon" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M5 15l4-5 4 3 6-8"/></svg><span>Sezon</span><i class="ir-dot"></i></button>
+      <button role="tab" id="tab-blizniak" data-p="blizniak" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/></svg><span>Bliźniak</span><i class="ir-dot"></i></button>
+    </nav>
+    <div class="ir-tools">
+      <button class="ir-sync" id="ir-sync" type="button" title="Odśwież dane z Intervals"><span class="ir-dot"></span><span id="ir-sync-t">wczytuję…</span></button>
+      <div class="ir-seg" id="ir-ui" role="group" aria-label="Interfejs">
+        <button type="button" data-ui="kokpit" title="Kokpit: zakładki i siatka kart">Kokpit</button>
+        <button type="button" data-ui="dziennik" title="Dziennik: jedna kolumna na telefon">Dziennik</button>
+        <button type="button" data-ui="lab" title="Lab: wszystko na jednej stronie">Lab</button>
+      </div>
+      <button class="ir-btn ir-gear" id="ir-set" type="button" aria-label="Ustawienia" title="Ustawienia">⚙</button>
+    </div>
+  </header>
+
+  <main class="ir-main">
+    <div class="ir-banner" id="ir-banner" hidden></div>
+
+    <section class="ir-pulse" id="pulse" aria-label="Puls dnia">
+      <button class="ir-pt" id="p-train" type="button" data-go="dzis"><span class="k"><i class="ir-dot"></i>Trening</span><b class="v ir-skel">—</b><small class="s">&nbsp;</small></button>
+      <button class="ir-pt" id="p-food" type="button" data-go="dzis"><span class="k"><i class="ir-dot"></i>Jedzenie</span><b class="v ir-skel">—</b><small class="s">&nbsp;</small></button>
+      <button class="ir-pt" id="p-ready" type="button" data-go="dzis"><span class="k"><i class="ir-dot"></i>Regeneracja</span><b class="v ir-skel">—</b><small class="s">&nbsp;</small></button>
+      <button class="ir-pt" id="p-weight" type="button" data-go="waga"><span class="k"><i class="ir-dot"></i>Waga</span><b class="v ir-skel">—</b><small class="s">&nbsp;</small></button>
+    </section>
+
+    <section class="ir-page" id="dzis">
+      <h2 class="ir-sec">Dziś</h2>
+      <article class="ir-card s7" id="c-today">
+        <div class="ir-nav">
+          <button class="ir-btn" id="d-prev" type="button" aria-label="Poprzedni dzień">‹</button>
+          <span class="lbl" id="d-lbl">Dziś</span>
+          <button class="ir-btn" id="d-next" type="button" aria-label="Następny dzień">›</button>
+        </div>
+        <ul class="ir-list" id="d-sess"><li class="ir-skel">—</li></ul>
+        <p class="ir-advice" id="d-advice"></p>
+        <div>
+          <div class="ir-sub"><h3>Regeneracja</h3><span class="ir-meta">pomiar z dnia · średnia 7 dni · różnica od bazy</span></div>
+          <div class="ir-metrics" id="d-ready"></div>
+        </div>
+        <details class="ir-method"><summary>Metoda</summary><p class="ir-fx">HRV: z = (⌀7d − μ40d) / σ40d → ok ≥ −0,5 · warn ≥ −1 · tętno: Δ ≤ +2 ok · ≤ +4 warn · sen ≥ 7 h ok</p></details>
+      </article>
+
+      <article class="ir-card s5" id="c-food">
+        <div class="ir-ch"><h2>Jedzenie</h2><span class="ir-meta" id="f-ea">—</span></div>
+        <div class="ir-lead"><div class="ir-mid" id="f-left">—</div><span class="ir-note" id="f-of"></span></div>
+        <div class="ir-macros" id="f-def"></div>
+        <div class="ir-stack-wrap"><div class="ir-stack" id="f-stack"></div><span class="ir-target" id="f-target" style="left:100%"><em>cel</em></span><div id="f-eam"></div></div>
+        <div class="ir-macros" id="f-macros"></div>
+        <p class="ir-note" id="f-plan"></p>
+        <div id="f-edit">
+          <div class="ir-form" style="grid-template-columns:1fr auto auto">
+            <label for="f-in">Węgle / białko / tłuszcz (g)<input class="ir-in" id="f-in" inputmode="decimal" placeholder="np. 210/180/60" autocomplete="off"></label>
+            <button class="ir-btn" id="f-calc" type="button" disabled>Przelicz</button>
+            <button class="ir-btn pri" id="f-save" type="button" disabled>Zapisz</button>
+          </div>
+          <p class="ir-note" id="f-st" aria-live="polite"></p>
+        </div>
+        <details class="ir-method"><summary>Metoda</summary><p class="ir-fx" id="f-sub"></p></details>
+      </article>
+    </section>
+
+    <section class="ir-page" id="waga" hidden>
+      <h2 class="ir-sec">Waga</h2>
+      <article class="ir-card s12" id="c-weight">
+        <div class="ir-ch"><h2>Waga</h2><span class="ir-meta" id="w-meta"></span><span class="ir-pill" id="road-pill">—</span></div>
+        <div class="ir-lead">
+          <div class="ir-big" id="road-now">—</div>
+          <div class="ir-delta"><span class="ir-mut">trend: średnia ważona ~7 dni</span><b id="road-sub">—</b></div>
+        </div>
+        <div class="ir-chart ir-skel" id="ch-weight" style="min-height:300px"></div>
+        <div class="ir-kv" id="road-kv"></div>
+        <details class="ir-method"><summary>Metoda</summary><p class="ir-fx" id="w-legend"></p></details>
+      </article>
+      <article class="ir-card s7" id="c-bal">
+        <div class="ir-ch"><h2>Bilans i bezpieczeństwo</h2><span class="ir-meta" id="b-win">ostatnie 28 dni</span></div>
+        <div class="ir-kv" id="b-kv"></div>
+        <p class="ir-advice" id="b-advice"></p>
+        <details class="ir-method"><summary>Metoda</summary><p class="ir-fx" id="b-fx"></p></details>
+      </article>
+      <article class="ir-card s5" id="c-wweeks">
+        <div class="ir-ch"><h2>Tygodnie</h2><span class="ir-meta">pon–niedz</span></div>
+        <div class="ir-tbl-wrap"><table class="ir-tbl" id="t-wweeks"></table></div>
+        <details class="ir-method"><summary>Metoda</summary><p class="ir-fx">Δ = trend(nd) − trend(nd−7) · jedzenie i białko: średnia z dni z zapisem</p></details>
+      </article>
+    </section>
+
+    <section class="ir-page" id="tydzien" hidden>
+      <h2 class="ir-sec">Tydzień</h2>
+      <article class="ir-card s12" id="c-week">
+        <div class="ir-nav">
+          <button class="ir-btn" id="w-prev" type="button" aria-label="Poprzedni tydzień">‹</button>
+          <span class="lbl" id="w-lbl">—</span>
+          <button class="ir-btn" id="w-next" type="button" aria-label="Następny tydzień">›</button>
+        </div>
+        <div class="ir-alerts" id="w-alerts"></div>
+      </article>
+      <article class="ir-card s7" id="c-wdays">
+        <div class="ir-ch"><h2>Dzień po dniu</h2><span class="ir-meta">% realizacji planu · ⇄ zamiana · ↺ odrabianie</span></div>
+        <div class="ir-days" id="w-days"></div>
+      </article>
+      <article class="ir-card s5" id="c-wdisc">
+        <div class="ir-ch"><h2>Dyscypliny</h2><span class="ir-meta">wykonane / plan</span></div>
+        <div class="ir-tbl-wrap"><table class="ir-tbl" id="t-wdisc"></table></div>
+        <details class="ir-method"><summary>Metoda</summary><p class="ir-fx">dług = Σ plan(dni &lt; dziś, bez choroby i podróży) − Σ wykonane · reset w pn · spłata P → B → R, Z1–Z2, ≤ +10%</p></details>
+      </article>
+    </section>
+
+    <section class="ir-page" id="sezon" hidden>
+      <h2 class="ir-sec">Sezon</h2>
+      <article class="ir-card s12" id="c-pmc">
+        <div class="ir-ch"><h2 id="p-title">Forma do startu</h2><span class="ir-meta">CTL forma · ATL zmęczenie · prognoza z planu · dziś tylko wykonane</span></div>
+        <div class="ir-chart ir-skel" id="ch-pmc" style="min-height:280px"></div>
+        <div class="ir-kv" id="p-kv"></div>
+        <div class="ir-sub"><h3>Ciągłość</h3><span class="ir-meta">przerwy ≥ 7 dni · realizacja planu z 8 tygodni</span></div>
+        <div class="ir-kv" id="p-cons"></div>
+        <details class="ir-method"><summary>Metoda</summary><p class="ir-fx">przerwa = ≥ 7 kolejnych dni bez pływania, roweru i biegu · realizacja = sesje P/R/B z planu do wczoraj, wykonane, odrobione albo zamienione na wykonaną ZMIANĘ ÷ wszystkie należne (bez choroby, podróży i wolnego) · ≥ 85% zielony · 70–85% żółty · &lt; 70% czerwony</p></details>
+      </article>
+      <article class="ir-card s7" id="c-vol">
+        <div class="ir-ch"><h2>Godziny w tygodniach</h2><span class="ir-meta">wykonane wg dyscyplin · obrys to plan</span></div>
+        <div class="ir-chart ir-skel" id="ch-vol" style="min-height:220px"></div>
+      </article>
+      <article class="ir-card s5" id="c-long">
+        <div class="ir-ch"><h2>Najdłuższy bieg</h2><span class="ir-meta">limit +10% nad maks. z 30 dni</span></div>
+        <div class="ir-chart ir-skel" id="ch-long" style="min-height:190px"></div>
+        <p class="ir-note" id="l-note"></p>
+      </article>
+      <article class="ir-card s12" id="c-eff">
+        <div class="ir-ch"><h2>Efektywność</h2><span class="ir-meta">trend od początku okresu, zmiana na 30 dni</span></div>
+        <div id="eff-list" class="ir-metrics"></div>
+        <details class="ir-method"><summary>Metoda</summary><p class="ir-fx">pływanie: t<sub>ruchu</sub>/dyst ·100, sesje ≥ 1000 m (brutto) · rower: NP·150/HR<sub>śr</sub> przy HR 140–155 · bieg: 1000/GAP przy HR 152–158 · durability = decoupling z Intervals (Pw:HR rower, Pa:HR bieg), sesje rower ≥ 90′ z miernikiem mocy, bieg ≥ 75′, bez testów i sesji z akcentem · &lt; 5% zielony · 5–8% żółty · &gt; 8% czerwony · trend: mniej = lepiej</p></details>
+      </article>
+    </section>
+
+    <section class="ir-page" id="blizniak" hidden></section>
+  </main>
+</div>
+
+<dialog class="ir-dlg" id="ir-dlg">
+  <form method="dialog" id="ir-form">
+    <h2>Ustawienia <button class="ir-btn" value="close" aria-label="Zamknij">✕</button></h2>
+
+    <fieldset>
+      <h3>Wygląd</h3>
+      <div class="ir-uis" id="s-ui">
+        <button type="button" data-ui="kokpit"><b>Kokpit</b><span>zakładki u góry, siatka kart — komputer i telefon</span></button>
+        <button type="button" data-ui="dziennik"><b>Dziennik</b><span>jedna kolumna, dolny pasek — pod telefon</span></button>
+        <button type="button" data-ui="lab"><b>Lab</b><span>wszystko na jednej stronie, panel boczny — duży ekran</span></button>
+      </div>
+      <div class="row"><span class="ir-note">Motyw</span>
+        <div class="ir-seg" id="s-theme"><button type="button" data-theme="auto">auto</button><button type="button" data-theme="light">jasny</button><button type="button" data-theme="dark">ciemny</button></div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <h3>Połączenie z Intervals.icu</h3>
+      <p>Strona czyta dane prosto z Intervals w Twojej przeglądarce. Klucz znajdziesz w Intervals: <b>Settings → Developer Settings → API Key</b>. Zostaje tylko w pamięci tej przeglądarki — nie trafia do repozytorium ani na żaden serwer poza intervals.icu.</p>
+      <label for="s-key">Klucz API<input class="ir-in" id="s-key" type="password" autocomplete="off" spellcheck="false" placeholder="wklej klucz API"></label>
+      <label for="s-ath">ID sportowca (opcjonalnie; puste = właściciel klucza)<input class="ir-in" id="s-ath" autocomplete="off" spellcheck="false" placeholder="np. i12345"></label>
+      <div class="row"><button class="ir-btn pri" type="button" id="s-connect">Zapisz i połącz</button><button class="ir-btn" type="button" id="s-demo">Tryb demo</button><span class="ir-note" id="s-conn-st" aria-live="polite"></span></div>
+    </fieldset>
+
+    <fieldset>
+      <h3>Plik prywatny</h3>
+      <p>Twoje stałe (cele wagi, start, FTP, tętna, dni wolne) i historia Bliźniaka. W repozytorium leży tylko przykład — prawdziwe wartości wczytujesz tu z pliku <b>ironroad-prywatne.json</b> i zostają w tej przeglądarce.</p>
+      <div class="row">
+        <label class="ir-btn" for="s-file" style="flex-direction:row;color:var(--fg);font-size:.82rem;cursor:pointer">Wczytaj plik…<input id="s-file" type="file" accept=".json,application/json" hidden></label>
+        <button class="ir-btn" type="button" id="s-export">Eksportuj</button>
+        <span class="ir-note" id="s-priv-st" aria-live="polite"></span>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <h3>Dane w tej przeglądarce</h3>
+      <div class="row"><button class="ir-btn" type="button" id="s-wipe">Usuń klucz, plik prywatny i pamięć podręczną</button></div>
+    </fieldset>
+  </form>
+</dialog>
+
+<script src="vendor/d3.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/ir.js"></script>
+<script src="js/demo.js"></script>
+<script src="js/store.js"></script>
+<script src="js/app.js"></script>
+<script src="js/twin.js"></script>
+</body>
+</html>
