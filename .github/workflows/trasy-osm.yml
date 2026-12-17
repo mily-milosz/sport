@@ -43,11 +43,17 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
 
       - name: Pobierz OSM i zostaw same drogi
+        timeout-minutes: 60
         run: |
           set -euo pipefail
           mkdir -p work
           # Geofabrik, a gdy nie odpowiada — te same wycinki z openstreetmap.fr
-          get() { curl -fsSL --retry 4 --retry-all-errors --retry-delay 30 --connect-timeout 30 -o "$1" "$2"; }
+          # przerwij, gdy transfer spadnie poniżej 200 kB/s na minutę albo trwa ponad 25 min — wtedy następne źródło
+          get() { curl -fSL -4 --retry 2 --retry-all-errors --retry-delay 20 --connect-timeout 20 \
+                    --speed-limit 200000 --speed-time 60 --max-time 1500 -sS -o "$1" "$2" && ls -la "$1"; }
+          for h in download.geofabrik.de download.openstreetmap.fr; do
+            curl -4 -sS -o /dev/null -w "$h: HTTP %{http_code}, %{time_connect}s\n" --max-time 20 "https://$h/" || echo "$h: brak połączenia"
+          done
           for r in $REGIONS; do
             [[ "$r" =~ ^[a-z0-9_/-]+$ ]] || { echo "zła nazwa regionu: $r"; exit 1; }
             n="${r//\//-}"
