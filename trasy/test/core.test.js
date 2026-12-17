@@ -123,6 +123,25 @@ t('zygzak: wężyk po równoległych ulicach', () => {
   assert(auto.lanes >= 5, 'auto: ' + auto.lanes + ' pasów, kierunek ' + auto.angle.toFixed(0));
 });
 
+t('teren: płasko omija wzgórze, górzysto po nie idzie', () => {
+  const H = C.at(10, 15), climb = (G, r) => G.climbOf(r.edges, r.pts);
+  const run = terrain => {
+    const G = mk(Object.assign({ terrain }, road)), t = G.eleTodo([-90, -180, 90, 180]);
+    const h = new Float32Array(t.lat.length);
+    for (let i = 0; i < h.length; i++) { const d = TR.dist(t.lat[i], t.lon[i], H.lat, H.lon); h[i] = 100 + 60 * Math.exp(-((d / 250) ** 2)); }
+    G.setEle(t.idx, h);
+    const r = G.route(C.at(10, 8), C.at(10, 22), {});
+    assert(r.ok);
+    return { d: r.dist, up: climb(G, r) };
+  };
+  const any = run(0), flat = run(1), roll = run(2), hill = run(3);
+  assert(flat.up < any.up * 0.5, `płasko: ${flat.up} m vs ${any.up} m`);
+  assert(flat.d > any.d, 'płasko jest dłużej');
+  assert(hill.up >= any.up * 0.9, `górzysto: ${hill.up} m vs ${any.up} m`);
+  assert(roll.up > flat.up, `pofałdowany: ${roll.up} m`);
+  console.log('   podjazd: obojętnie', Math.round(any.up), 'płasko', Math.round(flat.up), 'pofałdowany', Math.round(roll.up), 'górzysto', Math.round(hill.up), '| km', (any.d / 1000).toFixed(2), (flat.d / 1000).toFixed(2), (hill.d / 1000).toFixed(2));
+});
+
 t('styl: przejechane vs dostępne', () => {
   const G = mk(road);
   const pts = []; for (let i = 0; i <= 290; i++) { const p = C.at(i / 10, 3); pts.push(Math.round(p.lat * 1e6), Math.round(p.lon * 1e6)); }

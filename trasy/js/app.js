@@ -14,7 +14,7 @@
   const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
   const COMPASS16 = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 
-  const prefs = Object.assign({ mode: 'road', hardRoad: true, hardRun: false, norep: true, mine: false, nov: 0.5, traffic: 0.5, base: 'osm', heat: true, unr: false,
+  const prefs = Object.assign({ mode: 'road', hardRoad: true, hardRun: false, norep: true, mine: false, nov: 0.5, traffic: 0.5, terrain: 0, base: 'osm', heat: true, unr: false,
     color: 'plain', tab: 'route', loopKm: { road: 60, gravel: 40, run: 10 }, loopDir: 'any', zgap: 250, zang: -5, zkm: { road: null, gravel: null, run: null }, zhome: true }, read('prefs', {}));
   const savePrefs = () => write('prefs', prefs);
   const styles = read('style', {}); // { 0: wynik analizy dla roweru, 1: dla biegu }
@@ -41,7 +41,7 @@
 
   // ── worker ──
   // wersja plików: zmieniaj przy każdej zmianie silnika, żeby przeglądarka nie trzymała starych (GitHub Pages: 10 min)
-  const VER = '2026-12-17f';
+  const VER = '2026-12-17h';
   const worker = new Worker('js/worker.js?v=' + VER);
   const pend = new Map();
   let rpc = 0;
@@ -56,7 +56,7 @@
   const call = (cmd, args, onProgress) => new Promise((res, rej) => { const id = ++rpc; pend.set(id, { res, rej, onProgress }); worker.postMessage({ id, cmd, args }); });
   const pushProfile = () => {
     const s = prefs.mine && styles[grp()];
-    return call('profile', { mode: prefs.mode, hard: hard(), traffic: prefs.traffic, mCls: s ? s.mCls : null, mSurf: s ? s.mSurf : null });
+    return call('profile', { mode: prefs.mode, hard: hard(), traffic: prefs.traffic, terrain: +prefs.terrain || 0, mCls: s ? s.mCls : null, mSurf: s ? s.mSurf : null });
   };
   // drogi, które kazałeś omijać (np. zarośnięte) — id dróg OSM, zostają w tej przeglądarce
   let blockedIds = read('blocked', []);
@@ -265,6 +265,7 @@
   let prof = null, profSeq = 0;
   const DEF_SPEED = { road: 7.2, gravel: 5.8, run: 2.9 };
   const fmtTime = s => { const m = Math.round(s / 60); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); };
+  const grade = v => v.toLocaleString('pl-PL', { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + '%';
   const summarize = () => {
     const t = totals(), has = R.legs.length > 0;
     $('sum').hidden = !R.wps.length;
@@ -275,6 +276,9 @@
     let v = hs && hs.speed ? hs.speed * (prefs.mode === 'gravel' ? 0.85 : 1) : DEF_SPEED[prefs.mode];
     const gain = prof ? prof.gain : 0;
     $('s-up').textContent = prof ? Math.round(prof.gain).toLocaleString('pl-PL') : '–';
+    // średnie nachylenie całej trasy (podjazdy / dystans) i jaki to teren w progach z ustawień
+    const avg = prof && t.d > 500 ? 100 * prof.gain / t.d : null;
+    $('s-up-t').innerHTML = avg == null ? 'm w górę' : `m w górę<br>${grade(avg)} · ${avg <= 1 ? 'płasko' : avg <= 3 ? 'pagórki' : 'górzysto'}`;
     $('s-time').textContent = t.d > 0 ? '~' + fmtTime(t.d / v * (1 + (t.d ? gain / t.d : 0) * (grp() ? 6 : 8))) : '–';
     // pasek nawierzchni: tag z OSM albo — jaśniej — nawierzchnia przyjęta z klasy drogi
     const rows = [];
@@ -445,7 +449,7 @@
   let cands = [];
   const showCands = sel => {
     const known = !!Hist.summary(grp());
-    $('l-res').innerHTML = cands.map((c, i) => `<li><button type="button" data-i="${i}" aria-pressed="${i === sel}"><b>${km(c.dist)} km · ${COMPASS16[Math.round(c.dir / 22.5) % 16]}</b><span>${known ? pct(c.fresh) + ' nowych dróg · ' : ''}powtórki ${pct(c.rep)}</span></button></li>`).join('');
+    $('l-res').innerHTML = cands.map((c, i) => `<li><button type="button" data-i="${i}" aria-pressed="${i === sel}"><b>${km(c.dist)} km · ${COMPASS16[Math.round(c.dir / 22.5) % 16]}</b><span>${known ? pct(c.fresh) + ' nowych dróg · ' : ''}powtórki ${pct(c.rep)}${c.climb != null ? ' · śr. ' + grade(100 * c.climb / c.dist) : ''}</span></button></li>`).join('');
   };
   const applyCand = i => { const c = cands[i]; if (!c) return; setRoute(c.wps, c.legs); showCands(i); fit(); };
   $('l-res').addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) { pushUndo(); applyCand(+b.dataset.i); } });
@@ -613,6 +617,7 @@
     for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.v === prefs.tab);
     for (const b of $('mode').children) b.setAttribute('aria-pressed', b.dataset.v === prefs.mode);
     for (const b of $('color').children) b.setAttribute('aria-pressed', b.dataset.v === prefs.color);
+    for (const b of $('terrain').children) b.setAttribute('aria-pressed', b.dataset.v === String(prefs.terrain || 0));
     for (const b of $('rose').children) b.setAttribute('aria-pressed', b.dataset.v === String(prefs.loopDir));
     $('l-hard').hidden = prefs.mode === 'gravel';
     $('hard-t').textContent = prefs.mode === 'run' ? 'Trzymaj się twardych nawierzchni' : 'Tylko asfalt';
@@ -631,6 +636,7 @@
   const onPref = fn => () => { fn(); savePrefs(); syncControls(); reprofile(); };
   $('hard').addEventListener('change', onPref(() => { if (prefs.mode === 'run') prefs.hardRun = $('hard').checked; else prefs.hardRoad = $('hard').checked; }));
   $('norep').addEventListener('change', onPref(() => { prefs.norep = $('norep').checked; }));
+  $('terrain').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; onPref(() => { prefs.terrain = +b.dataset.v; })(); });
   $('mine').addEventListener('change', onPref(() => { prefs.mine = $('mine').checked; }));
   $('nov').addEventListener('change', onPref(() => { prefs.nov = +$('nov').value; }));
   $('traffic').addEventListener('change', onPref(() => { prefs.traffic = +$('traffic').value; }));

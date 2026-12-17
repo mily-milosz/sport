@@ -12,7 +12,7 @@
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="../css/ironroad.css">
-<link rel="stylesheet" href="css/trasy.css?v=2026-12-17f">
+<link rel="stylesheet" href="css/trasy.css?v=2026-12-17h">
 <script src="../js/boot.js"></script>
 </head>
 <body class="tr-body">
@@ -61,6 +61,11 @@
         </div>
         <label class="tr-check" id="l-mine"><input type="checkbox" id="mine"><span>Po mojemu <small id="mine-t">— najpierw „Mój styl" w zakładce Ślady</small></span></label>
         <label class="tr-range"><span>Nowe drogi</span><input type="range" id="nov" min="-1" max="1" step="0.25"><span class="tr-ends"><i>znane</i><i>obojętnie</i><i>nowe</i></span></label>
+        <div class="tr-terrain"><span>Teren <small>(średnie nachylenie trasy)</small></span>
+          <div class="tr-seg tr-seg-s" id="terrain" role="group" aria-label="Teren">
+            <button type="button" data-v="0">Obojętnie</button><button type="button" data-v="1">Płasko<small>do 1%</small></button><button type="button" data-v="2">Pagórki<small>1–3%</small></button><button type="button" data-v="3">Górzysto<small>ponad 3%</small></button>
+          </div>
+        </div>
         <label class="tr-range"><span>Ruchliwe drogi</span><input type="range" id="traffic" min="0" max="1" step="0.25"><span class="tr-ends"><i>bez różnicy</i><i>omijaj</i></span></label>
         <p class="tr-note" id="blk" hidden>Omijasz <b id="blk-n"></b> <button class="tr-link" id="blk-clear" type="button">przywróć wszystkie</button></p>
       </details>
@@ -129,7 +134,7 @@
       <section class="tr-sum" id="sum" hidden>
         <div class="tr-nums">
           <div><b id="s-km">–</b><span>km</span></div>
-          <div><b id="s-up">–</b><span>m w górę</span></div>
+          <div><b id="s-up">–</b><span id="s-up-t">m w górę</span></div>
           <div><b id="s-time">–</b><span>czas</span></div>
           <div><b id="s-new">–</b><span>nowych dróg</span></div>
         </div>
@@ -156,10 +161,10 @@
 </div>
 
 <script src="vendor/leaflet/leaflet.js"></script>
-<script src="js/idb.js?v=2026-12-17f"></script>
-<script src="js/core.js?v=2026-12-17f"></script>
-<script src="js/hist.js?v=2026-12-17f"></script>
-<script src="js/elev.js?v=2026-12-17f"></script>
-<script src="js/app.js?v=2026-12-17f"></script>
+<script src="js/idb.js?v=2026-12-17h"></script>
+<script src="js/core.js?v=2026-12-17h"></script>
+<script src="js/hist.js?v=2026-12-17h"></script>
+<script src="js/elev.js?v=2026-12-17h"></script>
+<script src="js/app.js?v=2026-12-17h"></script>
 </body>
 </html>
