@@ -82,10 +82,13 @@
   // nawierzchnia (tag surface): 0 nieznana · 1 asfalt · 2 beton · 3 kostka · 4 bruk · 5 szuter ubity · 6 żwir · 7 grunt · 8 piasek · 9 trawa · 10 drewno
   // MTB — wg nawierzchni (bez tagu — przyjętej z klasy drogi, GUESS)
   const SURF_MTB = [1.2, 2.1, 1.9, 2.3, 2.4, 1, 1, 1, 2.2, 1.15, 1.3];
+  // rower: czego nie wolno wg suwaka (bity nawierzchni z tagu albo przyjętej z klasy); „tylko asfalt" pilnuje roadFactor;
+  // „głównie asfalt" bez żwiru, gruntu, piasku i trawy · „mieszana" bez piasku i trawy · „głównie teren" bez trawy
+  const BIKE_NO = [0, 1 << 6 | 1 << 7 | 1 << 8 | 1 << 9, 1 << 8 | 1 << 9, 1 << 9, 0];
   // bieg: mnożnik nawierzchni wg położenia suwaka (0 asfalt i chodniki · 1 głównie twarde · 2 mieszana · 3 głównie teren · 4 teren), 0 = nie wolno;
-  // twarde zawsze, szuter i żwir (utwardzone) od „głównie twarde", grunt, piasek i trawa tylko na „teren"
+  // twarde zawsze, szuter i żwir (utwardzone) od „głównie twarde", grunt od „głównie teren", piasek i trawa tylko na „teren"
   const RUN_HARD = [1, 1, 1, 1.35, 1.9], RUN_S = [RUN_HARD, RUN_HARD, RUN_HARD, RUN_HARD, [1.15, 1.1, 1.15, 1.5, 2],
-    [0, 1.25, 1, 1, 1.1], [0, 1.5, 1.1, 1, 1.1], [0, 0, 0, 0, 1], [0, 0, 0, 0, 1.3], [0, 0, 0, 0, 1.05], RUN_HARD];
+    [0, 1.25, 1, 1, 1.1], [0, 1.5, 1.1, 1, 1.1], [0, 0, 0, 1, 1], [0, 0, 0, 0, 1.3], [0, 0, 0, 0, 1.05], RUN_HARD];
   // rodzaj dróg poniżej zera („główne"): krajowe / wojewódzkie / powiatowe tanieją do 1 (ekspresowe nie całkiem), reszta drożeje
   const towardMain = (f, cls, k) => !k ? f : cls >= 1 && cls <= 4 ? 1 + (f - 1) * (1 - (cls === 1 ? 0.8 : 1) * k) : f * (1 + 0.35 * k);
   const runFactor = (a, lvl, t, k) => {
@@ -187,6 +190,7 @@
     let f;
     if (P.mode === 'run') f = runFactor(a, P.surf, t, k);
     else if (bike === 3 || cls === 14) return 0;
+    else if (BIKE_NO[P.surf] >> (((a >> 5) & 15) || guessOf(a)) & 1) return 0;
     else if (P.surf <= 1) f = roadFactor(a, P.surf === 0, t, k);
     else if (P.surf === 4) f = mtbFactor(a, t, k);
     else {
