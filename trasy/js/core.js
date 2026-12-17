@@ -107,6 +107,9 @@
     }
     f = towardMain(f, cls, k);
     if (foot === 4) f *= 2;
+    // „asfalt i chodniki": jak rower na „tylko asfalt" — bez szutru, żwiru, gruntu, piasku, trawy (z tagu albo przyjętych z klasy drogi);
+    // chodnik, deptak, schody i droga rowerowa bez tagu liczą się jak asfalt
+    if (lvl === 0 && ((surf >= 5 && surf <= 9) || (!surf && guessOf(a) === 7))) return 0;
     let s;
     if (surf >= 5 && surf <= 9) s = (surf === 8 ? RUN_SAND : surf === 9 ? RUN_GRASS : RUN_SOFT)[lvl];
     else if (!surf && guessOf(a) === 7) s = RUN_UNP[lvl]; // bez tagu, a klasa mówi „grunt" (dojazdowa, polna, ścieżka…): zwykle ziemna
