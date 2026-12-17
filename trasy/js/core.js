@@ -17,8 +17,11 @@
   const CLS_OF = { motorway: 0, motorway_link: 0, trunk: 1, trunk_link: 1, primary: 2, primary_link: 2, secondary: 3, secondary_link: 3, tertiary: 4, tertiary_link: 4,
     unclassified: 5, residential: 6, living_street: 7, service: 8, busway: 8, track: 9, cycleway: 10, path: 11, footway: 12, pedestrian: 13, steps: 14, bridleway: 15, road: 16 };
   // 0 nieznana · 1 asfalt · 2 beton · 3 kostka · 4 bruk / płyty · 5 szuter ubity · 6 żwir · 7 grunt · 8 piasek · 9 trawa · 10 drewno / metal
-  // 11 utwardzona — tylko pokazywana: droga polna / leśna grade1 bez tagu nawierzchni (asfalt, beton albo tłuczeń)
-  const SURF_PL = ['nieznana', 'asfalt', 'beton', 'kostka', 'bruk / płyty', 'szuter', 'żwir', 'grunt', 'piasek', 'trawa', 'drewno / metal', 'utwardzona'];
+  const SURF_PL = ['nieznana', 'asfalt', 'beton', 'kostka', 'bruk / płyty', 'szuter', 'żwir', 'grunt', 'piasek', 'trawa', 'drewno / metal'];
+  // nawierzchnia drogi bez tagu surface, wg klasy: od autostrady do strefy zamieszkania i drogi rowerowe — asfalt; reszta (dojazdowe, polne i leśne
+  // bez względu na tracktype, ścieżki, konne, „inne") — grunt; chodnik, deptak, schody — CHODNIK_BEZ_TAGU
+  const CHODNIK_BEZ_TAGU = 3;
+  const GUESS = [1, 1, 1, 1, 1, 1, 1, 1, 7, 7, 1, 7, CHODNIK_BEZ_TAGU, CHODNIK_BEZ_TAGU, CHODNIK_BEZ_TAGU, 7, 7];
   const SURF_OF = { asphalt: 1, chipseal: 1, concrete: 2, paved: 2, tartan: 2, rubber: 2, paving_stones: 3, 'paving_stones:lanes': 3, bricks: 3, brick: 3,
     sett: 4, cobblestone: 4, unhewn_cobblestone: 4, 'cobblestone:flattened': 4, 'concrete:plates': 4, 'concrete:lanes': 4, grass_paver: 4,
     compacted: 5, fine_gravel: 5, gravel: 6, pebblestone: 6, rock: 6, unpaved: 7, ground: 7, dirt: 7, earth: 7, mud: 7, sand: 8, grass: 9, wood: 10, metal: 10, metal_grid: 10 };
@@ -74,16 +77,15 @@
     return q;
   };
   // nawierzchnia (tag surface): 0 nieznana · 1 asfalt · 2 beton · 3 kostka · 4 bruk · 5 szuter ubity · 6 żwir · 7 grunt · 8 piasek · 9 trawa · 10 drewno
-  // MTB — wg nawierzchni; droga polna bez tagu — wg tracktype (0 brak, 1 utwardzona … 5 miękka)
+  // MTB — wg nawierzchni (bez tagu — przyjętej z klasy drogi, GUESS)
   const SURF_MTB = [1.2, 2.1, 1.9, 2.3, 2.4, 1, 1, 1, 2.2, 1.15, 1.3];
-  const TRACK_MTB = [1.05, 1.7, 1.05, 1, 1, 1.2];
   // bieg, wg położenia suwaka nawierzchni (0 twarde … 4 teren)
   const RUN_SOFT = [2.5, 1.6, 1, 1, 1], RUN_SAND = [4, 2.5, 1.6, 1.4, 1.3], RUN_GRASS = [2.5, 1.6, 1.2, 1, 1],
     RUN_UNP = [1.6, 1.25, 1, 1, 1], RUN_PAVED = [1, 1, 1, 1.35, 1.9], RUN_COBBLE = [1.15, 1.1, 1.15, 1.5, 2];
   // rodzaj dróg poniżej zera („główne"): krajowe / wojewódzkie / powiatowe tanieją do 1 (ekspresowe nie całkiem), reszta drożeje
   const towardMain = (f, cls, k) => !k ? f : cls >= 1 && cls <= 4 ? 1 + (f - 1) * (1 - (cls === 1 ? 0.8 : 1) * k) : f * (1 + 0.35 * k);
   const runFactor = (a, lvl, t, k) => {
-    const cls = a & 31, surf = (a >> 5) & 15, tt = (a >> 9) & 7, foot = (a >> 18) & 7, sidew = (a >> 25) & 1;
+    const cls = a & 31, surf = (a >> 5) & 15, foot = (a >> 18) & 7, sidew = (a >> 25) & 1;
     if (foot === 3 && cls !== 10) return 0;
     let f;
     switch (cls) {
@@ -104,13 +106,13 @@
     if (foot === 4) f *= 2;
     let s;
     if (surf >= 5 && surf <= 9) s = (surf === 8 ? RUN_SAND : surf === 9 ? RUN_GRASS : RUN_SOFT)[lvl];
-    else if (!surf && ((cls === 9 && (tt !== 1 || lvl === 0)) || cls === 11 || cls === 15)) s = RUN_UNP[lvl]; // polna / ścieżka bez tagu: zwykle ziemna (przy „asfalt i chodniki" także „utwardzona")
+    else if (!surf && GUESS[cls] === 7) s = RUN_UNP[lvl]; // bez tagu, a klasa mówi „grunt" (dojazdowa, polna, ścieżka…): zwykle ziemna
     else s = surf === 4 ? RUN_COBBLE[lvl] : RUN_PAVED[lvl];
     return f * s;
   };
   // szosa: hard = tylko asfalt (bez szutrów i gruntu, kostka i bruk bardzo drogie)
   const roadFactor = (a, hard, t, k) => {
-    const cls = a & 31, surf = (a >> 5) & 15, tt = (a >> 9) & 7, bike = (a >> 15) & 7, smooth = (a >> 22) & 3,
+    const cls = a & 31, surf = (a >> 5) & 15, bike = (a >> 15) & 7, smooth = (a >> 22) & 3,
       infra = (a >> 24) & 1, ms = (a >> 26) & 3;
     const okBike = bike === 1 || bike === 2;
     if ((cls === 12 || cls === 13 || cls === 15) && !okBike) return 0; // chodnik, deptak, droga konna — tylko z rowerem
@@ -136,16 +138,12 @@
     f = towardMain(f, cls, k);
     if (bike === 4) f *= 5; else if (bike === 5) f *= 1.8;
     if (surf === 0) {
-      // brak tagu: drogi publiczne od powiatowej w górę są w praktyce asfaltowe, im niżej, tym mniej pewne
-      if (cls <= 4) s = 1;
-      else if (cls === 5) s = 1.15;
-      else if (cls === 6 || cls === 7) s = 1.25;
-      else if (cls === 8) s = 1.5;
-      else if (cls === 10 || cls === 16) s = 1.3;
-      // droga polna / leśna bez tagu nawierzchni — nawet „utwardzona" (grade1) to w lesie zwykle tłuczeń, nie asfalt
-      else if (cls === 9) s = hard ? 0 : tt === 1 ? 1.6 : tt === 2 ? 3 : tt === 0 ? 4 : 0;
-      else if (hard && (cls === 11 || cls === 15)) return 0; // ścieżka bez tagu: zwykle ziemna
-      else s = hard ? 3 : 2;
+      // brak tagu — nawierzchnia z klasy drogi (GUESS): „asfalt" tym mniej pewny, im niższa klasa; „grunt" jak grunt
+      const g = GUESS[cls];
+      if (g === 1) s = cls <= 4 ? 1 : cls === 5 ? 1.15 : cls === 10 ? 1.3 : 1.25;
+      else if (g === 3) s = hard ? 6 : 1.6;
+      else if (hard) return 0;
+      else s = 5;
     } else if (surf === 1) s = 1;
     else if (surf === 2) s = 1.05;
     else if (surf === 3) s = hard ? 6 : 1.6;
@@ -158,7 +156,7 @@
   };
   // MTB: drogi leśne i polne, szutry, ścieżki; asfalt i kostka tylko jako łączniki (koszt ~2–3× wyższy)
   const mtbFactor = (a, t, k) => {
-    const cls = a & 31, surf = (a >> 5) & 15, tt = (a >> 9) & 7, bike = (a >> 15) & 7;
+    const cls = a & 31, surf = (a >> 5) & 15, bike = (a >> 15) & 7;
     const okBike = bike === 1 || bike === 2;
     // chodnik i deptak tylko z rowerem — poza gruntowym chodnikiem (ścieżka w lesie); droga konna wolno
     if ((cls === 12 || cls === 13) && !okBike && !(cls === 12 && surf >= 5 && surf <= 9)) return 0;
@@ -177,12 +175,7 @@
       default: f = 1; // droga polna / leśna, ścieżka, droga rowerowa, droga konna
     }
     f = towardMain(f, cls, k);
-    if (surf) s = SURF_MTB[surf];
-    else if (cls <= 4) s = SURF_MTB[1]; // drogi publiczne bez tagu: w praktyce asfalt
-    else if (cls === 9) s = TRACK_MTB[tt];
-    else if (cls === 11 || cls === 15) s = 1.1; // ścieżka bez tagu: zwykle ziemna
-    else if (cls === 5) s = 1.6; else if (cls === 8) s = 1.5; else if (cls === 16) s = 1.3;
-    else s = 1.9; // osiedlowe, rowerowe, chodniki bez tagu — prawie zawsze utwardzone
+    s = SURF_MTB[surf || GUESS[cls]];
     if (bike === 4) f *= 3; else if (bike === 5) f *= 1.3;
     return f * s;
   };
@@ -202,7 +195,7 @@
     }
     if (!f) return 0;
     if (P.mCls) f *= P.mCls[cls] || 1;
-    if (P.mSurf) f *= P.mSurf[(a >> 5) & 15] || 1;
+    if (P.mSurf) f *= P.mSurf[shownSurf(a) & 15] || 1; // jak w statystyce „jak jeżdżę" — nawierzchnia z tagu albo przyjęta z klasy
     return f;
   };
   // czy w tym trybie wolno jechać / biec pod prąd jednokierunkowej
@@ -213,13 +206,10 @@
     return cls >= 11 && cls !== 16 ? 0 : ow;
   };
   // nawierzchnia pokazywana użytkownikowi: +16 = „przyjęta", gdy tagu nie ma, a klasa drogi mówi swoje
-  const shownSurf = a => {
-    const cls = a & 31, surf = (a >> 5) & 15, tt = (a >> 9) & 7;
-    if (surf) return surf;
-    if (cls <= 4) return 1 | 16;
-    if (cls === 9) return tt === 1 ? (11 | 16) : tt === 2 ? (5 | 16) : tt >= 3 ? (7 | 16) : 0;
-    return 0;
-  };
+  function shownSurf(a) {
+    const surf = (a >> 5) & 15;
+    return surf || (GUESS[a & 31] | 16);
+  }
 
   // ── odpowiedź Overpass → zwarte tablice (to trafia do pamięci podręcznej) ──
   const parseOverpass = json => {
@@ -759,7 +749,7 @@
       const ck = e => Math.floor((nLat[eA[e]] + 90) / 0.01) * GK + Math.floor((nLon[eA[e]] + 180) / 0.015);
       const usable = e => { const a = wAttr[eW[e]], c = a & 31; if (c === 0 || (a >>> 30) & 1) return false; return grp ? ((a >> 18) & 7) !== 3 : ((a >> 15) & 7) !== 3 && c !== 14 && !((c === 12 || c === 13) && !(((a >> 15) & 7) === 1 || ((a >> 15) & 7) === 2)); };
       for (let e = 0; e < nE; e++) if (eRid[e] & bit) near.add(ck(e));
-      const rc = new Float64Array(17), ac = new Float64Array(17), rs = new Float64Array(12), as = new Float64Array(12);
+      const rc = new Float64Array(17), ac = new Float64Array(17), rs = new Float64Array(11), as = new Float64Array(11);
       let rt = 0, at = 0;
       for (let e = 0; e < nE; e++) {
         if (!usable(e) || !near.has(ck(e))) continue;

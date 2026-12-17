@@ -57,7 +57,7 @@
 
   // ── worker ──
   // wersja plików: zmieniaj przy każdej zmianie silnika, żeby przeglądarka nie trzymała starych (GitHub Pages: 10 min)
-  const VER = '2026-12-17n';
+  const VER = '2026-12-17o';
   const worker = new Worker('js/worker.js?v=' + VER);
   const pend = new Map();
   let rpc = 0;
@@ -142,8 +142,10 @@
   const lineGroup = L.layerGroup().addTo(map), markGroup = L.layerGroup().addTo(map);
   let cursor = null;
 
-  // barwy nawierzchni: różne odcienie, nie same szarości (asfalt grafitowy, beton niebieski, „utwardzona" fioletowa, nieznana szara w kropki)
-  const SURF_COL = ['#a3abb8', '#2f3a4a', '#2f7fd1', '#d29a1a', '#d64545', '#b78952', '#9a6a36', '#6b4423', '#e0bd4f', '#58a85c', '#8a6f4d', '#9b59d0'];
+  // barwy nawierzchni jako skala od asfaltu do terenu: twarde chłodne (asfalt grafitowy → beton → kostka → bruk morski),
+  // teren ciepły (szuter → żwir → grunt brązowy), piasek żółty, trawa zielona; drewno / metal fioletowe, nieznana szara w kropki
+  const SURF_COL = ['#a3abb8', '#263241', '#2c64b5', '#3c9fd0', '#4fbfae', '#f2a23a', '#d4702a', '#8a5226', '#e9d35b', '#4fa35a', '#8e7cc3'];
+  const SURF_ORDER = [1, 2, 3, 4, 10, 5, 6, 7, 8, 9, 0];
   const lineColor = (s, free) => {
     if (free) return '#8a94a6';
     if (prefs.color === 'surf') return SURF_COL[s & 15];
@@ -298,13 +300,13 @@
     const avg = prof && t.d > 500 ? 100 * prof.gain / t.d : null;
     $('s-up-t').innerHTML = avg == null ? 'm w górę' : `m w górę<br>${grade(avg)} · ${avg <= 0.5 ? 'płasko' : avg <= 1 ? 'pagórki' : 'górzysto'}`;
     $('s-time').textContent = t.d > 0 ? '~' + fmtTime(t.d / v * (1 + (t.d ? gain / t.d : 0) * (grp() ? 6 : 8))) : '–';
-    // pasek nawierzchni: tag z OSM albo — jaśniej — nawierzchnia przyjęta z klasy drogi
+    // pasek nawierzchni w kolejności skali (od asfaltu do terenu): tag z OSM albo — jaśniej — nawierzchnia przyjęta z klasy drogi
     const rows = [];
-    for (let i = 0; i < 32; i++) if (t.surf[i] > 0) rows.push({ name: SURF_PL[i & 15] + (i & 16 ? ' (wg klasy drogi)' : ''), col: SURF_COL[i & 15], op: i & 16 ? 0.55 : 1, m: t.surf[i] });
+    for (const k of SURF_ORDER) for (const i of [k, k | 16]) if (t.surf[i] > 0) rows.push({ name: SURF_PL[k] + (i & 16 ? ' (wg klasy drogi)' : ''), col: SURF_COL[k], op: i & 16 ? 0.55 : 1, m: t.surf[i] });
     if (t.surf[32] > 0) rows.push({ name: 'po prostej', col: '#8a94a6', op: 0.5, m: t.surf[32] });
-    rows.sort((a, b) => b.m - a.m);
     $('s-surf').innerHTML = rows.map(r => `<i style="width:${(100 * r.m / t.d).toFixed(2)}%;background:${r.col};opacity:${r.op}" title="${esc(r.name)}"></i>`).join('');
-    $('s-legend').innerHTML = rows.slice(0, 6).map(r => `<li><i style="background:${r.col};opacity:${r.op}"></i>${esc(r.name)} <b>${r.m >= 950 ? km(r.m) + ' km' : Math.round(r.m / 10) * 10 + ' m'}</b></li>`).join('');
+    const top = rows.slice().sort((a, b) => b.m - a.m).slice(0, 6);
+    $('s-legend').innerHTML = rows.filter(r => top.includes(r)).map(r => `<li><i style="background:${r.col};opacity:${r.op}"></i>${esc(r.name)} <b>${r.m >= 950 ? km(r.m) + ' km' : Math.round(r.m / 10) * 10 + ' m'}</b></li>`).join('');
     for (const id of ['undo', 'close', 'reverse', 'clear', 'gpx', 'save']) $(id).disabled = id === 'undo' ? !undoStack.length : id === 'clear' ? !R.wps.length : id === 'close' ? R.wps.length < 2 : !has;
     if (t.failed) toast('Między niektórymi punktami nie ma drogi dozwolonej w tym trybie — przesuń punkt albo poluzuj ustawienia.', true);
     drawProfile();
