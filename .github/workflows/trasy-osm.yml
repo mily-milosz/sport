@@ -75,7 +75,8 @@ jobs:
       - name: Zbuduj kafle
         run: |
           set -euo pipefail
-          osmium add-locations-to-ways work/all.pbf -f opl,add_metadata=false -o - \
+          # wycinki openstreetmap.fr nie zawsze mają punkty dróg wychodzących poza obszar — bez nich droga jest krótsza
+          osmium add-locations-to-ways --ignore-missing-nodes work/all.pbf -f opl,add_metadata=false -o - \
             | node --max-old-space-size=6144 trasy/tools/build-tiles.js tiles work/*.poly
           du -sh tiles
 
@@ -85,6 +86,12 @@ jobs:
         run: |
           set -euo pipefail
           cd tiles
+          # bezpiecznik: nie podmieniaj mapy na wyraźnie mniejszą (urwane pobieranie, uszkodzony wycinek)
+          old=$(curl -fsS "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/osm-data/index.json" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const i=JSON.parse(s);console.log((i.regions===process.env.REGIONS||!i.regions)?i.R.length:0)}catch(e){console.log(0)}})' || echo 0)
+          new=$(node -e 'console.log(require("./index.json").R.length)')
+          echo "kafli R: było $old, jest $new"
+          if [ "$new" -lt $(( old * 8 / 10 )) ]; then echo "::error::Nowa mapa ma dużo mniej kafli niż obecna — nie publikuję."; exit 1; fi
+          node -e 'const f="./index.json",i=require(f);i.regions=process.env.REGIONS;require("fs").writeFileSync(f,JSON.stringify(i))'
           printf '%s\n' '# Mapa dróg dla /trasy/' '' "Zbudowane automatycznie z OpenStreetMap ($REGIONS, wycinki Geofabrik / openstreetmap.fr)." \
             'Dane © autorzy OpenStreetMap, licencja ODbL: https://www.openstreetmap.org/copyright' > README.md
           git init -q -b osm-data
