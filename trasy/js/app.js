@@ -41,7 +41,7 @@
 
   // ── worker ──
   // wersja plików: zmieniaj przy każdej zmianie silnika, żeby przeglądarka nie trzymała starych (GitHub Pages: 10 min)
-  const VER = '2026-12-17e';
+  const VER = '2026-12-17d';
   const worker = new Worker('js/worker.js?v=' + VER);
   const pend = new Map();
   let rpc = 0;
@@ -550,22 +550,16 @@
       });
       histInfo();
       $('h-msg').textContent = r.total ? `Gotowe: doszło ${r.added} śladów.` : 'Wszystko aktualne — nie ma nowych śladów.';
-      if (r.stubs) $('h-msg').textContent += ` ${r.stubs} aktywności Intervals ma tylko ze Stravy i nie udostępnia ich przez API — wczytaj je z archiwum Stravy (Strava → Ustawienia → Moje konto → Pobierz archiwum; plik .zip wrzuć tutaj w całości).`;
+      if (r.stubs) $('h-msg').textContent += ` ${r.stubs} aktywności Intervals ma tylko ze Stravy i nie udostępnia ich przez API — te wczytaj z plików GPX.`;
     } catch (e) { $('h-msg').textContent = e.message; if (/klucz/i.test(e.message)) $('h-key').hidden = false; }
     finally { $('h-icu').disabled = false; setProg(null); }
   });
   $('h-keysave').addEventListener('click', () => { const k = $('h-keyin').value.trim(); if (!k) return; try { localStorage.setItem('ironroad.key', k); } catch (e) {} $('h-keyin').value = ''; $('h-key').hidden = true; $('h-icu').click(); });
   const takeFiles = async files => {
-    const list = [...files].filter(f => Hist.isTrackFile(f) || /\.csv$/i.test(f.name));
-    if (!list.some(Hist.isTrackFile)) return toast('Tu przyjmę archiwum ze Stravy (.zip) albo pliki GPX, TCX, FIT.', true);
-    const zip = list.some(f => /\.zip$/i.test(f.name));
-    setProg(0);
-    let r;
-    try {
-      r = await busy(zip ? 'Czytam archiwum…' : `Wczytuję ${list.length} plików…`, prog => Hist.importFiles(list, grp(), p => { setProg(p.done / p.total); prog(p); }));
-    } catch (e) { setProg(null); return toast('Nie udało się odczytać plików: ' + e.message, true); }
-    setProg(null); histInfo();
-    $('h-msg').textContent = r.total ? `Plików z treningami: ${r.total} · nowe ślady: ${r.added}` + (r.dup ? ` · już były: ${r.dup}` : '') + (r.skipped ? ` · pominięte (trenażer, basen, inne sporty): ${r.skipped}` : '') + (r.bad ? ` · bez GPS albo nieczytelne: ${r.bad}` : '') : 'Nie znalazłem tu plików z treningami.';
+    const list = [...files].filter(f => /\.gpx$/i.test(f.name));
+    if (!list.length) return toast('To nie są pliki GPX.', true);
+    const r = await busy(`Wczytuję ${list.length} plików GPX…`, () => Hist.importFiles(list, grp()));
+    $('h-msg').textContent = `Z plików: doszło ${r.added}` + (r.dup ? `, ${r.dup} już było` : '') + (r.bad ? `, ${r.bad} nie dało się odczytać` : '') + '.';
     toast($('h-msg').textContent);
     if (r.added && !view && !R.wps.length) { const h = Hist.home(); if (h) map.setView(h, 12); }
   };

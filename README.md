@@ -80,7 +80,7 @@ trasy liczy w przeglądarce własny silnik na danych [OpenStreetMap](https://www
   *Nie powtarzaj dróg* sprawia, że powrót idzie inną drogą.
 - **Pętla:** start + dystans + kierunek (albo „gdziekolwiek") → kilka pętli do wyboru, bez powtórek.
 - **Zygzak:** zaznaczasz obszar, trasa przechodzi wężykiem po równoległych ulicach (odstęp i kierunek do ustawienia).
-- **Ślady:** import z Intervals.icu (ten sam klucz API co pulpit) i z plików: GPX, TCX, FIT (także .gz) albo całe archiwum eksportu ze Stravy (.zip, czytane w przeglądarce, typy aktywności z `activities.csv`, trenażer/basen pomijane); mapa cieplna; warstwa dróg,
+- **Ślady:** import z Intervals.icu (ten sam klucz API co pulpit) i z plików GPX; mapa cieplna; warstwa dróg,
   którymi jeszcze nie jechałeś; suwak *Nowe drogi* prowadzi trasy po nieznanym (albo po znanym).
 - **Mój styl:** porównuje drogi, którymi jeździsz, z tymi, które są w okolicy; *Po mojemu* używa tego przy układaniu.
 - **Wynik:** dystans, przewyższenie i profil, czas, udział nowych dróg, pasek nawierzchni; eksport **GPX**, zapis w przeglądarce.
@@ -102,8 +102,8 @@ i lista regionów Geofabrik, np. `europe/poland europe/germany/sachsen`. Obok pe
 bierze pełną mapę tylko ~5 km wokół punktów, a pomiędzy jedzie po głównych drogach — 200 km to kilkanaście kafli. Poza gotową mapą i w pasie przy jej granicy
 strona pyta Overpass (a gdy ten nie odpowiada, bierze to, co jest w gotowym kaflu).
 
-Aktywności, które Intervals ma tylko ze Stravy, nie są dostępne przez API — te trzeba wczytać z archiwum Stravy
-(Strava → Ustawienia → Moje konto → *Pobierz archiwum*; plik .zip wrzuca się w całości).
+Aktywności, które Intervals ma tylko ze Stravy, nie są dostępne przez API — te trzeba wczytać z plików GPX
+(Strava → *Eksport danych* albo pojedynczo *Eksportuj GPX*).
 
 | Plik | Rola |
 |---|---|
@@ -111,7 +111,7 @@ Aktywności, które Intervals ma tylko ze Stravy, nie są dostępne przez API �
 | `trasy/js/core.js` | silnik: tagi OSM → profile, graf, A*, pętle, zygzaki, „gdzie już byłem" — czyste funkcje |
 | `trasy/js/worker.js` | worker: drogi z gotowej mapy albo z Overpass, pamięć podręczna, liczenie tras poza wątkiem strony |
 | `trasy/tools/build-tiles.js` | budowa gotowej mapy dróg z danych OSM (uruchamia workflow `trasy-osm.yml`) |
-| `trasy/js/hist.js` | ślady: Intervals, pliki GPX/TCX/FIT i archiwum Stravy (.zip), mapa cieplna |
+| `trasy/js/hist.js` | ślady: Intervals, GPX, mapa cieplna |
 | `trasy/js/elev.js` | wysokości i profil |
 | `trasy/js/app.js` | mapa, edycja trasy, panel |
 | `trasy/js/idb.js` | IndexedDB |

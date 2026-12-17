@@ -12,7 +12,7 @@
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="../css/ironroad.css">
-<link rel="stylesheet" href="css/trasy.css?v=2026-12-17e">
+<link rel="stylesheet" href="css/trasy.css?v=2026-12-17d">
 <script src="../js/boot.js"></script>
 </head>
 <body class="tr-body">
@@ -105,7 +105,7 @@
         <p class="tr-note" id="h-info"></p>
         <div class="tr-row">
           <button class="tr-btn" id="h-icu" type="button">Pobierz z Intervals.icu</button>
-          <label class="tr-btn tr-file">Wczytaj pliki / archiwum Stravy<input type="file" id="h-files" accept=".zip,.gpx,.tcx,.fit,.gz,.csv,application/zip,application/gpx+xml" multiple hidden></label>
+          <label class="tr-btn tr-file">Wczytaj pliki GPX<input type="file" id="h-files" accept=".gpx,application/gpx+xml" multiple hidden></label>
         </div>
         <div class="tr-row" id="h-key" hidden>
           <input class="tr-in" type="password" id="h-keyin" placeholder="Klucz API Intervals.icu" autocomplete="off" aria-label="Klucz API Intervals.icu">
@@ -113,7 +113,6 @@
         </div>
         <div class="tr-progress" id="h-prog" hidden><i></i></div>
         <p class="tr-note" id="h-msg"></p>
-        <p class="tr-note">Treningów, które Intervals ma tylko ze Stravy, nie da się pobrać przez API. Weź je z archiwum: Strava → Ustawienia → Moje konto → <i>Pobierz archiwum</i>, a otrzymany plik .zip wrzuć tutaj w całości — rozpakuję go w przeglądarce, nic nie wysyłam.</p>
 
         <h2 class="tr-h">Mój styl</h2>
         <p class="tr-note" id="st-info">Porównuję drogi, którymi jeździsz, z tymi, które masz w okolicy. Z tego wychodzi, co wybierasz chętniej, a co omijasz.</p>
@@ -157,10 +156,10 @@
 </div>
 
 <script src="vendor/leaflet/leaflet.js"></script>
-<script src="js/idb.js?v=2026-12-17e"></script>
-<script src="js/core.js?v=2026-12-17e"></script>
-<script src="js/hist.js?v=2026-12-17e"></script>
-<script src="js/elev.js?v=2026-12-17e"></script>
-<script src="js/app.js?v=2026-12-17e"></script>
+<script src="js/idb.js?v=2026-12-17d"></script>
+<script src="js/core.js?v=2026-12-17d"></script>
+<script src="js/hist.js?v=2026-12-17d"></script>
+<script src="js/elev.js?v=2026-12-17d"></script>
+<script src="js/app.js?v=2026-12-17d"></script>
 </body>
 </html>
