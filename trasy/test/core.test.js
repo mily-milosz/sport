@@ -149,4 +149,22 @@ t('gotowe kafle: warstwa, zapis, odczyt, te same trasy w dwóch kawałkach', () 
     near(r2.dist, r1.dist, r1.dist * 0.002, 'ta sama długość');
   }
 });
+t('warstwa głównych dróg: łączy się z pełną mapą przy punktach', () => {
+  assert(TR.isMain(TR.pack({ highway: 'tertiary' })) && TR.isMain(TR.pack({ highway: 'track', surface: 'asphalt' })));
+  assert(!TR.isMain(TR.pack({ highway: 'residential' })) && !TR.isMain(TR.pack({ highway: 'track', surface: 'gravel' })));
+  // pełna mapa tylko przy końcach (rzędy 0–4 i 25–29), w środku same główne drogi — skrzyżowania z pełnej mapy zostają
+  const full = TR.parseOverpass(C), a = C.at(0, 0), b = C.at(30, 30), box = [a.lat, a.lon, b.lat, b.lon];
+  const pick = f => { const w = C.elements.filter(e => e.type === 'way' && f(e)), need = new Set(w.flatMap(e => e.nodes)); return TR.parseOverpass({ elements: C.elements.filter(e => e.type === 'node' && need.has(e.id)).concat(w) }); };
+  const latOf = new Map(C.elements.filter(e => e.type === 'node').map(e => [e.id, e.lat]));
+  const lo = C.at(4.5, 0).lat, hi = C.at(25.5, 0).lat;
+  const M = pick(e => TR.isMain(TR.pack(e.tags)));
+  const junc = new Set(); { const cnt = new Map(); for (let w = 0; w < full.wid.length; w++) for (let r = full.wstart[w]; r < full.wstart[w + 1]; r++) { const id = full.ids[full.wrefs[r]]; cnt.set(id, (cnt.get(id) || 0) + 1); if (cnt.get(id) === 2) junc.add(id); } }
+  const G = TR.createGraph(); G.setProfile(road);
+  G.addCompact(TR.decodeCompact(TR.encodeCompact(TR.thinCompact(M, box, 1.5, junc))));
+  for (const end of [true, false]) G.addCompact(pick(e => e.nodes.some(id => end ? latOf.get(id) <= lo : latOf.get(id) >= hi)));
+  const G1 = mk(road), p = C.at(1, 7.5), q = C.at(28, 22.5);
+  const r1 = G1.route(p, q, {}), r2 = G.route(p, q, {});
+  assert(r1.ok && r2.ok, 'trasa przez obie warstwy');
+  assert(r2.dist <= r1.dist * 1.15, `niewiele dłuższa: ${r2.dist} vs ${r1.dist}`);
+});
 console.log(n + ' testów OK');

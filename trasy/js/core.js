@@ -754,13 +754,13 @@
 
   // ── kafle danych (z = 11, ok. 12 × 12 km) ──
   const TZ = 11;
-  const tileX = lon => Math.floor((lon + 180) / 360 * (1 << TZ));
-  const tileY = lat => { const s = Math.sin(lat * RAD); return Math.floor((0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * (1 << TZ)); };
-  const tileBox = (x, y) => {
-    const n = 1 << TZ, la = t => Math.atan(Math.sinh(Math.PI * (1 - 2 * t / n))) / RAD;
+  const tileX = (lon, z = TZ) => Math.floor((lon + 180) / 360 * (1 << z));
+  const tileY = (lat, z = TZ) => { const s = Math.sin(lat * RAD); return Math.floor((0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * (1 << z)); };
+  const tileBox = (x, y, z = TZ) => {
+    const n = 1 << z, la = t => Math.atan(Math.sinh(Math.PI * (1 - 2 * t / n))) / RAD;
     return [la(y + 1), x / n * 360 - 180, la(y), (x + 1) / n * 360 - 180]; // S, W, N, E
   };
-  const tilesFor = b => { const out = []; for (let x = tileX(b[1]); x <= tileX(b[3]); x++) for (let y = tileY(b[2]); y <= tileY(b[0]); y++) out.push([x, y]); return out; };
+  const tilesFor = (b, z = TZ) => { const out = []; for (let x = tileX(b[1], z); x <= tileX(b[3], z); x++) for (let y = tileY(b[2], z); y <= tileY(b[0], z); y++) out.push([x, y]); return out; };
   // zapytania Overpass: R = sieć dla roweru, P = dodatek dla pieszych i gravela (chodniki, ścieżki, schody)
   const overpassQuery = (layer, b) => {
     const head = `[out:json][timeout:90][bbox:${b[0].toFixed(5)},${b[1].toFixed(5)},${b[2].toFixed(5)},${b[3].toFixed(5)}];`;
@@ -771,6 +771,10 @@
         'way[highway~"^(footway|path|pedestrian|bridleway)$"][bicycle~"^(yes|designated|permissive)$"];);';
     return head + body + 'out body qt;>;out skel qt;';
   };
+  // warstwa „główne drogi" (M, kafle z = 9, ok. 48 km) do długich tras szosowych: krajowe … gminne, drogi rowerowe
+  // i drogi polne z asfaltem / betonem. Bez osiedlówek, dojazdówek i gruntówek — te są tylko w kaflach R przy punktach trasy.
+  const MZ = 9;
+  const isMain = a => { const c = a & 31, sf = (a >> 5) & 15; return (c >= 1 && c <= 5) || c === 10 || (c === 9 && (sf === 1 || sf === 2)); };
   // to samo co overpassQuery, dla gotowych danych: do której warstwy trafia droga ('R', 'P' albo null)
   const R_HW = /^(trunk|primary|secondary|tertiary|unclassified|residential|living_street|road|busway|cycleway|track)(_link)?$/;
   const layerOf = t => {
@@ -789,11 +793,12 @@
   // Odchudzenie kafla przed zapisem: punkt, którego używa tylko jedna droga i który leży w kaflu, nie może być
   // skrzyżowaniem z drogą z innego kafla (taka droga też dotyka kafla, więc byłaby tu) — nie potrzebuje numeru (id 0).
   // Takie punkty leżące prawie na prostej (≤ tol m) wypadają.
-  const thinCompact = (c, box, tol = 1.5) => {
+  // keep: dodatkowe id do zachowania (skrzyżowania z drogami spoza tego kafla — dla warstwy M)
+  const thinCompact = (c, box, tol = 1.5, keep = null) => {
     const nn = c.ids.length, nw = c.wid.length, refs = new Uint16Array(nn);
     for (let w = 0; w < nw; w++) for (let r = c.wstart[w]; r < c.wstart[w + 1]; r++) if (refs[c.wrefs[r]] < 65535) refs[c.wrefs[r]]++;
     const inside = i => c.lat[i] > box[0] && c.lat[i] < box[2] && c.lon[i] > box[1] && c.lon[i] < box[3];
-    const keepId = i => refs[i] > 1 || !inside(i);
+    const keepId = i => refs[i] > 1 || !inside(i) || (keep !== null && keep.has(c.ids[i]));
     const off = (i, a, b) => { // odległość punktu i od odcinka a–b w metrach
       const k = Math.cos(c.lat[i] * RAD) * MPD;
       const ax = c.lon[a] * k, ay = c.lat[a] * MPD, bx = c.lon[b] * k - ax, by = c.lat[b] * MPD - ay, px = c.lon[i] * k - ax, py = c.lat[i] * MPD - ay;
@@ -864,6 +869,6 @@
     return { ids, lat, lon, wid, wattr, wstart, wrefs };
   };
 
-  const TR = { dist, move, CLS, CLS_PL, SURF_PL, pack, baseFactor, shownSurf, parseOverpass, createGraph, vkey, TZ, tileBox, tilesFor, tileX, tileY, overpassQuery, layerOf, thinCompact, encodeCompact, decodeCompact, MPD, RAD };
+  const TR = { dist, move, CLS, CLS_PL, SURF_PL, pack, baseFactor, shownSurf, parseOverpass, createGraph, vkey, TZ, tileBox, tilesFor, tileX, tileY, overpassQuery, layerOf, MZ, isMain, thinCompact, encodeCompact, decodeCompact, MPD, RAD };
   if (typeof module !== 'undefined' && module.exports) module.exports = TR; else root.TR = TR;
 })(typeof self !== 'undefined' ? self : this);

@@ -47,8 +47,8 @@ const inArea = (lat, lon) => polys.some(rings => {
   return inside;
 });
 // kafel „pełny", gdy siatka 7×7 punktów (z brzegami) leży w obszarze
-const fullTile = (x, y) => {
-  const b = TR.tileBox(x, y);
+const fullTile = (x, y, z = TR.TZ) => {
+  const b = TR.tileBox(x, y, z);
   for (let i = 0; i <= 6; i++) for (let j = 0; j <= 6; j++) if (!inArea(b[0] + (b[2] - b[0]) * (0.002 + 0.996 * i / 6), b[1] + (b[3] - b[1]) * (0.002 + 0.996 * j / 6))) return false;
   return true;
 };
@@ -100,8 +100,22 @@ rl.on('line', line => {
   const keepT = {};
   for (const k of KEEP) if (t[k] !== undefined) keepT[k] = t[k];
   const rec = JSON.stringify([id, keepT, nodes]);
-  for (const tile of tiles) {
-    const key = layer + '_' + tile;
+  const keys = [...tiles].map(tile => layer + '_' + tile);
+  // główne drogi trafiają też do warstwy M (większe kafle, do długich tras)
+  const a = TR.pack(t);
+  if (layer === 'R' && a >= 0 && TR.isMain(a)) {
+    const mt = new Set();
+    for (let i = 0; i < nodes.length; i++) {
+      mt.add(TR.tileX(nodes[i][2], TR.MZ) + '_' + TR.tileY(nodes[i][1], TR.MZ));
+      if (i) { // odcinek dłuższy niż ~1/4 kafla: dołóż punkty pośrednie
+        const [, la1, lo1] = nodes[i - 1], [, la2, lo2] = nodes[i];
+        const k = Math.ceil(Math.max(Math.abs(la2 - la1) / 0.1, Math.abs(lo2 - lo1) / 0.16));
+        for (let s = 1; s < k; s++) mt.add(TR.tileX(lo1 + (lo2 - lo1) * s / k, TR.MZ) + '_' + TR.tileY(la1 + (la2 - la1) * s / k, TR.MZ));
+      }
+    }
+    for (const tile of mt) keys.push('M_' + tile);
+  }
+  for (const key of keys) {
     let arr = bufs.get(key);
     if (!arr) bufs.set(key, arr = []);
     arr.push(rec);
@@ -114,9 +128,26 @@ rl.on('close', () => {
   flush();
   console.log(`drogi w danych: ${ways}, do kafli: ${kept}`);
   // ── przebieg 2: kafel po kaflu → parseOverpass → thinCompact → encodeCompact → gzip ──
-  const index = { v: 1, z: TR.TZ, built: new Date().toISOString(), full: [], R: [], P: [] };
+  const index = { v: 1, z: TR.TZ, mz: TR.MZ, built: new Date().toISOString(), full: [], R: [], P: [], M: [], fullM: [] };
   const seen = new Set();
+  let mBytes = 0;
   let bytes = 0, files = 0;
+  // skrzyżowania w pełnej mapie R pod kaflem M (16 kafli z = 11); pliki M idą pierwsze (sortowanie), więc R jeszcze są
+  const junctions = (X, Y) => {
+    const f = 1 << (TR.TZ - TR.MZ), cnt = new Map(), ways = new Set(), out = new Set();
+    for (let x = X * f; x < (X + 1) * f; x++) for (let y = Y * f; y < (Y + 1) * f; y++) {
+      const file = path.join(tmp, `R_${x}_${y}`);
+      if (!fs.existsSync(file)) continue;
+      for (const l of fs.readFileSync(file, 'utf8').split('\n')) {
+        if (!l) continue;
+        const [id, , ns] = JSON.parse(l);
+        if (ways.has(id)) continue;
+        ways.add(id);
+        for (const n of new Set(ns.map(q => q[0]))) { const k = (cnt.get(n) || 0) + 1; cnt.set(n, k); if (k === 2) out.add(n); }
+      }
+    }
+    return out;
+  };
   for (const name of fs.readdirSync(tmp).sort()) {
     const [layer, x, y] = name.split('_'), X = +x, Y = +y;
     const nodes = new Map(), wayEls = [];
@@ -129,11 +160,14 @@ rl.on('close', () => {
     fs.unlinkSync(path.join(tmp, name));
     const c = TR.parseOverpass({ elements: [...nodes.values(), ...wayEls] });
     if (!c.wid.length) continue;
-    const bin = zlib.gzipSync(TR.encodeCompact(TR.thinCompact(c, TR.tileBox(X, Y))), { level: 9 });
+    // M: numer zostaje każdemu punktowi, który w pełnej mapie (R) jest skrzyżowaniem — tam warstwy się łączą
+    const bin = zlib.gzipSync(TR.encodeCompact(layer === 'M' ? TR.thinCompact(c, TR.tileBox(X, Y, TR.MZ), 1.5, junctions(X, Y))
+      : TR.thinCompact(c, TR.tileBox(X, Y))), { level: 9 });
     fs.mkdirSync(path.join(out, layer, x), { recursive: true });
     fs.writeFileSync(path.join(out, layer, x, y + '.bin'), bin);
     index[layer].push(x + '/' + y);
     bytes += bin.length; files++;
+    if (layer === 'M') { mBytes += bin.length; if (fullTile(X, Y, TR.MZ)) index.fullM.push(x + '/' + y); continue; }
     if (!seen.has(x + '/' + y)) { seen.add(x + '/' + y); if (fullTile(X, Y)) index.full.push(x + '/' + y); }
   }
   // pełne kafle bez żadnych dróg (lasy, jeziora) też się liczą — wtedy strona wie, że nie trzeba pytać Overpass
@@ -144,5 +178,6 @@ rl.on('close', () => {
   }
   fs.rmSync(tmp, { recursive: true, force: true });
   fs.writeFileSync(path.join(out, 'index.json'), JSON.stringify(index));
+  console.log(`warstwa M: ${index.M.length} kafli (${(mBytes / 1e6).toFixed(1)} MB), pełnych ${index.fullM.length}`);
   console.log(`kafli: ${files} (${(bytes / 1e6).toFixed(1)} MB), pełnych: ${index.full.length}, przy granicy: ${seen.size - index.full.filter(k => seen.has(k)).length}`);
 });

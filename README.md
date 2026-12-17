@@ -94,7 +94,9 @@ zostają w przeglądarce; drogi — w IndexedDB.
 `.github/workflows/trasy-osm.yml` raz w miesiącu pobiera wycinek OSM z download.geofabrik.de (domyślnie cała Polska),
 skrypt `trasy/tools/build-tiles.js` tnie go na kafle (~12 × 12 km, zwarty format binarny + gzip) i workflow publikuje
 je na gałęzi `osm-data` (jeden commit, bez historii). Inne regiony: *Actions → Trasy: mapa dróg → Run workflow*
-i lista regionów Geofabrik, np. `europe/poland europe/germany/sachsen`. Poza gotową mapą i w pasie przy jej granicy
+i lista regionów Geofabrik, np. `europe/poland europe/germany/sachsen`. Obok pełnych kafli powstaje warstwa
+*głównych dróg* (krajowe … gminne, drogi rowerowe, drogi polne z asfaltem; kafle ~48 km): długa trasa szosowa
+bierze pełną mapę tylko ~5 km wokół punktów, a pomiędzy jedzie po głównych drogach — 200 km to kilkanaście kafli. Poza gotową mapą i w pasie przy jej granicy
 strona pyta Overpass (a gdy ten nie odpowiada, bierze to, co jest w gotowym kaflu).
 
 Aktywności, które Intervals ma tylko ze Stravy, nie są dostępne przez API — te trzeba wczytać z plików GPX
