@@ -1,4 +1,4 @@
-// Ironroad · Trasy — strona: mapa, edycja trasy, pętle, zygzaki, ślady, eksport GPX.
+// Ironroad · Trasy — strona: mapa, edycja trasy, pętle, ślady, eksport GPX.
 // Liczenie tras robi worker (js/worker.js + js/core.js); tu jest tylko stan i rysowanie.
 (() => {
   'use strict';
@@ -14,12 +14,28 @@
   const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
   const COMPASS16 = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 
-  const prefs = Object.assign({ mode: 'road', hardRoad: true, hardRun: false, norep: true, mine: false, nov: 0.5, traffic: 0.5, terrain: 0, base: 'osm', heat: true, unr: false,
-    color: 'plain', tab: 'route', loopKm: { road: 60, gravel: 40, run: 10 }, loopDir: 'any', zgap: 250, zang: -5, zkm: { road: null, gravel: null, run: null }, zhome: true }, read('prefs', {}));
+  // tryb: rower albo bieg; nawierzchnia (0 asfalt … 4 teren) osobno dla każdego; rodzaj dróg i przewyższenie — pozycje suwaków
+  const MODE = m => m === 'run' ? 'run' : 'bike'; // dawne Szosa / MTB / gravel to rower
+  const saved = read('prefs', {});
+  if (saved.mode && saved.v !== 2) { // ustawienia sprzed suwaków: Szosa → rower po asfalcie, MTB → rower w teren, „Ruchliwe drogi" → „Rodzaj dróg"
+    const m = saved.mode, lk = saved.loopKm || {}, tr = saved.traffic;
+    saved.surf = { bike: m === 'mtb' || m === 'gravel' ? 4 : saved.hardRoad === false ? 1 : 0, run: saved.hardRun ? 0 : 2 };
+    saved.loopKm = { bike: lk[m === 'run' ? 'road' : m] || lk.road || 60, run: lk.run || 10 };
+    saved.roads = tr == null ? 2 : tr >= 0.875 ? 4 : tr >= 0.625 ? 3 : 2;
+    saved.mode = MODE(m);
+    if (saved.tab !== 'loop') saved.tab = 'route';
+    for (const k of ['hardRoad', 'hardRun', 'traffic', 'zgap', 'zang', 'zkm', 'zhome']) delete saved[k];
+  }
+  const prefs = Object.assign({ mode: 'bike', surf: { bike: 0, run: 2 }, roads: 2, norep: true, mine: false, nov: 0.5, terrain: 0, base: 'osm', heat: true, unr: false,
+    color: 'plain', tab: 'route', loopKm: { bike: 60, run: 10 }, loopDir: 'any' }, saved, { v: 2 });
   const savePrefs = () => write('prefs', prefs);
   const styles = read('style', {}); // { 0: wynik analizy dla roweru, 1: dla biegu }
   const grp = () => prefs.mode === 'run' ? 1 : 0;
-  const hard = () => prefs.mode === 'road' ? prefs.hardRoad : prefs.mode === 'run' ? prefs.hardRun : false;
+  const surfNow = () => prefs.surf[prefs.mode];
+  const SURF_NAMES = { bike: ['tylko asfalt', 'głównie asfalt', 'mieszana', 'głównie teren', 'teren'], run: ['asfalt i chodniki', 'głównie twarde', 'mieszana', 'głównie teren', 'teren'] };
+  const ROADS_T = [-1, -0.5, 0.5, 0.75, 1], ROADS_NAMES = ['główne', 'raczej główne', 'domyślne', 'raczej boczne', 'boczne'];
+  // suwak przewyższenia: płasko · domyślne · pagórki · górzysto (w silniku: 1 · 0 · 2 · 3)
+  const TER_OF_POS = [1, 0, 2, 3], TER_NAMES = ['płasko · do 0,5%', 'domyślne', 'pagórki · 0,5–1%', 'górzysto · ponad 1%'];
 
   // ── komunikaty ──
   const toastEl = $('toast');
@@ -41,7 +57,7 @@
 
   // ── worker ──
   // wersja plików: zmieniaj przy każdej zmianie silnika, żeby przeglądarka nie trzymała starych (GitHub Pages: 10 min)
-  const VER = '2026-12-17i';
+  const VER = '2026-12-17l';
   const worker = new Worker('js/worker.js?v=' + VER);
   const pend = new Map();
   let rpc = 0;
@@ -56,7 +72,7 @@
   const call = (cmd, args, onProgress) => new Promise((res, rej) => { const id = ++rpc; pend.set(id, { res, rej, onProgress }); worker.postMessage({ id, cmd, args }); });
   const pushProfile = () => {
     const s = prefs.mine && styles[grp()];
-    return call('profile', { mode: prefs.mode, hard: hard(), traffic: prefs.traffic, terrain: +prefs.terrain || 0, mCls: s ? s.mCls : null, mSurf: s ? s.mSurf : null });
+    return call('profile', { mode: prefs.mode, surf: surfNow(), traffic: ROADS_T[prefs.roads], terrain: +prefs.terrain || 0, mCls: s ? s.mCls : null, mSurf: s ? s.mSurf : null });
   };
   // drogi, które kazałeś omijać (np. zarośnięte) — id dróg OSM, zostają w tej przeglądarce
   let blockedIds = read('blocked', []);
@@ -67,7 +83,7 @@
   // ── mapa ──
   const view = read('view', null), home0 = [52.2297, 21.0122];
   const map = L.map('map', { zoomControl: false, center: view ? view.c : home0, zoom: view ? view.z : 12, doubleClickZoom: false });
-  window.__trasy = { map, call }; // do podglądu z konsoli i testów
+  window.__trasy = { map, call, route: () => R }; // do podglądu z konsoli i testów
   L.control.zoom({ position: 'bottomright' }).addTo(map);
   L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
   const OSM = '© autorzy <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
@@ -120,11 +136,10 @@
   // wps[i] = { lat, lon } · legs[i] łączy wps[i] z wps[i+1] · free[i] = odcinek po prostej
   const R = { wps: [], legs: [], free: [], name: '' };
   const undoStack = [];
-  const Z = { pts: [], closed: false, base: null };
   const snapshot = () => ({ wps: R.wps.map(w => ({ lat: w.lat, lon: w.lon })), legs: R.legs.slice(), free: R.free.slice() });
   const restore = s => { R.wps = s.wps.map(w => ({ lat: w.lat, lon: w.lon })); R.legs = s.legs.slice(); R.free = s.free.slice(); };
-  const pushUndo = keepZ => { undoStack.push(snapshot()); if (undoStack.length > 80) undoStack.shift(); if (!keepZ) Z.base = null; };
-  const lineGroup = L.layerGroup().addTo(map), markGroup = L.layerGroup().addTo(map), zigGroup = L.layerGroup().addTo(map);
+  const pushUndo = () => { undoStack.push(snapshot()); if (undoStack.length > 80) undoStack.shift(); };
+  const lineGroup = L.layerGroup().addTo(map), markGroup = L.layerGroup().addTo(map);
   let cursor = null;
 
   const SURF_COL = ['#aab2bf', '#3d4654', '#7d8794', '#d29a1a', '#d64545', '#b78952', '#9a6a36', '#77502c', '#e0bd4f', '#58a85c', '#8a6f4d'];
@@ -140,7 +155,7 @@
   let dragEnd = 0;
   const dragLine = (i, e) => {
     const oe = e.originalEvent;
-    if (!oe || oe.button !== 0 || (tabNow() === 'zig' && !Z.closed)) return;
+    if (!oe || oe.button !== 0) return;
     L.DomEvent.stop(e);
     const p0 = map.mouseEventToContainerPoint(oe);
     let ghost = null, last = null;
@@ -187,7 +202,7 @@
     info.innerHTML = `<b>${nm[0].toUpperCase() + nm.slice(1)}</b><br>nawierzchnia: ${sf ? SURF_PL[sf] + (w.surf & 16 ? ' <small>(zgaduję z klasy drogi)</small>' : '') : 'nieznana'}`;
     const skip = L.DomUtil.create('button', 'tr-btn', box);
     skip.type = 'button'; skip.textContent = 'Omiń tę drogę';
-    skip.title = 'Np. zarośnięta albo nieprzejezdna — nie poprowadzę nią więcej (lista w „Jak prowadzić")';
+    skip.title = 'Np. zarośnięta albo nieprzejezdna — nie poprowadzę nią więcej (lista w „Opcjach trasy")';
     skip.onclick = async () => {
       map.closePopup();
       if (!blockedIds.includes(w.id)) { blockedIds.push(w.id); write('blocked', blockedIds); }
@@ -222,7 +237,7 @@
       }
       L.polyline(ll, { color: '#000', weight: 18, opacity: 0, className: 'tr-hit' }).addTo(lineGroup)
         .on('mousedown', e => dragLine(i, e))
-        .on('click', e => { L.DomEvent.stop(e); if (tabNow() === 'zig' && !Z.closed) return; if (Date.now() - dragEnd < 400) return; segPopup(i, e.latlng); });
+        .on('click', e => { L.DomEvent.stop(e); if (Date.now() - dragEnd < 400) return; segPopup(i, e.latlng); });
     });
     const n = R.wps.length;
     R.wps.forEach((w, k) => {
@@ -263,7 +278,6 @@
   };
 
   let prof = null, profSeq = 0;
-  const DEF_SPEED = { road: 7.2, gravel: 5.8, run: 2.9 };
   const fmtTime = s => { const m = Math.round(s / 60); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); };
   const grade = v => v.toLocaleString('pl-PL', { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + '%';
   const summarize = () => {
@@ -273,7 +287,9 @@
     $('s-km').textContent = has ? km(t.d) : '–';
     const hs = Hist.summary(grp());
     $('s-new').textContent = hs && t.routed > 0 ? pct(t.fresh / t.routed) : '–';
-    let v = hs && hs.speed ? hs.speed * (prefs.mode === 'gravel' ? 0.85 : 1) : DEF_SPEED[prefs.mode];
+    // prędkość: z Twoich śladów albo typowa; w teren rowerem wolniej (na „teren” ok. 0,7 szosowej)
+    const slow = grp() ? 1 : 1 - 0.075 * surfNow();
+    let v = (hs && hs.speed ? hs.speed : grp() ? 2.9 : 7.2) * slow;
     const gain = prof ? prof.gain : 0;
     $('s-up').textContent = prof ? Math.round(prof.gain).toLocaleString('pl-PL') : '–';
     // średnie nachylenie całej trasy (podjazdy / dystans) i jaki to teren w progach z ustawień
@@ -347,7 +363,8 @@
     prof = p; summarize();
   }, 350);
   const saveDraft = debounce(() => { IDB.put('kv', 'draft', pack()).catch(() => {}); }, 700);
-  const changed = () => { render(); summarize(); loadProfile(); saveDraft(); };
+  let afterChange = null; // pętla: zaznaczenie wariantu na liście i przegląd wszystkich (ustawia sekcja pętli)
+  const changed = () => { render(); summarize(); loadProfile(); saveDraft(); if (afterChange) afterChange(); };
 
   // policz odcinki i0…i1; wynik trafia tylko do tych, które w międzyczasie nie zniknęły (bilety)
   const routeRange = async (i0, i1) => {
@@ -391,11 +408,11 @@
     else if (k === R.wps.length) { R.legs.pop(); R.free.pop(); changed(); }
     else { R.legs.splice(k - 1, 2, null); R.free.splice(k - 1, 2, R.free[k - 1] && R.free[k]); routeRange(k - 1, k - 1); }
   };
-  const clearRoute = () => { if (!R.wps.length) return; pushUndo(); R.wps = []; R.legs = []; R.free = []; R.name = ''; $('name').value = ''; prof = null; changed(); };
+  const clearRoute = () => { if (cands.length) { cands = []; showCands(-1); } if (!R.wps.length) return; pushUndo(); R.wps = []; R.legs = []; R.free = []; R.name = ''; $('name').value = ''; prof = null; changed(); };
   const setRoute = (wps, legs, free) => { R.wps = wps.map(p => ({ lat: p[0], lon: p[1] })); R.legs = legs.slice(); R.free = free || legs.map(() => false); changed(); };
   const fit = () => { const p = allPts(); if (p.length < 4) return; const b = L.latLngBounds([]); for (let i = 0; i < p.length; i += 2) b.extend([p[i], p[i + 1]]); map.fitBounds(b, { padding: [40, 40], maxZoom: 15 }); };
 
-  $('undo').addEventListener('click', () => { const s = undoStack.pop(); if (s) { restore(s); Z.base = null; changed(); } });
+  $('undo').addEventListener('click', () => { const s = undoStack.pop(); if (s) { restore(s); changed(); } });
   $('clear').addEventListener('click', clearRoute);
   $('close').addEventListener('click', () => { if (R.wps.length > 1) addPoint({ lat: R.wps[0].lat, lng: R.wps[0].lon }); });
   $('reverse').addEventListener('click', () => { if (R.legs.length) { pushUndo(); R.wps.reverse(); R.free.reverse(); R.legs = R.legs.map(() => null); routeAll(); } });
@@ -414,7 +431,7 @@
     for (let i = 0; i < pts.length; i += 2) rows.push(`<trkpt lat="${pts[i].toFixed(6)}" lon="${pts[i + 1].toFixed(6)}">${ele && isFinite(ele[i / 2]) ? `<ele>${ele[i / 2].toFixed(1)}</ele>` : ''}</trkpt>`);
     return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Ironroad Trasy" xmlns="http://www.topografix.com/GPX/1/1">\n<metadata><name>${esc(name)}</name></metadata>\n<trk><name>${esc(name)}</name><type>${grp() ? 'running' : 'cycling'}</type><trkseg>\n${rows.join('\n')}\n</trkseg></trk>\n</gpx>\n`;
   };
-  const defaultName = () => { const t = totals(), d = new Date(); return `${prefs.mode === 'run' ? 'Bieg' : prefs.mode === 'gravel' ? 'Gravel' : 'Szosa'} ${km(t.d, 0)} km · ${d.getDate()}.${String(d.getMonth() + 1).padStart(2, '0')}`; };
+  const defaultName = () => { const t = totals(), d = new Date(); return `${prefs.mode === 'run' ? 'Bieg' : 'Rower'} ${km(t.d, 0)} km · ${d.getDate()}.${String(d.getMonth() + 1).padStart(2, '0')}`; };
   $('name').addEventListener('input', () => { R.name = $('name').value; saveDraft(); });
   $('gpx').addEventListener('click', async () => {
     const name = R.name.trim() || defaultName(), text = await busy('Przygotowuję GPX…', () => gpxText(name));
@@ -441,19 +458,60 @@
     const p = await IDB.get('routes', b.dataset.id);
     if (!p) return;
     pushUndo();
-    if (p.mode && p.mode !== prefs.mode) { prefs.mode = p.mode; savePrefs(); syncControls(); await pushProfile(); }
+    if (p.mode && MODE(p.mode) !== prefs.mode) { prefs.mode = MODE(p.mode); savePrefs(); syncControls(); await pushProfile(); }
     unpack(p); fit();
   });
 
   // ── pętla ──
+  // warianty: wszystkie naraz na mapie, każdy w swoim kolorze; wybrany — jak zwykła trasa (rodzaje dróg),
+  // kliknięty ponownie — z powrotem wszystkie
+  const CAND_COL = ['#f27a1f', '#2f6fed', '#1f9d55', '#9b51e0'];
+  const candGroup = L.layerGroup().addTo(map);
   let cands = [], candSel = -1;
   const showCands = sel => {
     candSel = sel;
     const known = !!Hist.summary(grp());
-    $('l-res').innerHTML = cands.map((c, i) => `<li><button type="button" data-i="${i}" aria-pressed="${i === sel}"><b>${km(c.dist)} km · ${COMPASS16[Math.round(c.dir / 22.5) % 16]}</b><span>${known ? pct(c.fresh) + ' nowych dróg · ' : ''}powtórki ${pct(c.rep)}${c.up != null ? ' · śr. ' + grade(100 * c.up / c.dist) : ''}</span></button></li>`).join('');
+    $('l-res').innerHTML = cands.map((c, i) => `<li><button type="button" data-i="${i}" aria-pressed="${i === sel}"><b>${km(c.dist)} km · ${COMPASS16[Math.round(c.dir / 22.5) % 16]}</b><span>${known ? pct(c.fresh) + ' nowych dróg · ' : ''}powtórki ${pct(c.rep)}${c.up != null ? ' · śr. ' + grade(100 * c.up / c.dist) : ''}</span><i class="tr-sw" style="background:${CAND_COL[i % CAND_COL.length]}"></i></button></li>`).join('');
+    drawCands();
   };
-  const applyCand = i => { const c = cands[i]; if (!c) return; setRoute(c.wps, c.legs); showCands(i); fit(); };
-  $('l-res').addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) { pushUndo(); applyCand(+b.dataset.i); } });
+  const drawCands = () => {
+    candGroup.clearLayers();
+    if (R.legs.length || !cands.length || tabNow() !== 'loop') return;
+    cands.forEach((c, i) => {
+      const col = CAND_COL[i % CAND_COL.length];
+      for (const leg of c.legs) {
+        const ll = legLatLngs(leg);
+        L.polyline(ll, { color: '#fff', weight: 7, opacity: 0.85, interactive: false }).addTo(candGroup);
+        L.polyline(ll, { color: col, weight: 4, opacity: 0.95, interactive: false }).addTo(candGroup);
+        L.polyline(ll, { color: '#000', weight: 18, opacity: 0, className: 'tr-pick' }).addTo(candGroup).on('click', e => { L.DomEvent.stop(e); pickCand(i); });
+      }
+    });
+  };
+  const fitCands = () => {
+    const b = L.latLngBounds([]);
+    for (const c of cands) for (const l of c.legs) for (let j = 0; j < l.pts.length; j += 2) b.extend([l.pts[j], l.pts[j + 1]]);
+    if (b.isValid()) map.fitBounds(b, { padding: [40, 40], maxZoom: 15 });
+  };
+  // przegląd: na trasie tylko start, warianty rysuje drawCands
+  const candOverview = () => {
+    const s = cands[0].wps[0];
+    R.wps = [{ lat: s[0], lon: s[1] }]; R.legs = []; R.free = []; prof = null;
+    showCands(-1); changed(); fitCands();
+  };
+  const pickCand = i => {
+    const c = cands[i]; if (!c) return;
+    pushUndo();
+    if (i === candSel) return candOverview();
+    if (prefs.color === 'plain') { prefs.color = 'surf'; savePrefs(); syncControls(); } // wybrana pętla: od razu widać rodzaje dróg
+    setRoute(c.wps, c.legs); showCands(i); fit();
+  };
+  // po każdej zmianie trasy (też cofnij): który wariant jest na mapie; przegląd, gdy żadnej pętli nie ma
+  afterChange = () => {
+    if (!cands.length) return;
+    const k = cands.findIndex(c => R.legs.length === c.legs.length && c.legs.every((l, j) => R.legs[j] === l));
+    if (k !== candSel) showCands(k); else drawCands();
+  };
+  $('l-res').addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) pickCand(+b.dataset.i); });
   $('l-go').addEventListener('click', async () => {
     const s = R.wps[0], L_ = Math.max(2, Math.min(300, +$('l-km').value || 0));
     if (!s) return toast('Najpierw kliknij na mapie miejsce startu.', true);
@@ -462,7 +520,7 @@
     try {
       const res = await busy('Układam pętle…', p => call('loop', { start: { lat: s.lat, lon: s.lon }, dist: L_ * 1000, dir: prefs.loopDir === 'any' ? null : +prefs.loopDir, nov: prefs.nov, grp: grp() }, p));
       if (!res.length) return toast('Nie udało się ułożyć pętli z tego miejsca — spróbuj innego startu albo trybu.', true);
-      cands = res; pushUndo(); applyCand(0);
+      cands = res; pushUndo(); candOverview();
       // średnie nachylenie każdego wariantu — z tego samego profilu co podsumowanie, żeby liczby się zgadzały
       const mine = cands;
       for (const c of mine) {
@@ -472,69 +530,27 @@
     } catch (e) { toast(e.message, true); } finally { $('l-go').disabled = false; }
   });
   $('l-km').addEventListener('change', () => { const v = +$('l-km').value; if (v >= 2 && v <= 300) { prefs.loopKm[prefs.mode] = v; savePrefs(); } });
-  $('rose').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; prefs.loopDir = b.dataset.v; savePrefs(); syncControls(); });
-
-  // ── zygzak ──
-  const drawZig = () => {
-    zigGroup.clearLayers();
-    if (!Z.pts.length) return;
-    const style = { color: '#d6336c', weight: 2, dashArray: '5 6', interactive: false };
-    (Z.closed ? L.polygon(Z.pts, Object.assign({ fillOpacity: 0.06 }, style)) : L.polyline(Z.pts, style)).addTo(zigGroup);
-    if (!Z.closed) Z.pts.forEach((p, i) => {
-      const m = L.marker(p, { icon: L.divIcon({ className: 'tr-zv', iconSize: i ? [10, 10] : [16, 16] }), keyboard: false }).addTo(zigGroup);
-      if (!i) m.on('click', e => { L.DomEvent.stop(e); if (Z.pts.length >= 3) { Z.closed = true; drawZig(); zigHint(); } });
+  // kierunek: 8 kawałków tortu (środek każdego na swoim kierunku); środek tortu — dowolny kierunek
+  $('rose').innerHTML = (() => {
+    const C = 100, R1 = 98, R0 = 34, P = (a, r) => (C + r * Math.sin(a * Math.PI / 180)).toFixed(1) + ' ' + (C - r * Math.cos(a * Math.PI / 180)).toFixed(1);
+    let s = '<svg viewBox="0 0 200 200">';
+    COMPASS.forEach((t, i) => {
+      const a = i * 45, a0 = a - 22.5, a1 = a + 22.5, [x, y] = P(a, (R0 + R1) / 2).split(' ');
+      s += `<g data-v="${a}" role="button" tabindex="0" aria-label="${t}"><path d="M${P(a0, R0)}L${P(a0, R1)}A${R1} ${R1} 0 0 1 ${P(a1, R1)}L${P(a1, R0)}A${R0} ${R0} 0 0 0 ${P(a0, R0)}Z"/><text x="${x}" y="${y}">${t}</text></g>`;
     });
-  };
-  const zigHint = () => {
-    $('z-info').textContent = Z.closed ? '' : Z.pts.length ? `Narożników: ${Z.pts.length}. Zamknij obszar, klikając pierwszy punkt (albo od razu „Ułóż zygzak").` : '';
-    map.getContainer().classList.toggle('tr-draw', tabNow() === 'zig' && !Z.closed);
-  };
-  const genZig = async () => {
-    if (!Z.closed) { if (Z.pts.length < 3) return toast('Zaznacz na mapie obszar — co najmniej trzy narożniki.', true); Z.closed = true; drawZig(); zigHint(); }
-    const base = Z.base || snapshot(), last = base.wps[base.wps.length - 1];
-    const avoid = base.legs.filter(l => l && l.ok && l.edges && l.edges.length).map(l => l.edges);
-    try {
-      const target = zkm() ? zkm() * 1000 : null;
-      const r = await busy('Układam zygzak…', p => call('zigzag', { poly: Z.pts, gap: prefs.zgap, angle: prefs.zang < 0 ? null : prefs.zang, start: last ? [last.lat, last.lon] : null, target, home: prefs.zhome, o: ropts(avoid) }, p));
-      if (!r.wps.length) return toast('Nie widzę tu równoległych ulic dla tego trybu — zmień kierunek, odstęp albo obszar.', true);
-      if (!Z.base) pushUndo(true);
-      Z.base = base; restore(base);
-      const add = last ? r.wps.slice(1) : r.wps;
-      for (const p of add) R.wps.push({ lat: p[0], lon: p[1] });
-      for (const l of r.legs) { R.legs.push(l); R.free.push(false); }
-      if (!last) { /* pierwszy punkt zygzaka jest startem trasy */ }
-      changed();
-      const len = r.legs.reduce((s, l) => s + (l.ok ? l.dist : 0), 0);
-      $('z-gap-t').textContent = r.gap + ' m' + (r.dense ? ' (zagęszczony, żeby starczyło na dystans)' : '');
-      const ul = n => n === 1 ? 'ulica' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'ulice' : 'ulic';
-      $('z-info').innerHTML = `<b>${r.lanes}</b> ${ul(r.lanes)} wężykiem, kierunek <b>${Math.round(r.angle)}°</b>, razem <b>${km(len)} km</b>` + (prefs.zhome ? ' z powrotem do startu' : '') + '. '
-        + (r.short ? `Ten obszar mieści najwyżej ok. ${km(len)} km wężyka — powiększ go albo zmniejsz dystans.`
-          : r.cut ? 'Wężyk kończy się tam, gdzie wychodzi zadany dystans.'
-          : target ? 'Zmień dystans albo kierunek — zygzak ułoży się od nowa.' : 'Zmień odstęp albo kierunek — zygzak ułoży się od nowa.');
-    } catch (e) { toast(e.message, true); }
-  };
-  const regenZig = debounce(() => { if (Z.base && Z.closed) genZig(); }, 400);
-  $('z-go').addEventListener('click', genZig);
-  $('z-clear').addEventListener('click', () => { Z.pts = []; Z.closed = false; Z.base = null; drawZig(); zigHint(); });
-  const zkm = () => prefs.zkm[prefs.mode] || null;
-  $('z-km').addEventListener('change', () => {
-    const v = parseFloat(String($('z-km').value).replace(',', '.'));
-    prefs.zkm[prefs.mode] = v >= 0.5 && v <= 300 ? v : null; savePrefs(); syncControls(); regenZig();
-  });
-  $('z-home').addEventListener('change', () => { prefs.zhome = $('z-home').checked; savePrefs(); regenZig(); });
-  $('z-gap').addEventListener('input', () => { prefs.zgap = +$('z-gap').value; savePrefs(); syncControls(); regenZig(); });
-  $('z-ang').addEventListener('input', () => { prefs.zang = +$('z-ang').value; savePrefs(); syncControls(); regenZig(); });
+    return s + `<g class="any" data-v="any" role="button" tabindex="0" aria-label="dowolny kierunek"><title>dowolny kierunek</title><circle cx="${C}" cy="${C}" r="${R0 - 3}"/></g></svg>`;
+  })();
+  const pickDir = el => { const b = el && el.closest('[data-v]'); if (!b) return; prefs.loopDir = b.dataset.v; savePrefs(); syncControls(); };
+  $('rose').addEventListener('click', e => pickDir(e.target));
+  $('rose').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickDir(e.target); } });
 
   // ── klik w mapę zależy od zakładki ──
   const tabNow = () => prefs.tab;
   map.on('click', e => {
     if ($('q-res').hidden === false) { $('q-res').hidden = true; return; }
-    const tab = tabNow();
-    if (tab === 'zig' && !Z.closed) {
-      if (Z.pts.length >= 3 && map.latLngToContainerPoint(Z.pts[0]).distanceTo(e.containerPoint) < 16) Z.closed = true; else Z.pts.push([e.latlng.lat, e.latlng.lng]);
-      drawZig(); zigHint();
-    } else if (tab === 'loop') {
+    if (tabNow() === 'loop') {
       if (R.legs.some(l => l && l.ok)) { toast('Pętla już jest — popraw ją, przeciągając linię, albo kliknij „Wyczyść", żeby zacząć od nowa.'); return; }
+      if (cands.length && !R.legs.length) { toast('Wybierz pętlę — kliknij ją na mapie albo na liście. „Wyczyść" zaczyna od nowa.'); return; }
       pushUndo(); R.wps = [{ lat: e.latlng.lat, lon: e.latlng.lng }]; R.legs = []; R.free = []; cands = []; showCands(-1); changed();
     } else addPoint(e.latlng);
   });
@@ -547,7 +563,9 @@
     $('h-key').hidden = !!Hist.creds().key;
     const s = styles[grp()];
     $('l-mine').classList.toggle('off', !s); $('mine').disabled = !s;
-    $('mine-t').textContent = s ? '— tak, jak zwykle jeżdżę' : '— najpierw „Mój styl" w zakładce Ślady';
+    $('mine-t').textContent = s ? '— jak zwykle jeżdżę' : '— najpierw „Mój styl”';
+    const n = Hist.tracks.length;
+    $('h-sum').textContent = n ? `· ${n} ${n === 1 ? 'ślad' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'ślady' : 'śladów'}` : '· jeszcze brak';
     renderStyle();
   };
   const setProg = v => { $('h-prog').hidden = v == null; if (v != null) $('h-prog').firstElementChild.style.width = Math.round(v * 100) + '%'; };
@@ -624,37 +642,41 @@
     for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.v === prefs.tab);
     for (const b of $('mode').children) b.setAttribute('aria-pressed', b.dataset.v === prefs.mode);
     for (const b of $('color').children) b.setAttribute('aria-pressed', b.dataset.v === prefs.color);
-    for (const b of $('terrain').children) b.setAttribute('aria-pressed', b.dataset.v === String(prefs.terrain || 0));
-    for (const b of $('rose').children) b.setAttribute('aria-pressed', b.dataset.v === String(prefs.loopDir));
-    $('l-hard').hidden = prefs.mode === 'gravel';
-    $('hard-t').textContent = prefs.mode === 'run' ? 'Trzymaj się twardych nawierzchni' : 'Tylko asfalt';
-    $('hard').checked = hard(); $('norep').checked = prefs.norep; $('mine').checked = prefs.mine && !!styles[grp()];
-    $('nov').value = prefs.nov; $('traffic').value = prefs.traffic;
+    for (const b of $('rose').querySelectorAll('[data-v]')) b.setAttribute('aria-pressed', b.dataset.v === String(prefs.loopDir));
+    sliderText();
+    $('norep').checked = prefs.norep; $('mine').checked = prefs.mine && !!styles[grp()];
+    $('nov').value = prefs.nov;
     $('heat').checked = prefs.heat; $('unr').checked = prefs.unr;
     $('o-heat').setAttribute('aria-pressed', prefs.heat); $('o-unr').setAttribute('aria-pressed', prefs.unr);
     $('l-km').value = prefs.loopKm[prefs.mode];
-    $('z-gap').value = prefs.zgap; $('z-gap-t').textContent = prefs.zgap + ' m';
-    $('z-km').value = prefs.zkm[prefs.mode] || ''; $('z-home').checked = prefs.zhome;
-    $('z-ang').value = prefs.zang; $('z-ang-t').textContent = prefs.zang < 0 ? 'sam dobierz' : prefs.zang + '° (' + COMPASS[Math.round(prefs.zang / 45) % 8] + '–' + COMPASS[(Math.round(prefs.zang / 45) + 4) % 8] + ')';
-    zigHint();
+  };
+  // suwaki: położenie i podpis nad suwakiem (podpis zmienia się już w trakcie przesuwania)
+  const sliderText = () => {
+    $('surf').value = surfNow(); $('surf-t').textContent = SURF_NAMES[prefs.mode][surfNow()];
+    const tp = TER_OF_POS.indexOf(+prefs.terrain || 0);
+    $('terrain').value = tp; $('terrain-t').textContent = TER_NAMES[tp];
+    $('roads').value = prefs.roads; $('roads-t').textContent = ROADS_NAMES[prefs.roads];
   };
   // zmiana sposobu prowadzenia: profil do workera i cała trasa od nowa
   const reprofile = debounce(async () => { await pushProfile(); if (R.legs.length) { pushUndo(); R.legs = R.legs.map(() => null); routeAll(); } if (prefs.unr) refreshUnr(); }, 250);
   const onPref = fn => () => { fn(); savePrefs(); syncControls(); reprofile(); };
-  $('hard').addEventListener('change', onPref(() => { if (prefs.mode === 'run') prefs.hardRun = $('hard').checked; else prefs.hardRoad = $('hard').checked; }));
   $('norep').addEventListener('change', onPref(() => { prefs.norep = $('norep').checked; }));
-  $('terrain').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; onPref(() => { prefs.terrain = +b.dataset.v; })(); });
+  $('surf').addEventListener('input', () => { $('surf-t').textContent = SURF_NAMES[prefs.mode][+$('surf').value]; });
+  $('surf').addEventListener('change', onPref(() => { prefs.surf[prefs.mode] = +$('surf').value; }));
+  $('terrain').addEventListener('input', () => { $('terrain-t').textContent = TER_NAMES[+$('terrain').value]; });
+  $('terrain').addEventListener('change', onPref(() => { prefs.terrain = TER_OF_POS[+$('terrain').value]; }));
+  $('roads').addEventListener('input', () => { $('roads-t').textContent = ROADS_NAMES[+$('roads').value]; });
+  $('roads').addEventListener('change', onPref(() => { prefs.roads = +$('roads').value; }));
   $('mine').addEventListener('change', onPref(() => { prefs.mine = $('mine').checked; }));
   $('nov').addEventListener('change', onPref(() => { prefs.nov = +$('nov').value; }));
-  $('traffic').addEventListener('change', onPref(() => { prefs.traffic = +$('traffic').value; }));
   $('mode').addEventListener('click', e => {
     const b = e.target.closest('button[data-v]');
     if (!b || b.dataset.v === prefs.mode) return;
     prefs.mode = b.dataset.v; savePrefs(); syncControls(); heat.redraw(); histInfo(); reprofile();
   });
-  $('tabs').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; prefs.tab = b.dataset.v; savePrefs(); syncControls(); });
+  $('tabs').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; prefs.tab = b.dataset.v; savePrefs(); syncControls(); drawCands(); });
   $('color').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; prefs.color = b.dataset.v; savePrefs(); syncControls(); render(); });
-  // te same przełączniki są na mapie (Moje ślady / Nowe drogi) i w zakładce Ślady
+  // te same przełączniki są na mapie (Moje ślady / Nowe drogi) i w Opcjach trasy → Moje ślady
   const syncOver = () => {
     $('heat').checked = prefs.heat; $('unr').checked = prefs.unr;
     $('o-heat').setAttribute('aria-pressed', prefs.heat); $('o-unr').setAttribute('aria-pressed', prefs.unr);
@@ -663,7 +685,7 @@
   const setUnr = v => { prefs.unr = v; savePrefs(); syncOver(); refreshUnr(); };
   $('heat').addEventListener('change', () => setHeat($('heat').checked));
   $('unr').addEventListener('change', () => setUnr($('unr').checked));
-  $('o-heat').addEventListener('click', () => { setHeat(!prefs.heat); if (prefs.heat && !Hist.tracks.length) toast('Nie mam jeszcze Twoich śladów — wczytaj je w zakładce Ślady.'); });
+  $('o-heat').addEventListener('click', () => { setHeat(!prefs.heat); if (prefs.heat && !Hist.tracks.length) toast('Nie mam jeszcze Twoich śladów — wczytaj je w Opcjach trasy → Moje ślady.'); });
   $('o-unr').addEventListener('click', () => setUnr(!prefs.unr));
   syncOver();
   $('fold').addEventListener('click', () => { $('panel').classList.toggle('folded'); setTimeout(() => map.invalidateSize(), 50); });
@@ -680,6 +702,6 @@
     if (n) { const med = Hist.summary(grp()); if (med && med.med && !read('prefs', null)) { prefs.loopKm[prefs.mode] = Math.max(2, Math.round(med.med / 1000)); syncControls(); } }
     if (!view) { const h = Hist.home(); if (h) map.setView(h, 12); }
     const d = await IDB.get('kv', 'draft').catch(() => null);
-    if (d && d.wps && d.wps.length) { if (d.mode && d.mode !== prefs.mode) { prefs.mode = d.mode; syncControls(); await pushProfile(); } unpack(d); } else summarize();
+    if (d && d.wps && d.wps.length) { if (d.mode && MODE(d.mode) !== prefs.mode) { prefs.mode = MODE(d.mode); syncControls(); await pushProfile(); } unpack(d); } else summarize();
   })();
 })();

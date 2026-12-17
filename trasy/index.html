@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Trasy · Ironroad</title>
-<meta name="description" content="Ironroad Trasy — planowanie tras rowerowych i biegowych: tylko asfalt, nowe drogi, pętle i zygzaki, mapa cieplna własnych śladów.">
+<meta name="description" content="Ironroad Trasy — planowanie tras rowerowych i biegowych: tylko asfalt, nowe drogi, pętle, mapa cieplna własnych śladów.">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self'; connect-src https://intervals.icu https://raw.githubusercontent.com https://overpass-api.de https://overpass.private.coffee https://photon.komoot.io https://s3.amazonaws.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile-cyclosm.openstreetmap.fr https://server.arcgisonline.com; base-uri 'none'; form-action 'none'; object-src 'none'">
@@ -12,7 +12,7 @@
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="../css/ironroad.css">
-<link rel="stylesheet" href="css/trasy.css?v=2026-12-17i">
+<link rel="stylesheet" href="css/trasy.css?v=2026-12-17l">
 <script src="../js/boot.js"></script>
 </head>
 <body class="tr-body">
@@ -49,30 +49,53 @@
         <ul class="tr-results" id="q-res" hidden></ul>
       </form>
 
-      <div class="tr-seg" id="mode" role="group" aria-label="Rodzaj trasy">
-        <button type="button" data-v="road">Szosa</button><button type="button" data-v="gravel">Gravel</button><button type="button" data-v="run">Bieg</button>
+      <div class="tr-seg" id="mode" role="group" aria-label="Rower czy bieg">
+        <button type="button" data-v="bike">🚴 Rower</button><button type="button" data-v="run">🏃 Bieg</button>
       </div>
 
-      <details class="tr-box" id="prefs" open>
-        <summary>Jak prowadzić</summary>
-        <div class="tr-pair">
-          <label class="tr-check" id="l-hard"><input type="checkbox" id="hard"><span id="hard-t">Tylko asfalt</span></label>
-          <label class="tr-check"><input type="checkbox" id="norep"><span>Nie powtarzaj dróg</span></label>
-        </div>
-        <label class="tr-check" id="l-mine"><input type="checkbox" id="mine"><span>Po mojemu <small id="mine-t">— najpierw „Mój styl" w zakładce Ślady</small></span></label>
-        <label class="tr-range"><span>Nowe drogi</span><input type="range" id="nov" min="-1" max="1" step="0.25"><span class="tr-ends"><i>znane</i><i>obojętnie</i><i>nowe</i></span></label>
-        <div class="tr-terrain"><span>Teren <small>(średnie nachylenie trasy)</small></span>
-          <div class="tr-seg tr-seg-s" id="terrain" role="group" aria-label="Teren">
-            <button type="button" data-v="0">Obojętnie</button><button type="button" data-v="1">Płasko<small>do 0,5%</small></button><button type="button" data-v="2">Pagórki<small>0,5–1%</small></button><button type="button" data-v="3">Górzysto<small>ponad 1%</small></button>
-          </div>
-        </div>
-        <label class="tr-range"><span>Ruchliwe drogi</span><input type="range" id="traffic" min="0" max="1" step="0.25"><span class="tr-ends"><i>bez różnicy</i><i>omijaj</i></span></label>
-        <p class="tr-note" id="blk" hidden>Omijasz <b id="blk-n"></b> <button class="tr-link" id="blk-clear" type="button">przywróć wszystkie</button></p>
-      </details>
-
       <nav class="tr-tabs" id="tabs" role="tablist" aria-label="Narzędzia">
-        <button type="button" role="tab" data-v="route">Trasa</button><button type="button" role="tab" data-v="loop">Pętla</button><button type="button" role="tab" data-v="zig">Zygzak</button><button type="button" role="tab" data-v="hist">Ślady</button>
+        <button type="button" role="tab" data-v="route">Trasa</button><button type="button" role="tab" data-v="loop">Pętla</button>
       </nav>
+
+      <details class="tr-box" id="prefs" open>
+        <summary>Opcje trasy</summary>
+        <label class="tr-range"><span>Nawierzchnia: <b class="tr-val" id="surf-t"></b></span><input type="range" id="surf" min="0" max="4" step="1"><span class="tr-ends"><i>asfalt</i><i>teren</i></span></label>
+        <label class="tr-range"><span>Przewyższenie: <b class="tr-val" id="terrain-t"></b></span><input type="range" id="terrain" min="0" max="3" step="1"><span class="tr-ticks"><i style="left:0">płasko</i><i style="left:33.3%">domyślne</i><i style="left:66.7%">pagórki</i><i style="left:100%">górzysto</i></span></label>
+        <label class="tr-range"><span>Nowe drogi</span><input type="range" id="nov" min="-1" max="1" step="0.25"><span class="tr-ends"><i>znane</i><i>domyślne</i><i>nowe</i></span></label>
+        <label class="tr-range"><span>Rodzaj dróg: <b class="tr-val" id="roads-t"></b></span><input type="range" id="roads" min="0" max="4" step="1"><span class="tr-ends"><i>główne</i><i>boczne</i></span></label>
+        <div class="tr-pair">
+          <label class="tr-check"><input type="checkbox" id="norep"><span>Nie powtarzaj dróg</span></label>
+          <label class="tr-check" id="l-mine"><input type="checkbox" id="mine"><span>Po mojemu <small id="mine-t"></small></span></label>
+        </div>
+        <p class="tr-note" id="blk" hidden>Omijasz <b id="blk-n"></b> <button class="tr-link" id="blk-clear" type="button">przywróć wszystkie</button></p>
+
+        <details class="tr-box tr-sub" id="hist">
+          <summary>Moje ślady <small id="h-sum"></small></summary>
+          <label class="tr-check"><input type="checkbox" id="heat"><span>Mapa cieplna moich śladów</span></label>
+          <label class="tr-check"><input type="checkbox" id="unr"><span>Drogi, którymi jeszcze nie jechałem</span></label>
+          <p class="tr-note" id="unr-info"></p>
+          <p class="tr-note" id="h-info"></p>
+          <div class="tr-row">
+            <button class="tr-btn" id="h-icu" type="button">Pobierz z Intervals.icu</button>
+            <label class="tr-btn tr-file">Wczytaj pliki GPX<input type="file" id="h-files" accept=".gpx,application/gpx+xml" multiple hidden></label>
+          </div>
+          <div class="tr-row" id="h-key" hidden>
+            <input class="tr-in" type="password" id="h-keyin" placeholder="Klucz API Intervals.icu" autocomplete="off" aria-label="Klucz API Intervals.icu">
+            <button class="tr-btn" id="h-keysave" type="button">Zapisz</button>
+          </div>
+          <div class="tr-progress" id="h-prog" hidden><i></i></div>
+          <p class="tr-note" id="h-msg"></p>
+
+          <h2 class="tr-h">Mój styl</h2>
+          <p class="tr-note" id="st-info">Porównuję drogi, którymi jeździsz, z tymi, które masz w okolicy — z tego bierze się „Po mojemu”.</p>
+          <button class="tr-btn" id="st-go" type="button">Przeanalizuj moje ślady</button>
+          <div class="tr-style" id="st-bars"></div>
+
+          <h2 class="tr-h">Dane w tej przeglądarce</h2>
+          <p class="tr-note">Ślady, pobrane fragmenty mapy dróg i zapisane trasy leżą tylko w pamięci tej przeglądarki.</p>
+          <div class="tr-row"><button class="tr-btn" id="h-clear" type="button">Usuń ślady</button><button class="tr-btn" id="osm-clear" type="button">Odśwież mapę dróg</button></div>
+        </details>
+      </details>
 
       <section class="tr-tab" data-tab="route">
         <p class="tr-hint">Klikaj na mapie — każdy klik dokłada punkt, a trasa sama idzie drogami. Punkt możesz przeciągnąć; linię chwyć i przeciągnij, żeby poprowadzić inaczej. Klik w linię pokaże, co to za droga, i pozwoli ją omijać (np. zarośniętą).</p>
@@ -80,55 +103,10 @@
       </section>
 
       <section class="tr-tab" data-tab="loop">
-        <p class="tr-hint">Kliknij na mapie miejsce startu, podaj dystans i kierunek. Pętla wraca inną drogą, niż wyjechała. Gotową pętlę poprawisz jak trasę: przeciągnij linię albo kliknij w nią, żeby ominąć drogę.</p>
         <label class="tr-field"><span>Dystans</span><input class="tr-in" type="number" id="l-km" min="2" max="300" step="1" inputmode="numeric"><span>km</span></label>
-        <div class="tr-rose" id="rose" role="group" aria-label="Kierunek pętli">
-          <button type="button" data-v="315">NW</button><button type="button" data-v="0">N</button><button type="button" data-v="45">NE</button>
-          <button type="button" data-v="270">W</button><button type="button" data-v="any" title="Sprawdź wszystkie kierunki i wybierz najlepszy">gdziekolwiek</button><button type="button" data-v="90">E</button>
-          <button type="button" data-v="225">SW</button><button type="button" data-v="180">S</button><button type="button" data-v="135">SE</button>
-        </div>
-        <button class="tr-btn tr-primary" id="l-go" type="button">Ułóż pętlę</button>
+        <div class="tr-rose" id="rose" role="group" aria-label="Kierunek pętli"></div>
+        <button class="tr-btn tr-primary tr-wide" id="l-go" type="button">Ułóż pętlę</button>
         <ul class="tr-cands" id="l-res"></ul>
-      </section>
-
-      <section class="tr-tab" data-tab="zig">
-        <p class="tr-hint">Zaznacz obszar: klikaj jego narożniki i zamknij, klikając pierwszy. Trasa przejdzie wężykiem po równoległych ulicach — tam i z powrotem sąsiednią.</p>
-        <div class="tr-pair">
-          <label class="tr-field"><span>Dystans</span><input class="tr-in" type="number" id="z-km" min="1" max="300" step="0.5" inputmode="decimal" placeholder="cały obszar"><span>km</span></label>
-          <label class="tr-check"><input type="checkbox" id="z-home"><span>Wróć do startu</span></label>
-        </div>
-        <label class="tr-range"><span>Odstęp między ulicami: <b id="z-gap-t"></b></span><input type="range" id="z-gap" min="50" max="1000" step="25"></label>
-        <label class="tr-range"><span>Kierunek ulic: <b id="z-ang-t"></b></span><input type="range" id="z-ang" min="-5" max="175" step="5"></label>
-        <div class="tr-row"><button class="tr-btn tr-primary" id="z-go" type="button">Ułóż zygzak</button><button class="tr-btn" id="z-clear" type="button">Zaznacz od nowa</button></div>
-        <p class="tr-note" id="z-info"></p>
-      </section>
-
-      <section class="tr-tab" data-tab="hist">
-        <label class="tr-check"><input type="checkbox" id="heat"><span>Mapa cieplna moich śladów</span></label>
-        <label class="tr-check"><input type="checkbox" id="unr"><span>Drogi, którymi jeszcze nie jechałem</span></label>
-        <p class="tr-note" id="unr-info"></p>
-        <p class="tr-note" id="h-info"></p>
-        <div class="tr-row">
-          <button class="tr-btn" id="h-icu" type="button">Pobierz z Intervals.icu</button>
-          <label class="tr-btn tr-file">Wczytaj pliki GPX<input type="file" id="h-files" accept=".gpx,application/gpx+xml" multiple hidden></label>
-        </div>
-        <div class="tr-row" id="h-key" hidden>
-          <input class="tr-in" type="password" id="h-keyin" placeholder="Klucz API Intervals.icu" autocomplete="off" aria-label="Klucz API Intervals.icu">
-          <button class="tr-btn" id="h-keysave" type="button">Zapisz</button>
-        </div>
-        <div class="tr-progress" id="h-prog" hidden><i></i></div>
-        <p class="tr-note" id="h-msg"></p>
-
-        <h2 class="tr-h">Mój styl</h2>
-        <p class="tr-note" id="st-info">Porównuję drogi, którymi jeździsz, z tymi, które masz w okolicy. Z tego wychodzi, co wybierasz chętniej, a co omijasz.</p>
-        <button class="tr-btn" id="st-go" type="button">Przeanalizuj moje ślady</button>
-        <div class="tr-style" id="st-bars"></div>
-
-        <details class="tr-box">
-          <summary>Dane w tej przeglądarce</summary>
-          <p class="tr-note">Ślady, pobrane fragmenty mapy dróg i zapisane trasy leżą tylko w pamięci tej przeglądarki.</p>
-          <div class="tr-row"><button class="tr-btn" id="h-clear" type="button">Usuń ślady</button><button class="tr-btn" id="osm-clear" type="button">Odśwież mapę dróg</button></div>
-        </details>
       </section>
 
       <section class="tr-sum" id="sum" hidden>
@@ -161,10 +139,10 @@
 </div>
 
 <script src="vendor/leaflet/leaflet.js"></script>
-<script src="js/idb.js?v=2026-12-17i"></script>
-<script src="js/core.js?v=2026-12-17i"></script>
-<script src="js/hist.js?v=2026-12-17i"></script>
-<script src="js/elev.js?v=2026-12-17i"></script>
-<script src="js/app.js?v=2026-12-17i"></script>
+<script src="js/idb.js?v=2026-12-17l"></script>
+<script src="js/core.js?v=2026-12-17l"></script>
+<script src="js/hist.js?v=2026-12-17l"></script>
+<script src="js/elev.js?v=2026-12-17l"></script>
+<script src="js/app.js?v=2026-12-17l"></script>
 </body>
 </html>

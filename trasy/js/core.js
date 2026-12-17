@@ -1,4 +1,4 @@
-// Ironroad · Trasy — silnik: graf dróg z OpenStreetMap, profile (szosa / gravel / bieg), A*, pętle, zygzaki
+// Ironroad · Trasy — silnik: graf dróg z OpenStreetMap, profile (rower: asfalt … teren, bieg), A*, pętle
 // i warstwa „gdzie już byłem". Czyste funkcje bez DOM i bez sieci: działa w Web Workerze, na stronie i w Node (testy).
 (function (root) {
   'use strict';
@@ -59,98 +59,147 @@
   };
 
   // ── profile: mnożnik kosztu drogi (1 = idealna, 0 = nie wolno) ──
-  // P = { mode: 'road' | 'gravel' | 'run', hard: tylko asfalt / twarde, traffic: 0…1, mCls, mSurf: osobiste mnożniki („po mojemu") }
-  const TRACK_GRAVEL = [1.25, 1, 1, 1.15, 1.5, 2.2];
-  const SURF_GRAVEL = [1, 1, 1, 1.2, 1.8, 1, 1.1, 1.2, 3.5, 2, 1.3];
-  const baseFactor = (a, P) => {
-    const cls = a & 31, surf = (a >> 5) & 15, tt = (a >> 9) & 7, bike = (a >> 15) & 7, foot = (a >> 18) & 7, smooth = (a >> 22) & 3,
-      infra = (a >> 24) & 1, sidew = (a >> 25) & 1, ms = (a >> 26) & 3, motorroad = (a >>> 30) & 1, t = P.traffic;
-    if (cls === 0 || motorroad) return 0;
-    let f, s;
-    if (P.mode === 'run') {
-      if (foot === 3 && cls !== 10) return 0;
-      switch (cls) {
-        case 1: if (!(foot === 1 || foot === 2 || sidew)) return 0; f = 3; break;
-        case 2: f = sidew ? 1.4 : 2.2 + 2 * t; break;
-        case 3: f = sidew ? 1.25 : 1.8 + 1.2 * t; break;
-        case 4: f = sidew ? 1.15 : 1.5 + 0.6 * t; break;
-        case 5: f = sidew ? 1.1 : 1.3; break;
-        case 6: f = sidew ? 1.05 : 1.1; break;
-        case 7: f = 1.05; break;
-        case 8: f = 1.2; break;
-        case 10: f = foot === 1 || foot === 2 ? 1 : foot === 3 ? 3 : 1.3; break;
-        case 14: f = 2; break;
-        case 15: case 16: f = 1.3; break;
-        default: f = 1; // droga polna, ścieżka, chodnik, deptak
-      }
-      if (foot === 4) f *= 2;
-      if (surf >= 5 && surf <= 9) s = P.hard ? (surf === 8 ? 4 : 2.5) : (surf === 8 ? 1.6 : surf === 9 ? 1.2 : 1);
-      else if (surf === 0 && P.hard && (cls === 9 || cls === 11)) s = 1.6;
-      else s = surf === 4 ? 1.15 : 1;
-    } else {
-      if (bike === 3 || cls === 14) return 0;
-      const okBike = bike === 1 || bike === 2;
-      if ((cls === 12 || cls === 13 || cls === 15) && !okBike) return 0;
-      if (P.mode === 'gravel') {
-        switch (cls) {
-          case 1: f = 3 + 5 * t; break;
-          case 2: f = 1.6 + 2.5 * t; break;
-          case 3: f = 1.25 + t; break;
-          case 4: f = 1.1 + 0.3 * t; break;
-          case 6: f = 1.15; break;
-          case 7: case 8: f = 1.3; break;
-          case 11: f = 1.15; break;
-          case 12: case 15: f = 1.5; break;
-          case 13: f = 2; break;
-          case 16: f = 1.2; break;
-          default: f = 1; // gminna, polna / leśna, droga rowerowa
-        }
-        s = surf === 0 ? (cls === 9 ? TRACK_GRAVEL[tt] : cls === 11 ? 1.4 : 1) : SURF_GRAVEL[surf];
-        if (smooth === 3) s *= 1.3;
-        if (bike === 4) f *= 4; else if (bike === 5) f *= 1.3;
-      } else {
-        switch (cls) {
-          case 1: f = 2.2 + 4 * t; break;
-          case 2: f = 1.1 + 1.6 * t; break;
-          case 3: f = 1 + 0.6 * t; break;
-          case 4: f = 1 + 0.1 * t; break;
-          case 5: f = 1; break;
-          case 6: f = 1.1; break;
-          case 7: f = 1.3; break;
-          case 8: f = 1.4; break;
-          case 9: f = 1.2; break;
-          case 10: f = 1.1 - 0.1 * t; break;
-          case 11: f = okBike ? 1.2 : 1.5; break;
-          case 12: f = 1.5; break;
-          case 13: f = 2; break;
-          case 15: f = 1.6; break;
-          default: f = 1.3;
-        }
-        if (cls >= 1 && cls <= 3) { if (infra) f = 1 + (f - 1) * 0.5; else if (ms === 3) f += 0.25 * t; else if (ms === 1) f = 1 + (f - 1) * 0.6; }
-        if (bike === 4) f *= 5; else if (bike === 5) f *= 1.8;
-        if (surf === 0) {
-          // brak tagu: drogi publiczne od powiatowej w górę są w praktyce asfaltowe, im niżej, tym mniej pewne
-          if (cls <= 4) s = 1;
-          else if (cls === 5) s = 1.15;
-          else if (cls === 6 || cls === 7) s = 1.25;
-          else if (cls === 8) s = 1.5;
-          else if (cls === 10 || cls === 16) s = 1.3;
-          else if (cls === 9) s = tt === 1 ? 1.6 : P.hard ? 0 : tt === 2 ? 3 : tt === 0 ? 4 : 0;
-          else s = P.hard ? 3 : 2;
-        } else if (surf === 1) s = 1;
-        else if (surf === 2) s = 1.05;
-        else if (surf === 3) s = P.hard ? 6 : 1.6;
-        else if (surf === 4) s = P.hard ? 10 : 3;
-        else if (surf === 10) s = 1.5;
-        else if (P.hard) return 0;
-        else s = surf === 5 ? 2.5 : surf === 6 ? 4.5 : surf === 7 ? 5 : 0;
-        if (smooth === 3) s *= 1.6; else if (smooth === 2) s *= 1.1;
-      }
+  // P = { mode: 'bike' | 'run', surf: 0…4 (nawierzchnia: 0 tylko asfalt / twarde … 4 teren), traffic: -1…1 (rodzaj dróg: -1 główne … 1 boczne),
+  //       terrain, mCls, mSurf: osobiste mnożniki („po mojemu") }; dawne { mode: 'road', hard } i 'mtb' / 'gravel' też przyjmuje (normProfile)
+  const normProfile = p => {
+    const q = Object.assign({ mode: 'bike', traffic: 0.5, mCls: null, mSurf: null, terrain: 0 }, p);
+    if (q.mode === 'road') { q.mode = 'bike'; if (q.surf == null) q.surf = q.hard === false ? 1 : 0; }
+    else if (q.mode === 'mtb' || q.mode === 'gravel') { q.mode = 'bike'; if (q.surf == null) q.surf = 4; }
+    else if (q.mode !== 'run') q.mode = 'bike';
+    if (q.surf == null) q.surf = q.mode === 'run' ? (q.hard ? 0 : 2) : q.hard === false ? 1 : 0;
+    q.surf = Math.max(0, Math.min(4, Math.round(q.surf)));
+    q.traffic = Math.max(-1, Math.min(1, +q.traffic || 0));
+    delete q.hard;
+    return q;
+  };
+  // nawierzchnia (tag surface): 0 nieznana · 1 asfalt · 2 beton · 3 kostka · 4 bruk · 5 szuter ubity · 6 żwir · 7 grunt · 8 piasek · 9 trawa · 10 drewno
+  // MTB — wg nawierzchni; droga polna bez tagu — wg tracktype (0 brak, 1 utwardzona … 5 miękka)
+  const SURF_MTB = [1.2, 2.1, 1.9, 2.3, 2.4, 1, 1, 1, 2.2, 1.15, 1.3];
+  const TRACK_MTB = [1.05, 1.7, 1.05, 1, 1, 1.2];
+  // bieg, wg położenia suwaka nawierzchni (0 twarde … 4 teren)
+  const RUN_SOFT = [2.5, 1.6, 1, 1, 1], RUN_SAND = [4, 2.5, 1.6, 1.4, 1.3], RUN_GRASS = [2.5, 1.6, 1.2, 1, 1],
+    RUN_UNP = [1.6, 1.25, 1, 1, 1], RUN_PAVED = [1, 1, 1, 1.35, 1.9], RUN_COBBLE = [1.15, 1.1, 1.15, 1.5, 2];
+  // rodzaj dróg poniżej zera („główne"): krajowe / wojewódzkie / powiatowe tanieją do 1 (ekspresowe nie całkiem), reszta drożeje
+  const towardMain = (f, cls, k) => !k ? f : cls >= 1 && cls <= 4 ? 1 + (f - 1) * (1 - (cls === 1 ? 0.8 : 1) * k) : f * (1 + 0.35 * k);
+  const runFactor = (a, lvl, t, k) => {
+    const cls = a & 31, surf = (a >> 5) & 15, tt = (a >> 9) & 7, foot = (a >> 18) & 7, sidew = (a >> 25) & 1;
+    if (foot === 3 && cls !== 10) return 0;
+    let f;
+    switch (cls) {
+      case 1: if (!(foot === 1 || foot === 2 || sidew)) return 0; f = 3; break;
+      case 2: f = sidew ? 1.4 : 2.2 + 2 * t; break;
+      case 3: f = sidew ? 1.25 : 1.8 + 1.2 * t; break;
+      case 4: f = sidew ? 1.15 : 1.5 + 0.6 * t; break;
+      case 5: f = sidew ? 1.1 : 1.3; break;
+      case 6: f = sidew ? 1.05 : 1.1; break;
+      case 7: f = 1.05; break;
+      case 8: f = 1.2; break;
+      case 10: f = foot === 1 || foot === 2 ? 1 : foot === 3 ? 3 : 1.3; break;
+      case 14: f = 2; break;
+      case 15: case 16: f = 1.3; break;
+      default: f = 1; // droga polna, ścieżka, chodnik, deptak
     }
-    if (!s) return 0;
-    f *= s;
+    f = towardMain(f, cls, k);
+    if (foot === 4) f *= 2;
+    let s;
+    if (surf >= 5 && surf <= 9) s = (surf === 8 ? RUN_SAND : surf === 9 ? RUN_GRASS : RUN_SOFT)[lvl];
+    else if (!surf && ((cls === 9 && tt !== 1) || cls === 11 || cls === 15)) s = RUN_UNP[lvl]; // polna / ścieżka bez tagu: zwykle ziemna
+    else s = surf === 4 ? RUN_COBBLE[lvl] : RUN_PAVED[lvl];
+    return f * s;
+  };
+  // szosa: hard = tylko asfalt (bez szutrów i gruntu, kostka i bruk bardzo drogie)
+  const roadFactor = (a, hard, t, k) => {
+    const cls = a & 31, surf = (a >> 5) & 15, tt = (a >> 9) & 7, bike = (a >> 15) & 7, smooth = (a >> 22) & 3,
+      infra = (a >> 24) & 1, ms = (a >> 26) & 3;
+    const okBike = bike === 1 || bike === 2;
+    if ((cls === 12 || cls === 13 || cls === 15) && !okBike) return 0; // chodnik, deptak, droga konna — tylko z rowerem
+    let f, s;
+    switch (cls) {
+      case 1: f = 2.2 + 4 * t; break;
+      case 2: f = 1.1 + 1.6 * t; break;
+      case 3: f = 1 + 0.6 * t; break;
+      case 4: f = 1 + 0.1 * t; break;
+      case 5: f = 1; break;
+      case 6: f = 1.1; break;
+      case 7: f = 1.3; break;
+      case 8: f = 1.4; break;
+      case 9: f = 1.2; break;
+      case 10: f = 1.1 - 0.1 * t; break;
+      case 11: f = okBike ? 1.2 : 1.5; break;
+      case 12: f = 1.5; break;
+      case 13: f = 2; break;
+      case 15: f = 1.6; break;
+      default: f = 1.3;
+    }
+    if (cls >= 1 && cls <= 3) { if (infra) f = 1 + (f - 1) * 0.5; else if (ms === 3) f += 0.25 * t; else if (ms === 1) f = 1 + (f - 1) * 0.6; }
+    f = towardMain(f, cls, k);
+    if (bike === 4) f *= 5; else if (bike === 5) f *= 1.8;
+    if (surf === 0) {
+      // brak tagu: drogi publiczne od powiatowej w górę są w praktyce asfaltowe, im niżej, tym mniej pewne
+      if (cls <= 4) s = 1;
+      else if (cls === 5) s = 1.15;
+      else if (cls === 6 || cls === 7) s = 1.25;
+      else if (cls === 8) s = 1.5;
+      else if (cls === 10 || cls === 16) s = 1.3;
+      else if (cls === 9) s = tt === 1 ? 1.6 : hard ? 0 : tt === 2 ? 3 : tt === 0 ? 4 : 0;
+      else s = hard ? 3 : 2;
+    } else if (surf === 1) s = 1;
+    else if (surf === 2) s = 1.05;
+    else if (surf === 3) s = hard ? 6 : 1.6;
+    else if (surf === 4) s = hard ? 10 : 3;
+    else if (surf === 10) s = 1.5;
+    else if (hard) return 0;
+    else s = surf === 5 ? 2.5 : surf === 6 ? 4.5 : surf === 7 ? 5 : 0;
+    if (smooth === 3) s *= 1.6; else if (smooth === 2) s *= 1.1;
+    return f * s;
+  };
+  // MTB: drogi leśne i polne, szutry, ścieżki; asfalt i kostka tylko jako łączniki (koszt ~2–3× wyższy)
+  const mtbFactor = (a, t, k) => {
+    const cls = a & 31, surf = (a >> 5) & 15, tt = (a >> 9) & 7, bike = (a >> 15) & 7;
+    const okBike = bike === 1 || bike === 2;
+    // chodnik i deptak tylko z rowerem — poza gruntowym chodnikiem (ścieżka w lesie); droga konna wolno
+    if ((cls === 12 || cls === 13) && !okBike && !(cls === 12 && surf >= 5 && surf <= 9)) return 0;
+    let f, s;
+    switch (cls) {
+      case 1: f = 3 + 5 * t; break;
+      case 2: f = 2 + 2.5 * t; break;
+      case 3: f = 1.5 + t; break;
+      case 4: f = 1.25 + 0.4 * t; break;
+      case 5: f = 1.05; break;
+      case 6: f = 1.2; break;
+      case 7: case 8: f = 1.25; break;
+      case 12: f = okBike ? 1.3 : 1.5; break;
+      case 13: f = 2; break;
+      case 16: f = 1.2; break;
+      default: f = 1; // droga polna / leśna, ścieżka, droga rowerowa, droga konna
+    }
+    f = towardMain(f, cls, k);
+    if (surf) s = SURF_MTB[surf];
+    else if (cls <= 4) s = SURF_MTB[1]; // drogi publiczne bez tagu: w praktyce asfalt
+    else if (cls === 9) s = TRACK_MTB[tt];
+    else if (cls === 11 || cls === 15) s = 1.1; // ścieżka bez tagu: zwykle ziemna
+    else if (cls === 5) s = 1.6; else if (cls === 8) s = 1.5; else if (cls === 16) s = 1.3;
+    else s = 1.9; // osiedlowe, rowerowe, chodniki bez tagu — prawie zawsze utwardzone
+    if (bike === 4) f *= 3; else if (bike === 5) f *= 1.3;
+    return f * s;
+  };
+  const baseFactor = (a, P0) => {
+    const P = P0.surf == null || P0.mode === 'road' || P0.mode === 'mtb' || P0.mode === 'gravel' ? normProfile(P0) : P0;
+    const cls = a & 31, bike = (a >> 15) & 7, motorroad = (a >>> 30) & 1, t = Math.max(0, P.traffic), k = Math.max(0, -P.traffic);
+    if (cls === 0 || motorroad) return 0;
+    let f;
+    if (P.mode === 'run') f = runFactor(a, P.surf, t, k);
+    else if (bike === 3 || cls === 14) return 0;
+    else if (P.surf <= 1) f = roadFactor(a, P.surf === 0, t, k);
+    else if (P.surf === 4) f = mtbFactor(a, t, k);
+    else {
+      // pośrodku: średnia geometryczna szosy (bez „tylko asfalt") i MTB; czego szosa nie bierze, a MTB tak — MTB z karą
+      const w = P.surf === 2 ? 0.5 : 0.78, fr = roadFactor(a, false, t, k), fm = mtbFactor(a, t, k);
+      f = !fm ? 0 : fr ? Math.pow(fr, 1 - w) * Math.pow(fm, w) : fm * (1 + 3 * (1 - w));
+    }
+    if (!f) return 0;
     if (P.mCls) f *= P.mCls[cls] || 1;
-    if (P.mSurf) f *= P.mSurf[surf] || 1;
+    if (P.mSurf) f *= P.mSurf[(a >> 5) & 15] || 1;
     return f;
   };
   // czy w tym trybie wolno jechać / biec pod prąd jednokierunkowej
@@ -238,7 +287,7 @@
     let comp = new Int32Array(0), csize = new Int32Array(0), mark = new Uint32Array(0), markStamp = 0;
     const grid = new Map();
     let gridDone = 0, ridDone = 0, factDone = 0, dirty = true;
-    let P = { mode: 'road', hard: true, traffic: 0.5, mCls: null, mSurf: null }, minF = 1;
+    let P = normProfile({}), minF = 1;
     const visited = [new Set(), new Set()], coarse = [new Set(), new Set()];
     const heap = Heap();
     const cap = (arr, n) => { if (n <= arr.length) return arr; const b = new arr.constructor(Math.max(n, arr.length * 2)); b.set(arr); return b; };
@@ -283,7 +332,7 @@
     const setBlocked = ids => { blocked = new Set(ids); applyProfile(0); dirty = true; };
     // co to za droga pod krawędzią e (do okienka po kliknięciu w trasę)
     const wayInfo = e => { if (!(e >= 0 && e < nE)) return null; const w = eW[e], a = wAttr[w]; return { id: wOsm[w], cls: a & 31, surf: shownSurf(a), blocked: blocked.has(wOsm[w]) }; };
-    const setProfile = p => { const t = P.terrain; P = Object.assign({ mode: 'road', hard: true, traffic: 0.5, mCls: null, mSurf: null, terrain: 0 }, p); if (P.terrain !== t) tDirty = true; applyProfile(0); dirty = true; };
+    const setProfile = p => { const t = P.terrain; P = normProfile(p); if (P.terrain !== t) tDirty = true; applyProfile(0); dirty = true; return P; };
 
     // ── teren ──
     // nachylenie krawędzi: |Δh| / długość (krótkie krawędzie liczone jak 25 m, żeby szum modelu nie udawał stromizn)
@@ -681,86 +730,6 @@
       return (close.length >= 2 ? close : cands).slice(0, q.n || 3);
     };
 
-    // zygzak: znajdź równoległe ulice w obszarze i przejdź je wężykiem. Zwraca punkty; trasę liczy routeMany.
-    const zigzag = q => {
-      prep();
-      const poly = q.poly, n = poly.length;
-      let lat0 = 0, lon0 = 0, s = 90, w = 180, nn = -90, ee = -180;
-      for (const p of poly) { lat0 += p[0] / n; lon0 += p[1] / n; s = Math.min(s, p[0]); nn = Math.max(nn, p[0]); w = Math.min(w, p[1]); ee = Math.max(ee, p[1]); }
-      const cosl = Math.cos(lat0 * RAD), X = lon => (lon - lon0) * cosl * MPD, Y = lat => (lat - lat0) * MPD;
-      const inside = (lat, lon) => { let c = false; for (let i = 0, j = n - 1; i < n; j = i++) { const a = poly[i], b = poly[j]; if ((a[0] > lat) !== (b[0] > lat) && lon < (b[1] - a[1]) * (lat - a[0]) / (b[0] - a[0]) + a[1]) c = !c; } return c; };
-      const E = [];
-      eachEdgeNear(lat0, lon0, Math.max(dist(s, w, nn, w), dist(s, w, s, ee)) * 0.75 + 300, e => {
-        const wy = eW[e], f = Math.max(wF[wy], wB[wy]);
-        if (!f || f > 3) return;
-        const a = eA[e], b = eB[e];
-        if (!inside((nLat[a] + nLat[b]) / 2, (nLon[a] + nLon[b]) / 2)) return;
-        const x1 = X(nLon[a]), y1 = Y(nLat[a]), x2 = X(nLon[b]), y2 = Y(nLat[b]);
-        let phi = Math.atan2(y2 - y1, x2 - x1); if (phi < 0) phi += Math.PI; if (phi >= Math.PI) phi -= Math.PI;
-        E.push({ e, x1, y1, x2, y2, phi, len: eLen[e], q: 1 / f });
-      });
-      if (E.length < 2) return { wps: [], lanes: 0, angle: 0 };
-      // kierunek: dominujący azymut ulic (histogram co 5°, wygładzony), chyba że podany
-      let th;
-      if (q.angle != null) th = (90 - q.angle) * RAD;
-      else {
-        const H = new Float64Array(36);
-        for (const d of E) H[Math.min(35, Math.floor(d.phi / Math.PI * 36))] += d.len * d.q;
-        let bi = 0, bv = -1;
-        for (let i = 0; i < 36; i++) { const v = H[(i + 35) % 36] * 0.5 + H[i] + H[(i + 1) % 36] * 0.5; if (v > bv) { bv = v; bi = i; } }
-        const c0 = (bi + 0.5) * Math.PI / 36;
-        let sx = 0, sy = 0;
-        for (const d of E) { let dd = d.phi - c0; while (dd > Math.PI / 2) dd -= Math.PI; while (dd < -Math.PI / 2) dd += Math.PI; if (Math.abs(dd) < 0.3) { sx += d.len * d.q; sy += d.len * d.q * dd; } }
-        th = c0 + (sx ? sy / sx : 0);
-      }
-      const ct = Math.cos(th), st = Math.sin(th);
-      // ulice zgodne z kierunkiem → pasy: grupowanie po odsunięciu poprzecznym (u), co 15 m
-      const al = [];
-      for (const d of E) {
-        let dd = d.phi - th; while (dd > Math.PI / 2) dd -= Math.PI; while (dd < -Math.PI / 2) dd += Math.PI;
-        if (Math.abs(dd) > 0.38) continue;
-        d.u = -((d.x1 + d.x2) / 2) * st + ((d.y1 + d.y2) / 2) * ct;
-        d.v1 = d.x1 * ct + d.y1 * st; d.v2 = d.x2 * ct + d.y2 * st;
-        al.push(d);
-      }
-      if (!al.length) return { wps: [], lanes: 0, angle: 0 };
-      const BIN = 15, gap = Math.max(40, q.gap || 250);
-      let u0 = Infinity, u1 = -Infinity;
-      for (const d of al) { u0 = Math.min(u0, d.u); u1 = Math.max(u1, d.u); }
-      const nb = Math.floor((u1 - u0) / BIN) + 1, W = new Float64Array(nb);
-      for (const d of al) W[Math.floor((d.u - u0) / BIN)] += d.len * d.q;
-      const sm = Array.from(W, (v, i) => v + ((W[i - 1] || 0) + (W[i + 1] || 0)) * 0.6);
-      const order = sm.map((v, i) => i).sort((a, b) => sm[b] - sm[a]);
-      const top = sm[order[0]], picked = [];
-      for (const i of order) {
-        if (sm[i] < Math.max(120, top * 0.3) || picked.length >= 40) break;
-        if (picked.every(j => Math.abs(j - i) * BIN >= gap)) picked.push(i);
-      }
-      picked.sort((a, b) => a - b);
-      const lanes = picked.map(i => {
-        const uc = u0 + (i + 0.5) * BIN;
-        let lo = null, hi = null;
-        for (const d of al) {
-          if (Math.abs(d.u - uc) > 26) continue;
-          for (const [v, node] of [[d.v1, eA[d.e]], [d.v2, eB[d.e]]]) { if (!lo || v < lo.v) lo = { v, node }; if (!hi || v > hi.v) hi = { v, node }; }
-        }
-        return lo && hi && hi.v - lo.v > 60 ? { lo: [nLat[lo.node], nLon[lo.node]], hi: [nLat[hi.node], nLon[hi.node]] } : null;
-      }).filter(Boolean);
-      if (!lanes.length) return { wps: [], lanes: 0, angle: 0 };
-      // skąd zacząć: z tego rogu wężyka, który jest najbliżej punktu startu
-      let flipU = false, fromHi = false;
-      if (q.start) {
-        const f = lanes[0], l = lanes[lanes.length - 1];
-        const opts = [[f.lo, false, false], [f.hi, false, true], [l.lo, true, false], [l.hi, true, true]];
-        let bd = Infinity;
-        for (const [p, fu, fh] of opts) { const d = dist(q.start[0], q.start[1], p[0], p[1]); if (d < bd) { bd = d; flipU = fu; fromHi = fh; } }
-      }
-      if (flipU) lanes.reverse();
-      const wps = [];
-      lanes.forEach((l, i) => { const h = fromHi !== (i % 2 === 1); wps.push(h ? l.hi : l.lo, h ? l.lo : l.hi); });
-      return { wps, lanes: lanes.length, angle: ((90 - th / RAD) % 180 + 180) % 180 };
-    };
-
     // drogi dozwolone w profilu, których jeszcze nie przejechałem — do narysowania na mapie
     const unridden = (b, grp, max) => {
       prep();
@@ -803,72 +772,7 @@
       return { ridden: rt, avail: at, rc: Array.from(rc), ac: Array.from(ac), rs: Array.from(rs), as: Array.from(as), mCls: mult(rc, ac), mSurf: mult(rs, as) };
     };
 
-    // zygzak gotowy do jazdy: punkty od startu (q.start), z powrotem (q.home) i — przy q.target (m) — przycięty do tej długości:
-    // tyle ulic, ile się mieści (od strony startu), ostatnia przerwana w połowie; za mało ulic → gęstszy odstęp
-    const zigzagTo = (q, onProgress) => {
-      // każda próba zaczyna od tych samych „już użytych" dróg (reszta trasy), inaczej próby karałyby się nawzajem
-      const base = used.slice(), reset = () => { used.fill(0); used.set(base.subarray(0, Math.min(base.length, used.length))); };
-      const build = gap => {
-        reset();
-        const z = zigzag(Object.assign({}, q, { gap }));
-        if (!z.wps.length) return null;
-        const home = q.home ? q.start || z.wps[0] : null; // bez punktu startu: powrót na początek wężyka
-        const wps = (q.start ? [q.start] : []).concat(z.wps);
-        if (home) wps.push(home);
-        const legs = routeMany(wps, q.o, true);
-        return { wps, legs, lanes: z.lanes, angle: z.angle, gap, home, total: legs.reduce((t, l) => t + (l.ok ? l.dist : 0), 0) };
-      };
-      if (!q.target) {
-        const r = build(q.gap);
-        return r || { wps: [], legs: [], lanes: 0, angle: 0 };
-      }
-      const T = q.target, sum = legs => legs.reduce((t, l) => t + (l.ok ? l.dist : 0), 0);
-      // przytnij wężyk do T: tyle punktów, ile się mieści, a ostatni odcinek przerwany w połowie (szukanie połówkowe)
-      const fit = r => {
-        const n0 = q.start ? 1 : 0, zEnd = r.wps.length - (r.home ? 1 : 0), tail = r.home ? [r.home] : [];
-        // punkt na ułamku f długości odcinka (po jego faktycznym przebiegu, więc na drodze)
-        const along = (leg, f) => {
-          const P = leg.pts, want = f * leg.dist;
-          let d = 0;
-          for (let i = 0; i + 3 < P.length; i += 2) {
-            const l = dist(P[i], P[i + 1], P[i + 2], P[i + 3]);
-            if (d + l >= want) { const t = l ? (want - d) / l : 0; return [P[i] + (P[i + 2] - P[i]) * t, P[i + 1] + (P[i + 3] - P[i + 1]) * t]; }
-            d += l;
-          }
-          return [P[P.length - 2], P[P.length - 1]];
-        };
-        const at = (k, f) => { // pierwsze k punktów (gotowe odcinki) + punkt na ułamku f odcinka k-1 → k + powrót
-          const head = r.legs.slice(0, k - 1), rest = [r.wps[k - 1]], leg = r.legs[k - 1];
-          reset(); for (const l of head) if (l.ok) addUsed(l.edges);
-          if (f > 0 && leg && leg.ok) rest.push(along(leg, f));
-          if (tail.length) rest.push(tail[0]);
-          const legs = head.concat(rest.length > 1 ? routeMany(rest, q.o, true) : []);
-          return { wps: r.wps.slice(0, k).concat(rest.slice(1)), legs, total: sum(legs) };
-        };
-        // najdalszy punkt wężyka, do którego (z powrotem) mieści się T
-        let k = 0;
-        for (let j = n0 + 1; j < zEnd; j++) if (at(j, 0).total <= T) k = j;
-        if (!k) k = n0 + 1;
-        let lo = 0, hi = 1, best = at(k, 0);
-        for (let i = 0; i < 8; i++) { const m = (lo + hi) / 2, c = at(k, m); if (c.total <= T) { lo = m; best = c; } else hi = m; }
-        const up = at(k, hi);
-        if (Math.abs(up.total - T) < Math.abs(best.total - T)) best = up;
-        return Object.assign({}, r, best, { cut: true, lanes: Math.max(1, Math.ceil((k - n0) / 2)) });
-      };
-      let r = build(q.gap);
-      if (!r) return { wps: [], legs: [], lanes: 0, angle: 0 };
-      if (r.total > T) return fit(r) || r;
-      // za krótki przy tym odstępie: zagęść (mniejszy odstęp = więcej ulic), aż wystarczy
-      const GAPS = [200, 150, 125, 100, 75, 50].filter(g => g < q.gap);
-      for (let i = 0; i < GAPS.length && r.total < T * 0.97; i++) {
-        const d = build(GAPS[i]);
-        if (onProgress) onProgress(i + 1, GAPS.length);
-        if (d && d.total > r.total) r = Object.assign(d, { dense: true });
-      }
-      if (r.total > T) return fit(r) || r;
-      return Object.assign(r, { short: r.total < T * 0.95 });
-    };
-    return { addCompact, setProfile, eleTodo, setEle, climbOf, setBlocked, wayInfo, zigzagTo, setTracks, snap, route, routeMany, setUsed, loop, zigzag, unridden, style, prep,
+    return { addCompact, setProfile, eleTodo, setEle, climbOf, setBlocked, wayInfo, setTracks, snap, route, routeMany, setUsed, loop, unridden, style, prep,
       stats: () => ({ nodes: nN, edges: nE, ways: nW, visited: [visited[0].size, visited[1].size] }) };
   };
 
@@ -881,7 +785,7 @@
     return [la(y + 1), x / n * 360 - 180, la(y), (x + 1) / n * 360 - 180]; // S, W, N, E
   };
   const tilesFor = (b, z = TZ) => { const out = []; for (let x = tileX(b[1], z); x <= tileX(b[3], z); x++) for (let y = tileY(b[2], z); y <= tileY(b[0], z); y++) out.push([x, y]); return out; };
-  // zapytania Overpass: R = sieć dla roweru, P = dodatek dla pieszych i gravela (chodniki, ścieżki, schody)
+  // zapytania Overpass: R = sieć dla roweru, P = dodatek dla pieszych i MTB (chodniki, ścieżki, schody)
   const overpassQuery = (layer, b) => {
     const head = `[out:json][timeout:90][bbox:${b[0].toFixed(5)},${b[1].toFixed(5)},${b[2].toFixed(5)},${b[3].toFixed(5)}];`;
     const body = layer === 'P'

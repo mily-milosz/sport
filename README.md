@@ -75,14 +75,17 @@ Dłuższą historię (ze Stravy) wczytuje się z pliku prywatnego (`twin`).
 Druga strona w tym samym repo: mapa do układania tras rowerowych i biegowych. Też statyczna, bez serwera;
 trasy liczy w przeglądarce własny silnik na danych [OpenStreetMap](https://www.openstreetmap.org/copyright).
 
-- **Tryby:** szosa (domyślnie *tylko asfalt* — grunt i szuter są wykluczone, kostka i bruk mocno karane), gravel, bieg.
+- **Tryby:** rower albo bieg. W *Opcjach trasy* suwak **Nawierzchnia** od asfaltu do terenu: rower na *tylko asfalt*
+  wyklucza grunt i szuter (kostka i bruk mocno karane), na *teren* jedzie drogami leśnymi i polnymi, szutrami i ścieżkami
+  (asfalt tylko jako łącznik), pośrodku miesza oba profile; bieg — od asfaltu i chodników do ścieżek w terenie.
+  Suwak **Rodzaj dróg** od głównych (krajowe i wojewódzkie tanieją) do bocznych (omija ruchliwe).
 - **Trasa:** klikasz punkty, linia idzie drogami; punkty da się przeciągać, klik w linię wstawia nowy.
   *Nie powtarzaj dróg* sprawia, że powrót idzie inną drogą.
-- **Pętla:** start + dystans + kierunek (albo „gdziekolwiek") → kilka pętli do wyboru, bez powtórek.
-- **Zygzak:** zaznaczasz obszar, trasa przechodzi wężykiem po równoległych ulicach (odstęp i kierunek do ustawienia).
-- **Ślady:** import z Intervals.icu (ten sam klucz API co pulpit) i z plików GPX; mapa cieplna; warstwa dróg,
+- **Pętla:** start + dystans + kierunek (8 kawałków „tortu", środek — dowolny kierunek) → trzy pętle naraz na mapie, każda
+  w swoim kolorze; klik w pętlę (na mapie albo na liście) pokazuje ją z rodzajami dróg, ponowny klik wraca do wszystkich.
+- **Moje ślady** (w Opcjach trasy): import z Intervals.icu (ten sam klucz API co pulpit) i z plików GPX; mapa cieplna; warstwa dróg,
   którymi jeszcze nie jechałeś; suwak *Nowe drogi* prowadzi trasy po nieznanym (albo po znanym).
-- **Teren:** *płasko* (średnie nachylenie trasy, czyli podjazdy ÷ dystans, do 0,5%), *pagórki* (0,5–1%) albo *górzysto* (ponad 1%). Wysokości węzłów z kafli Terrarium (tylko w obszarze trasy, z12 ≈ 23 m,
+- **Przewyższenie:** suwak *płasko* (średnie nachylenie trasy, czyli podjazdy ÷ dystans, do 0,5%) · *domyślne* (bez wysokości) · *pagórki* (0,5–1%) · *górzysto* (ponad 1%). Wysokości węzłów z kafli Terrarium (tylko w obszarze trasy, z12 ≈ 23 m,
   dla dużych pętli rzadziej); każda droga dostaje mnożnik kosztu wg nachylenia (zawsze ≥ 1, więc A* zostaje poprawny),
   a pętle — karę za wyjście poza wybrany przedział. Wynik pokazuje średnie nachylenie trasy i każdego wariantu pętli.
 - **Mój styl:** porównuje drogi, którymi jeździsz, z tymi, które są w okolicy; *Po mojemu* używa tego przy układaniu.
@@ -111,7 +114,7 @@ Aktywności, które Intervals ma tylko ze Stravy, nie są dostępne przez API �
 | Plik | Rola |
 |---|---|
 | `trasy/index.html`, `trasy/css/trasy.css` | strona i style (kolory i motyw z `css/ironroad.css`) |
-| `trasy/js/core.js` | silnik: tagi OSM → profile, graf, A*, pętle, zygzaki, „gdzie już byłem" — czyste funkcje |
+| `trasy/js/core.js` | silnik: tagi OSM → profile, graf, A*, pętle, „gdzie już byłem" — czyste funkcje |
 | `trasy/js/worker.js` | worker: drogi z gotowej mapy albo z Overpass, pamięć podręczna, liczenie tras poza wątkiem strony |
 | `trasy/tools/build-tiles.js` | budowa gotowej mapy dróg z danych OSM (uruchamia workflow `trasy-osm.yml`) |
 | `trasy/js/hist.js` | ślady: Intervals, GPX, mapa cieplna |

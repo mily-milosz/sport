@@ -14,7 +14,7 @@ t('tagi: pakowanie i profile', () => {
   assert.strictEqual(a & 31, 6); assert.strictEqual((a >> 5) & 15, 1);
   assert.strictEqual(TR.pack({ highway: 'construction' }), -1);
   assert.strictEqual(TR.baseFactor(TR.pack({ highway: 'track', surface: 'ground' }), road), 0, 'grunt zakazany przy „tylko asfalt"');
-  assert(TR.baseFactor(TR.pack({ highway: 'track', surface: 'ground' }), { mode: 'gravel', traffic: 0.5 }) > 0);
+  assert(TR.baseFactor(TR.pack({ highway: 'track', surface: 'ground' }), { mode: 'mtb', traffic: 0.5 }) > 0);
   assert.strictEqual(TR.baseFactor(TR.pack({ highway: 'trunk', motorroad: 'yes' }), road), 0);
   assert.strictEqual(TR.baseFactor(TR.pack({ highway: 'footway' }), road), 0);
   assert(TR.baseFactor(TR.pack({ highway: 'footway' }), { mode: 'run', traffic: 0.5 }) === 1);
@@ -40,9 +40,9 @@ t('tylko asfalt: omija kostkę i grunt', () => {
   assert(kostka <= 2, 'kostka tylko na dojściu: ' + kostka);
   const r7 = G.route(C.at(7, 2.5), C.at(7, 12.5), {}); // ulica gruntowa: punkty przyklejają się do sąsiednich asfaltów
   assert(r7.ok && Array.from(r7.surf).every(s => (s & 15) !== 7), 'bez gruntu');
-  const Gg = mk({ mode: 'gravel', traffic: 0.5 });
+  const Gg = mk({ mode: 'mtb', traffic: 0.5 });
   const rg = Gg.route(C.at(7, 2.5), C.at(7, 12.5), {});
-  assert(rg.ok && Array.from(rg.surf).some(s => (s & 15) === 7), 'gravel jedzie gruntem'); near(rg.dist, 1000, 5, 'gravel prosto');
+  assert(rg.ok && Array.from(rg.surf).some(s => (s & 15) === 7), 'MTB jedzie gruntem'); near(rg.dist, 1000, 5, 'MTB prosto');
 });
 
 t('jednokierunkowa: rower nie pod prąd, biegacz tak', () => {
@@ -99,28 +99,33 @@ t('pętla: zadany dystans, mało powtórek, kierunek', () => {
   console.log('   pętle:', res.map(c => (c.dist / 1000).toFixed(1) + ' km / kier. ' + c.dir + '° / powt. ' + (c.rep * 100).toFixed(0) + '%').join(' · '), Date.now() - t0, 'ms');
 });
 
-t('zygzak: wężyk po równoległych ulicach', () => {
-  const G = mk(road);
-  const a = C.at(13.5, 3.5), b = C.at(20.5, 14.5);
-  const poly = [[a.lat, a.lon], [a.lat, b.lon], [b.lat, b.lon], [b.lat, a.lon]];
-  const z = G.zigzag({ poly, gap: 150, angle: 90, start: [C.at(13, 3).lat, C.at(13, 3).lon] }); // ulice W–E (wiersze 14…20 co 100 m, pas co ≥150 m → co drugi)
-  assert(z.lanes >= 3 && z.lanes <= 4, 'pasy: ' + z.lanes);
-  const legs = G.routeMany(z.wps, { rep: 4 });
-  assert(legs.every(l => l.ok));
-  const total = legs.reduce((s, l) => s + l.dist, 0);
-  assert(total > z.lanes * 900 && total < z.lanes * 1500, 'długość wężyka: ' + total);
-  // zadany dystans: przycięty wężyk (z powrotem do startu) ma tę długość
-  G.setUsed([]);
-  const st = [C.at(13, 3).lat, C.at(13, 3).lon];
-  for (const T of [2500, 4000]) {
-    const r = G.zigzagTo({ poly, gap: 150, angle: 90, start: st, home: true, target: T, o: { rep: 3 } });
-    near(r.total, T, T * 0.04, 'zygzak na ' + T + ' m');
-    assert(r.legs.every(l => l.ok)); const e = r.wps[r.wps.length - 1]; assert(e[0] === st[0] && e[1] === st[1], 'kończy na starcie');
+t('suwak nawierzchni: rower od asfaltu do terenu, bieg od twardych do ścieżek', () => {
+  const asf = TR.pack({ highway: 'residential', surface: 'asphalt' }), grunt = TR.pack({ highway: 'track', surface: 'ground' }), polna = TR.pack({ highway: 'track', tracktype: 'grade2' });
+  const bf = (a, mode, surf) => TR.baseFactor(a, { mode, surf, traffic: 0.5 });
+  assert.strictEqual(bf(grunt, 'bike', 0), 0, 'tylko asfalt: bez gruntu');
+  for (let s = 1; s < 4; s++) {
+    assert(bf(asf, 'bike', s + 1) > bf(asf, 'bike', s), 'asfalt drożeje: ' + s);
+    assert(bf(polna, 'bike', s + 1) < bf(polna, 'bike', s), 'polna tanieje: ' + s);
+    assert(bf(grunt, 'run', s + 1) <= bf(grunt, 'run', s) && bf(asf, 'run', s + 1) >= bf(asf, 'run', s), 'bieg: ' + s);
   }
-  const big = G.zigzagTo({ poly, gap: 150, angle: 90, start: st, home: true, target: 60000, o: { rep: 3 } });
-  assert(big.short && big.dense, 'za mały obszar: gęściej i komunikat');
-  const auto = G.zigzag({ poly, gap: 80 });
-  assert(auto.lanes >= 5, 'auto: ' + auto.lanes + ' pasów, kierunek ' + auto.angle.toFixed(0));
+  assert(bf(grunt, 'bike', 4) < bf(asf, 'bike', 4) && bf(grunt, 'run', 4) < bf(asf, 'run', 4), 'teren: grunt tańszy od asfaltu');
+  assert(bf(TR.pack({ highway: 'bridleway' }), 'bike', 1) === 0 && bf(TR.pack({ highway: 'bridleway' }), 'bike', 2) > 0, 'droga konna dopiero od środka');
+  // dawne profile dalej działają
+  assert.strictEqual(TR.baseFactor(grunt, { mode: 'road', hard: true, traffic: 0.5 }), bf(grunt, 'bike', 0));
+  assert.strictEqual(TR.baseFactor(polna, { mode: 'mtb', traffic: 0.5 }), bf(polna, 'bike', 4));
+  // na trasie: ulica gruntowa (wiersz 7) — od „głównie teren" rower nią jedzie, bieg w terenie też
+  const ground = (mode, surf) => { const G = mk({ mode, surf, traffic: 0.5 }), r = G.route(C.at(7, 2.5), C.at(7, 12.5), {}); assert(r.ok); return Array.from(r.surf).filter(s => (s & 15) === 7).length; };
+  assert(ground('bike', 0) === 0 && ground('bike', 3) > 5 && ground('run', 4) > 5 && ground('run', 0) <= 2, 'grunt tylko na dojściu przy twardych');
+});
+
+t('rodzaj dróg: od głównych do bocznych', () => {
+  const pri = TR.pack({ highway: 'primary', surface: 'asphalt' }), res = TR.pack({ highway: 'residential', surface: 'asphalt' });
+  for (const p of [{ mode: 'bike', surf: 0 }, { mode: 'bike', surf: 4 }, { mode: 'run', surf: 2 }]) {
+    const f = (a, traffic) => TR.baseFactor(a, Object.assign({ traffic }, p));
+    assert(f(pri, 1) > f(res, 1), 'boczne: główna droższa ' + JSON.stringify(p));
+    if (p.mode === 'bike') assert(f(pri, -1) < f(res, -1), 'główne: główna tańsza ' + JSON.stringify(p));
+    assert(f(pri, -1) < f(pri, 0) && f(res, -1) > f(res, 0), 'główne tanieją, boczne drożeją');
+  }
 });
 
 t('teren: płasko omija wzgórze, górzysto po nie idzie', () => {
