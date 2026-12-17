@@ -83,8 +83,9 @@
   // mnożnik nawierzchni (z tagu albo przyjętej z klasy drogi) wg położenia suwaka, 0 = nie wolno; wiersze: nawierzchnia jw. (0 jak asfalt)
   // rower: 0 tylko asfalt — szosa · 1 głównie asfalt — szosa / gravel · 2 mieszana — MTB rekreacyjnie · 3 głównie teren — MTB ·
   //        4 teren — MTB, asfalt tylko jako dojazd
-  const B_HARD = [1, 1, 1.2, 2, 4];
-  const BIKE_S = [B_HARD, B_HARD, [1.05, 1.05, 1.2, 2, 4], [6, 1.6, 1.4, 2, 4], [10, 3, 2, 2.5, 4],
+  //        (asfalt w terenie ×2, nie więcej — przy ×4 trasa robiła worki, byle ominąć krótki asfalt)
+  const B_HARD = [1, 1, 1.2, 1.5, 2];
+  const BIKE_S = [B_HARD, B_HARD, [1.05, 1.05, 1.2, 1.5, 2], [6, 1.6, 1.4, 1.6, 2], [10, 3, 2, 2, 2.5],
     [0, 1.4, 1, 1, 1.2], [0, 0, 1.2, 1, 1.2], [0, 0, 1, 1, 1], [0, 0, 0, 2.5, 2], [0, 0, 0, 0, 1.3], [1.5, 1.5, 1.2, 1.3, 1.5]];
   // bieg: 0 asfalt i chodniki — buty szosowe · 1 głównie twarde — szosowe + szuter · 2 mieszana — uniwersalne · 3 głównie teren — trailowe ·
   //       4 teren — trailowe, asfalt tylko jako dojazd

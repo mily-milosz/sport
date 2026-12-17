@@ -64,7 +64,8 @@ t('nawierzchnia bez tagu wg klasy: autostrada … strefa zamieszkania i drogi ro
   for (const [sf, from] of Object.entries(okFrom)) for (let l = 0; l < 5; l++) assert.strictEqual(bikeL({ highway: 'track', surface: sf }, l) > 0, l >= from, 'rower ' + sf + ' poziom ' + l);
   // ta sama klasa drogi: nawierzchnia dokładnie wg tabeli
   const rel = (mode, l, sf) => TR.baseFactor(TR.pack({ highway: 'unclassified', surface: sf }), { mode, surf: l, traffic: 0.5 }) / TR.baseFactor(TR.pack({ highway: 'unclassified', surface: 'compacted' }), { mode, surf: l, traffic: 0.5 });
-  near(rel('bike', 4, 'asphalt'), 4 / 1.2, 0.01, 'rower „teren": asfalt ×4 wobec szutru ×1.2');
+  near(rel('bike', 4, 'asphalt'), 2 / 1.2, 0.01, 'rower „teren": asfalt ×2 wobec szutru ×1.2');
+  near(rel('bike', 3, 'asphalt'), 1.5, 0.01, 'rower „głównie teren": asfalt ×1.5');
   near(rel('bike', 1, 'compacted') * TR.baseFactor(TR.pack({ highway: 'unclassified', surface: 'compacted' }), { mode: 'bike', surf: 1, traffic: 0.5 }) / TR.baseFactor(TR.pack({ highway: 'unclassified', surface: 'asphalt' }), { mode: 'bike', surf: 1, traffic: 0.5 }), 1.4, 0.01, 'rower „głównie asfalt": szuter ×1.4');
   near(rel('run', 4, 'asphalt'), 3 / 1.2, 0.01, 'bieg „teren": asfalt ×3 wobec szutru ×1.2');
   // rower „mieszana" (MTB rekreacyjnie): wąska ścieżka gorsza od drogi leśnej; „teren": bez różnicy
