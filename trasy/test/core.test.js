@@ -22,16 +22,30 @@ t('tagi: pakowanie i profile', () => {
   assert(TR.baseFactor(TR.pack({ highway: 'primary' }), road) > TR.baseFactor(TR.pack({ highway: 'tertiary' }), road));
 });
 
-t('tylko asfalt: bez dróg leśnych bez tagu nawierzchni (także „utwardzonych" grade1) i bez ścieżek bez tagu', () => {
-  const g1 = TR.pack({ highway: 'track', tracktype: 'grade1' }), g1a = TR.pack({ highway: 'track', tracktype: 'grade1', surface: 'asphalt' });
-  assert.strictEqual(TR.baseFactor(g1, road), 0, 'grade1 bez nawierzchni');
-  assert(TR.baseFactor(g1a, road) > 0, 'grade1 z asfaltem wolno');
-  assert(TR.baseFactor(g1, { mode: 'road', hard: false, traffic: 0.5 }) > 0, '„głównie asfalt" wolno');
-  assert.strictEqual(TR.baseFactor(TR.pack({ highway: 'path', bicycle: 'yes' }), road), 0, 'ścieżka bez nawierzchni');
-  assert(TR.baseFactor(TR.pack({ highway: 'path', bicycle: 'yes', surface: 'asphalt' }), road) > 0, 'ścieżka asfaltowa wolno');
-  assert.strictEqual(TR.shownSurf(g1) & 15, 11, 'pokazywana jako „utwardzona", nie beton');
+t('nawierzchnia bez tagu wg klasy: autostrada … strefa zamieszkania i drogi rowerowe = asfalt, reszta = grunt (tracktype bez znaczenia)', () => {
   const run0 = a => TR.baseFactor(a, { mode: 'run', surf: 0, traffic: 0.5 });
-  assert(run0(g1) > run0(TR.pack({ highway: 'track', tracktype: 'grade1', surface: 'asphalt' })), 'bieg „asfalt i chodniki": grade1 bez tagu drożej');
+  for (const hw of ['primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'cycleway']) {
+    const a = TR.pack({ highway: hw });
+    assert.strictEqual(TR.shownSurf(a), 1 | 16, hw + ': przyjęty asfalt');
+    assert(TR.baseFactor(a, road) > 0, hw + ': „tylko asfalt" wolno');
+  }
+  for (const tags of [{ highway: 'track' }, { highway: 'track', tracktype: 'grade1' }, { highway: 'track', tracktype: 'grade2' }, { highway: 'service' },
+    { highway: 'path', bicycle: 'yes' }, { highway: 'bridleway', bicycle: 'yes' }, { highway: 'road' }]) {
+    const a = TR.pack(tags), nm = JSON.stringify(tags);
+    assert.strictEqual(TR.shownSurf(a), 7 | 16, nm + ': przyjęty grunt');
+    assert.strictEqual(TR.baseFactor(a, road), 0, nm + ': „tylko asfalt" nie');
+    assert(TR.baseFactor(a, { mode: 'road', hard: false, traffic: 0.5 }) > 0, nm + ': „głównie asfalt" wolno');
+  }
+  // tag nawierzchni wygrywa z klasą: polna asfaltowa to asfalt, osiedlowa gruntowa to grunt
+  const g1a = TR.pack({ highway: 'track', tracktype: 'grade1', surface: 'asphalt' });
+  assert.strictEqual(TR.shownSurf(g1a), 1); assert(TR.baseFactor(g1a, road) > 0, 'polna z asfaltem wolno');
+  assert.strictEqual(TR.baseFactor(TR.pack({ highway: 'residential', surface: 'dirt' }), road), 0, 'osiedlowa gruntowa nie');
+  // tracktype bez znaczenia
+  const mtb = { mode: 'mtb', traffic: 0.5 };
+  assert.strictEqual(TR.baseFactor(TR.pack({ highway: 'track', tracktype: 'grade1' }), mtb), TR.baseFactor(TR.pack({ highway: 'track', tracktype: 'grade5' }), mtb), 'MTB: grade1 = grade5');
+  assert(run0(TR.pack({ highway: 'track', tracktype: 'grade1' })) > run0(g1a), 'bieg „asfalt i chodniki": polna bez tagu drożej');
+  // chodnik bez tagu — dla biegu twardy, nie ziemny
+  assert.strictEqual(run0(TR.pack({ highway: 'footway' })), run0(TR.pack({ highway: 'footway', surface: 'paving_stones' })), 'chodnik bez tagu jak kostka');
 });
 
 t('trasa po siatce: długość manhattańska, punkty na krawędziach', () => {
