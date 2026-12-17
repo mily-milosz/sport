@@ -86,8 +86,18 @@ trasy liczy w przeglądarce własny silnik na danych [OpenStreetMap](https://www
 - **Wynik:** dystans, przewyższenie i profil, czas, udział nowych dróg, pasek nawierzchni; eksport **GPX**, zapis w przeglądarce.
 
 Z czym się łączy (lista jest w nagłówku CSP w `trasy/index.html`): kafle mapy (OpenStreetMap, CyclOSM, zdjęcia Esri),
-Overpass API (sieć dróg, zapamiętywana w IndexedDB na 60 dni), kafle wysokości Terrarium (AWS Open Data),
-wyszukiwarka Photon, Intervals.icu. Ślady, trasy i ustawienia zostają w przeglądarce.
+gotowa mapa dróg z gałęzi `osm-data` tego repozytorium (przez raw.githubusercontent.com), Overpass API (drogi spoza
+gotowej mapy), kafle wysokości Terrarium (AWS Open Data), wyszukiwarka Photon, Intervals.icu. Ślady, trasy i ustawienia
+zostają w przeglądarce; drogi — w IndexedDB.
+
+**Mapa dróg.** Publiczne serwery Overpass bywają przeciążone, więc sieć dróg jest budowana z góry: workflow
+`.github/workflows/trasy-osm.yml` raz w miesiącu pobiera wycinek OSM z download.geofabrik.de (domyślnie cała Polska),
+skrypt `trasy/tools/build-tiles.js` tnie go na kafle (~12 × 12 km, zwarty format binarny + gzip) i workflow publikuje
+je na gałęzi `osm-data` (jeden commit, bez historii). Inne regiony: *Actions → Trasy: mapa dróg → Run workflow*
+i lista regionów Geofabrik, np. `europe/poland europe/germany/sachsen`. Obok pełnych kafli powstaje warstwa
+*głównych dróg* (krajowe … gminne, drogi rowerowe, drogi polne z asfaltem; kafle ~48 km): długa trasa szosowa
+bierze pełną mapę tylko ~5 km wokół punktów, a pomiędzy jedzie po głównych drogach — 200 km to kilkanaście kafli. Poza gotową mapą i w pasie przy jej granicy
+strona pyta Overpass (a gdy ten nie odpowiada, bierze to, co jest w gotowym kaflu).
 
 Aktywności, które Intervals ma tylko ze Stravy, nie są dostępne przez API — te trzeba wczytać z plików GPX
 (Strava → *Eksport danych* albo pojedynczo *Eksportuj GPX*).
@@ -96,7 +106,8 @@ Aktywności, które Intervals ma tylko ze Stravy, nie są dostępne przez API �
 |---|---|
 | `trasy/index.html`, `trasy/css/trasy.css` | strona i style (kolory i motyw z `css/ironroad.css`) |
 | `trasy/js/core.js` | silnik: tagi OSM → profile, graf, A*, pętle, zygzaki, „gdzie już byłem" — czyste funkcje |
-| `trasy/js/worker.js` | worker: pobieranie dróg z Overpass, pamięć podręczna, liczenie tras poza wątkiem strony |
+| `trasy/js/worker.js` | worker: drogi z gotowej mapy albo z Overpass, pamięć podręczna, liczenie tras poza wątkiem strony |
+| `trasy/tools/build-tiles.js` | budowa gotowej mapy dróg z danych OSM (uruchamia workflow `trasy-osm.yml`) |
 | `trasy/js/hist.js` | ślady: Intervals, GPX, mapa cieplna |
 | `trasy/js/elev.js` | wysokości i profil |
 | `trasy/js/app.js` | mapa, edycja trasy, panel |

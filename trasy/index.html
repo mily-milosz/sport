@@ -7,7 +7,7 @@
 <meta name="description" content="Ironroad Trasy — planowanie tras rowerowych i biegowych: tylko asfalt, nowe drogi, pętle i zygzaki, mapa cieplna własnych śladów.">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self'; connect-src https://intervals.icu https://overpass-api.de https://overpass.private.coffee https://photon.komoot.io https://s3.amazonaws.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile-cyclosm.openstreetmap.fr https://server.arcgisonline.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self'; connect-src https://intervals.icu https://raw.githubusercontent.com https://overpass-api.de https://overpass.private.coffee https://photon.komoot.io https://s3.amazonaws.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile-cyclosm.openstreetmap.fr https://server.arcgisonline.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="theme-color" content="#f3f4f6">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
@@ -59,6 +59,7 @@
         <label class="tr-check" id="l-mine"><input type="checkbox" id="mine"><span>Po mojemu <small id="mine-t">— najpierw „Mój styl" w zakładce Ślady</small></span></label>
         <label class="tr-range"><span>Nowe drogi</span><input type="range" id="nov" min="-1" max="1" step="0.25"><span class="tr-ends"><i>znane</i><i>obojętnie</i><i>nowe</i></span></label>
         <label class="tr-range"><span>Ruchliwe drogi</span><input type="range" id="traffic" min="0" max="1" step="0.25"><span class="tr-ends"><i>bez różnicy</i><i>omijaj</i></span></label>
+        <p class="tr-note" id="blk" hidden>Omijasz <b id="blk-n"></b> <button class="tr-link" id="blk-clear" type="button">przywróć wszystkie</button></p>
       </details>
 
       <nav class="tr-tabs" id="tabs" role="tablist" aria-label="Narzędzia">
@@ -66,12 +67,12 @@
       </nav>
 
       <section class="tr-tab" data-tab="route">
-        <p class="tr-hint">Klikaj na mapie — każdy klik dokłada punkt, a trasa sama idzie drogami. Punkt możesz przeciągnąć, klik w linię wstawia nowy.</p>
+        <p class="tr-hint">Klikaj na mapie — każdy klik dokłada punkt, a trasa sama idzie drogami. Punkt możesz przeciągnąć; linię chwyć i przeciągnij, żeby poprowadzić inaczej. Klik w linię pokaże, co to za droga, i pozwoli ją omijać (np. zarośniętą).</p>
         <label class="tr-check"><input type="checkbox" id="free"><span>Następny odcinek po prostej <small>(gdy na mapie nie ma drogi)</small></span></label>
       </section>
 
       <section class="tr-tab" data-tab="loop">
-        <p class="tr-hint">Kliknij na mapie miejsce startu, podaj dystans i kierunek. Pętla wraca inną drogą, niż wyjechała.</p>
+        <p class="tr-hint">Kliknij na mapie miejsce startu, podaj dystans i kierunek. Pętla wraca inną drogą, niż wyjechała. Gotową pętlę poprawisz jak trasę: przeciągnij linię albo kliknij w nią, żeby ominąć drogę.</p>
         <label class="tr-field"><span>Dystans</span><input class="tr-in" type="number" id="l-km" min="2" max="300" step="1" inputmode="numeric"><span>km</span></label>
         <div class="tr-rose" id="rose" role="group" aria-label="Kierunek pętli">
           <button type="button" data-v="315">NW</button><button type="button" data-v="0">N</button><button type="button" data-v="45">NE</button>

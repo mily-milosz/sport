@@ -1,0 +1,101 @@
+# Trasy — gotowa mapa dróg z OpenStreetMap.
+# Raz w miesiącu, po zmianie skryptu budującego (albo ręcznie: Actions → „Trasy: mapa dróg" → Run workflow) pobiera wycinek OSM z download.geofabrik.de,
+# buduje z niego kafle (trasy/tools/build-tiles.js) i publikuje je na osobnej gałęzi osm-data (zawsze jeden commit,
+# bez historii). Strona /trasy/ czyta je z raw.githubusercontent.com zamiast pytać przeciążone serwery Overpass.
+name: 'Trasy: mapa dróg'
+
+on:
+  workflow_dispatch:
+    inputs:
+      regions:
+        description: 'Regiony z download.geofabrik.de, oddzielone spacją (np. europe/poland albo europe/poland/mazowieckie europe/germany/sachsen)'
+        default: 'europe/poland'
+        required: true
+  schedule:
+    - cron: '23 2 3 * *'
+  # zmiana skryptu budującego (np. formatu kafli) od razu przebudowuje mapę
+  push:
+    paths:
+      - '.github/workflows/trasy-osm.yml'
+      - 'trasy/tools/build-tiles.js'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: trasy-osm
+  cancel-in-progress: false
+
+jobs:
+  tiles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      REGIONS: ${{ inputs.regions || 'europe/poland' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Narzędzia
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+
+      - name: Pobierz OSM i zostaw same drogi
+        timeout-minutes: 60
+        run: |
+          set -euo pipefail
+          mkdir -p work
+          # Geofabrik, a gdy nie odpowiada — te same wycinki z openstreetmap.fr
+          # przerwij, gdy transfer spadnie poniżej 200 kB/s na minutę albo trwa ponad 25 min — wtedy następne źródło
+          get() { curl -fSL -4 --retry 2 --retry-all-errors --retry-delay 20 --connect-timeout 20 \
+                    --speed-limit 200000 --speed-time 60 --max-time 1500 -sS -o "$1" "$2" && ls -la "$1"; }
+          for h in download.geofabrik.de download.openstreetmap.fr; do
+            curl -4 -sS -o /dev/null -w "$h: HTTP %{http_code}, %{time_connect}s\n" --max-time 20 "https://$h/" || echo "$h: brak połączenia"
+          done
+          for r in $REGIONS; do
+            [[ "$r" =~ ^[a-z0-9_/-]+$ ]] || { echo "zła nazwa regionu: $r"; exit 1; }
+            n="${r//\//-}"
+            if get "work/$n.osm.pbf" "https://download.geofabrik.de/$r-latest.osm.pbf" && get "work/$n.poly" "https://download.geofabrik.de/$r.poly"; then
+              echo "$r: download.geofabrik.de"
+            else
+              get "work/$n.osm.pbf" "https://download.openstreetmap.fr/extracts/$r-latest.osm.pbf"
+              get "work/$n.poly" "https://download.openstreetmap.fr/polygons/$r.poly"
+              echo "$r: download.openstreetmap.fr"
+            fi
+            head -c 200 "work/$n.poly"; echo
+            osmium fileinfo "work/$n.osm.pbf" | grep -iE "timestamp|bounding" || true
+            osmium tags-filter "work/$n.osm.pbf" w/highway -o "work/$n.hw.pbf" --overwrite
+            rm "work/$n.osm.pbf"
+          done
+          osmium merge work/*.hw.pbf -o work/all.pbf --overwrite
+          ls -la work
+
+      - name: Zbuduj kafle
+        run: |
+          set -euo pipefail
+          # wycinki openstreetmap.fr nie zawsze mają punkty dróg wychodzących poza obszar — bez nich droga jest krótsza
+          osmium add-locations-to-ways --ignore-missing-nodes work/all.pbf -f opl,add_metadata=false -o - \
+            | node --max-old-space-size=6144 trasy/tools/build-tiles.js tiles work/*.poly
+          du -sh tiles
+
+      - name: Opublikuj na gałęzi osm-data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd tiles
+          # bezpiecznik: nie podmieniaj mapy na wyraźnie mniejszą (urwane pobieranie, uszkodzony wycinek)
+          old=$(curl -fsS "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/osm-data/index.json" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const i=JSON.parse(s);console.log((i.regions===process.env.REGIONS||!i.regions)?i.R.length:0)}catch(e){console.log(0)}})' || echo 0)
+          new=$(node -e 'console.log(require("./index.json").R.length)')
+          echo "kafli R: było $old, jest $new"
+          if [ "$new" -lt $(( old * 8 / 10 )) ]; then echo "::error::Nowa mapa ma dużo mniej kafli niż obecna — nie publikuję."; exit 1; fi
+          node -e 'const f="./index.json",i=require(f);i.regions=process.env.REGIONS;require("fs").writeFileSync(f,JSON.stringify(i))'
+          printf '%s\n' '# Mapa dróg dla /trasy/' '' "Zbudowane automatycznie z OpenStreetMap ($REGIONS, wycinki Geofabrik / openstreetmap.fr)." \
+            'Dane © autorzy OpenStreetMap, licencja ODbL: https://www.openstreetmap.org/copyright' > README.md
+          git init -q -b osm-data
+          git add -A
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "Mapa dróg OSM: $REGIONS ($(date -u +%F))"
+          git push -f -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" osm-data
