@@ -82,6 +82,9 @@ trasy liczy w przeglądarce własny silnik na danych [OpenStreetMap](https://www
 - **Zygzak:** zaznaczasz obszar, trasa przechodzi wężykiem po równoległych ulicach (odstęp i kierunek do ustawienia).
 - **Ślady:** import z Intervals.icu (ten sam klucz API co pulpit) i z plików GPX; mapa cieplna; warstwa dróg,
   którymi jeszcze nie jechałeś; suwak *Nowe drogi* prowadzi trasy po nieznanym (albo po znanym).
+- **Teren:** *płasko* (średnie nachylenie trasy, czyli podjazdy ÷ dystans, do 0,5%), *pagórki* (0,5–1%) albo *górzysto* (ponad 1%). Wysokości węzłów z kafli Terrarium (tylko w obszarze trasy, z12 ≈ 23 m,
+  dla dużych pętli rzadziej); każda droga dostaje mnożnik kosztu wg nachylenia (zawsze ≥ 1, więc A* zostaje poprawny),
+  a pętle — karę za wyjście poza wybrany przedział. Wynik pokazuje średnie nachylenie trasy i każdego wariantu pętli.
 - **Mój styl:** porównuje drogi, którymi jeździsz, z tymi, które są w okolicy; *Po mojemu* używa tego przy układaniu.
 - **Wynik:** dystans, przewyższenie i profil, czas, udział nowych dróg, pasek nawierzchni; eksport **GPX**, zapis w przeglądarce.
 

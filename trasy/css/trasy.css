@@ -42,6 +42,10 @@ html,body.tr-body{height:100%;overflow:hidden}
 .tr-check.off{opacity:.55}
 .tr-range{display:block;font-size:.9rem}
 .tr-range input{display:block;width:100%;margin:6px 0 2px;accent-color:var(--acc)}
+.tr-terrain{font-size:.9rem;margin:10px 0 12px}
+.tr-terrain .tr-seg{margin-top:6px}
+.tr-terrain>span small{color:var(--muted);font-size:.75rem}
+.tr-terrain button small{display:block;font-size:.68rem;opacity:.7}
 .tr-ends{display:flex;justify-content:space-between;font-size:.72rem;color:var(--muted)}
 .tr-ends i{font-style:normal}
 .tr-field{display:flex;align-items:center;gap:10px;font-size:.9rem}

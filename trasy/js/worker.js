@@ -180,6 +180,7 @@ importScripts('idb.js' + self.location.search, 'core.js' + self.location.search)
         else P.fullBox(grow(boxOf([a, b]), Math.max(1500, d * 0.3) * k));
       }
       const soft = await ensureJobs(P.jobs(), progress);
+      await ensureEle(grow(boxOf(wps), Math.max(2000, 0.3 * TR.dist(...boxOf(wps)))), progress);
       G.setUsed(o.avoid);
       const legs = wps.slice(1).map((b, i) => free[i] ? straight(wps[i], b) : G.routeMany([wps[i], b], o, true)[0]);
       if (soft && legs.some(l => !l.ok)) throw soft;
@@ -190,8 +191,62 @@ importScripts('idb.js' + self.location.search, 'core.js' + self.location.search)
     return legs;
   };
 
+  // ── wysokości węzłów (tylko gdy wybrany jest teren): kafle Terrarium z AWS Open Data, w Europie EU-DEM.
+  // Tylko w ramce trasy; zoom dobieram do obszaru: z12 (piksel ~23 m) dla okolicy, rzadziej dla dużych pętli — najwyżej ~64 kafle.
+  let terrain = 0;
+  const ELE_URL = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
+  const eleTile = async (z, x, y) => {
+    for (let t = 0; t < 2; t++) {
+      try {
+        const r = await fetchT(ELE_URL(z, x, y), 20000);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const bmp = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+        const c = new OffscreenCanvas(256, 256), ctx = c.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(bmp, 0, 0);
+        const d = ctx.getImageData(0, 0, 256, 256).data, h = new Float32Array(65536);
+        for (let i = 0; i < 65536; i++) h[i] = d[4 * i] * 256 + d[4 * i + 1] + d[4 * i + 2] / 256 - 32768;
+        return h;
+      } catch (e) { if (t) return null; }
+    }
+    return null;
+  };
+  let eleBusy = null;
+  const ensureEle = async (box, progress) => {
+    if (!terrain) return;
+    while (eleBusy) await eleBusy.catch(() => {});
+    eleBusy = eleRun(box, progress);
+    try { await eleBusy; } finally { eleBusy = null; }
+  };
+  const eleRun = async (box, progress) => {
+    const { idx, lat, lon } = G.eleTodo(box), n = lat.length;
+    if (!n) return;
+    const pix = (la, lo, z) => { const N = 256 * (1 << z), s = Math.sin(la * TR.RAD); return [(lo + 180) / 360 * N, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * N]; };
+    let z = 12, groups;
+    for (;;) {
+      groups = new Map();
+      for (let i = 0; i < n; i++) { const [px, py] = pix(lat[i], lon[i], z), k = (px >> 8) + '/' + (py >> 8); let g = groups.get(k); if (!g) groups.set(k, g = []); g.push(i); }
+      if (groups.size <= 64 || z <= 9) break;
+      z--;
+    }
+    const h = new Float32Array(n).fill(NaN), keys = [...groups.keys()];
+    let next = 0, done = 0;
+    const one = async () => {
+      while (next < keys.length) {
+        const k = keys[next++], [tx, ty] = k.split('/').map(Number), T = await eleTile(z, tx, ty);
+        if (T) for (const i of groups.get(k)) {
+          const [px, py] = pix(lat[i], lon[i], z), x = Math.min(254.999, Math.max(0, px - tx * 256 - 0.5)), y = Math.min(254.999, Math.max(0, py - ty * 256 - 0.5));
+          const x0 = x | 0, y0 = y | 0, fx = x - x0, fy = y - y0, o = y0 * 256 + x0;
+          h[i] = T[o] * (1 - fx) * (1 - fy) + T[o + 1] * fx * (1 - fy) + T[o + 256] * (1 - fx) * fy + T[o + 257] * fx * fy;
+        }
+        progress({ what: 'ele', done: ++done, total: keys.length });
+      }
+    };
+    await Promise.all([one(), one(), one(), one(), one(), one()]);
+    G.setEle(idx, h);
+  };
+
   const CMD = {
-    profile(p) { mode = p.mode; needP = p.mode !== 'road'; G.setProfile(p); return true; },
+    profile(p) { mode = p.mode; needP = p.mode !== 'road'; terrain = p.terrain || 0; G.setProfile(p); return true; },
     tracks(list) { G.setTracks(list); return G.stats(); },
     blocked(ids) { G.setBlocked(ids || []); return true; },
     wayInfo(q) { return G.wayInfo(q.e); },
@@ -203,6 +258,7 @@ importScripts('idb.js' + self.location.search, 'core.js' + self.location.search)
       const P = await planner();
       if (q.dist >= 2 * LONG && P.canMain(S, c)) { P.mainBox(box); P.near(S, 1.2); } else P.fullBox(box);
       const soft = await ensureJobs(P.jobs(), progress);
+      await ensureEle(box, progress);
       const res = G.loop(q, (done, total) => progress({ what: 'loop', done, total }));
       if (soft && (!res || !res.length)) throw soft;
       return res;
@@ -212,6 +268,7 @@ importScripts('idb.js' + self.location.search, 'core.js' + self.location.search)
     async zigzag(q, progress) {
       const pts = q.poly.concat(q.start ? [q.start] : []);
       await ensure(grow(boxOf(pts), 600), progress);
+      await ensureEle(grow(boxOf(pts), 600), progress);
       G.setUsed(q.o.avoid);
       return G.zigzagTo(q, (done, total) => progress({ what: 'zig', done, total }));
     },

@@ -229,6 +229,8 @@
     let nLat = new Float64Array(1 << 16), nLon = new Float64Array(1 << 16);
     let eA = new Int32Array(1 << 16), eB = new Int32Array(1 << 16), eW = new Int32Array(1 << 16), eLen = new Float32Array(1 << 16);
     let eRid = new Uint8Array(1 << 16), used = new Uint8Array(1 << 16);
+    // teren: wysokość węzłów (eleK: znana) i mnożnik kosztu krawędzi wg nachylenia (eT ≥ 1, więc heurystyka zostaje dopuszczalna)
+    let nEle = new Float32Array(1 << 16), eleK = new Uint8Array(1 << 16), eT = new Float32Array(0), tDirty = true;
     let wOsm = new Float64Array(1 << 14), blocked = new Set(); // id drogi w OSM; drogi, które użytkownik kazał omijać
     let wAttr = new Int32Array(1 << 14), wF = new Float32Array(1 << 14), wB = new Float32Array(1 << 14);
     let adjOff = new Uint32Array(1), adjE = new Int32Array(0);
@@ -281,7 +283,46 @@
     const setBlocked = ids => { blocked = new Set(ids); applyProfile(0); dirty = true; };
     // co to za droga pod krawędzią e (do okienka po kliknięciu w trasę)
     const wayInfo = e => { if (!(e >= 0 && e < nE)) return null; const w = eW[e], a = wAttr[w]; return { id: wOsm[w], cls: a & 31, surf: shownSurf(a), blocked: blocked.has(wOsm[w]) }; };
-    const setProfile = p => { P = Object.assign({ mode: 'road', hard: true, traffic: 0.5, mCls: null, mSurf: null }, p); applyProfile(0); dirty = true; };
+    const setProfile = p => { const t = P.terrain; P = Object.assign({ mode: 'road', hard: true, traffic: 0.5, mCls: null, mSurf: null, terrain: 0 }, p); if (P.terrain !== t) tDirty = true; applyProfile(0); dirty = true; };
+
+    // ── teren ──
+    // nachylenie krawędzi: |Δh| / długość (krótkie krawędzie liczone jak 25 m, żeby szum modelu nie udawał stromizn)
+    const grade = e => { const a = eA[e], b = eB[e]; if (!eleK[a] || !eleK[b]) return 0; const d = Math.abs(nEle[b] - nEle[a]); return d === d ? Math.min(0.25, d / Math.max(25, eLen[e])) : 0; };
+    // 1 płasko: kosztuje każde nachylenie ponad 0,5%; 2 pagórki: lekka kara za zupełnie płaskie i za ściany; 3 górzysto: płaskie drogi droższe
+    const TF = [() => 1, g => 1 + 20 * Math.max(0, g - 0.005), g => 1 + 0.5 * Math.max(0, 1 - g / 0.01) + 8 * Math.max(0, g - 0.08), g => 1 + 1.5 * Math.max(0, 1 - g / 0.03)];
+    const prepT = () => {
+      if (!tDirty && eT.length >= nE) return;
+      if (eT.length < nE) eT = new Float32Array(Math.max(nE, eT.length * 2));
+      const f = TF[P.terrain] || TF[0];
+      for (let e = 0; e < nE; e++) eT[e] = f(grade(e));
+      tDirty = false;
+    };
+    // węzły bez wysokości w ramce b = [s, w, n, e]
+    const eleTodo = b => {
+      eleK = cap(eleK, nN); nEle = cap(nEle, nN);
+      const idx = [];
+      for (let i = 0; i < nN; i++) if (!eleK[i] && nLat[i] >= b[0] && nLat[i] <= b[2] && nLon[i] >= b[1] && nLon[i] <= b[3]) idx.push(i);
+      const I = Int32Array.from(idx), lat = new Float64Array(I.length), lon = new Float64Array(I.length);
+      for (let k = 0; k < I.length; k++) { lat[k] = nLat[I[k]]; lon[k] = nLon[I[k]]; }
+      return { idx: I, lat, lon };
+    };
+    const setEle = (idx, h) => { eleK = cap(eleK, nN); nEle = cap(nEle, nN); for (let k = 0; k < idx.length; k++) if (h[k] === h[k] && idx[k] < nN) { nEle[idx[k]] = h[k]; eleK[idx[k]] = 1; } tDirty = true; };
+    // przewyższenie odcinków (suma podjazdów w kierunku jazdy); null, gdy wysokości nieznane
+    const climbOf = (edges, pts) => {
+      // wysokość próbkowana co ~150 m drogi (jak wygładzony profil), podjazd z progiem 2 m — szum modelu nie robi gór
+      let up = 0, known = 0, ref = NaN, run = 0;
+      const take = h => { if (ref !== ref) ref = h; else if (h - ref > 2) { up += h - ref; ref = h; } else if (h - ref < -2) ref = h; };
+      for (let i = 0; i < edges.length; i++) {
+        const e = edges[i], a = eA[e], b = eB[e];
+        run += eLen[e];
+        if (!eleK[a] || !eleK[b]) continue;
+        known++;
+        const la = pts[2 * i], lo = pts[2 * i + 1], fwd = dist(la, lo, nLat[a], nLon[a]) <= dist(la, lo, nLat[b], nLon[b]);
+        if (ref !== ref) take(fwd ? nEle[a] : nEle[b]);
+        if (run >= 150 || i === edges.length - 1) { take(fwd ? nEle[b] : nEle[a]); run = 0; }
+      }
+      return known ? up : null;
+    };
 
     const ridden = (e, gi) => {
       const V = visited[gi], C = coarse[gi];
@@ -332,7 +373,7 @@
 
     const find = x => { while (comp[x] !== x) { comp[x] = comp[comp[x]]; x = comp[x]; } return x; };
     const prep = () => {
-      if (!dirty) return;
+      if (!dirty) { prepT(); return; }
       dirty = false;
       if (factDone < nW) applyProfile(factDone);
       if (ridDone < nE) markRidden(ridDone);
@@ -358,6 +399,7 @@
         for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const k = y * GK + x; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(e); }
       }
       gridDone = nE;
+      prepT();
     };
 
     // najbliższy punkt na dozwolonej krawędzi; want: -1 = wolę dużą sieć, ≥0 = wolę tę składową
@@ -409,7 +451,7 @@
       if (!sa) return { ok: false, why: 'start' };
       const sb = B.e !== undefined ? B : snap(B.lat, B.lon, find(eA[sa.e]));
       if (!sb) return { ok: false, why: 'end' };
-      const mult = (e, dir) => { const w = eW[e], f = dir ? wB[w] : wF[w]; return f ? f * (eRid[e] & bit ? mRid : mNew) * (1 + rep * used[e]) : 0; };
+      const mult = (e, dir) => { const w = eW[e], f = dir ? wB[w] : wF[w]; return f ? f * eT[e] * (eRid[e] & bit ? mRid : mNew) * (1 + rep * used[e]) : 0; };
       const e1 = sa.e, e2 = sb.e, c = eA[e2], d = eB[e2], gLat = sb.lat, gLon = sb.lon;
       // dojście do celu: z c jedziemy „zgodnie" (c→d), z d „przeciwnie"
       const tailC = mult(e2, 0) ? sb.t * eLen[e2] * mult(e2, 0) : Infinity, tailD = mult(e2, 1) ? (1 - sb.t) * eLen[e2] * mult(e2, 1) : Infinity;
@@ -436,7 +478,7 @@
           if (!f) continue;
           const v = dir ? eA[e] : eB[e];
           if (closed[v] === stamp) continue;
-          const ng = gu + eLen[e] * f * (eRid[e] & bit ? mRid : mNew) * (1 + rep * used[e]);
+          const ng = gu + eLen[e] * f * eT[e] * (eRid[e] & bit ? mRid : mNew) * (1 + rep * used[e]);
           if (seen[v] !== stamp || ng < g[v]) { g[v] = ng; seen[v] = stamp; prev[v] = ad; heap.push(ng + dist(nLat[v], nLon[v], gLat, gLon) * minF, v); }
         }
       }
@@ -589,7 +631,7 @@
           for (let j = 0; j < leg.edges.length; j++) { const e = leg.edges[j]; if (used[e]) rep += eLen[e]; }
           addUsed(leg.edges);
           legs.push(leg); len += leg.dist; fresh += leg.fresh;
-          for (let j = 0; j < leg.edges.length; j++) { const w = eW[leg.edges[j]]; cost += eLen[leg.edges[j]] * (Math.max(wF[w], wB[w]) || 1); }
+          for (let j = 0; j < leg.edges.length; j++) { const e = leg.edges[j], w = eW[e]; cost += eLen[e] * (Math.max(wF[w], wB[w]) || 1) * eT[e]; }
         }
         relaxWaypoints(wps, legs, L, o);
         trimPockets(wps, legs);
@@ -599,6 +641,15 @@
         if (len < 100) return null;
         const c = { wps, legs, dist: len, fresh: fresh / len, rep: Math.min(1, rep / len), dir: ((beta % 360) + 360) % 360, r, cw };
         c.score = 2.5 * Math.abs(len - L) / L + 1.5 * c.rep + 0.6 * (cost / len - 1) - (0.2 + nov) * c.fresh; // suwak „nowe drogi": od kary za nowe po nagrodę
+        let up = 0, kn = false;
+        for (const leg of legs) { const u = climbOf(leg.edges, leg.pts); if (u != null) { up += u; kn = true; } }
+        c.climb = kn ? up : null;
+        // średnie nachylenie = podjazdy / dystans: płasko do 0,5% (5 m/km), pagórki 0,5–1%, górzysto ponad 1%.
+        // 0,1 za każdy m/km poza przedziałem (1 m/km ≈ 4% różnicy długości) a w przedziale: płasko — im mniej, tym lepiej, górzysto — im więcej, tym lepiej, pagórki — blisko środka
+        if (kn && P.terrain) {
+          const m = up / (len / 1000), band = [null, [0, 5], [5, 10], [10, 1e9]][P.terrain];
+          c.score += 0.1 * Math.max(0, band[0] - m, m - band[1]) + (P.terrain === 1 ? 0.05 * m : P.terrain === 2 ? 0.02 * Math.abs(m - 7.5) : -0.05 * Math.min(m, 40));
+        }
         return c;
       };
       const dirs = q.dir == null ? [0, 45, 90, 135, 180, 225, 270, 315] : [q.dir - 25, q.dir, q.dir + 25];
@@ -817,7 +868,7 @@
       if (r.total > T) return fit(r) || r;
       return Object.assign(r, { short: r.total < T * 0.95 });
     };
-    return { addCompact, setProfile, setBlocked, wayInfo, zigzagTo, setTracks, snap, route, routeMany, setUsed, loop, zigzag, unridden, style, prep,
+    return { addCompact, setProfile, eleTodo, setEle, climbOf, setBlocked, wayInfo, zigzagTo, setTracks, snap, route, routeMany, setUsed, loop, zigzag, unridden, style, prep,
       stats: () => ({ nodes: nN, edges: nE, ways: nW, visited: [visited[0].size, visited[1].size] }) };
   };
 
