@@ -187,6 +187,8 @@ importScripts('idb.js', 'core.js');
   const CMD = {
     profile(p) { mode = p.mode; needP = p.mode !== 'road'; G.setProfile(p); return true; },
     tracks(list) { G.setTracks(list); return G.stats(); },
+    blocked(ids) { G.setBlocked(ids || []); return true; },
+    wayInfo(q) { return G.wayInfo(q.e); },
     route: routeWps,
     async loop(q, progress) {
       const r = q.dist * 0.3, c = q.dir == null ? [q.start.lat, q.start.lon] : TR.move(q.start.lat, q.start.lon, q.dir, q.dist / 7.4);

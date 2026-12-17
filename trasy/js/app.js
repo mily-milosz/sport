@@ -56,6 +56,10 @@
     const s = prefs.mine && styles[grp()];
     return call('profile', { mode: prefs.mode, hard: hard(), traffic: prefs.traffic, mCls: s ? s.mCls : null, mSurf: s ? s.mSurf : null });
   };
+  // drogi, które kazałeś omijać (np. zarośnięte) — id dróg OSM, zostają w tej przeglądarce
+  let blockedIds = read('blocked', []);
+  const pushBlocked = () => call('blocked', blockedIds);
+  pushBlocked();
   const ropts = avoid => ({ nov: prefs.nov, grp: grp(), rep: prefs.norep ? 3 : 0, avoid: prefs.norep ? avoid || [] : [] });
 
   // ── mapa ──
@@ -130,6 +134,76 @@
   };
   const legLatLngs = leg => { const a = []; for (let i = 0; i < leg.pts.length; i += 2) a.push([leg.pts[i], leg.pts[i + 1]]); return a; };
 
+  // chwyć linię i przeciągnij: nowy punkt tam, gdzie go upuścisz (myszką; na telefonie — „Dodaj punkt" w okienku)
+  let dragEnd = 0;
+  const dragLine = (i, e) => {
+    const oe = e.originalEvent;
+    if (!oe || oe.button !== 0 || (tabNow() === 'zig' && !Z.closed)) return;
+    L.DomEvent.stop(e);
+    const p0 = map.mouseEventToContainerPoint(oe);
+    let ghost = null, last = null;
+    map.dragging.disable();
+    const move = ev => {
+      const p = map.mouseEventToContainerPoint(ev);
+      if (!ghost && p.distanceTo(p0) < 6) return;
+      last = map.containerPointToLatLng(p);
+      if (!ghost) ghost = L.marker(last, { interactive: false, icon: L.divIcon({ className: 'tr-wp mid', iconSize: [14, 14] }) }).addTo(markGroup);
+      else ghost.setLatLng(last);
+    };
+    const up = () => {
+      L.DomEvent.off(document, 'mousemove', move); L.DomEvent.off(document, 'mouseup', up);
+      map.dragging.enable();
+      if (ghost) { dragEnd = Date.now(); ghost.remove(); insertPoint(i, last); }
+    };
+    L.DomEvent.on(document, 'mousemove', move); L.DomEvent.on(document, 'mouseup', up);
+  };
+  // klik w linię: jaka to droga, wstaw punkt, omiń drogę
+  const nearestSeg = (leg, ll) => {
+    let best = 0, bd = Infinity;
+    const p = map.latLngToLayerPoint(ll);
+    for (let j = 0; j + 3 < leg.pts.length; j += 2) {
+      const a = map.latLngToLayerPoint([leg.pts[j], leg.pts[j + 1]]), b = map.latLngToLayerPoint([leg.pts[j + 2], leg.pts[j + 3]]);
+      const d = L.LineUtil.pointToSegmentDistance(p, a, b);
+      if (d < bd) { bd = d; best = j / 2; }
+    }
+    return best;
+  };
+  const segPopup = async (i, ll) => {
+    const leg = R.legs[i];
+    if (!leg || !leg.ok) return;
+    const box = L.DomUtil.create('div', 'tr-pop'), info = L.DomUtil.create('p', 'tr-pop-info', box);
+    const add = L.DomUtil.create('button', 'tr-btn', box);
+    add.type = 'button'; add.textContent = 'Dodaj punkt tutaj';
+    add.onclick = () => { map.closePopup(); insertPoint(i, ll); };
+    const pop = L.popup({ offset: [0, -4] }).setLatLng(ll).setContent(box).openOn(map);
+    if (leg.free) { info.textContent = 'Odcinek po prostej'; return; }
+    const e = leg.edges && leg.edges.length ? leg.edges[Math.min(nearestSeg(leg, ll), leg.edges.length - 1)] : -1;
+    const w = e >= 0 ? await call('wayInfo', { e }).catch(() => null) : null;
+    if (!w) { info.textContent = 'Przelicz trasę (np. zmień tryb tam i z powrotem), żeby móc omijać drogi.'; pop.update(); return; }
+    const sf = w.surf & 15;
+    const nm = CLS_PL[w.cls] || 'droga';
+    info.innerHTML = `<b>${nm[0].toUpperCase() + nm.slice(1)}</b><br>nawierzchnia: ${sf ? SURF_PL[sf] + (w.surf & 16 ? ' <small>(zgaduję z klasy drogi)</small>' : '') : 'nieznana'}`;
+    const skip = L.DomUtil.create('button', 'tr-btn', box);
+    skip.type = 'button'; skip.textContent = 'Omiń tę drogę';
+    skip.title = 'Np. zarośnięta albo nieprzejezdna — nie poprowadzę nią więcej (lista w „Jak prowadzić")';
+    skip.onclick = async () => {
+      map.closePopup();
+      if (!blockedIds.includes(w.id)) { blockedIds.push(w.id); write('blocked', blockedIds); }
+      await pushBlocked(); blockedInfo();
+      pushUndo();
+      const hit = [];
+      R.legs.forEach((l, k) => { if (l && l.ok && l.edges && Array.prototype.includes.call(l.edges, e)) hit.push(k); });
+      for (const k of hit.length ? hit : [i]) await routeRange(k, k);
+      toast('Omijam tę drogę — trasa poszła inaczej.');
+    };
+    pop.update();
+  };
+  const blockedInfo = () => {
+    const el = $('blk'); if (!el) return;
+    el.hidden = !blockedIds.length;
+    $('blk-n').textContent = blockedIds.length === 1 ? '1 drogę' : blockedIds.length + (blockedIds.length % 10 >= 2 && blockedIds.length % 10 <= 4 && (blockedIds.length % 100 < 10 || blockedIds.length % 100 >= 20) ? ' drogi' : ' dróg');
+  };
+
   const render = () => {
     lineGroup.clearLayers(); markGroup.clearLayers();
     R.legs.forEach((leg, i) => {
@@ -145,7 +219,8 @@
         if (c !== col) { L.polyline(ll.slice(from, s + 1), { color: col, weight: 4.5, opacity: 0.95, interactive: false, dashArray: leg.free ? '7 7' : null }).addTo(lineGroup); from = s; col = c; }
       }
       L.polyline(ll, { color: '#000', weight: 18, opacity: 0, className: 'tr-hit' }).addTo(lineGroup)
-        .on('click', e => { L.DomEvent.stop(e); if (tabNow() === 'zig' && !Z.closed) return; insertPoint(i, e.latlng); });
+        .on('mousedown', e => dragLine(i, e))
+        .on('click', e => { L.DomEvent.stop(e); if (tabNow() === 'zig' && !Z.closed) return; if (Date.now() - dragEnd < 400) return; segPopup(i, e.latlng); });
     });
     const n = R.wps.length;
     R.wps.forEach((w, k) => {
@@ -434,6 +509,7 @@
       if (Z.pts.length >= 3 && map.latLngToContainerPoint(Z.pts[0]).distanceTo(e.containerPoint) < 16) Z.closed = true; else Z.pts.push([e.latlng.lat, e.latlng.lng]);
       drawZig(); zigHint();
     } else if (tab === 'loop') {
+      if (R.legs.some(l => l && l.ok)) { toast('Pętla już jest — popraw ją, przeciągając linię, albo kliknij „Wyczyść", żeby zacząć od nowa.'); return; }
       pushUndo(); R.wps = [{ lat: e.latlng.lat, lon: e.latlng.lng }]; R.legs = []; R.free = []; cands = []; showCands(-1); changed();
     } else addPoint(e.latlng);
   });
@@ -477,6 +553,8 @@
   window.addEventListener('dragover', e => e.preventDefault());
   window.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer && e.dataTransfer.files.length) takeFiles(e.dataTransfer.files); });
   $('h-clear').addEventListener('click', async () => { if (confirm('Usunąć wszystkie ślady z tej przeglądarki? (W Intervals i na dysku zostają.)')) { await Hist.clear(); $('h-msg').textContent = 'Ślady usunięte.'; } });
+  $('blk-clear').addEventListener('click', async () => { blockedIds = []; write('blocked', blockedIds); await pushBlocked(); blockedInfo(); toast('Wszystkie drogi znowu dostępne.'); if (R.legs.length) { pushUndo(); routeAll(); } });
+  blockedInfo();
   $('osm-clear').addEventListener('click', async () => { await call('forget'); toast('Pamięć mapy dróg wyczyszczona — po odświeżeniu strony pobiorę ją na nowo.'); });
 
   // „mój styl": czym jeżdżę częściej, niż wynikałoby z tego, co jest w okolicy

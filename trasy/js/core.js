@@ -229,6 +229,7 @@
     let nLat = new Float64Array(1 << 16), nLon = new Float64Array(1 << 16);
     let eA = new Int32Array(1 << 16), eB = new Int32Array(1 << 16), eW = new Int32Array(1 << 16), eLen = new Float32Array(1 << 16);
     let eRid = new Uint8Array(1 << 16), used = new Uint8Array(1 << 16);
+    let wOsm = new Float64Array(1 << 14), blocked = new Set(); // id drogi w OSM; drogi, które użytkownik kazał omijać
     let wAttr = new Int32Array(1 << 14), wF = new Float32Array(1 << 14), wB = new Float32Array(1 << 14);
     let adjOff = new Uint32Array(1), adjE = new Int32Array(0);
     let g = new Float64Array(0), prev = new Int32Array(0), seen = new Uint32Array(0), closed = new Uint32Array(0), stamp = 0;
@@ -253,7 +254,7 @@
         if (waySeen.has(c.wid[w])) continue;
         waySeen.add(c.wid[w]);
         const wi = nW++;
-        wAttr = cap(wAttr, nW); wAttr[wi] = c.wattr[w];
+        wAttr = cap(wAttr, nW); wAttr[wi] = c.wattr[w]; wOsm = cap(wOsm, nW); wOsm[wi] = c.wid[w];
         let a = node(c.wrefs[c.wstart[w]]);
         for (let r = c.wstart[w] + 1; r < c.wstart[w + 1]; r++) {
           const b = node(c.wrefs[r]);
@@ -271,12 +272,15 @@
       wF = cap(wF, nW); wB = cap(wB, nW);
       if (!from) minF = 1;
       for (let w = from; w < nW; w++) {
-        const a = wAttr[w], f = baseFactor(a, P), d = f ? directed(a, P) : 0;
+        const a = wAttr[w], f = blocked.has(wOsm[w]) ? 0 : baseFactor(a, P), d = f ? directed(a, P) : 0;
         wF[w] = d === 2 ? 0 : f; wB[w] = d === 1 ? 0 : f;
         if (f && f < minF) minF = f;
       }
       factDone = nW;
     };
+    const setBlocked = ids => { blocked = new Set(ids); applyProfile(0); dirty = true; };
+    // co to za droga pod krawędzią e (do okienka po kliknięciu w trasę)
+    const wayInfo = e => { if (!(e >= 0 && e < nE)) return null; const w = eW[e], a = wAttr[w]; return { id: wOsm[w], cls: a & 31, surf: shownSurf(a), blocked: blocked.has(wOsm[w]) }; };
     const setProfile = p => { P = Object.assign({ mode: 'road', hard: true, traffic: 0.5, mCls: null, mSurf: null }, p); applyProfile(0); dirty = true; };
 
     const ridden = (e, gi) => {
@@ -748,7 +752,7 @@
       return { ridden: rt, avail: at, rc: Array.from(rc), ac: Array.from(ac), rs: Array.from(rs), as: Array.from(as), mCls: mult(rc, ac), mSurf: mult(rs, as) };
     };
 
-    return { addCompact, setProfile, setTracks, snap, route, routeMany, setUsed, loop, zigzag, unridden, style, prep,
+    return { addCompact, setProfile, setBlocked, wayInfo, setTracks, snap, route, routeMany, setUsed, loop, zigzag, unridden, style, prep,
       stats: () => ({ nodes: nN, edges: nE, ways: nW, visited: [visited[0].size, visited[1].size] }) };
   };
 
