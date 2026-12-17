@@ -22,6 +22,18 @@ t('tagi: pakowanie i profile', () => {
   assert(TR.baseFactor(TR.pack({ highway: 'primary' }), road) > TR.baseFactor(TR.pack({ highway: 'tertiary' }), road));
 });
 
+t('tylko asfalt: bez dróg leśnych bez tagu nawierzchni (także „utwardzonych" grade1) i bez ścieżek bez tagu', () => {
+  const g1 = TR.pack({ highway: 'track', tracktype: 'grade1' }), g1a = TR.pack({ highway: 'track', tracktype: 'grade1', surface: 'asphalt' });
+  assert.strictEqual(TR.baseFactor(g1, road), 0, 'grade1 bez nawierzchni');
+  assert(TR.baseFactor(g1a, road) > 0, 'grade1 z asfaltem wolno');
+  assert(TR.baseFactor(g1, { mode: 'road', hard: false, traffic: 0.5 }) > 0, '„głównie asfalt" wolno');
+  assert.strictEqual(TR.baseFactor(TR.pack({ highway: 'path', bicycle: 'yes' }), road), 0, 'ścieżka bez nawierzchni');
+  assert(TR.baseFactor(TR.pack({ highway: 'path', bicycle: 'yes', surface: 'asphalt' }), road) > 0, 'ścieżka asfaltowa wolno');
+  assert.strictEqual(TR.shownSurf(g1) & 15, 11, 'pokazywana jako „utwardzona", nie beton');
+  const run0 = a => TR.baseFactor(a, { mode: 'run', surf: 0, traffic: 0.5 });
+  assert(run0(g1) > run0(TR.pack({ highway: 'track', tracktype: 'grade1', surface: 'asphalt' })), 'bieg „asfalt i chodniki": grade1 bez tagu drożej');
+});
+
 t('trasa po siatce: długość manhattańska, punkty na krawędziach', () => {
   const G = mk(road);
   const r = G.route(C.at(0, 0), C.at(3, 4), {});
