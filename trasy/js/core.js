@@ -288,8 +288,8 @@
     // ── teren ──
     // nachylenie krawędzi: |Δh| / długość (krótkie krawędzie liczone jak 25 m, żeby szum modelu nie udawał stromizn)
     const grade = e => { const a = eA[e], b = eB[e]; if (!eleK[a] || !eleK[b]) return 0; const d = Math.abs(nEle[b] - nEle[a]); return d === d ? Math.min(0.25, d / Math.max(25, eLen[e])) : 0; };
-    // 1 płasko: kosztuje każde nachylenie ponad 1%; 2 pagórki: lekka kara za zupełnie płaskie i za ściany; 3 górzysto: płaskie drogi droższe
-    const TF = [() => 1, g => 1 + 20 * Math.max(0, g - 0.01), g => 1 + 0.5 * Math.max(0, 1 - g / 0.015) + 8 * Math.max(0, g - 0.08), g => 1 + 1.5 * Math.max(0, 1 - g / 0.04)];
+    // 1 płasko: kosztuje każde nachylenie ponad 0,5%; 2 pagórki: lekka kara za zupełnie płaskie i za ściany; 3 górzysto: płaskie drogi droższe
+    const TF = [() => 1, g => 1 + 20 * Math.max(0, g - 0.005), g => 1 + 0.5 * Math.max(0, 1 - g / 0.01) + 8 * Math.max(0, g - 0.08), g => 1 + 1.5 * Math.max(0, 1 - g / 0.03)];
     const prepT = () => {
       if (!tDirty && eT.length >= nE) return;
       if (eT.length < nE) eT = new Float32Array(Math.max(nE, eT.length * 2));
@@ -309,16 +309,17 @@
     const setEle = (idx, h) => { eleK = cap(eleK, nN); nEle = cap(nEle, nN); for (let k = 0; k < idx.length; k++) if (h[k] === h[k] && idx[k] < nN) { nEle[idx[k]] = h[k]; eleK[idx[k]] = 1; } tDirty = true; };
     // przewyższenie odcinków (suma podjazdów w kierunku jazdy); null, gdy wysokości nieznane
     const climbOf = (edges, pts) => {
-      // wysokości kolejnych węzłów trasy; podjazd liczony z progiem 2 m jak w profilu (szum modelu nie robi gór)
-      let up = 0, known = 0, ref = NaN;
+      // wysokość próbkowana co ~150 m drogi (jak wygładzony profil), podjazd z progiem 2 m — szum modelu nie robi gór
+      let up = 0, known = 0, ref = NaN, run = 0;
+      const take = h => { if (ref !== ref) ref = h; else if (h - ref > 2) { up += h - ref; ref = h; } else if (h - ref < -2) ref = h; };
       for (let i = 0; i < edges.length; i++) {
         const e = edges[i], a = eA[e], b = eB[e];
+        run += eLen[e];
         if (!eleK[a] || !eleK[b]) continue;
         known++;
         const la = pts[2 * i], lo = pts[2 * i + 1], fwd = dist(la, lo, nLat[a], nLon[a]) <= dist(la, lo, nLat[b], nLon[b]);
-        const h0 = fwd ? nEle[a] : nEle[b], h1 = fwd ? nEle[b] : nEle[a];
-        if (ref !== ref) ref = h0;
-        if (h1 - ref > 2) { up += h1 - ref; ref = h1; } else if (h1 - ref < -2) ref = h1;
+        if (ref !== ref) take(fwd ? nEle[a] : nEle[b]);
+        if (run >= 150 || i === edges.length - 1) { take(fwd ? nEle[b] : nEle[a]); run = 0; }
       }
       return known ? up : null;
     };
@@ -643,11 +644,11 @@
         let up = 0, kn = false;
         for (const leg of legs) { const u = climbOf(leg.edges, leg.pts); if (u != null) { up += u; kn = true; } }
         c.climb = kn ? up : null;
-        // średnie nachylenie = podjazdy / dystans: płasko do 1% (10 m/km), pagórki 1–3%, górzysto ponad 3%.
-        // 0,05 za każdy m/km poza przedziałem (3 m/km ≈ 3% różnicy długości) i lekko w stronę środka przedziału
+        // średnie nachylenie = podjazdy / dystans: płasko do 0,5% (5 m/km), pagórki 0,5–1%, górzysto ponad 1%.
+        // 0,1 za każdy m/km poza przedziałem (1 m/km ≈ 4% różnicy długości) a w przedziale: płasko — im mniej, tym lepiej, górzysto — im więcej, tym lepiej, pagórki — blisko środka
         if (kn && P.terrain) {
-          const m = up / (len / 1000), band = [null, [0, 10], [10, 30], [30, 1e9]][P.terrain];
-          c.score += 0.05 * Math.max(0, band[0] - m, m - band[1]) + 0.01 * (P.terrain === 1 ? m : P.terrain === 2 ? Math.abs(m - 20) : -Math.min(m, 60));
+          const m = up / (len / 1000), band = [null, [0, 5], [5, 10], [10, 1e9]][P.terrain];
+          c.score += 0.1 * Math.max(0, band[0] - m, m - band[1]) + (P.terrain === 1 ? 0.05 * m : P.terrain === 2 ? 0.02 * Math.abs(m - 7.5) : -0.05 * Math.min(m, 40));
         }
         return c;
       };

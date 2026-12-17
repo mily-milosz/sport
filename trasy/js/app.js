@@ -41,7 +41,7 @@
 
   // ── worker ──
   // wersja plików: zmieniaj przy każdej zmianie silnika, żeby przeglądarka nie trzymała starych (GitHub Pages: 10 min)
-  const VER = '2026-12-17h';
+  const VER = '2026-12-17i';
   const worker = new Worker('js/worker.js?v=' + VER);
   const pend = new Map();
   let rpc = 0;
@@ -278,7 +278,7 @@
     $('s-up').textContent = prof ? Math.round(prof.gain).toLocaleString('pl-PL') : '–';
     // średnie nachylenie całej trasy (podjazdy / dystans) i jaki to teren w progach z ustawień
     const avg = prof && t.d > 500 ? 100 * prof.gain / t.d : null;
-    $('s-up-t').innerHTML = avg == null ? 'm w górę' : `m w górę<br>${grade(avg)} · ${avg <= 1 ? 'płasko' : avg <= 3 ? 'pagórki' : 'górzysto'}`;
+    $('s-up-t').innerHTML = avg == null ? 'm w górę' : `m w górę<br>${grade(avg)} · ${avg <= 0.5 ? 'płasko' : avg <= 1 ? 'pagórki' : 'górzysto'}`;
     $('s-time').textContent = t.d > 0 ? '~' + fmtTime(t.d / v * (1 + (t.d ? gain / t.d : 0) * (grp() ? 6 : 8))) : '–';
     // pasek nawierzchni: tag z OSM albo — jaśniej — nawierzchnia przyjęta z klasy drogi
     const rows = [];
@@ -446,10 +446,11 @@
   });
 
   // ── pętla ──
-  let cands = [];
+  let cands = [], candSel = -1;
   const showCands = sel => {
+    candSel = sel;
     const known = !!Hist.summary(grp());
-    $('l-res').innerHTML = cands.map((c, i) => `<li><button type="button" data-i="${i}" aria-pressed="${i === sel}"><b>${km(c.dist)} km · ${COMPASS16[Math.round(c.dir / 22.5) % 16]}</b><span>${known ? pct(c.fresh) + ' nowych dróg · ' : ''}powtórki ${pct(c.rep)}${c.climb != null ? ' · śr. ' + grade(100 * c.climb / c.dist) : ''}</span></button></li>`).join('');
+    $('l-res').innerHTML = cands.map((c, i) => `<li><button type="button" data-i="${i}" aria-pressed="${i === sel}"><b>${km(c.dist)} km · ${COMPASS16[Math.round(c.dir / 22.5) % 16]}</b><span>${known ? pct(c.fresh) + ' nowych dróg · ' : ''}powtórki ${pct(c.rep)}${c.up != null ? ' · śr. ' + grade(100 * c.up / c.dist) : ''}</span></button></li>`).join('');
   };
   const applyCand = i => { const c = cands[i]; if (!c) return; setRoute(c.wps, c.legs); showCands(i); fit(); };
   $('l-res').addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) { pushUndo(); applyCand(+b.dataset.i); } });
@@ -462,6 +463,12 @@
       const res = await busy('Układam pętle…', p => call('loop', { start: { lat: s.lat, lon: s.lon }, dist: L_ * 1000, dir: prefs.loopDir === 'any' ? null : +prefs.loopDir, nov: prefs.nov, grp: grp() }, p));
       if (!res.length) return toast('Nie udało się ułożyć pętli z tego miejsca — spróbuj innego startu albo trybu.', true);
       cands = res; pushUndo(); applyCand(0);
+      // średnie nachylenie każdego wariantu — z tego samego profilu co podsumowanie, żeby liczby się zgadzały
+      const mine = cands;
+      for (const c of mine) {
+        const ll = []; for (const l of c.legs) for (let j = 0; j < l.pts.length; j++) ll.push(l.pts[j]);
+        Elev.profile(ll, c.dist).then(p => { if (p && cands === mine) { c.up = p.gain; showCands(candSel); } }).catch(() => {});
+      }
     } catch (e) { toast(e.message, true); } finally { $('l-go').disabled = false; }
   });
   $('l-km').addEventListener('change', () => { const v = +$('l-km').value; if (v >= 2 && v <= 300) { prefs.loopKm[prefs.mode] = v; savePrefs(); } });
