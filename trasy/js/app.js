@@ -15,7 +15,7 @@
   const COMPASS16 = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 
   const prefs = Object.assign({ mode: 'road', hardRoad: true, hardRun: false, norep: true, mine: false, nov: 0.5, traffic: 0.5, base: 'osm', heat: true, unr: false,
-    color: 'plain', tab: 'route', loopKm: { road: 60, gravel: 40, run: 10 }, loopDir: 'any', zgap: 250, zang: -5 }, read('prefs', {}));
+    color: 'plain', tab: 'route', loopKm: { road: 60, gravel: 40, run: 10 }, loopDir: 'any', zgap: 250, zang: -5, zkm: { road: null, gravel: null, run: null }, zhome: true }, read('prefs', {}));
   const savePrefs = () => write('prefs', prefs);
   const styles = read('style', {}); // { 0: wynik analizy dla roweru, 1: dla biegu }
   const grp = () => prefs.mode === 'run' ? 1 : 0;
@@ -41,7 +41,7 @@
 
   // ── worker ──
   // wersja plików: zmieniaj przy każdej zmianie silnika, żeby przeglądarka nie trzymała starych (GitHub Pages: 10 min)
-  const VER = '2026-12-17c';
+  const VER = '2026-12-17d';
   const worker = new Worker('js/worker.js?v=' + VER);
   const pend = new Map();
   let rpc = 0;
@@ -483,7 +483,8 @@
     const base = Z.base || snapshot(), last = base.wps[base.wps.length - 1];
     const avoid = base.legs.filter(l => l && l.ok && l.edges && l.edges.length).map(l => l.edges);
     try {
-      const r = await busy('Układam zygzak…', p => call('zigzag', { poly: Z.pts, gap: prefs.zgap, angle: prefs.zang < 0 ? null : prefs.zang, start: last ? [last.lat, last.lon] : null, o: ropts(avoid) }, p));
+      const target = zkm() ? zkm() * 1000 : null;
+      const r = await busy('Układam zygzak…', p => call('zigzag', { poly: Z.pts, gap: prefs.zgap, angle: prefs.zang < 0 ? null : prefs.zang, start: last ? [last.lat, last.lon] : null, target, home: prefs.zhome, o: ropts(avoid) }, p));
       if (!r.wps.length) return toast('Nie widzę tu równoległych ulic dla tego trybu — zmień kierunek, odstęp albo obszar.', true);
       if (!Z.base) pushUndo(true);
       Z.base = base; restore(base);
@@ -493,12 +494,23 @@
       if (!last) { /* pierwszy punkt zygzaka jest startem trasy */ }
       changed();
       const len = r.legs.reduce((s, l) => s + (l.ok ? l.dist : 0), 0);
-      $('z-info').innerHTML = `<b>${r.lanes}</b> ulic wężykiem, kierunek <b>${Math.round(r.angle)}°</b>, razem <b>${km(len)} km</b>. Zmień odstęp albo kierunek — zygzak ułoży się od nowa.`;
+      $('z-gap-t').textContent = r.gap + ' m' + (r.dense ? ' (zagęszczony, żeby starczyło na dystans)' : '');
+      const ul = n => n === 1 ? 'ulica' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'ulice' : 'ulic';
+      $('z-info').innerHTML = `<b>${r.lanes}</b> ${ul(r.lanes)} wężykiem, kierunek <b>${Math.round(r.angle)}°</b>, razem <b>${km(len)} km</b>` + (prefs.zhome ? ' z powrotem do startu' : '') + '. '
+        + (r.short ? `Ten obszar mieści najwyżej ok. ${km(len)} km wężyka — powiększ go albo zmniejsz dystans.`
+          : r.cut ? 'Wężyk kończy się tam, gdzie wychodzi zadany dystans.'
+          : target ? 'Zmień dystans albo kierunek — zygzak ułoży się od nowa.' : 'Zmień odstęp albo kierunek — zygzak ułoży się od nowa.');
     } catch (e) { toast(e.message, true); }
   };
   const regenZig = debounce(() => { if (Z.base && Z.closed) genZig(); }, 400);
   $('z-go').addEventListener('click', genZig);
   $('z-clear').addEventListener('click', () => { Z.pts = []; Z.closed = false; Z.base = null; drawZig(); zigHint(); });
+  const zkm = () => prefs.zkm[prefs.mode] || null;
+  $('z-km').addEventListener('change', () => {
+    const v = parseFloat(String($('z-km').value).replace(',', '.'));
+    prefs.zkm[prefs.mode] = v >= 0.5 && v <= 300 ? v : null; savePrefs(); syncControls(); regenZig();
+  });
+  $('z-home').addEventListener('change', () => { prefs.zhome = $('z-home').checked; savePrefs(); regenZig(); });
   $('z-gap').addEventListener('input', () => { prefs.zgap = +$('z-gap').value; savePrefs(); syncControls(); regenZig(); });
   $('z-ang').addEventListener('input', () => { prefs.zang = +$('z-ang').value; savePrefs(); syncControls(); regenZig(); });
 
@@ -610,6 +622,7 @@
     $('o-heat').setAttribute('aria-pressed', prefs.heat); $('o-unr').setAttribute('aria-pressed', prefs.unr);
     $('l-km').value = prefs.loopKm[prefs.mode];
     $('z-gap').value = prefs.zgap; $('z-gap-t').textContent = prefs.zgap + ' m';
+    $('z-km').value = prefs.zkm[prefs.mode] || ''; $('z-home').checked = prefs.zhome;
     $('z-ang').value = prefs.zang; $('z-ang-t').textContent = prefs.zang < 0 ? 'sam dobierz' : prefs.zang + '° (' + COMPASS[Math.round(prefs.zang / 45) % 8] + '–' + COMPASS[(Math.round(prefs.zang / 45) + 4) % 8] + ')';
     zigHint();
   };

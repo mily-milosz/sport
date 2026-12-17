@@ -752,7 +752,72 @@
       return { ridden: rt, avail: at, rc: Array.from(rc), ac: Array.from(ac), rs: Array.from(rs), as: Array.from(as), mCls: mult(rc, ac), mSurf: mult(rs, as) };
     };
 
-    return { addCompact, setProfile, setBlocked, wayInfo, setTracks, snap, route, routeMany, setUsed, loop, zigzag, unridden, style, prep,
+    // zygzak gotowy do jazdy: punkty od startu (q.start), z powrotem (q.home) i — przy q.target (m) — przycięty do tej długości:
+    // tyle ulic, ile się mieści (od strony startu), ostatnia przerwana w połowie; za mało ulic → gęstszy odstęp
+    const zigzagTo = (q, onProgress) => {
+      // każda próba zaczyna od tych samych „już użytych" dróg (reszta trasy), inaczej próby karałyby się nawzajem
+      const base = used.slice(), reset = () => { used.fill(0); used.set(base.subarray(0, Math.min(base.length, used.length))); };
+      const build = gap => {
+        reset();
+        const z = zigzag(Object.assign({}, q, { gap }));
+        if (!z.wps.length) return null;
+        const home = q.home ? q.start || z.wps[0] : null; // bez punktu startu: powrót na początek wężyka
+        const wps = (q.start ? [q.start] : []).concat(z.wps);
+        if (home) wps.push(home);
+        const legs = routeMany(wps, q.o, true);
+        return { wps, legs, lanes: z.lanes, angle: z.angle, gap, home, total: legs.reduce((t, l) => t + (l.ok ? l.dist : 0), 0) };
+      };
+      if (!q.target) {
+        const r = build(q.gap);
+        return r || { wps: [], legs: [], lanes: 0, angle: 0 };
+      }
+      const T = q.target, sum = legs => legs.reduce((t, l) => t + (l.ok ? l.dist : 0), 0);
+      // przytnij wężyk do T: tyle punktów, ile się mieści, a ostatni odcinek przerwany w połowie (szukanie połówkowe)
+      const fit = r => {
+        const n0 = q.start ? 1 : 0, zEnd = r.wps.length - (r.home ? 1 : 0), tail = r.home ? [r.home] : [];
+        // punkt na ułamku f długości odcinka (po jego faktycznym przebiegu, więc na drodze)
+        const along = (leg, f) => {
+          const P = leg.pts, want = f * leg.dist;
+          let d = 0;
+          for (let i = 0; i + 3 < P.length; i += 2) {
+            const l = dist(P[i], P[i + 1], P[i + 2], P[i + 3]);
+            if (d + l >= want) { const t = l ? (want - d) / l : 0; return [P[i] + (P[i + 2] - P[i]) * t, P[i + 1] + (P[i + 3] - P[i + 1]) * t]; }
+            d += l;
+          }
+          return [P[P.length - 2], P[P.length - 1]];
+        };
+        const at = (k, f) => { // pierwsze k punktów (gotowe odcinki) + punkt na ułamku f odcinka k-1 → k + powrót
+          const head = r.legs.slice(0, k - 1), rest = [r.wps[k - 1]], leg = r.legs[k - 1];
+          reset(); for (const l of head) if (l.ok) addUsed(l.edges);
+          if (f > 0 && leg && leg.ok) rest.push(along(leg, f));
+          if (tail.length) rest.push(tail[0]);
+          const legs = head.concat(rest.length > 1 ? routeMany(rest, q.o, true) : []);
+          return { wps: r.wps.slice(0, k).concat(rest.slice(1)), legs, total: sum(legs) };
+        };
+        // najdalszy punkt wężyka, do którego (z powrotem) mieści się T
+        let k = 0;
+        for (let j = n0 + 1; j < zEnd; j++) if (at(j, 0).total <= T) k = j;
+        if (!k) k = n0 + 1;
+        let lo = 0, hi = 1, best = at(k, 0);
+        for (let i = 0; i < 8; i++) { const m = (lo + hi) / 2, c = at(k, m); if (c.total <= T) { lo = m; best = c; } else hi = m; }
+        const up = at(k, hi);
+        if (Math.abs(up.total - T) < Math.abs(best.total - T)) best = up;
+        return Object.assign({}, r, best, { cut: true, lanes: Math.max(1, Math.ceil((k - n0) / 2)) });
+      };
+      let r = build(q.gap);
+      if (!r) return { wps: [], legs: [], lanes: 0, angle: 0 };
+      if (r.total > T) return fit(r) || r;
+      // za krótki przy tym odstępie: zagęść (mniejszy odstęp = więcej ulic), aż wystarczy
+      const GAPS = [200, 150, 125, 100, 75, 50].filter(g => g < q.gap);
+      for (let i = 0; i < GAPS.length && r.total < T * 0.97; i++) {
+        const d = build(GAPS[i]);
+        if (onProgress) onProgress(i + 1, GAPS.length);
+        if (d && d.total > r.total) r = Object.assign(d, { dense: true });
+      }
+      if (r.total > T) return fit(r) || r;
+      return Object.assign(r, { short: r.total < T * 0.95 });
+    };
+    return { addCompact, setProfile, setBlocked, wayInfo, zigzagTo, setTracks, snap, route, routeMany, setUsed, loop, zigzag, unridden, style, prep,
       stats: () => ({ nodes: nN, edges: nE, ways: nW, visited: [visited[0].size, visited[1].size] }) };
   };
 

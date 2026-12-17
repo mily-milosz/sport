@@ -207,14 +207,13 @@ importScripts('idb.js' + self.location.search, 'core.js' + self.location.search)
       if (soft && (!res || !res.length)) throw soft;
       return res;
     },
+    // zygzak; z q.target (m) — odstęp między ulicami dobrany tak, żeby całość miała zadaną długość
+    // (z dojazdem od startu i, przy q.home, powrotem do niego); za długi nawet przy rzadkim wężyku → kończy się wcześniej
     async zigzag(q, progress) {
       const pts = q.poly.concat(q.start ? [q.start] : []);
       await ensure(grow(boxOf(pts), 600), progress);
-      const z = G.zigzag(q);
-      if (!z.wps.length) return { wps: [], legs: [], lanes: 0, angle: z.angle };
-      const wps = (q.start ? [q.start] : []).concat(z.wps);
       G.setUsed(q.o.avoid);
-      return { wps, legs: G.routeMany(wps, q.o, true), lanes: z.lanes, angle: z.angle };
+      return G.zigzagTo(q, (done, total) => progress({ what: 'zig', done, total }));
     },
     async unridden(q, progress) {
       const tiles = TR.tilesFor(q.box);
