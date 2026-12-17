@@ -1,5 +1,5 @@
 // Ironroad · Trasy — wysokości z otwartych kafli Terrarium (AWS Open Data, w Europie model EU-DEM ~25 m).
-// Wysokość = R·256 + G + B/256 − 32768. Kafle z = 12 (piksel ≈ 23 m na szerokości Polski).
+// Wysokość = R·256 + G + B/256 − 32768. Kafle z = 12 (piksel ≈ 23 m na szerokości Polski). PNG dekoduje TR.decodeTerrarium (bez canvasa).
 window.Elev = (() => {
   'use strict';
   const Z = 12, N = 1 << Z, cache = new Map(), RAD = Math.PI / 180;
@@ -7,15 +7,8 @@ window.Elev = (() => {
     const k = x + '/' + y;
     if (cache.has(k)) { const v = cache.get(k); cache.delete(k); cache.set(k, v); return v; }
     const p = fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${Z}/${x}/${y}.png`)
-      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
-      .then(b => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }))
-      .then(bmp => {
-        const c = document.createElement('canvas'); c.width = c.height = 256;
-        const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.drawImage(bmp, 0, 0);
-        const d = ctx.getImageData(0, 0, 256, 256).data, h = new Float32Array(65536);
-        for (let i = 0; i < 65536; i++) h[i] = d[4 * i] * 256 + d[4 * i + 1] + d[4 * i + 2] / 256 - 32768;
-        return h;
-      })
+      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+      .then(TR.decodeTerrarium)
       .catch(() => { cache.delete(k); return null; });
     cache.set(k, p);
     if (cache.size > 80) cache.delete(cache.keys().next().value);
@@ -39,7 +32,17 @@ window.Elev = (() => {
     }
     return out;
   };
-  // profil wzdłuż linii: próbka co `step` m, wygładzenie ~150 m, przewyższenie z progiem 2 m (żeby szum modelu nie robił gór)
+  // pojedyncze odstające próbki (błąd modelu, most, komin) → mediana z 5 sąsiednich; równy podjazd zostaje nietknięty
+  const despike = (v, lim) => {
+    const out = Float32Array.from(v), w = [];
+    for (let k = 2; k < v.length - 2; k++) {
+      w.length = 0; for (let j = k - 2; j <= k + 2; j++) w.push(v[j]);
+      w.sort((a, b) => a - b);
+      if (Math.abs(v[k] - w[2]) > lim) out[k] = w[2];
+    }
+    return out;
+  };
+  // profil wzdłuż linii: próbka co `step` m, bez pików, wygładzenie ~150 m, przewyższenie z progiem 2 m (żeby szum modelu nie robił gór)
   const profile = async (ll, total) => {
     const n = ll.length / 2;
     if (n < 2) return null;
@@ -52,8 +55,9 @@ window.Elev = (() => {
       const t = cum[i + 1] > cum[i] ? (s - cum[i]) / (cum[i + 1] - cum[i]) : 0;
       S[2 * k] = ll[2 * i] + (ll[2 * i + 2] - ll[2 * i]) * t; S[2 * k + 1] = ll[2 * i + 1] + (ll[2 * i + 3] - ll[2 * i + 1]) * t; d[k] = s;
     }
-    const raw = await at(S);
-    if (raw.some(v => !isFinite(v))) return null;
+    const got = await at(S);
+    if (got.some(v => !isFinite(v))) return null;
+    const raw = despike(got, 12);
     const win = Math.max(1, Math.round(75 / step)), h = new Float32Array(m);
     for (let k = 0; k < m; k++) { let s = 0, c = 0; for (let j = Math.max(0, k - win); j <= Math.min(m - 1, k + win); j++) { s += raw[j]; c++; } h[k] = s / c; }
     let gain = 0, loss = 0, ref = h[0], min = h[0], max = h[0];
@@ -64,5 +68,5 @@ window.Elev = (() => {
     }
     return { d, h, pts: S, gain, loss, min, max };
   };
-  return { at, profile };
+  return { at, profile, despike };
 })();

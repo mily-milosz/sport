@@ -147,6 +147,32 @@ t('teren: płasko omija wzgórze, górzysto po nie idzie', () => {
   console.log('   podjazd: obojętnie', Math.round(any.up), 'płasko', Math.round(flat.up), 'pofałdowany', Math.round(roll.up), 'górzysto', Math.round(hill.up), '| km', (any.d / 1000).toFixed(2), (flat.d / 1000).toFixed(2), (hill.d / 1000).toFixed(2));
 });
 
+// PNG RGB 8-bit z wierszami w każdym z 5 filtrów (jak w kaflach Terrarium) → wysokości
+const zlib = require('zlib');
+const pngOf = (W, H, rgb, filters) => {
+  const st = W * 3, raw = Buffer.alloc((st + 1) * H);
+  for (let y = 0; y < H; y++) {
+    const f = filters[y % filters.length]; raw[y * (st + 1)] = f;
+    for (let x = 0; x < st; x++) {
+      const v = rgb[y * st + x], a = x >= 3 ? rgb[y * st + x - 3] : 0, b = y ? rgb[(y - 1) * st + x] : 0, c = x >= 3 && y ? rgb[(y - 1) * st + x - 3] : 0;
+      const pr = f === 1 ? a : f === 2 ? b : f === 3 ? (a + b) >> 1 : f === 4 ? (() => { const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c); return pa <= pb && pa <= pc ? a : pb <= pc ? b : c; })() : 0;
+      raw[y * (st + 1) + 1 + x] = (v - pr) & 255;
+    }
+  }
+  const chunk = (t, d) => { const b = Buffer.alloc(12 + d.length); b.writeUInt32BE(d.length, 0); b.write(t, 4, 'latin1'); d.copy(b, 8); return b; };
+  const ih = Buffer.alloc(13); ih.writeUInt32BE(W, 0); ih.writeUInt32BE(H, 4); ih[8] = 8; ih[9] = 2;
+  const z = zlib.deflateSync(raw);
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ih), chunk('IDAT', z.subarray(0, 50)), chunk('IDAT', z.subarray(50)), chunk('IEND', Buffer.alloc(0))]);
+};
+const asyncT = [];
+asyncT.push(['wysokości: własny dekoder PNG (bez canvasa)', async () => {
+  const W = 7, H = 10, rgb = new Uint8Array(W * H * 3), want = [];
+  for (let i = 0; i < W * H; i++) { const h = 150 + 37.5 * Math.sin(i) + i, v = Math.round((h + 32768) * 256); rgb[3 * i] = v >> 16; rgb[3 * i + 1] = (v >> 8) & 255; rgb[3 * i + 2] = v & 255; want.push(v / 256 - 32768); }
+  const got = await TR.decodeTerrarium(pngOf(W, H, rgb, [0, 1, 2, 3, 4]));
+  assert.strictEqual(got.length, W * H);
+  for (let i = 0; i < W * H; i++) near(got[i], want[i], 1e-3, 'piksel ' + i);
+}]);
+
 t('styl: przejechane vs dostępne', () => {
   const G = mk(road);
   const pts = []; for (let i = 0; i <= 290; i++) { const p = C.at(i / 10, 3); pts.push(Math.round(p.lat * 1e6), Math.round(p.lon * 1e6)); }
@@ -201,4 +227,7 @@ t('warstwa głównych dróg: łączy się z pełną mapą przy punktach', () => 
   assert(r1.ok && r2.ok, 'trasa przez obie warstwy');
   assert(r2.dist <= r1.dist * 1.15, `niewiele dłuższa: ${r2.dist} vs ${r1.dist}`);
 });
-console.log(n + ' testów OK');
+(async () => {
+  for (const [name, fn] of asyncT) { await fn(); n++; console.log('ok', name); }
+  console.log(n + ' testów OK');
+})().catch(e => { console.error(e); process.exit(1); });
