@@ -12,7 +12,7 @@
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="../css/ironroad.css">
-<link rel="stylesheet" href="css/trasy.css?v=2026-12-17j">
+<link rel="stylesheet" href="css/trasy.css?v=2026-12-17k">
 <script src="../js/boot.js"></script>
 </head>
 <body class="tr-body">
@@ -80,13 +80,8 @@
       </section>
 
       <section class="tr-tab" data-tab="loop">
-        <p class="tr-hint">Kliknij na mapie miejsce startu, podaj dystans i kierunek. Pętla wraca inną drogą, niż wyjechała. Gotową pętlę poprawisz jak trasę: przeciągnij linię albo kliknij w nią, żeby ominąć drogę.</p>
         <label class="tr-field"><span>Dystans</span><input class="tr-in" type="number" id="l-km" min="2" max="300" step="1" inputmode="numeric"><span>km</span></label>
-        <div class="tr-rose" id="rose" role="group" aria-label="Kierunek pętli">
-          <button type="button" data-v="315">NW</button><button type="button" data-v="0">N</button><button type="button" data-v="45">NE</button>
-          <button type="button" data-v="270">W</button><button type="button" data-v="any" title="Sprawdź wszystkie kierunki i wybierz najlepszy">gdziekolwiek</button><button type="button" data-v="90">E</button>
-          <button type="button" data-v="225">SW</button><button type="button" data-v="180">S</button><button type="button" data-v="135">SE</button>
-        </div>
+        <div class="tr-rose" id="rose" role="group" aria-label="Kierunek pętli"></div>
         <button class="tr-btn tr-primary" id="l-go" type="button">Ułóż pętlę</button>
         <ul class="tr-cands" id="l-res"></ul>
       </section>
@@ -161,10 +156,10 @@
 </div>
 
 <script src="vendor/leaflet/leaflet.js"></script>
-<script src="js/idb.js?v=2026-12-17j"></script>
-<script src="js/core.js?v=2026-12-17j"></script>
-<script src="js/hist.js?v=2026-12-17j"></script>
-<script src="js/elev.js?v=2026-12-17j"></script>
-<script src="js/app.js?v=2026-12-17j"></script>
+<script src="js/idb.js?v=2026-12-17k"></script>
+<script src="js/core.js?v=2026-12-17k"></script>
+<script src="js/hist.js?v=2026-12-17k"></script>
+<script src="js/elev.js?v=2026-12-17k"></script>
+<script src="js/app.js?v=2026-12-17k"></script>
 </body>
 </html>

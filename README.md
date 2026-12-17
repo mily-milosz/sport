@@ -79,7 +79,8 @@ trasy liczy w przeglądarce własny silnik na danych [OpenStreetMap](https://www
   i polne, szutry, ścieżki — asfalt tylko jako łącznik), bieg.
 - **Trasa:** klikasz punkty, linia idzie drogami; punkty da się przeciągać, klik w linię wstawia nowy.
   *Nie powtarzaj dróg* sprawia, że powrót idzie inną drogą.
-- **Pętla:** start + dystans + kierunek (albo „gdziekolwiek") → kilka pętli do wyboru, bez powtórek.
+- **Pętla:** start + dystans + kierunek (8 kawałków „tortu", w środku „gdziekolwiek") → trzy pętle naraz na mapie, każda
+  w swoim kolorze; klik w pętlę (na mapie albo na liście) pokazuje ją z rodzajami dróg, ponowny klik wraca do wszystkich.
 - **Zygzak:** zaznaczasz obszar, trasa przechodzi wężykiem po równoległych ulicach (odstęp i kierunek do ustawienia).
 - **Ślady:** import z Intervals.icu (ten sam klucz API co pulpit) i z plików GPX; mapa cieplna; warstwa dróg,
   którymi jeszcze nie jechałeś; suwak *Nowe drogi* prowadzi trasy po nieznanym (albo po znanym).

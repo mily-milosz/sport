@@ -46,7 +46,7 @@
 
   // ── worker ──
   // wersja plików: zmieniaj przy każdej zmianie silnika, żeby przeglądarka nie trzymała starych (GitHub Pages: 10 min)
-  const VER = '2026-12-17j';
+  const VER = '2026-12-17k';
   const worker = new Worker('js/worker.js?v=' + VER);
   const pend = new Map();
   let rpc = 0;
@@ -352,7 +352,8 @@
     prof = p; summarize();
   }, 350);
   const saveDraft = debounce(() => { IDB.put('kv', 'draft', pack()).catch(() => {}); }, 700);
-  const changed = () => { render(); summarize(); loadProfile(); saveDraft(); };
+  let afterChange = null; // pętla: zaznaczenie wariantu na liście i przegląd wszystkich (ustawia sekcja pętli)
+  const changed = () => { render(); summarize(); loadProfile(); saveDraft(); if (afterChange) afterChange(); };
 
   // policz odcinki i0…i1; wynik trafia tylko do tych, które w międzyczasie nie zniknęły (bilety)
   const routeRange = async (i0, i1) => {
@@ -396,7 +397,7 @@
     else if (k === R.wps.length) { R.legs.pop(); R.free.pop(); changed(); }
     else { R.legs.splice(k - 1, 2, null); R.free.splice(k - 1, 2, R.free[k - 1] && R.free[k]); routeRange(k - 1, k - 1); }
   };
-  const clearRoute = () => { if (!R.wps.length) return; pushUndo(); R.wps = []; R.legs = []; R.free = []; R.name = ''; $('name').value = ''; prof = null; changed(); };
+  const clearRoute = () => { if (cands.length) { cands = []; showCands(-1); } if (!R.wps.length) return; pushUndo(); R.wps = []; R.legs = []; R.free = []; R.name = ''; $('name').value = ''; prof = null; changed(); };
   const setRoute = (wps, legs, free) => { R.wps = wps.map(p => ({ lat: p[0], lon: p[1] })); R.legs = legs.slice(); R.free = free || legs.map(() => false); changed(); };
   const fit = () => { const p = allPts(); if (p.length < 4) return; const b = L.latLngBounds([]); for (let i = 0; i < p.length; i += 2) b.extend([p[i], p[i + 1]]); map.fitBounds(b, { padding: [40, 40], maxZoom: 15 }); };
 
@@ -451,14 +452,55 @@
   });
 
   // ── pętla ──
+  // warianty: wszystkie naraz na mapie, każdy w swoim kolorze; wybrany — jak zwykła trasa (rodzaje dróg),
+  // kliknięty ponownie — z powrotem wszystkie
+  const CAND_COL = ['#f27a1f', '#2f6fed', '#1f9d55', '#9b51e0'];
+  const candGroup = L.layerGroup().addTo(map);
   let cands = [], candSel = -1;
   const showCands = sel => {
     candSel = sel;
     const known = !!Hist.summary(grp());
-    $('l-res').innerHTML = cands.map((c, i) => `<li><button type="button" data-i="${i}" aria-pressed="${i === sel}"><b>${km(c.dist)} km · ${COMPASS16[Math.round(c.dir / 22.5) % 16]}</b><span>${known ? pct(c.fresh) + ' nowych dróg · ' : ''}powtórki ${pct(c.rep)}${c.up != null ? ' · śr. ' + grade(100 * c.up / c.dist) : ''}</span></button></li>`).join('');
+    $('l-res').innerHTML = cands.map((c, i) => `<li><button type="button" data-i="${i}" aria-pressed="${i === sel}"><b>${km(c.dist)} km · ${COMPASS16[Math.round(c.dir / 22.5) % 16]}</b><span>${known ? pct(c.fresh) + ' nowych dróg · ' : ''}powtórki ${pct(c.rep)}${c.up != null ? ' · śr. ' + grade(100 * c.up / c.dist) : ''}</span><i class="tr-sw" style="background:${CAND_COL[i % CAND_COL.length]}"></i></button></li>`).join('');
+    drawCands();
   };
-  const applyCand = i => { const c = cands[i]; if (!c) return; setRoute(c.wps, c.legs); showCands(i); fit(); };
-  $('l-res').addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) { pushUndo(); applyCand(+b.dataset.i); } });
+  const drawCands = () => {
+    candGroup.clearLayers();
+    if (R.legs.length || !cands.length || tabNow() !== 'loop') return;
+    cands.forEach((c, i) => {
+      const col = CAND_COL[i % CAND_COL.length];
+      for (const leg of c.legs) {
+        const ll = legLatLngs(leg);
+        L.polyline(ll, { color: '#fff', weight: 7, opacity: 0.85, interactive: false }).addTo(candGroup);
+        L.polyline(ll, { color: col, weight: 4, opacity: 0.95, interactive: false }).addTo(candGroup);
+        L.polyline(ll, { color: '#000', weight: 18, opacity: 0, className: 'tr-pick' }).addTo(candGroup).on('click', e => { L.DomEvent.stop(e); pickCand(i); });
+      }
+    });
+  };
+  const fitCands = () => {
+    const b = L.latLngBounds([]);
+    for (const c of cands) for (const l of c.legs) for (let j = 0; j < l.pts.length; j += 2) b.extend([l.pts[j], l.pts[j + 1]]);
+    if (b.isValid()) map.fitBounds(b, { padding: [40, 40], maxZoom: 15 });
+  };
+  // przegląd: na trasie tylko start, warianty rysuje drawCands
+  const candOverview = () => {
+    const s = cands[0].wps[0];
+    R.wps = [{ lat: s[0], lon: s[1] }]; R.legs = []; R.free = []; prof = null;
+    showCands(-1); changed(); fitCands();
+  };
+  const pickCand = i => {
+    const c = cands[i]; if (!c) return;
+    pushUndo();
+    if (i === candSel) return candOverview();
+    if (prefs.color === 'plain') { prefs.color = 'surf'; savePrefs(); syncControls(); } // wybrana pętla: od razu widać rodzaje dróg
+    setRoute(c.wps, c.legs); showCands(i); fit();
+  };
+  // po każdej zmianie trasy (też cofnij): który wariant jest na mapie; przegląd, gdy żadnej pętli nie ma
+  afterChange = () => {
+    if (!cands.length) return;
+    const k = cands.findIndex(c => R.legs.length === c.legs.length && c.legs.every((l, j) => R.legs[j] === l));
+    if (k !== candSel) showCands(k); else drawCands();
+  };
+  $('l-res').addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) pickCand(+b.dataset.i); });
   $('l-go').addEventListener('click', async () => {
     const s = R.wps[0], L_ = Math.max(2, Math.min(300, +$('l-km').value || 0));
     if (!s) return toast('Najpierw kliknij na mapie miejsce startu.', true);
@@ -467,7 +509,7 @@
     try {
       const res = await busy('Układam pętle…', p => call('loop', { start: { lat: s.lat, lon: s.lon }, dist: L_ * 1000, dir: prefs.loopDir === 'any' ? null : +prefs.loopDir, nov: prefs.nov, grp: grp() }, p));
       if (!res.length) return toast('Nie udało się ułożyć pętli z tego miejsca — spróbuj innego startu albo trybu.', true);
-      cands = res; pushUndo(); applyCand(0);
+      cands = res; pushUndo(); candOverview();
       // średnie nachylenie każdego wariantu — z tego samego profilu co podsumowanie, żeby liczby się zgadzały
       const mine = cands;
       for (const c of mine) {
@@ -477,7 +519,19 @@
     } catch (e) { toast(e.message, true); } finally { $('l-go').disabled = false; }
   });
   $('l-km').addEventListener('change', () => { const v = +$('l-km').value; if (v >= 2 && v <= 300) { prefs.loopKm[prefs.mode] = v; savePrefs(); } });
-  $('rose').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; prefs.loopDir = b.dataset.v; savePrefs(); syncControls(); });
+  // kierunek: 8 kawałków tortu (środek każdego na swoim kierunku), w środku „gdziekolwiek"
+  $('rose').innerHTML = (() => {
+    const C = 100, R1 = 98, R0 = 44, P = (a, r) => (C + r * Math.sin(a * Math.PI / 180)).toFixed(1) + ' ' + (C - r * Math.cos(a * Math.PI / 180)).toFixed(1);
+    let s = '<svg viewBox="0 0 200 200">';
+    COMPASS.forEach((t, i) => {
+      const a = i * 45, a0 = a - 22.5, a1 = a + 22.5, [x, y] = P(a, (R0 + R1) / 2).split(' ');
+      s += `<g data-v="${a}" role="button" tabindex="0" aria-label="${t}"><path d="M${P(a0, R0)}L${P(a0, R1)}A${R1} ${R1} 0 0 1 ${P(a1, R1)}L${P(a1, R0)}A${R0} ${R0} 0 0 0 ${P(a0, R0)}Z"/><text x="${x}" y="${y}">${t}</text></g>`;
+    });
+    return s + `<g class="any" data-v="any" role="button" tabindex="0" aria-label="gdziekolwiek — sprawdź wszystkie kierunki"><circle cx="${C}" cy="${C}" r="${R0 - 3}"/><text x="${C}" y="${C}">gdziekolwiek</text></g></svg>`;
+  })();
+  const pickDir = el => { const b = el && el.closest('[data-v]'); if (!b) return; prefs.loopDir = b.dataset.v; savePrefs(); syncControls(); };
+  $('rose').addEventListener('click', e => pickDir(e.target));
+  $('rose').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickDir(e.target); } });
 
   // ── zygzak ──
   const drawZig = () => {
@@ -540,6 +594,7 @@
       drawZig(); zigHint();
     } else if (tab === 'loop') {
       if (R.legs.some(l => l && l.ok)) { toast('Pętla już jest — popraw ją, przeciągając linię, albo kliknij „Wyczyść", żeby zacząć od nowa.'); return; }
+      if (cands.length && !R.legs.length) { toast('Wybierz pętlę — kliknij ją na mapie albo na liście. „Wyczyść" zaczyna od nowa.'); return; }
       pushUndo(); R.wps = [{ lat: e.latlng.lat, lon: e.latlng.lng }]; R.legs = []; R.free = []; cands = []; showCands(-1); changed();
     } else addPoint(e.latlng);
   });
@@ -630,7 +685,7 @@
     for (const b of $('mode').children) b.setAttribute('aria-pressed', b.dataset.v === prefs.mode);
     for (const b of $('color').children) b.setAttribute('aria-pressed', b.dataset.v === prefs.color);
     for (const b of $('terrain').children) b.setAttribute('aria-pressed', b.dataset.v === String(prefs.terrain || 0));
-    for (const b of $('rose').children) b.setAttribute('aria-pressed', b.dataset.v === String(prefs.loopDir));
+    for (const b of $('rose').querySelectorAll('[data-v]')) b.setAttribute('aria-pressed', b.dataset.v === String(prefs.loopDir));
     $('l-hard').hidden = prefs.mode === 'mtb';
     $('hard-t').textContent = prefs.mode === 'run' ? 'Trzymaj się twardych nawierzchni' : 'Tylko asfalt';
     $('hard').checked = hard(); $('norep').checked = prefs.norep; $('mine').checked = prefs.mine && !!styles[grp()];
@@ -657,7 +712,7 @@
     if (!b || b.dataset.v === prefs.mode) return;
     prefs.mode = b.dataset.v; savePrefs(); syncControls(); heat.redraw(); histInfo(); reprofile();
   });
-  $('tabs').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; prefs.tab = b.dataset.v; savePrefs(); syncControls(); });
+  $('tabs').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; prefs.tab = b.dataset.v; savePrefs(); syncControls(); drawCands(); });
   $('color').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; prefs.color = b.dataset.v; savePrefs(); syncControls(); render(); });
   // te same przełączniki są na mapie (Moje ślady / Nowe drogi) i w zakładce Ślady
   const syncOver = () => {
