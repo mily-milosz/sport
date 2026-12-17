@@ -490,17 +490,44 @@
     const setUsed = lists => { used.fill(0); for (const l of lists || []) for (let i = 0; i < l.length; i++) if (l[i] < nE && used[l[i]] < 250) used[l[i]]++; };
     const addUsed = l => { for (let i = 0; i < l.length; i++) if (used[l[i]] < 250) used[l[i]]++; };
 
-    // A* między dwoma punktami na krawędziach. o = { nov: −1…1 (znane ↔ nowe), grp: 0 rower | 1 pieszo, rep: kara za powtórkę (0 = brak) }
+    // linia prowadząca (trasa z obrazka): mnożnik ≥ 1 rosnący z kwadratem odległości drogi od łamanej g.pts [lat, lon, …];
+    // g.s — odległość (m), przy której koszt rośnie o g.w (domyślnie 1). Odległość: średnia z końców i środka krawędzi.
+    const guideFn = gd => {
+      if (!gd || !gd.pts || gd.pts.length < 4) return null;
+      const lat0 = gd.pts[0], lon0 = gd.pts[1], cosl = Math.cos(lat0 * RAD), n = gd.pts.length / 2;
+      const X = new Float64Array(n), Y = new Float64Array(n);
+      for (let i = 0; i < n; i++) { X[i] = (gd.pts[2 * i + 1] - lon0) * cosl * MPD; Y[i] = (gd.pts[2 * i] - lat0) * MPD; }
+      const w = gd.w || 1, s2 = (gd.s || 100) ** 2, cap = gd.cap || 60;
+      const d2 = (lat, lon) => {
+        const x = (lon - lon0) * cosl * MPD, y = (lat - lat0) * MPD;
+        let best = Infinity;
+        for (let i = 0; i + 1 < n; i++) {
+          const dx = X[i + 1] - X[i], dy = Y[i + 1] - Y[i], q = dx * dx + dy * dy;
+          const t = q > 0 ? Math.max(0, Math.min(1, ((x - X[i]) * dx + (y - Y[i]) * dy) / q)) : 0;
+          const ex = X[i] + dx * t - x, ey = Y[i] + dy * t - y, d = ex * ex + ey * ey;
+          if (d < best) best = d;
+        }
+        return best;
+      };
+      return e => {
+        const a = eA[e], b = eB[e];
+        const m = (d2(nLat[a], nLon[a]) + 2 * d2((nLat[a] + nLat[b]) / 2, (nLon[a] + nLon[b]) / 2) + d2(nLat[b], nLon[b])) / 4;
+        return 1 + w * Math.min(cap, m / s2);
+      };
+    };
+
+    // A* między dwoma punktami na krawędziach. o = { nov: −1…1 (znane ↔ nowe), grp: 0 rower | 1 pieszo, rep: kara za powtórkę (0 = brak),
+    //   guide: linia prowadząca (guideFn) }
     const route = (A, B, o) => {
       prep();
       o = o || {};
-      const grp = o.grp || 0, bit = 1 << grp, nov = o.nov || 0, rep = o.rep || 0;
+      const grp = o.grp || 0, bit = 1 << grp, nov = o.nov || 0, rep = o.rep || 0, gf = guideFn(o.guide);
       const mRid = nov > 0 ? 1 + 2.5 * nov : 1, mNew = nov < 0 ? 1 - 1.5 * nov : 1;
       const sa = A.e !== undefined ? A : snap(A.lat, A.lon, -1);
       if (!sa) return { ok: false, why: 'start' };
       const sb = B.e !== undefined ? B : snap(B.lat, B.lon, find(eA[sa.e]));
       if (!sb) return { ok: false, why: 'end' };
-      const mult = (e, dir) => { const w = eW[e], f = dir ? wB[w] : wF[w]; return f ? f * eT[e] * (eRid[e] & bit ? mRid : mNew) * (1 + rep * used[e]) : 0; };
+      const mult = (e, dir) => { const w = eW[e], f = dir ? wB[w] : wF[w]; return f ? f * eT[e] * (eRid[e] & bit ? mRid : mNew) * (1 + rep * used[e]) * (gf ? gf(e) : 1) : 0; };
       const e1 = sa.e, e2 = sb.e, c = eA[e2], d = eB[e2], gLat = sb.lat, gLon = sb.lon;
       // dojście do celu: z c jedziemy „zgodnie" (c→d), z d „przeciwnie"
       const tailC = mult(e2, 0) ? sb.t * eLen[e2] * mult(e2, 0) : Infinity, tailD = mult(e2, 1) ? (1 - sb.t) * eLen[e2] * mult(e2, 1) : Infinity;
@@ -527,7 +554,7 @@
           if (!f) continue;
           const v = dir ? eA[e] : eB[e];
           if (closed[v] === stamp) continue;
-          const ng = gu + eLen[e] * f * eT[e] * (eRid[e] & bit ? mRid : mNew) * (1 + rep * used[e]);
+          const ng = gu + eLen[e] * f * eT[e] * (eRid[e] & bit ? mRid : mNew) * (1 + rep * used[e]) * (gf ? gf(e) : 1);
           if (seen[v] !== stamp || ng < g[v]) { g[v] = ng; seen[v] = stamp; prev[v] = ad; heap.push(ng + dist(nLat[v], nLon[v], gLat, gLon) * minF, v); }
         }
       }
@@ -574,6 +601,21 @@
         if (!l) continue;
         for (let i = 0; i < l.length; i++) { const e = l[i]; if (mark[e] === markStamp) continue; mark[e] = markStamp; fn(e); }
       }
+    };
+    // najbliższe skrzyżowanie (węzeł z ≥ 3 drogami dozwolonymi w profilu, w głównej sieci) — punkt zaczepienia trasy z obrazka, bez ślepych uliczek
+    const nearCross = (lat, lon, radius) => {
+      prep();
+      let best = null, bd = Infinity;
+      eachEdgeNear(lat, lon, radius, e => {
+        for (const v of [eA[e], eB[e]]) {
+          let deg = 0;
+          for (let i = adjOff[v]; i < adjOff[v + 1]; i++) { const w = eW[adjE[i] >> 1]; if (wF[w] || wB[w]) deg++; }
+          if (deg < 3 || csize[find(v)] < BIG) continue;
+          const d = dist(lat, lon, nLat[v], nLon[v]);
+          if (d < bd && d <= radius) { bd = d; best = { lat: nLat[v], lon: nLon[v], d }; }
+        }
+      });
+      return best;
     };
     // dobry punkt pośredni pętli: blisko zadanego miejsca, na porządnej drodze, najchętniej nowej
     const pickNear = (lat, lon, radius, wantComp, bit, nov) => {
@@ -772,7 +814,7 @@
       return { ridden: rt, avail: at, rc: Array.from(rc), ac: Array.from(ac), rs: Array.from(rs), as: Array.from(as), mCls: mult(rc, ac), mSurf: mult(rs, as) };
     };
 
-    return { addCompact, setProfile, eleTodo, setEle, climbOf, setBlocked, wayInfo, setTracks, snap, route, routeMany, setUsed, loop, unridden, style, prep,
+    return { addCompact, setProfile, eleTodo, setEle, climbOf, setBlocked, wayInfo, setTracks, snap, nearCross, route, routeMany, setUsed, loop, unridden, style, prep,
       stats: () => ({ nodes: nN, edges: nE, ways: nW, visited: [visited[0].size, visited[1].size] }) };
   };
 
