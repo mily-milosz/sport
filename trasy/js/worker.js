@@ -7,7 +7,7 @@ importScripts('idb.js' + self.location.search, 'core.js' + self.location.search)
   const MIRRORS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
   const CV = 1, TTL = 60 * 864e5, MAX_OVERPASS = 40, MAX_TILES = 400;
   const mem = { R: new Set(), P: new Set(), M: new Set() }, inflight = new Map();
-  let needP = false, mode = 'road', turn = 0;
+  let needP = false, onMain = true, turn = 0; // onMain: rower po asfalcie — długie trasy mogą iść warstwą głównych dróg
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const fetchT = async (url, ms, init) => {
     const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
@@ -157,13 +157,13 @@ importScripts('idb.js' + self.location.search, 'core.js' + self.location.search)
   const straight = (a, b) => ({ ok: true, free: true, pts: Float64Array.from([a[0], a[1], b[0], b[1]]), cls: Uint8Array.from([16]), surf: Uint8Array.from([0]), edges: new Int32Array(0), dist: TR.dist(a[0], a[1], b[0], b[1]), fresh: 0, a, b });
 
   // Długie trasy szosowe: pełna mapa (R) tylko wokół punktów, a pomiędzy — warstwa głównych dróg (M, kafle ~48 km).
-  // Tak 200 km to kilkanaście kafli zamiast setek. MTB i bieg potrzebują dróg polnych i ścieżek, więc zawsze R (+P).
+  // Tak 200 km to kilkanaście kafli zamiast setek. Rower w teren i bieg potrzebują dróg polnych i ścieżek, więc zawsze R (+P).
   const LONG = 25000, NEAR = 5000;
   const planner = async () => {
     const idx = await getIndex(), jobs = new Map();
     const add = (l, x, y) => jobs.set(l + '/' + x + '/' + y, [l, x, y]);
     const fullBox = b => { for (const [x, y] of TR.tilesFor(b)) for (const l of layers()) add(l, x, y); };
-    const canMain = (...pts) => mode === 'road' && !!idx && idx.M.size > 0 && pts.every(p => idx.M.has(TR.tileX(p[1], TR.MZ) + '/' + TR.tileY(p[0], TR.MZ)));
+    const canMain = (...pts) => onMain && !!idx && idx.M.size > 0 && pts.every(p => idx.M.has(TR.tileX(p[1], TR.MZ) + '/' + TR.tileY(p[0], TR.MZ)));
     const mainBox = b => { for (const [x, y] of TR.tilesFor(b, TR.MZ)) if (idx.M.has(x + '/' + y)) add('M', x, y); };
     const near = (p, k) => fullBox(grow([p[0], p[1], p[0], p[1]], NEAR * k));
     return { add, fullBox, canMain, mainBox, near, jobs: () => [...jobs.values()] };
@@ -246,7 +246,7 @@ importScripts('idb.js' + self.location.search, 'core.js' + self.location.search)
   };
 
   const CMD = {
-    profile(p) { mode = p.mode; needP = p.mode !== 'road'; terrain = p.terrain || 0; G.setProfile(p); return true; },
+    profile(p) { const q = G.setProfile(p); onMain = q.mode === 'bike' && q.surf <= 1; needP = !onMain; terrain = q.terrain || 0; return true; },
     tracks(list) { G.setTracks(list); return G.stats(); },
     blocked(ids) { G.setBlocked(ids || []); return true; },
     wayInfo(q) { return G.wayInfo(q.e); },
@@ -262,15 +262,6 @@ importScripts('idb.js' + self.location.search, 'core.js' + self.location.search)
       const res = G.loop(q, (done, total) => progress({ what: 'loop', done, total }));
       if (soft && (!res || !res.length)) throw soft;
       return res;
-    },
-    // zygzak; z q.target (m) — odstęp między ulicami dobrany tak, żeby całość miała zadaną długość
-    // (z dojazdem od startu i, przy q.home, powrotem do niego); za długi nawet przy rzadkim wężyku → kończy się wcześniej
-    async zigzag(q, progress) {
-      const pts = q.poly.concat(q.start ? [q.start] : []);
-      await ensure(grow(boxOf(pts), 600), progress);
-      await ensureEle(grow(boxOf(pts), 600), progress);
-      G.setUsed(q.o.avoid);
-      return G.zigzagTo(q, (done, total) => progress({ what: 'zig', done, total }));
     },
     async unridden(q, progress) {
       const tiles = TR.tilesFor(q.box);
