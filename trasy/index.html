@@ -12,7 +12,7 @@
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="../css/ironroad.css">
-<link rel="stylesheet" href="css/trasy.css?v=2026-12-17b">
+<link rel="stylesheet" href="css/trasy.css?v=2026-12-17c">
 <script src="../js/boot.js"></script>
 </head>
 <body class="tr-body">
@@ -23,6 +23,9 @@
     <div class="tr-layers" id="layers" role="group" aria-label="Podkład mapy">
       <button type="button" data-v="osm">Mapa</button><button type="button" data-v="cycle">Rowerowa</button><button type="button" data-v="sat">Satelita</button>
       <button type="button" id="locate" title="Moja lokalizacja" aria-label="Moja lokalizacja">◎</button>
+    </div>
+    <div class="tr-layers tr-over" id="overlays" role="group" aria-label="Warstwy na mapie">
+      <button type="button" id="o-heat" aria-pressed="false" title="Mapa cieplna Twoich śladów">Moje ślady</button><button type="button" id="o-unr" aria-pressed="false" title="Zielone: drogi, którymi jeszcze nie jechałeś (przy większym przybliżeniu)">Nowe drogi</button>
     </div>
     <div class="tr-tools" id="tools" role="group" aria-label="Edycja trasy">
       <button type="button" id="undo" title="Cofnij (Ctrl+Z)">↶<span> Cofnij</span></button>
@@ -149,10 +152,10 @@
 </div>
 
 <script src="vendor/leaflet/leaflet.js"></script>
-<script src="js/idb.js?v=2026-12-17b"></script>
-<script src="js/core.js?v=2026-12-17b"></script>
-<script src="js/hist.js?v=2026-12-17b"></script>
-<script src="js/elev.js?v=2026-12-17b"></script>
-<script src="js/app.js?v=2026-12-17b"></script>
+<script src="js/idb.js?v=2026-12-17c"></script>
+<script src="js/core.js?v=2026-12-17c"></script>
+<script src="js/hist.js?v=2026-12-17c"></script>
+<script src="js/elev.js?v=2026-12-17c"></script>
+<script src="js/app.js?v=2026-12-17c"></script>
 </body>
 </html>

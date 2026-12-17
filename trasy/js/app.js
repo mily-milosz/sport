@@ -41,7 +41,7 @@
 
   // ── worker ──
   // wersja plików: zmieniaj przy każdej zmianie silnika, żeby przeglądarka nie trzymała starych (GitHub Pages: 10 min)
-  const VER = '2026-12-17b';
+  const VER = '2026-12-17c';
   const worker = new Worker('js/worker.js?v=' + VER);
   const pend = new Map();
   let rpc = 0;
@@ -607,6 +607,7 @@
     $('hard').checked = hard(); $('norep').checked = prefs.norep; $('mine').checked = prefs.mine && !!styles[grp()];
     $('nov').value = prefs.nov; $('traffic').value = prefs.traffic;
     $('heat').checked = prefs.heat; $('unr').checked = prefs.unr;
+    $('o-heat').setAttribute('aria-pressed', prefs.heat); $('o-unr').setAttribute('aria-pressed', prefs.unr);
     $('l-km').value = prefs.loopKm[prefs.mode];
     $('z-gap').value = prefs.zgap; $('z-gap-t').textContent = prefs.zgap + ' m';
     $('z-ang').value = prefs.zang; $('z-ang-t').textContent = prefs.zang < 0 ? 'sam dobierz' : prefs.zang + '° (' + COMPASS[Math.round(prefs.zang / 45) % 8] + '–' + COMPASS[(Math.round(prefs.zang / 45) + 4) % 8] + ')';
@@ -627,8 +628,18 @@
   });
   $('tabs').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; prefs.tab = b.dataset.v; savePrefs(); syncControls(); });
   $('color').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; prefs.color = b.dataset.v; savePrefs(); syncControls(); render(); });
-  $('heat').addEventListener('change', () => { prefs.heat = $('heat').checked; savePrefs(); showHeat(); });
-  $('unr').addEventListener('change', () => { prefs.unr = $('unr').checked; savePrefs(); refreshUnr(); });
+  // te same przełączniki są na mapie (Moje ślady / Nowe drogi) i w zakładce Ślady
+  const syncOver = () => {
+    $('heat').checked = prefs.heat; $('unr').checked = prefs.unr;
+    $('o-heat').setAttribute('aria-pressed', prefs.heat); $('o-unr').setAttribute('aria-pressed', prefs.unr);
+  };
+  const setHeat = v => { prefs.heat = v; savePrefs(); syncOver(); showHeat(); };
+  const setUnr = v => { prefs.unr = v; savePrefs(); syncOver(); refreshUnr(); };
+  $('heat').addEventListener('change', () => setHeat($('heat').checked));
+  $('unr').addEventListener('change', () => setUnr($('unr').checked));
+  $('o-heat').addEventListener('click', () => { setHeat(!prefs.heat); if (prefs.heat && !Hist.tracks.length) toast('Nie mam jeszcze Twoich śladów — wczytaj je w zakładce Ślady.'); });
+  $('o-unr').addEventListener('click', () => setUnr(!prefs.unr));
+  syncOver();
   $('fold').addEventListener('click', () => { $('panel').classList.toggle('folded'); setTimeout(() => map.invalidateSize(), 50); });
   window.addEventListener('resize', debounce(drawProfile, 150));
 
