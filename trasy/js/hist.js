@@ -1,4 +1,4 @@
-// Ironroad · Trasy — moje ślady: import z Intervals.icu i z plików GPX, pamięć w IndexedDB, mapa cieplna.
+// Ironroad · Trasy — moje ślady: import z Intervals.icu i z plików (GPX, TCX, FIT, archiwum Stravy), pamięć w IndexedDB, mapa cieplna.
 // Ślad = { id, src, g: 0 rower | 1 pieszo, type, name, date, dist, secs, pts: Int32Array [lat·1e6, lon·1e6, …] }
 window.Hist = (() => {
   'use strict';
@@ -129,49 +129,231 @@ window.Hist = (() => {
     return { added, total: todo.length, stubs };
   };
 
-  // ── GPX ──
-  const parseGpx = (text, fallbackGroup) => {
-    const doc = new DOMParser().parseFromString(text, 'application/xml'), out = [];
-    if (doc.getElementsByTagName('parsererror').length) return out;
+  // ── pliki: GPX, TCX, FIT (też .gz) i całe archiwum eksportu ze Stravy (.zip) ──
+  // typ aktywności z nazwy (Strava, Intervals, GPX, TCX; po angielsku i po polsku): 0 rower, 1 pieszo, -1 trenażer, -2 inny sport, null = nie wiem
+  const kindOf = type => {
+    const s = String(type || '').trim();
+    if (!s) return null;
+    if (/virtual|wirtual|indoor|trainer|treadmill|stacjonar|bieżni|zwift/i.test(s)) return -1;
+    if (/^1$|ride|cycl|bik|rower|kolar/i.test(s)) return 0;
+    if (/^9$|run|walk|hik|foot|trail|bieg|spacer|wędr|wedr|chód|chod|marsz/i.test(s)) return 1;
+    return -2;
+  };
+  // wspólne: z listy [lat, lon, …] robi ślad; g zgadnięte z typu, a gdy go brak — z prędkości
+  const mkTrack = (src, p, fallbackGroup) => {
+    if (p.ll.length < 8) return null;
+    const pts = simplify(p.ll, 3), d = length(pts), secs = p.t0 != null && p.t1 > p.t0 ? (p.t1 - p.t0) / 1000 : null;
+    let g = p.kind != null ? p.kind : kindOf(p.type);
+    if (g === -1 || g === -2) return { skip: true };
+    if (g == null) g = secs ? (d / secs > 4.2 ? 0 : 1) : fallbackGroup;
+    if (d < 300) return null;
+    const date = p.date || (p.t0 != null ? new Date(p.t0).toISOString().slice(0, 10) : '');
+    return { id: src + ':' + date + ':' + pts.length + ':' + pts[0] + ':' + pts[1] + ':' + Math.round(d), src, g, type: g ? 'Run' : 'Ride', name: p.name || '', date, dist: d, secs, pts };
+  };
+  const xml = text => {
+    const doc = new DOMParser().parseFromString(String(text).replace(/^[\s\uFEFF]+/, ''), 'application/xml');
+    return doc.getElementsByTagName('parsererror').length ? null : doc;
+  };
+  const kids = (el, tag) => el.getElementsByTagNameNS('*', tag);
+  const txt = (el, tag) => { for (const c of el.children) if (c.localName === tag) return c.textContent.trim(); return ''; };
+  const parseGpx = (text, fallbackGroup, meta) => {
+    const doc = xml(text), out = [];
+    if (!doc) return out;
     const read = (el, tag) => {
       const ll = []; let t0 = null, t1 = null;
-      for (const p of el.getElementsByTagName(tag)) {
+      for (const p of kids(el, tag)) {
         const la = +p.getAttribute('lat'), lo = +p.getAttribute('lon');
         if (!isFinite(la) || !isFinite(lo) || (!la && !lo)) continue;
         ll.push(la, lo);
-        const tm = p.getElementsByTagName('time')[0];
+        const tm = kids(p, 'time')[0];
         if (tm) { const v = Date.parse(tm.textContent); if (isFinite(v)) { if (t0 == null) t0 = v; t1 = v; } }
       }
       return { ll, t0, t1 };
     };
-    const txt = (el, tag) => { for (const c of el.children) if (c.localName === tag) return c.textContent.trim(); return ''; };
-    let parts = [...doc.getElementsByTagName('trk')].map(el => Object.assign(read(el, 'trkpt'), { name: txt(el, 'name'), type: txt(el, 'type') }));
-    if (!parts.some(p => p.ll.length >= 4)) parts = [...doc.getElementsByTagName('rte')].map(el => Object.assign(read(el, 'rtept'), { name: txt(el, 'name'), type: txt(el, 'type') }));
-    for (const p of parts) {
-      if (p.ll.length < 4) continue;
-      const pts = simplify(p.ll, 3), d = length(pts), secs = p.t0 != null && p.t1 > p.t0 ? (p.t1 - p.t0) / 1000 : null;
-      let g = /cycl|bik|ride|rower|^1$/i.test(p.type) ? 0 : /run|walk|hik|foot|bieg|^9$/i.test(p.type) ? 1 : -1;
-      if (g < 0) g = secs ? (d / secs > 4.2 ? 0 : 1) : fallbackGroup;
-      const date = p.t0 != null ? new Date(p.t0).toISOString().slice(0, 10) : '';
-      out.push({ id: 'gpx:' + date + ':' + pts.length + ':' + pts[0] + ':' + pts[1] + ':' + Math.round(d), src: 'gpx', g, type: g ? 'Run' : 'Ride', name: p.name, date, dist: d, secs, pts, raw: p.ll });
+    let parts = [...kids(doc, 'trk')].map(el => Object.assign(read(el, 'trkpt'), { name: txt(el, 'name'), type: txt(el, 'type') }));
+    if (!parts.some(p => p.ll.length >= 8)) parts = [...kids(doc, 'rte')].map(el => Object.assign(read(el, 'rtept'), { name: txt(el, 'name'), type: txt(el, 'type') }));
+    for (const p of parts) { const t = mkTrack('gpx', Object.assign(p, meta), fallbackGroup); if (t) out.push(t); }
+    return out;
+  };
+  const parseTcx = (text, fallbackGroup, meta) => {
+    const doc = xml(text), out = [];
+    if (!doc) return out;
+    for (const a of kids(doc, 'Activity')) {
+      const ll = []; let t0 = null, t1 = null;
+      for (const tp of kids(a, 'Trackpoint')) {
+        const la = kids(tp, 'LatitudeDegrees')[0], lo = kids(tp, 'LongitudeDegrees')[0];
+        if (!la || !lo) continue;
+        const y = +la.textContent, x = +lo.textContent;
+        if (!isFinite(y) || !isFinite(x) || (!y && !x)) continue;
+        ll.push(y, x);
+        const tm = kids(tp, 'Time')[0];
+        if (tm) { const v = Date.parse(tm.textContent); if (isFinite(v)) { if (t0 == null) t0 = v; t1 = v; } }
+      }
+      const sport = a.getAttribute('Sport') || '';
+      const t = mkTrack('tcx', Object.assign({ ll, t0, t1, name: txt(a, 'Notes'), type: /other/i.test(sport) ? '' : sport }, meta), fallbackGroup);
+      if (t) out.push(t);
     }
     return out;
   };
-  const importFiles = async (files, fallbackGroup) => {
-    let added = 0, dup = 0, bad = 0;
-    for (const f of files) {
-      let found;
-      try { found = parseGpx(await f.text(), fallbackGroup); } catch (e) { found = []; }
-      if (!found.length) { bad++; continue; }
-      for (const t of found) {
-        // ten sam przejazd pobrany już z Intervals: ten sam dzień i ta sama długość
-        const same = t.date && tracks.some(x => x.date === t.date && x.g === t.g && Math.abs(x.dist - t.dist) < Math.max(150, 0.02 * t.dist));
-        delete t.raw;
-        if (same || !(await add(t))) dup++; else added++;
+  // FIT (Garmin i reszta zegarków): tylko to, czego trzeba — punkty (record), czas, sport
+  const FIT_EPOCH = 631065600000, SEMI = 180 / 2147483648;
+  const parseFit = (buf, fallbackGroup, meta) => {
+    const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf), v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    if (b.length < 14 || String.fromCharCode(b[8], b[9], b[10], b[11]) !== '.FIT') return [];
+    const hs = b[0], end = Math.min(b.length, hs + v.getUint32(4, true));
+    const defs = [], ll = [];
+    let p = hs, t0 = null, t1 = null, lastTs = 0, sport = null, sub = null;
+    while (p < end) {
+      const h = b[p++];
+      if (!(h & 0x80) && (h & 0x40)) { // definicja
+        const local = h & 15, le = b[p + 1] === 0, gmn = le ? v.getUint16(p + 2, true) : v.getUint16(p + 2, false), n = b[p + 4];
+        p += 5;
+        const fields = []; let size = 0;
+        for (let i = 0; i < n; i++, p += 3) { fields.push({ num: b[p], size: b[p + 1], off: size }); size += b[p + 1]; }
+        if (h & 0x20) { const nd = b[p++]; for (let i = 0; i < nd; i++, p += 3) size += b[p + 1]; }
+        defs[local] = { gmn, le, fields, size };
+        continue;
+      }
+      let local, ts = null;
+      if (h & 0x80) { // skompresowany znacznik czasu
+        local = (h >> 5) & 3;
+        const off = h & 31;
+        ts = (lastTs & ~31) + off + (off < (lastTs & 31) ? 32 : 0);
+        lastTs = ts;
+      } else local = h & 15;
+      const d = defs[local];
+      if (!d) break; // uszkodzony plik
+      if (p + d.size > b.length) break;
+      if (d.gmn === 20 || d.gmn === 18 || d.gmn === 12) {
+        let la = null, lo = null;
+        for (const f of d.fields) {
+          const o = p + f.off;
+          if (d.gmn === 20) {
+            if (f.size === 4 && (f.num === 0 || f.num === 1)) { const x = v.getInt32(o, d.le); if (x !== 0x7FFFFFFF) { if (f.num) lo = x * SEMI; else la = x * SEMI; } }
+            else if (f.num === 253 && f.size === 4) { const x = v.getUint32(o, d.le); if (x !== 0xFFFFFFFF) { ts = x; lastTs = x; } }
+          } else if (f.size === 1 && (f.num === (d.gmn === 18 ? 5 : 0))) { if (b[o] !== 255 && sport == null) sport = b[o]; }
+          else if (f.size === 1 && (f.num === (d.gmn === 18 ? 6 : 1))) { if (b[o] !== 255 && sub == null) sub = b[o]; }
+        }
+        if (d.gmn === 20 && la != null && lo != null && (la || lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180) {
+          ll.push(la, lo);
+          if (ts != null) { const ms = FIT_EPOCH + ts * 1000; if (t0 == null) t0 = ms; t1 = ms; }
+        }
+      }
+      p += d.size;
+    }
+    // sport: 1 bieg, 2 rower, 11 chód, 17 wędrówka; sub_sport 1 bieżnia, 6 trenażer, 58 wirtualnie
+    let kind = sport === 2 ? 0 : sport === 1 || sport === 11 || sport === 17 ? 1 : sport != null && sport !== 0 ? -2 : null;
+    if (sub === 1 || sub === 6 || sub === 58) kind = -1;
+    const m = Object.assign({ ll, t0, t1, kind }, meta);
+    if (meta && meta.type != null && kindOf(meta.type) != null) m.kind = kindOf(meta.type);
+    const t = mkTrack('fit', m, fallbackGroup);
+    return t ? [t] : [];
+  };
+  // .gz i .zip bez bibliotek: DecompressionStream przeglądarki
+  const inflate = async (data, fmt) => new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream(fmt))).arrayBuffer());
+  const zipEntries = async file => {
+    const tailLen = Math.min(file.size, 65557), tail = new Uint8Array(await file.slice(file.size - tailLen).arrayBuffer()), tv = new DataView(tail.buffer);
+    let e = -1;
+    for (let i = tail.length - 22; i >= 0; i--) if (tv.getUint32(i, true) === 0x06054b50) { e = i; break; }
+    if (e < 0) throw new Error('To nie jest archiwum ZIP');
+    let count = tv.getUint16(e + 10, true), cdSize = tv.getUint32(e + 12, true), cdOff = tv.getUint32(e + 16, true);
+    if (cdOff === 0xFFFFFFFF || count === 0xFFFF) { // ZIP64 (archiwa > 4 GB)
+      const l = e - 20;
+      if (l >= 0 && tv.getUint32(l, true) === 0x07064b50) {
+        const eo = Number(tv.getBigUint64(l + 8, true)), z = new DataView(await file.slice(eo, eo + 56).arrayBuffer());
+        count = Number(z.getBigUint64(32, true)); cdSize = Number(z.getBigUint64(40, true)); cdOff = Number(z.getBigUint64(48, true));
       }
     }
+    const cd = new Uint8Array(await file.slice(cdOff, cdOff + cdSize).arrayBuffer()), cv = new DataView(cd.buffer), dec = new TextDecoder(), out = [];
+    for (let p = 0, i = 0; i < count && p + 46 <= cd.length; i++) {
+      if (cv.getUint32(p, true) !== 0x02014b50) break;
+      const method = cv.getUint16(p + 10, true), nl = cv.getUint16(p + 28, true), xl = cv.getUint16(p + 30, true), cl = cv.getUint16(p + 32, true);
+      let csize = cv.getUint32(p + 20, true), usize = cv.getUint32(p + 24, true), off = cv.getUint32(p + 42, true);
+      const name = dec.decode(cd.subarray(p + 46, p + 46 + nl));
+      for (let q = p + 46 + nl, qe = q + xl; q + 4 <= qe;) { // ZIP64: prawdziwe rozmiary i położenie w polu dodatkowym
+        const id = cv.getUint16(q, true), sz = cv.getUint16(q + 2, true);
+        if (id === 1) { let r = q + 4; if (usize === 0xFFFFFFFF) { usize = Number(cv.getBigUint64(r, true)); r += 8; } if (csize === 0xFFFFFFFF) { csize = Number(cv.getBigUint64(r, true)); r += 8; } if (off === 0xFFFFFFFF) off = Number(cv.getBigUint64(r, true)); }
+        q += 4 + sz;
+      }
+      out.push({ name, method, csize, off });
+      p += 46 + nl + xl + cl;
+    }
+    out.read = async en => {
+      const lh = new DataView(await file.slice(en.off, en.off + 30).arrayBuffer());
+      const start = en.off + 30 + lh.getUint16(26, true) + lh.getUint16(28, true), raw = file.slice(start, start + en.csize);
+      if (en.method === 0) return new Uint8Array(await raw.arrayBuffer());
+      if (en.method === 8) return inflate(raw, 'deflate-raw');
+      throw new Error('nieobsługiwana kompresja');
+    };
+    return out;
+  };
+  // activities.csv z eksportu Stravy: plik → typ, nazwa, data (pola w cudzysłowach mogą mieć przecinki i nowe linie)
+  const parseCsv = text => {
+    const rows = []; let row = [], f = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+      else if (c === '"') q = true;
+      else if (c === ',') { row.push(f); f = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
+      else f += c;
+    }
+    if (f || row.length) { row.push(f); rows.push(row); }
+    return rows;
+  };
+  const stravaMeta = text => {
+    const rows = parseCsv(String(text).replace(/^\uFEFF/, '')), head = rows.shift() || [], map = new Map();
+    const col = (re, def) => { const i = head.findIndex(h => re.test(h)); return i >= 0 ? i : def; };
+    const cFile = col(/^filename$|nazwa pliku/i, 12), cType = col(/^activity type$|typ aktywno/i, 3), cName = col(/^activity name$|nazwa aktywno/i, 2);
+    for (const r of rows) {
+      const fn = (r[cFile] || '').trim();
+      if (fn) map.set(fn.split('/').pop().toLowerCase(), { type: r[cType] || '', name: r[cName] || '' });
+    }
+    return map;
+  };
+  const TRACK_FILE = /\.(gpx|tcx|fit)(\.gz)?$/i;
+  const parseBytes = async (name, bytes, fallbackGroup, meta) => {
+    if (/\.gz$/i.test(name)) { bytes = await inflate(bytes, 'gzip'); name = name.slice(0, -3); }
+    if (/\.fit$/i.test(name)) return parseFit(bytes, fallbackGroup, meta);
+    const text = new TextDecoder().decode(bytes);
+    return /\.tcx$/i.test(name) ? parseTcx(text, fallbackGroup, meta) : parseGpx(text, fallbackGroup, meta);
+  };
+  const isTrackFile = f => TRACK_FILE.test(f.name) || /\.zip$/i.test(f.name);
+  // onProgress({ done, total })
+  const importFiles = async (files, fallbackGroup, onProgress) => {
+    let added = 0, dup = 0, bad = 0, skipped = 0, done = 0;
+    const jobs = []; // { name, get(): Promise<Uint8Array>, meta }
+    let meta = new Map();
+    for (const f of files) {
+      if (/\.zip$/i.test(f.name)) {
+        let ents;
+        try { ents = await zipEntries(f); } catch (e) { bad++; continue; }
+        const csv = ents.find(e => /(^|\/)activities\.csv$/i.test(e.name));
+        if (csv) try { meta = new Map([...meta, ...stravaMeta(new TextDecoder().decode(await ents.read(csv)))]); } catch (e) {}
+        for (const e of ents) if (TRACK_FILE.test(e.name)) jobs.push({ name: e.name, get: () => ents.read(e) });
+      } else if (/\.csv$/i.test(f.name)) { try { meta = new Map([...meta, ...stravaMeta(await f.text())]); } catch (e) {} }
+      else if (TRACK_FILE.test(f.name)) jobs.push({ name: f.name, get: async () => new Uint8Array(await f.arrayBuffer()) });
+    }
+    for (const j of jobs) {
+      const base = j.name.split('/').pop(), m = meta.get(base.toLowerCase());
+      let found = [];
+      if (m && kindOf(m.type) != null && kindOf(m.type) < 0) { skipped++; }
+      else {
+        try { found = await parseBytes(base, await j.get(), fallbackGroup, m ? { type: m.type, name: m.name } : null); } catch (e) { found = []; }
+        if (!found.length) bad++;
+      }
+      for (const t of found) {
+        if (t.skip) { skipped++; continue; }
+        // ten sam przejazd pobrany już z Intervals albo z innego pliku: ten sam dzień i ta sama długość
+        const same = t.date && tracks.some(x => x.date === t.date && x.g === t.g && Math.abs(x.dist - t.dist) < Math.max(150, 0.02 * t.dist));
+        if (same || !(await add(t))) dup++; else added++;
+      }
+      done++;
+      if (onProgress && (done % 10 === 0 || done === jobs.length)) onProgress({ done, total: jobs.length });
+      if (added && done % 200 === 0) emit();
+    }
     emit();
-    return { added, dup, bad };
+    return { added, dup, bad, skipped, total: jobs.length };
   };
   const clear = async () => { await IDB.clear('tracks'); await IDB.del('kv', 'icu.nogps').catch(() => {}); tracks.length = 0; emit(); };
 
@@ -247,7 +429,7 @@ window.Hist = (() => {
     ctx.stroke();
   });
 
-  return { tracks, load, importIntervals, importFiles, clear, creds, summary, topTiles, home, heatLayer, segLayer, simplify, parseGpx, groupOf,
+  return { tracks, load, importIntervals, importFiles, clear, creds, summary, topTiles, home, heatLayer, segLayer, simplify, parseGpx, parseTcx, parseFit, isTrackFile, groupOf,
     subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
     forWorker: () => tracks.map(t => ({ g: t.g, pts: t.pts })) };
 })();
