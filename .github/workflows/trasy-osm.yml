@@ -46,11 +46,20 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p work
+          # Geofabrik, a gdy nie odpowiada — te same wycinki z openstreetmap.fr
+          get() { curl -fsSL --retry 4 --retry-all-errors --retry-delay 30 --connect-timeout 30 -o "$1" "$2"; }
           for r in $REGIONS; do
             [[ "$r" =~ ^[a-z0-9_/-]+$ ]] || { echo "zła nazwa regionu: $r"; exit 1; }
             n="${r//\//-}"
-            curl -fsSL --retry 5 --retry-delay 20 -o "work/$n.osm.pbf" "https://download.geofabrik.de/$r-latest.osm.pbf"
-            curl -fsSL --retry 5 --retry-delay 20 -o "work/$n.poly" "https://download.geofabrik.de/$r.poly"
+            if get "work/$n.osm.pbf" "https://download.geofabrik.de/$r-latest.osm.pbf" && get "work/$n.poly" "https://download.geofabrik.de/$r.poly"; then
+              echo "$r: download.geofabrik.de"
+            else
+              get "work/$n.osm.pbf" "https://download.openstreetmap.fr/extracts/$r-latest.osm.pbf"
+              get "work/$n.poly" "https://download.openstreetmap.fr/polygons/$r.poly"
+              echo "$r: download.openstreetmap.fr"
+            fi
+            head -c 200 "work/$n.poly"; echo
+            osmium fileinfo "work/$n.osm.pbf" | grep -iE "timestamp|bounding" || true
             osmium tags-filter "work/$n.osm.pbf" w/highway -o "work/$n.hw.pbf" --overwrite
             rm "work/$n.osm.pbf"
           done
@@ -70,7 +79,7 @@ jobs:
         run: |
           set -euo pipefail
           cd tiles
-          printf '%s\n' '# Mapa dróg dla /trasy/' '' "Zbudowane automatycznie z OpenStreetMap ($REGIONS, download.geofabrik.de)." \
+          printf '%s\n' '# Mapa dróg dla /trasy/' '' "Zbudowane automatycznie z OpenStreetMap ($REGIONS, wycinki Geofabrik / openstreetmap.fr)." \
             'Dane © autorzy OpenStreetMap, licencja ODbL: https://www.openstreetmap.org/copyright' > README.md
           git init -q -b osm-data
           git add -A
