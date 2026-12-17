@@ -22,6 +22,9 @@
   // bez względu na tracktype, ścieżki, konne, „inne") — grunt; chodnik, deptak, schody — CHODNIK_BEZ_TAGU
   const CHODNIK_BEZ_TAGU = 3;
   const GUESS = [1, 1, 1, 1, 1, 1, 1, 1, 7, 7, 1, 7, CHODNIK_BEZ_TAGU, CHODNIK_BEZ_TAGU, CHODNIK_BEZ_TAGU, 7, 7];
+  // dojazdowa w mieście (bit 21, ustawia graf wg gęstości ulic wokół) — asfalt
+  const URBAN = 1 << 21;
+  const guessOf = a => (a & URBAN) && (a & 31) === 8 ? 1 : GUESS[a & 31];
   const SURF_OF = { asphalt: 1, chipseal: 1, concrete: 2, paved: 2, tartan: 2, rubber: 2, paving_stones: 3, 'paving_stones:lanes': 3, bricks: 3, brick: 3,
     sett: 4, cobblestone: 4, unhewn_cobblestone: 4, 'cobblestone:flattened': 4, 'concrete:plates': 4, 'concrete:lanes': 4, grass_paver: 4,
     compacted: 5, fine_gravel: 5, gravel: 6, pebblestone: 6, rock: 6, unpaved: 7, ground: 7, dirt: 7, earth: 7, mud: 7, sand: 8, grass: 9, wood: 10, metal: 10, metal_grid: 10 };
@@ -29,7 +32,7 @@
   // ── tagi OSM → 31 bitów ──
   //  0-4 klasa · 5-8 nawierzchnia · 9-11 tracktype · 12-13 jednokierunkowa (1 zgodnie, 2 przeciwnie) · 14 rower pod prąd
   //  15-17 rower (1 wolno, 2 wyznaczona, 3 zakaz, 4 prowadzić, 5 obok jest droga rowerowa) · 18-20 pieszo (1 wolno, 2 wyznaczona, 3 zakaz, 4 obok chodnik)
-  //  22-23 równość (1 dobra, 2 średnia, 3 zła) · 24 pas / droga rowerowa przy jezdni · 25 chodnik przy jezdni · 26-27 prędkość (1 ≤30, 2 ≤50, 3 więcej) · 30 droga ekspresowa
+  //  21 dojazdowa w mieście (nie z tagów — liczy graf) · 22-23 równość (1 dobra, 2 średnia, 3 zła) · 24 pas / droga rowerowa przy jezdni · 25 chodnik przy jezdni · 26-27 prędkość (1 ≤30, 2 ≤50, 3 więcej) · 30 droga ekspresowa
   const NO = /^(no|private|customers|delivery|permit|military|restricted)$/;
   const LANE = /^(lane|track|share_busway|shared_lane)$/;
   const pack = t => {
@@ -106,7 +109,7 @@
     if (foot === 4) f *= 2;
     let s;
     if (surf >= 5 && surf <= 9) s = (surf === 8 ? RUN_SAND : surf === 9 ? RUN_GRASS : RUN_SOFT)[lvl];
-    else if (!surf && GUESS[cls] === 7) s = RUN_UNP[lvl]; // bez tagu, a klasa mówi „grunt" (dojazdowa, polna, ścieżka…): zwykle ziemna
+    else if (!surf && guessOf(a) === 7) s = RUN_UNP[lvl]; // bez tagu, a klasa mówi „grunt" (dojazdowa, polna, ścieżka…): zwykle ziemna
     else s = surf === 4 ? RUN_COBBLE[lvl] : RUN_PAVED[lvl];
     return f * s;
   };
@@ -139,7 +142,7 @@
     if (bike === 4) f *= 5; else if (bike === 5) f *= 1.8;
     if (surf === 0) {
       // brak tagu — nawierzchnia z klasy drogi (GUESS): „asfalt" tym mniej pewny, im niższa klasa; „grunt" jak grunt
-      const g = GUESS[cls];
+      const g = guessOf(a);
       if (g === 1) s = cls <= 4 ? 1 : cls === 5 ? 1.15 : cls === 10 ? 1.3 : 1.25;
       else if (g === 3) s = hard ? 6 : 1.6;
       else if (hard) return 0;
@@ -175,7 +178,7 @@
       default: f = 1; // droga polna / leśna, ścieżka, droga rowerowa, droga konna
     }
     f = towardMain(f, cls, k);
-    s = SURF_MTB[surf || GUESS[cls]];
+    s = SURF_MTB[surf || guessOf(a)];
     if (bike === 4) f *= 3; else if (bike === 5) f *= 1.3;
     return f * s;
   };
@@ -208,7 +211,7 @@
   // nawierzchnia pokazywana użytkownikowi: +16 = „przyjęta", gdy tagu nie ma, a klasa drogi mówi swoje
   function shownSurf(a) {
     const surf = (a >> 5) & 15;
-    return surf || (GUESS[a & 31] | 16);
+    return surf || (guessOf(a) | 16);
   }
 
   // ── odpowiedź Overpass → zwarte tablice (to trafia do pamięci podręcznej) ──
@@ -279,6 +282,10 @@
     let g = new Float64Array(0), prev = new Int32Array(0), seen = new Uint32Array(0), closed = new Uint32Array(0), stamp = 0;
     let comp = new Int32Array(0), csize = new Int32Array(0), mark = new Uint32Array(0), markStamp = 0;
     const grid = new Map();
+    // „w mieście": metry ulic osiedlowych i dojazdowych w komórkach siatki GLAT×GLON; dojazdowa bez tagu, wokół której (3×3 komórki,
+    // ok. 1,7 km²) jest ich ≥ 8 km, to miasto, osiedle albo zakład — liczona jako asfalt. Wsie i pola mają ich kilka razy mniej.
+    const dens = new Map(), svcAt = new Map(), URBAN_M = 8000; // svcAt: komórka → dojazdowe bez tagu
+    const cellOf = (lat, lon) => Math.floor((lat + 90) / GLAT) * GK + Math.floor((lon + 180) / GLON);
     let gridDone = 0, ridDone = 0, factDone = 0, dirty = true;
     let P = normProfile({}), minF = 1;
     const visited = [new Set(), new Set()], coarse = [new Set(), new Set()];
@@ -294,11 +301,13 @@
         if (j === undefined) { j = nN++; nLat = cap(nLat, nN); nLon = cap(nLon, nN); nLat[j] = c.lat[i]; nLon[j] = c.lon[i]; if (id) nodeIndex.set(id, j); }
         return map[i] = j;
       };
+      const touched = new Set();
       for (let w = 0; w < c.wid.length; w++) {
         if (waySeen.has(c.wid[w])) continue;
         waySeen.add(c.wid[w]);
         const wi = nW++;
-        wAttr = cap(wAttr, nW); wAttr[wi] = c.wattr[w]; wOsm = cap(wOsm, nW); wOsm[wi] = c.wid[w];
+        wAttr = cap(wAttr, nW); wAttr[wi] = c.wattr[w] & ~URBAN; wOsm = cap(wOsm, nW); wOsm[wi] = c.wid[w];
+        const cls = c.wattr[w] & 31, town = cls >= 6 && cls <= 8;
         let a = node(c.wrefs[c.wstart[w]]);
         for (let r = c.wstart[w] + 1; r < c.wstart[w + 1]; r++) {
           const b = node(c.wrefs[r]);
@@ -306,8 +315,22 @@
           const e = nE++;
           eA = cap(eA, nE); eB = cap(eB, nE); eW = cap(eW, nE); eLen = cap(eLen, nE);
           eA[e] = a; eB[e] = b; eW[e] = wi; eLen[e] = Math.max(0.1, dist(nLat[a], nLon[a], nLat[b], nLon[b]));
+          if (town) { const k = cellOf((nLat[a] + nLat[b]) / 2, (nLon[a] + nLon[b]) / 2); dens.set(k, (dens.get(k) || 0) + eLen[e]); touched.add(k); }
           a = b;
         }
+        if (cls === 8 && !((c.wattr[w] >> 5) & 15)) {
+          const m = c.wrefs[(c.wstart[w] + c.wstart[w + 1]) >> 1], k = cellOf(c.lat[m], c.lon[m]);
+          if (!svcAt.has(k)) svcAt.set(k, []);
+          svcAt.get(k).push(wi);
+        }
+      }
+      // gęstość zmieniła się w tych komórkach — przelicz dojazdowe w nich i obok (także te z wcześniejszych kafli)
+      const redo = new Set();
+      for (const k of touched) for (let dy = -GK; dy <= GK; dy += GK) for (let dx = -1; dx <= 1; dx++) if (svcAt.has(k + dy + dx)) redo.add(k + dy + dx);
+      for (const k of redo) {
+        let m = 0;
+        for (let dy = -GK; dy <= GK; dy += GK) for (let dx = -1; dx <= 1; dx++) m += dens.get(k + dy + dx) || 0;
+        for (const w of svcAt.get(k)) if (((wAttr[w] & URBAN) !== 0) !== (m >= URBAN_M)) { wAttr[w] ^= URBAN; if (w < factDone) factDone = w; }
       }
       dirty = true;
     };
