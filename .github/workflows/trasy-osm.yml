@@ -1,5 +1,5 @@
 # Trasy — gotowa mapa dróg z OpenStreetMap.
-# Raz w miesiącu (albo ręcznie: Actions → „Trasy: mapa dróg" → Run workflow) pobiera wycinek OSM z download.geofabrik.de,
+# Raz w miesiącu, po zmianie skryptu budującego (albo ręcznie: Actions → „Trasy: mapa dróg" → Run workflow) pobiera wycinek OSM z download.geofabrik.de,
 # buduje z niego kafle (trasy/tools/build-tiles.js) i publikuje je na osobnej gałęzi osm-data (zawsze jeden commit,
 # bez historii). Strona /trasy/ czyta je z raw.githubusercontent.com zamiast pytać przeciążone serwery Overpass.
 name: 'Trasy: mapa dróg'
@@ -13,6 +13,11 @@ on:
         required: true
   schedule:
     - cron: '23 2 3 * *'
+  # zmiana skryptu budującego (np. formatu kafli) od razu przebudowuje mapę
+  push:
+    paths:
+      - '.github/workflows/trasy-osm.yml'
+      - 'trasy/tools/build-tiles.js'
 
 permissions:
   contents: write
