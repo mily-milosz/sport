@@ -157,7 +157,7 @@ importScripts('idb.js' + self.location.search, 'core.js' + self.location.search)
   const straight = (a, b) => ({ ok: true, free: true, pts: Float64Array.from([a[0], a[1], b[0], b[1]]), cls: Uint8Array.from([16]), surf: Uint8Array.from([0]), edges: new Int32Array(0), dist: TR.dist(a[0], a[1], b[0], b[1]), fresh: 0, a, b });
 
   // Długie trasy szosowe: pełna mapa (R) tylko wokół punktów, a pomiędzy — warstwa głównych dróg (M, kafle ~48 km).
-  // Tak 200 km to kilkanaście kafli zamiast setek. Gravel i bieg potrzebują dróg polnych i ścieżek, więc zawsze R (+P).
+  // Tak 200 km to kilkanaście kafli zamiast setek. MTB i bieg potrzebują dróg polnych i ścieżek, więc zawsze R (+P).
   const LONG = 25000, NEAR = 5000;
   const planner = async () => {
     const idx = await getIndex(), jobs = new Map();

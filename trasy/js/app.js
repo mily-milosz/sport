@@ -15,7 +15,12 @@
   const COMPASS16 = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 
   const prefs = Object.assign({ mode: 'road', hardRoad: true, hardRun: false, norep: true, mine: false, nov: 0.5, traffic: 0.5, terrain: 0, base: 'osm', heat: true, unr: false,
-    color: 'plain', tab: 'route', loopKm: { road: 60, gravel: 40, run: 10 }, loopDir: 'any', zgap: 250, zang: -5, zkm: { road: null, gravel: null, run: null }, zhome: true }, read('prefs', {}));
+    color: 'plain', tab: 'route', loopKm: { road: 60, mtb: 30, run: 10 }, loopDir: 'any', zgap: 250, zang: -5, zkm: { road: null, mtb: null, run: null }, zhome: true }, read('prefs', {}));
+  // dawny tryb „gravel" to teraz MTB
+  const MODE = m => m === 'gravel' ? 'mtb' : m;
+  prefs.mode = MODE(prefs.mode);
+  for (const k of ['loopKm', 'zkm']) if (prefs[k] && 'gravel' in prefs[k]) { if (!('mtb' in prefs[k])) prefs[k].mtb = prefs[k].gravel; delete prefs[k].gravel; }
+  if (prefs.loopKm.mtb == null) prefs.loopKm.mtb = 30;
   const savePrefs = () => write('prefs', prefs);
   const styles = read('style', {}); // { 0: wynik analizy dla roweru, 1: dla biegu }
   const grp = () => prefs.mode === 'run' ? 1 : 0;
@@ -41,7 +46,7 @@
 
   // ── worker ──
   // wersja plików: zmieniaj przy każdej zmianie silnika, żeby przeglądarka nie trzymała starych (GitHub Pages: 10 min)
-  const VER = '2026-12-17i';
+  const VER = '2026-12-17j';
   const worker = new Worker('js/worker.js?v=' + VER);
   const pend = new Map();
   let rpc = 0;
@@ -67,7 +72,7 @@
   // ── mapa ──
   const view = read('view', null), home0 = [52.2297, 21.0122];
   const map = L.map('map', { zoomControl: false, center: view ? view.c : home0, zoom: view ? view.z : 12, doubleClickZoom: false });
-  window.__trasy = { map, call }; // do podglądu z konsoli i testów
+  window.__trasy = { map, call, route: () => R }; // do podglądu z konsoli i testów
   L.control.zoom({ position: 'bottomright' }).addTo(map);
   L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
   const OSM = '© autorzy <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
@@ -263,7 +268,7 @@
   };
 
   let prof = null, profSeq = 0;
-  const DEF_SPEED = { road: 7.2, gravel: 5.8, run: 2.9 };
+  const DEF_SPEED = { road: 7.2, mtb: 4.4, run: 2.9 };
   const fmtTime = s => { const m = Math.round(s / 60); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); };
   const grade = v => v.toLocaleString('pl-PL', { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + '%';
   const summarize = () => {
@@ -273,7 +278,7 @@
     $('s-km').textContent = has ? km(t.d) : '–';
     const hs = Hist.summary(grp());
     $('s-new').textContent = hs && t.routed > 0 ? pct(t.fresh / t.routed) : '–';
-    let v = hs && hs.speed ? hs.speed * (prefs.mode === 'gravel' ? 0.85 : 1) : DEF_SPEED[prefs.mode];
+    let v = hs && hs.speed ? hs.speed * (prefs.mode === 'mtb' ? 0.7 : 1) : DEF_SPEED[prefs.mode];
     const gain = prof ? prof.gain : 0;
     $('s-up').textContent = prof ? Math.round(prof.gain).toLocaleString('pl-PL') : '–';
     // średnie nachylenie całej trasy (podjazdy / dystans) i jaki to teren w progach z ustawień
@@ -414,7 +419,7 @@
     for (let i = 0; i < pts.length; i += 2) rows.push(`<trkpt lat="${pts[i].toFixed(6)}" lon="${pts[i + 1].toFixed(6)}">${ele && isFinite(ele[i / 2]) ? `<ele>${ele[i / 2].toFixed(1)}</ele>` : ''}</trkpt>`);
     return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Ironroad Trasy" xmlns="http://www.topografix.com/GPX/1/1">\n<metadata><name>${esc(name)}</name></metadata>\n<trk><name>${esc(name)}</name><type>${grp() ? 'running' : 'cycling'}</type><trkseg>\n${rows.join('\n')}\n</trkseg></trk>\n</gpx>\n`;
   };
-  const defaultName = () => { const t = totals(), d = new Date(); return `${prefs.mode === 'run' ? 'Bieg' : prefs.mode === 'gravel' ? 'Gravel' : 'Szosa'} ${km(t.d, 0)} km · ${d.getDate()}.${String(d.getMonth() + 1).padStart(2, '0')}`; };
+  const defaultName = () => { const t = totals(), d = new Date(); return `${prefs.mode === 'run' ? 'Bieg' : prefs.mode === 'mtb' ? 'MTB' : 'Szosa'} ${km(t.d, 0)} km · ${d.getDate()}.${String(d.getMonth() + 1).padStart(2, '0')}`; };
   $('name').addEventListener('input', () => { R.name = $('name').value; saveDraft(); });
   $('gpx').addEventListener('click', async () => {
     const name = R.name.trim() || defaultName(), text = await busy('Przygotowuję GPX…', () => gpxText(name));
@@ -441,7 +446,7 @@
     const p = await IDB.get('routes', b.dataset.id);
     if (!p) return;
     pushUndo();
-    if (p.mode && p.mode !== prefs.mode) { prefs.mode = p.mode; savePrefs(); syncControls(); await pushProfile(); }
+    if (p.mode && MODE(p.mode) !== prefs.mode) { prefs.mode = MODE(p.mode); savePrefs(); syncControls(); await pushProfile(); }
     unpack(p); fit();
   });
 
@@ -626,7 +631,7 @@
     for (const b of $('color').children) b.setAttribute('aria-pressed', b.dataset.v === prefs.color);
     for (const b of $('terrain').children) b.setAttribute('aria-pressed', b.dataset.v === String(prefs.terrain || 0));
     for (const b of $('rose').children) b.setAttribute('aria-pressed', b.dataset.v === String(prefs.loopDir));
-    $('l-hard').hidden = prefs.mode === 'gravel';
+    $('l-hard').hidden = prefs.mode === 'mtb';
     $('hard-t').textContent = prefs.mode === 'run' ? 'Trzymaj się twardych nawierzchni' : 'Tylko asfalt';
     $('hard').checked = hard(); $('norep').checked = prefs.norep; $('mine').checked = prefs.mine && !!styles[grp()];
     $('nov').value = prefs.nov; $('traffic').value = prefs.traffic;

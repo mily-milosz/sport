@@ -75,7 +75,8 @@ Dłuższą historię (ze Stravy) wczytuje się z pliku prywatnego (`twin`).
 Druga strona w tym samym repo: mapa do układania tras rowerowych i biegowych. Też statyczna, bez serwera;
 trasy liczy w przeglądarce własny silnik na danych [OpenStreetMap](https://www.openstreetmap.org/copyright).
 
-- **Tryby:** szosa (domyślnie *tylko asfalt* — grunt i szuter są wykluczone, kostka i bruk mocno karane), gravel, bieg.
+- **Tryby:** szosa (domyślnie *tylko asfalt* — grunt i szuter są wykluczone, kostka i bruk mocno karane), MTB (drogi leśne
+  i polne, szutry, ścieżki — asfalt tylko jako łącznik), bieg.
 - **Trasa:** klikasz punkty, linia idzie drogami; punkty da się przeciągać, klik w linię wstawia nowy.
   *Nie powtarzaj dróg* sprawia, że powrót idzie inną drogą.
 - **Pętla:** start + dystans + kierunek (albo „gdziekolwiek") → kilka pętli do wyboru, bez powtórek.

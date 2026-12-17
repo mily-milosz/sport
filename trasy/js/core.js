@@ -1,4 +1,4 @@
-// Ironroad · Trasy — silnik: graf dróg z OpenStreetMap, profile (szosa / gravel / bieg), A*, pętle, zygzaki
+// Ironroad · Trasy — silnik: graf dróg z OpenStreetMap, profile (szosa / MTB / bieg), A*, pętle, zygzaki
 // i warstwa „gdzie już byłem". Czyste funkcje bez DOM i bez sieci: działa w Web Workerze, na stronie i w Node (testy).
 (function (root) {
   'use strict';
@@ -59,9 +59,11 @@
   };
 
   // ── profile: mnożnik kosztu drogi (1 = idealna, 0 = nie wolno) ──
-  // P = { mode: 'road' | 'gravel' | 'run', hard: tylko asfalt / twarde, traffic: 0…1, mCls, mSurf: osobiste mnożniki („po mojemu") }
-  const TRACK_GRAVEL = [1.25, 1, 1, 1.15, 1.5, 2.2];
-  const SURF_GRAVEL = [1, 1, 1, 1.2, 1.8, 1, 1.1, 1.2, 3.5, 2, 1.3];
+  // P = { mode: 'road' | 'mtb' | 'run', hard: tylko asfalt / twarde, traffic: 0…1, mCls, mSurf: osobiste mnożniki („po mojemu") }
+  // MTB — wg nawierzchni: 0 nieznana · 1 asfalt · 2 beton · 3 kostka · 4 bruk · 5 szuter ubity · 6 żwir · 7 grunt · 8 piasek · 9 trawa · 10 drewno
+  const SURF_MTB = [1.2, 2.1, 1.9, 2.3, 2.4, 1, 1, 1, 2.2, 1.15, 1.3];
+  // droga polna bez tagu nawierzchni — wg tracktype (0 brak, 1 utwardzona … 5 miękka)
+  const TRACK_MTB = [1.05, 1.7, 1.05, 1, 1, 1.2];
   const baseFactor = (a, P) => {
     const cls = a & 31, surf = (a >> 5) & 15, tt = (a >> 9) & 7, bike = (a >> 15) & 7, foot = (a >> 18) & 7, smooth = (a >> 22) & 3,
       infra = (a >> 24) & 1, sidew = (a >> 25) & 1, ms = (a >> 26) & 3, motorroad = (a >>> 30) & 1, t = P.traffic;
@@ -90,24 +92,30 @@
     } else {
       if (bike === 3 || cls === 14) return 0;
       const okBike = bike === 1 || bike === 2;
-      if ((cls === 12 || cls === 13 || cls === 15) && !okBike) return 0;
-      if (P.mode === 'gravel') {
+      // chodnik, deptak, droga konna — tylko z rowerem; w MTB też gruntowy chodnik (ścieżka w lesie) i droga konna
+      if ((cls === 12 || cls === 13 || cls === 15) && !okBike && !(P.mode === 'mtb' && (cls === 15 || (cls === 12 && surf >= 5 && surf <= 9)))) return 0;
+      if (P.mode === 'mtb') {
+        // MTB: drogi leśne i polne, szutry, ścieżki; asfalt i kostka tylko jako łączniki (koszt ~2–3× wyższy)
         switch (cls) {
           case 1: f = 3 + 5 * t; break;
-          case 2: f = 1.6 + 2.5 * t; break;
-          case 3: f = 1.25 + t; break;
-          case 4: f = 1.1 + 0.3 * t; break;
-          case 6: f = 1.15; break;
-          case 7: case 8: f = 1.3; break;
-          case 11: f = 1.15; break;
-          case 12: case 15: f = 1.5; break;
+          case 2: f = 2 + 2.5 * t; break;
+          case 3: f = 1.5 + t; break;
+          case 4: f = 1.25 + 0.4 * t; break;
+          case 5: f = 1.05; break;
+          case 6: f = 1.2; break;
+          case 7: case 8: f = 1.25; break;
+          case 12: f = okBike ? 1.3 : 1.5; break;
           case 13: f = 2; break;
           case 16: f = 1.2; break;
-          default: f = 1; // gminna, polna / leśna, droga rowerowa
+          default: f = 1; // droga polna / leśna, ścieżka, droga rowerowa, droga konna
         }
-        s = surf === 0 ? (cls === 9 ? TRACK_GRAVEL[tt] : cls === 11 ? 1.4 : 1) : SURF_GRAVEL[surf];
-        if (smooth === 3) s *= 1.3;
-        if (bike === 4) f *= 4; else if (bike === 5) f *= 1.3;
+        if (surf) s = SURF_MTB[surf];
+        else if (cls <= 4) s = SURF_MTB[1]; // drogi publiczne bez tagu: w praktyce asfalt
+        else if (cls === 9) s = TRACK_MTB[tt];
+        else if (cls === 11 || cls === 15) s = 1.1; // ścieżka bez tagu: zwykle ziemna
+        else if (cls === 5) s = 1.6; else if (cls === 8) s = 1.5; else if (cls === 16) s = 1.3;
+        else s = 1.9; // osiedlowe, rowerowe, chodniki bez tagu — prawie zawsze utwardzone
+        if (bike === 4) f *= 3; else if (bike === 5) f *= 1.3;
       } else {
         switch (cls) {
           case 1: f = 2.2 + 4 * t; break;
@@ -881,7 +889,7 @@
     return [la(y + 1), x / n * 360 - 180, la(y), (x + 1) / n * 360 - 180]; // S, W, N, E
   };
   const tilesFor = (b, z = TZ) => { const out = []; for (let x = tileX(b[1], z); x <= tileX(b[3], z); x++) for (let y = tileY(b[2], z); y <= tileY(b[0], z); y++) out.push([x, y]); return out; };
-  // zapytania Overpass: R = sieć dla roweru, P = dodatek dla pieszych i gravela (chodniki, ścieżki, schody)
+  // zapytania Overpass: R = sieć dla roweru, P = dodatek dla pieszych i MTB (chodniki, ścieżki, schody)
   const overpassQuery = (layer, b) => {
     const head = `[out:json][timeout:90][bbox:${b[0].toFixed(5)},${b[1].toFixed(5)},${b[2].toFixed(5)},${b[3].toFixed(5)}];`;
     const body = layer === 'P'

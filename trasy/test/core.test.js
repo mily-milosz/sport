@@ -14,7 +14,7 @@ t('tagi: pakowanie i profile', () => {
   assert.strictEqual(a & 31, 6); assert.strictEqual((a >> 5) & 15, 1);
   assert.strictEqual(TR.pack({ highway: 'construction' }), -1);
   assert.strictEqual(TR.baseFactor(TR.pack({ highway: 'track', surface: 'ground' }), road), 0, 'grunt zakazany przy „tylko asfalt"');
-  assert(TR.baseFactor(TR.pack({ highway: 'track', surface: 'ground' }), { mode: 'gravel', traffic: 0.5 }) > 0);
+  assert(TR.baseFactor(TR.pack({ highway: 'track', surface: 'ground' }), { mode: 'mtb', traffic: 0.5 }) > 0);
   assert.strictEqual(TR.baseFactor(TR.pack({ highway: 'trunk', motorroad: 'yes' }), road), 0);
   assert.strictEqual(TR.baseFactor(TR.pack({ highway: 'footway' }), road), 0);
   assert(TR.baseFactor(TR.pack({ highway: 'footway' }), { mode: 'run', traffic: 0.5 }) === 1);
@@ -40,9 +40,9 @@ t('tylko asfalt: omija kostkę i grunt', () => {
   assert(kostka <= 2, 'kostka tylko na dojściu: ' + kostka);
   const r7 = G.route(C.at(7, 2.5), C.at(7, 12.5), {}); // ulica gruntowa: punkty przyklejają się do sąsiednich asfaltów
   assert(r7.ok && Array.from(r7.surf).every(s => (s & 15) !== 7), 'bez gruntu');
-  const Gg = mk({ mode: 'gravel', traffic: 0.5 });
+  const Gg = mk({ mode: 'mtb', traffic: 0.5 });
   const rg = Gg.route(C.at(7, 2.5), C.at(7, 12.5), {});
-  assert(rg.ok && Array.from(rg.surf).some(s => (s & 15) === 7), 'gravel jedzie gruntem'); near(rg.dist, 1000, 5, 'gravel prosto');
+  assert(rg.ok && Array.from(rg.surf).some(s => (s & 15) === 7), 'MTB jedzie gruntem'); near(rg.dist, 1000, 5, 'MTB prosto');
 });
 
 t('jednokierunkowa: rower nie pod prąd, biegacz tak', () => {
