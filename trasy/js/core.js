@@ -80,15 +80,17 @@
     return q;
   };
   // nawierzchnia (tag surface): 0 nieznana · 1 asfalt · 2 beton · 3 kostka · 4 bruk · 5 szuter ubity · 6 żwir · 7 grunt · 8 piasek · 9 trawa · 10 drewno
-  // MTB — wg nawierzchni (bez tagu — przyjętej z klasy drogi, GUESS)
-  const SURF_MTB = [1.2, 2.1, 1.9, 2.3, 2.4, 1, 1, 1, 2.2, 1.15, 1.3];
-  // rower: czego nie wolno wg suwaka (bity nawierzchni z tagu albo przyjętej z klasy); „tylko asfalt" pilnuje roadFactor;
-  // „głównie asfalt" bez żwiru, gruntu, piasku i trawy · „mieszana" bez piasku i trawy · „głównie teren" bez trawy
-  const BIKE_NO = [0, 1 << 6 | 1 << 7 | 1 << 8 | 1 << 9, 1 << 8 | 1 << 9, 1 << 9, 0];
-  // bieg: mnożnik nawierzchni wg położenia suwaka (0 asfalt i chodniki · 1 głównie twarde · 2 mieszana · 3 głównie teren · 4 teren), 0 = nie wolno;
-  // twarde zawsze, szuter i żwir (utwardzone) od „głównie twarde", grunt od „głównie teren", piasek i trawa tylko na „teren"
-  const RUN_HARD = [1, 1, 1, 1.35, 1.9], RUN_S = [RUN_HARD, RUN_HARD, RUN_HARD, RUN_HARD, [1.15, 1.1, 1.15, 1.5, 2],
-    [0, 1.25, 1, 1, 1.1], [0, 1.5, 1.1, 1, 1.1], [0, 0, 0, 1, 1], [0, 0, 0, 0, 1.3], [0, 0, 0, 0, 1.05], RUN_HARD];
+  // mnożnik nawierzchni (z tagu albo przyjętej z klasy drogi) wg położenia suwaka, 0 = nie wolno; wiersze: nawierzchnia jw. (0 jak asfalt)
+  // rower: 0 tylko asfalt — szosa · 1 głównie asfalt — szosa / gravel · 2 mieszana — MTB rekreacyjnie · 3 głównie teren — MTB ·
+  //        4 teren — MTB, asfalt tylko jako dojazd
+  const B_HARD = [1, 1, 1.2, 2, 4];
+  const BIKE_S = [B_HARD, B_HARD, [1.05, 1.05, 1.2, 2, 4], [6, 1.6, 1.4, 2, 4], [10, 3, 2, 2.5, 4],
+    [0, 1.4, 1, 1, 1.2], [0, 0, 1.2, 1, 1.2], [0, 0, 1, 1, 1], [0, 0, 0, 2.5, 2], [0, 0, 0, 0, 1.3], [1.5, 1.5, 1.2, 1.3, 1.5]];
+  // bieg: 0 asfalt i chodniki — buty szosowe · 1 głównie twarde — szosowe + szuter · 2 mieszana — uniwersalne · 3 głównie teren — trailowe ·
+  //       4 teren — trailowe, asfalt tylko jako dojazd
+  const R_HARD = [1, 1, 1, 1.5, 3];
+  const RUN_S = [R_HARD, R_HARD, R_HARD, R_HARD, [1.1, 1.1, 1.1, 1.5, 3],
+    [0, 1.2, 1, 1, 1.2], [0, 1.5, 1.1, 1, 1.2], [0, 0, 1.2, 1, 1], [0, 0, 0, 1.5, 1.3], [0, 0, 0, 1.3, 1], R_HARD];
   // rodzaj dróg poniżej zera („główne"): krajowe / wojewódzkie / powiatowe tanieją do 1 (ekspresowe nie całkiem), reszta drożeje
   const towardMain = (f, cls, k) => !k ? f : cls >= 1 && cls <= 4 ? 1 + (f - 1) * (1 - (cls === 1 ? 0.8 : 1) * k) : f * (1 + 0.35 * k);
   const runFactor = (a, lvl, t, k) => {
@@ -114,8 +116,8 @@
     // nawierzchnia z tagu albo przyjęta z klasy drogi (chodnik, deptak, schody i droga rowerowa bez tagu — twarde jak asfalt)
     return f * RUN_S[surf || guessOf(a)][lvl];
   };
-  // szosa: hard = tylko asfalt (bez szutrów i gruntu, kostka i bruk bardzo drogie)
-  const roadFactor = (a, hard, t, k) => {
+  // szosa („tylko asfalt", „głównie asfalt"): klasa drogi jak dla szosy, nawierzchnia z BIKE_S
+  const roadFactor = (a, lvl, t, k) => {
     const cls = a & 31, surf = (a >> 5) & 15, bike = (a >> 15) & 7, smooth = (a >> 22) & 3,
       infra = (a >> 24) & 1, ms = (a >> 26) & 3;
     const okBike = bike === 1 || bike === 2;
@@ -141,25 +143,16 @@
     if (cls >= 1 && cls <= 3) { if (infra) f = 1 + (f - 1) * 0.5; else if (ms === 3) f += 0.25 * t; else if (ms === 1) f = 1 + (f - 1) * 0.6; }
     f = towardMain(f, cls, k);
     if (bike === 4) f *= 5; else if (bike === 5) f *= 1.8;
-    if (surf === 0) {
-      // brak tagu — nawierzchnia z klasy drogi (GUESS): „asfalt" tym mniej pewny, im niższa klasa; „grunt" jak grunt
-      const g = guessOf(a);
-      if (g === 1) s = cls <= 4 ? 1 : cls === 5 ? 1.15 : cls === 10 ? 1.3 : 1.25;
-      else if (g === 3) s = hard ? 6 : 1.6;
-      else if (hard) return 0;
-      else s = 5;
-    } else if (surf === 1) s = 1;
-    else if (surf === 2) s = 1.05;
-    else if (surf === 3) s = hard ? 6 : 1.6;
-    else if (surf === 4) s = hard ? 10 : 3;
-    else if (surf === 10) s = 1.5;
-    else if (hard) return 0;
-    else s = surf === 5 ? 2.5 : surf === 6 ? 4.5 : surf === 7 ? 5 : 0;
+    const g = surf || guessOf(a);
+    s = BIKE_S[g][lvl];
+    if (!s) return 0;
+    // asfalt przyjęty z klasy drogi (bez tagu): tym mniej pewny, im niższa klasa
+    if (!surf && g === 1) s *= cls <= 4 ? 1 : cls === 5 ? 1.15 : cls === 10 ? 1.3 : 1.25;
     if (smooth === 3) s *= 1.6; else if (smooth === 2) s *= 1.1;
     return f * s;
   };
-  // MTB: drogi leśne i polne, szutry, ścieżki; asfalt i kostka tylko jako łączniki (koszt ~2–3× wyższy)
-  const mtbFactor = (a, t, k) => {
+  // MTB („mieszana", „głównie teren", „teren"): drogi leśne i polne, szutry, ścieżki; główne drogi drogie, nawierzchnia z BIKE_S
+  const mtbFactor = (a, lvl, t, k) => {
     const cls = a & 31, surf = (a >> 5) & 15, bike = (a >> 15) & 7;
     const okBike = bike === 1 || bike === 2;
     // chodnik i deptak tylko z rowerem — poza gruntowym chodnikiem (ścieżka w lesie); droga konna wolno
@@ -179,7 +172,8 @@
       default: f = 1; // droga polna / leśna, ścieżka, droga rowerowa, droga konna
     }
     f = towardMain(f, cls, k);
-    s = SURF_MTB[surf || guessOf(a)];
+    if (lvl === 2 && (cls === 11 || cls === 15)) f *= 1.5; // rekreacyjnie: wąska ścieżka gorsza od szerokiej drogi leśnej
+    s = BIKE_S[surf || guessOf(a)][lvl];
     if (bike === 4) f *= 3; else if (bike === 5) f *= 1.3;
     return f * s;
   };
@@ -190,14 +184,7 @@
     let f;
     if (P.mode === 'run') f = runFactor(a, P.surf, t, k);
     else if (bike === 3 || cls === 14) return 0;
-    else if (BIKE_NO[P.surf] >> (((a >> 5) & 15) || guessOf(a)) & 1) return 0;
-    else if (P.surf <= 1) f = roadFactor(a, P.surf === 0, t, k);
-    else if (P.surf === 4) f = mtbFactor(a, t, k);
-    else {
-      // pośrodku: średnia geometryczna szosy (bez „tylko asfalt") i MTB; czego szosa nie bierze, a MTB tak — MTB z karą
-      const w = P.surf === 2 ? 0.5 : 0.78, fr = roadFactor(a, false, t, k), fm = mtbFactor(a, t, k);
-      f = !fm ? 0 : fr ? Math.pow(fr, 1 - w) * Math.pow(fm, w) : fm * (1 + 3 * (1 - w));
-    }
+    else f = P.surf <= 1 ? roadFactor(a, P.surf, t, k) : mtbFactor(a, P.surf, t, k);
     if (!f) return 0;
     if (P.mCls) f *= P.mCls[cls] || 1;
     if (P.mSurf) f *= P.mSurf[shownSurf(a) & 15] || 1; // jak w statystyce „jak jeżdżę" — nawierzchnia z tagu albo przyjęta z klasy
