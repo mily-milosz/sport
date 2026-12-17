@@ -1,6 +1,6 @@
 // Ironroad · Trasy — worker: trzyma graf dróg, dociąga dane z Overpass (z pamięcią podręczną w IndexedDB) i liczy trasy,
 // żeby mapa się nie zacinała. Protokół: { id, cmd, args } → { id, res } | { id, err } oraz po drodze { id, progress }.
-importScripts('idb.js', 'core.js');
+importScripts('idb.js' + self.location.search, 'core.js' + self.location.search); // ?v= z app.js: po zmianie strony nowe pliki
 (() => {
   'use strict';
   const G = TR.createGraph();
@@ -85,6 +85,7 @@ importScripts('idb.js', 'core.js');
     throw new Error('Serwery OpenStreetMap są teraz przeciążone i nie oddały mapy dróg (' + (last && last.message || 'sieć') + '). Spróbuj za chwilę — to, co już pobrane, zostaje w pamięci.');
   };
 
+  const bgTried = new Set();
   const loadTile = (layer, x, y, note) => {
     const key = `${layer}/${zOf(layer)}/${x}/${y}`;
     if (mem[layer].has(key)) return null;
@@ -100,16 +101,21 @@ importScripts('idb.js', 'core.js');
       const fromStatic = async () => save(Object.assign(has ? await fetchStatic(layer, x, y) : EMPTY(), { v: CV, t: Date.now(), src: 'static', built: idx.built }));
       const fromOverpass = async tries => save(Object.assign(await fetchOverpass(layer, TR.tileBox(x, y), note, tries), { v: CV, t: Date.now(), src: 'overpass' }));
       const fresh = c && (c.src === 'static' ? !idx || c.built === idx.built : Date.now() - c.t <= TTL);
-      if (!fresh) {
-        if (full) {
-          try { c = await fromStatic(); } catch (e) { if (!c) c = await fromOverpass(); }
-        } else {
-          // pas przy granicy gotowej mapy: Overpass ma całość, gotowy kafel tylko polską część — jest planem B;
-          // poza gotową mapą (gdy jest) też krótko, bez niej — cierpliwie
-          try { c = await fromOverpass(has || idx ? 3 : WAIT.length); } catch (e) {
-            if (!c) { if (has) c = await fromStatic(); else throw e; } // stare dane są lepsze niż żadne
+      if (full) {
+        if (!fresh) try { c = await fromStatic(); } catch (e) { if (!c) c = await fromOverpass(); }
+      } else if (has) {
+        // pas przy granicy gotowej mapy: gotowy kafel ma polską część — od razu; całość (z drogami za granicą)
+        // dociąga w tle Overpass, gdy akurat działa, i dokłada do grafu
+        if (!(fresh && c.src === 'overpass')) {
+          if (!(fresh && c.src === 'static')) try { c = await fromStatic(); } catch (e) { if (!c) c = await fromOverpass(3); }
+          if (!bgTried.has(key)) {
+            bgTried.add(key);
+            fromOverpass(1).then(o => { G.addCompact(o); }).catch(() => {});
           }
         }
+      } else if (!fresh) {
+        // poza gotową mapą: tylko Overpass (krótko, gdy gotowa mapa jest; cierpliwie, gdy jej nie ma)
+        try { c = await fromOverpass(idx ? 3 : WAIT.length); } catch (e) { if (!c) throw e; } // stare dane są lepsze niż żadne
       }
       G.addCompact(c);
       mem[layer].add(key);
@@ -201,14 +207,13 @@ importScripts('idb.js', 'core.js');
       if (soft && (!res || !res.length)) throw soft;
       return res;
     },
+    // zygzak; z q.target (m) — odstęp między ulicami dobrany tak, żeby całość miała zadaną długość
+    // (z dojazdem od startu i, przy q.home, powrotem do niego); za długi nawet przy rzadkim wężyku → kończy się wcześniej
     async zigzag(q, progress) {
       const pts = q.poly.concat(q.start ? [q.start] : []);
       await ensure(grow(boxOf(pts), 600), progress);
-      const z = G.zigzag(q);
-      if (!z.wps.length) return { wps: [], legs: [], lanes: 0, angle: z.angle };
-      const wps = (q.start ? [q.start] : []).concat(z.wps);
       G.setUsed(q.o.avoid);
-      return { wps, legs: G.routeMany(wps, q.o, true), lanes: z.lanes, angle: z.angle };
+      return G.zigzagTo(q, (done, total) => progress({ what: 'zig', done, total }));
     },
     async unridden(q, progress) {
       const tiles = TR.tilesFor(q.box);

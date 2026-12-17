@@ -12,7 +12,7 @@
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="../css/ironroad.css">
-<link rel="stylesheet" href="css/trasy.css">
+<link rel="stylesheet" href="css/trasy.css?v=2026-12-17f">
 <script src="../js/boot.js"></script>
 </head>
 <body class="tr-body">
@@ -23,6 +23,9 @@
     <div class="tr-layers" id="layers" role="group" aria-label="Podkład mapy">
       <button type="button" data-v="osm">Mapa</button><button type="button" data-v="cycle">Rowerowa</button><button type="button" data-v="sat">Satelita</button>
       <button type="button" id="locate" title="Moja lokalizacja" aria-label="Moja lokalizacja">◎</button>
+    </div>
+    <div class="tr-layers tr-over" id="overlays" role="group" aria-label="Warstwy na mapie">
+      <button type="button" id="o-heat" aria-pressed="false" title="Mapa cieplna Twoich śladów">Moje ślady</button><button type="button" id="o-unr" aria-pressed="false" title="Zielone: drogi, którymi jeszcze nie jechałeś (przy większym przybliżeniu)">Nowe drogi</button>
     </div>
     <div class="tr-tools" id="tools" role="group" aria-label="Edycja trasy">
       <button type="button" id="undo" title="Cofnij (Ctrl+Z)">↶<span> Cofnij</span></button>
@@ -85,6 +88,10 @@
 
       <section class="tr-tab" data-tab="zig">
         <p class="tr-hint">Zaznacz obszar: klikaj jego narożniki i zamknij, klikając pierwszy. Trasa przejdzie wężykiem po równoległych ulicach — tam i z powrotem sąsiednią.</p>
+        <div class="tr-pair">
+          <label class="tr-field"><span>Dystans</span><input class="tr-in" type="number" id="z-km" min="1" max="300" step="0.5" inputmode="decimal" placeholder="cały obszar"><span>km</span></label>
+          <label class="tr-check"><input type="checkbox" id="z-home"><span>Wróć do startu</span></label>
+        </div>
         <label class="tr-range"><span>Odstęp między ulicami: <b id="z-gap-t"></b></span><input type="range" id="z-gap" min="50" max="1000" step="25"></label>
         <label class="tr-range"><span>Kierunek ulic: <b id="z-ang-t"></b></span><input type="range" id="z-ang" min="-5" max="175" step="5"></label>
         <div class="tr-row"><button class="tr-btn tr-primary" id="z-go" type="button">Ułóż zygzak</button><button class="tr-btn" id="z-clear" type="button">Zaznacz od nowa</button></div>
@@ -149,10 +156,10 @@
 </div>
 
 <script src="vendor/leaflet/leaflet.js"></script>
-<script src="js/idb.js"></script>
-<script src="js/core.js"></script>
-<script src="js/hist.js"></script>
-<script src="js/elev.js"></script>
-<script src="js/app.js"></script>
+<script src="js/idb.js?v=2026-12-17f"></script>
+<script src="js/core.js?v=2026-12-17f"></script>
+<script src="js/hist.js?v=2026-12-17f"></script>
+<script src="js/elev.js?v=2026-12-17f"></script>
+<script src="js/app.js?v=2026-12-17f"></script>
 </body>
 </html>

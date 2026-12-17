@@ -109,6 +109,16 @@ t('zygzak: wężyk po równoległych ulicach', () => {
   assert(legs.every(l => l.ok));
   const total = legs.reduce((s, l) => s + l.dist, 0);
   assert(total > z.lanes * 900 && total < z.lanes * 1500, 'długość wężyka: ' + total);
+  // zadany dystans: przycięty wężyk (z powrotem do startu) ma tę długość
+  G.setUsed([]);
+  const st = [C.at(13, 3).lat, C.at(13, 3).lon];
+  for (const T of [2500, 4000]) {
+    const r = G.zigzagTo({ poly, gap: 150, angle: 90, start: st, home: true, target: T, o: { rep: 3 } });
+    near(r.total, T, T * 0.04, 'zygzak na ' + T + ' m');
+    assert(r.legs.every(l => l.ok)); const e = r.wps[r.wps.length - 1]; assert(e[0] === st[0] && e[1] === st[1], 'kończy na starcie');
+  }
+  const big = G.zigzagTo({ poly, gap: 150, angle: 90, start: st, home: true, target: 60000, o: { rep: 3 } });
+  assert(big.short && big.dense, 'za mały obszar: gęściej i komunikat');
   const auto = G.zigzag({ poly, gap: 80 });
   assert(auto.lanes >= 5, 'auto: ' + auto.lanes + ' pasów, kierunek ' + auto.angle.toFixed(0));
 });
