@@ -57,7 +57,7 @@
 
   // ── worker ──
   // wersja plików: zmieniaj przy każdej zmianie silnika, żeby przeglądarka nie trzymała starych (GitHub Pages: 10 min)
-  const VER = '2026-12-17m';
+  const VER = '2026-12-17n';
   const worker = new Worker('js/worker.js?v=' + VER);
   const pend = new Map();
   let rpc = 0;
@@ -142,7 +142,8 @@
   const lineGroup = L.layerGroup().addTo(map), markGroup = L.layerGroup().addTo(map);
   let cursor = null;
 
-  const SURF_COL = ['#aab2bf', '#3d4654', '#7d8794', '#d29a1a', '#d64545', '#b78952', '#9a6a36', '#77502c', '#e0bd4f', '#58a85c', '#8a6f4d'];
+  // barwy nawierzchni: różne odcienie, nie same szarości (asfalt grafitowy, beton niebieski, „utwardzona" fioletowa, nieznana szara w kropki)
+  const SURF_COL = ['#a3abb8', '#2f3a4a', '#2f7fd1', '#d29a1a', '#d64545', '#b78952', '#9a6a36', '#6b4423', '#e0bd4f', '#58a85c', '#8a6f4d', '#9b59d0'];
   const lineColor = (s, free) => {
     if (free) return '#8a94a6';
     if (prefs.color === 'surf') return SURF_COL[s & 15];
@@ -229,11 +230,12 @@
       if (!leg.ok) { L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { color: '#d64545', weight: 3, dashArray: '6 7', interactive: false }).addTo(lineGroup); return; }
       const ll = legLatLngs(leg);
       L.polyline(ll, { color: '#fff', weight: 8, opacity: 0.9, interactive: false }).addTo(lineGroup);
-      // kolejne kawałki tej samej barwy jako jedna linia
-      let from = 0, col = lineColor(leg.surf[0], leg.free);
+      // kolejne kawałki tego samego wyglądu jako jedna linia; przy barwie nawierzchni: nieznana w kropki, przyjęta z klasy drogi jaśniej
+      const look = v => { const surf = prefs.color === 'surf' && !leg.free; return lineColor(v, leg.free) + '|' + (leg.free ? '7 7' : surf && !(v & 15) ? '1 8' : '') + '|' + (surf && v & 16 ? 0.6 : 0.95); };
+      let from = 0, cur = look(leg.surf[0]);
       for (let s = 1; s <= leg.surf.length; s++) {
-        const c = s < leg.surf.length ? lineColor(leg.surf[s], leg.free) : null;
-        if (c !== col) { L.polyline(ll.slice(from, s + 1), { color: col, weight: 4.5, opacity: 0.95, interactive: false, dashArray: leg.free ? '7 7' : null }).addTo(lineGroup); from = s; col = c; }
+        const c = s < leg.surf.length ? look(leg.surf[s]) : null;
+        if (c !== cur) { const [color, dash, op] = cur.split('|'); L.polyline(ll.slice(from, s + 1), { color, weight: 4.5, opacity: +op, interactive: false, dashArray: dash || null, lineCap: dash === '1 8' ? 'round' : undefined }).addTo(lineGroup); from = s; cur = c; }
       }
       L.polyline(ll, { color: '#000', weight: 18, opacity: 0, className: 'tr-hit' }).addTo(lineGroup)
         .on('mousedown', e => dragLine(i, e))

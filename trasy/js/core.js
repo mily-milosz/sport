@@ -16,8 +16,9 @@
   const CLS_PL = ['autostrada', 'ekspresowa / krajowa', 'krajowa / główna', 'wojewódzka', 'powiatowa', 'gminna', 'osiedlowa', 'strefa zamieszkania', 'dojazdowa', 'droga polna / leśna', 'droga rowerowa', 'ścieżka', 'chodnik', 'deptak', 'schody', 'droga konna', 'inna'];
   const CLS_OF = { motorway: 0, motorway_link: 0, trunk: 1, trunk_link: 1, primary: 2, primary_link: 2, secondary: 3, secondary_link: 3, tertiary: 4, tertiary_link: 4,
     unclassified: 5, residential: 6, living_street: 7, service: 8, busway: 8, track: 9, cycleway: 10, path: 11, footway: 12, pedestrian: 13, steps: 14, bridleway: 15, road: 16 };
-  // 0 nieznana · 1 asfalt · 2 beton / utwardzona · 3 kostka · 4 bruk / płyty · 5 szuter ubity · 6 żwir · 7 grunt · 8 piasek · 9 trawa · 10 drewno / metal
-  const SURF_PL = ['nieznana', 'asfalt', 'beton', 'kostka', 'bruk / płyty', 'szuter', 'żwir', 'grunt', 'piasek', 'trawa', 'drewno / metal'];
+  // 0 nieznana · 1 asfalt · 2 beton · 3 kostka · 4 bruk / płyty · 5 szuter ubity · 6 żwir · 7 grunt · 8 piasek · 9 trawa · 10 drewno / metal
+  // 11 utwardzona — tylko pokazywana: droga polna / leśna grade1 bez tagu nawierzchni (asfalt, beton albo tłuczeń)
+  const SURF_PL = ['nieznana', 'asfalt', 'beton', 'kostka', 'bruk / płyty', 'szuter', 'żwir', 'grunt', 'piasek', 'trawa', 'drewno / metal', 'utwardzona'];
   const SURF_OF = { asphalt: 1, chipseal: 1, concrete: 2, paved: 2, tartan: 2, rubber: 2, paving_stones: 3, 'paving_stones:lanes': 3, bricks: 3, brick: 3,
     sett: 4, cobblestone: 4, unhewn_cobblestone: 4, 'cobblestone:flattened': 4, 'concrete:plates': 4, 'concrete:lanes': 4, grass_paver: 4,
     compacted: 5, fine_gravel: 5, gravel: 6, pebblestone: 6, rock: 6, unpaved: 7, ground: 7, dirt: 7, earth: 7, mud: 7, sand: 8, grass: 9, wood: 10, metal: 10, metal_grid: 10 };
@@ -103,7 +104,7 @@
     if (foot === 4) f *= 2;
     let s;
     if (surf >= 5 && surf <= 9) s = (surf === 8 ? RUN_SAND : surf === 9 ? RUN_GRASS : RUN_SOFT)[lvl];
-    else if (!surf && ((cls === 9 && tt !== 1) || cls === 11 || cls === 15)) s = RUN_UNP[lvl]; // polna / ścieżka bez tagu: zwykle ziemna
+    else if (!surf && ((cls === 9 && (tt !== 1 || lvl === 0)) || cls === 11 || cls === 15)) s = RUN_UNP[lvl]; // polna / ścieżka bez tagu: zwykle ziemna (przy „asfalt i chodniki" także „utwardzona")
     else s = surf === 4 ? RUN_COBBLE[lvl] : RUN_PAVED[lvl];
     return f * s;
   };
@@ -141,7 +142,9 @@
       else if (cls === 6 || cls === 7) s = 1.25;
       else if (cls === 8) s = 1.5;
       else if (cls === 10 || cls === 16) s = 1.3;
-      else if (cls === 9) s = tt === 1 ? 1.6 : hard ? 0 : tt === 2 ? 3 : tt === 0 ? 4 : 0;
+      // droga polna / leśna bez tagu nawierzchni — nawet „utwardzona" (grade1) to w lesie zwykle tłuczeń, nie asfalt
+      else if (cls === 9) s = hard ? 0 : tt === 1 ? 1.6 : tt === 2 ? 3 : tt === 0 ? 4 : 0;
+      else if (hard && (cls === 11 || cls === 15)) return 0; // ścieżka bez tagu: zwykle ziemna
       else s = hard ? 3 : 2;
     } else if (surf === 1) s = 1;
     else if (surf === 2) s = 1.05;
@@ -214,7 +217,7 @@
     const cls = a & 31, surf = (a >> 5) & 15, tt = (a >> 9) & 7;
     if (surf) return surf;
     if (cls <= 4) return 1 | 16;
-    if (cls === 9) return tt === 1 ? (2 | 16) : tt === 2 ? (5 | 16) : tt >= 3 ? (7 | 16) : 0;
+    if (cls === 9) return tt === 1 ? (11 | 16) : tt === 2 ? (5 | 16) : tt >= 3 ? (7 | 16) : 0;
     return 0;
   };
 
@@ -756,7 +759,7 @@
       const ck = e => Math.floor((nLat[eA[e]] + 90) / 0.01) * GK + Math.floor((nLon[eA[e]] + 180) / 0.015);
       const usable = e => { const a = wAttr[eW[e]], c = a & 31; if (c === 0 || (a >>> 30) & 1) return false; return grp ? ((a >> 18) & 7) !== 3 : ((a >> 15) & 7) !== 3 && c !== 14 && !((c === 12 || c === 13) && !(((a >> 15) & 7) === 1 || ((a >> 15) & 7) === 2)); };
       for (let e = 0; e < nE; e++) if (eRid[e] & bit) near.add(ck(e));
-      const rc = new Float64Array(17), ac = new Float64Array(17), rs = new Float64Array(11), as = new Float64Array(11);
+      const rc = new Float64Array(17), ac = new Float64Array(17), rs = new Float64Array(12), as = new Float64Array(12);
       let rt = 0, at = 0;
       for (let e = 0; e < nE; e++) {
         if (!usable(e) || !near.has(ck(e))) continue;
