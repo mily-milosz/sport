@@ -50,7 +50,14 @@ t('nawierzchnia bez tagu wg klasy: autostrada … strefa zamieszkania i drogi ro
     assert.strictEqual(run0(TR.pack(tags)), 0, 'bieg „asfalt i chodniki": ' + JSON.stringify(tags));
   const surfOnly = tags => run0(TR.pack(tags)) / run0(TR.pack(Object.assign({ surface: 'asphalt' }, tags)));
   for (const hw of ['footway', 'pedestrian', 'cycleway']) assert.strictEqual(surfOnly({ highway: hw }), 1, hw + ' bez tagu jak asfalt');
-  assert(TR.baseFactor(TR.pack({ highway: 'path' }), { mode: 'run', surf: 1, traffic: 0.5 }) > 0, 'bieg „głównie twarde": ścieżka wolno');
+  // bieg: szuter i żwir od „głównie twarde", grunt (z tagu i z klasy), piasek, trawa tylko na „teren"
+  const runL = (tags, lvl) => TR.baseFactor(TR.pack(tags), { mode: 'run', surf: lvl, traffic: 0.5 });
+  for (const sf of ['compacted', 'gravel']) assert(runL({ highway: 'track', surface: sf }, 0) === 0 && runL({ highway: 'track', surface: sf }, 1) > 0, sf + ' od „głównie twarde"');
+  for (const tags of [{ highway: 'track' }, { highway: 'path' }, { highway: 'track', surface: 'ground' }, { highway: 'path', surface: 'sand' }, { highway: 'track', surface: 'grass' }]) {
+    for (let l = 0; l < 4; l++) assert.strictEqual(runL(tags, l), 0, JSON.stringify(tags) + ' poziom ' + l);
+    assert(runL(tags, 4) > 0, JSON.stringify(tags) + ' na „teren"');
+  }
+  assert(runL({ highway: 'track', surface: 'compacted' }, 3) < runL({ highway: 'unclassified', surface: 'asphalt' }, 3), '„głównie teren": szuter przed asfaltem');
   // chodnik bez tagu — dla biegu twardy, nie ziemny
   assert.strictEqual(run0(TR.pack({ highway: 'footway' })), run0(TR.pack({ highway: 'footway', surface: 'paving_stones' })), 'chodnik bez tagu jak kostka');
 });
@@ -66,7 +73,7 @@ t('dojazdowa bez tagu: w mieście asfalt, poza miastem grunt', () => {
   way({ highway: 'service' }, [g[5][5], s1, s2]);
   const fl = la0 + 0.05, r1 = node(fl, lo0), r2 = node(fl, lo0 + 3 * dLo), v1 = node(fl + 1.5 * dLa, lo0 + 3 * dLo);
   way({ highway: 'residential' }, [r1, r2]); way({ highway: 'service' }, [r2, v1]);
-  const G = TR.createGraph(); G.setProfile({ mode: 'run', surf: 2, traffic: 0.5 }); G.addCompact(TR.parseOverpass({ elements: el }));
+  const G = TR.createGraph(); G.setProfile({ mode: 'run', surf: 4, traffic: 0.5 }); G.addCompact(TR.parseOverpass({ elements: el }));
   const at = (lat, lon) => { const w = G.wayInfo(G.snap(lat, lon, -1).e); assert.strictEqual(w.cls, 8, 'dojazdowa'); return w.surf; };
   assert.strictEqual(at(la0 + 5.5 * dLa, lo0 + 5.5 * dLo), 1 | 16, 'w mieście: asfalt');
   assert.strictEqual(at(fl + 0.8 * dLa, lo0 + 3 * dLo), 7 | 16, 'poza miastem: grunt');
@@ -156,7 +163,7 @@ t('suwak nawierzchni: rower od asfaltu do terenu, bieg od twardych do ścieżek'
   for (let s = 1; s < 4; s++) {
     assert(bf(asf, 'bike', s + 1) > bf(asf, 'bike', s), 'asfalt drożeje: ' + s);
     assert(bf(polna, 'bike', s + 1) < bf(polna, 'bike', s), 'polna tanieje: ' + s);
-    assert(bf(grunt, 'run', s + 1) <= bf(grunt, 'run', s) && bf(asf, 'run', s + 1) >= bf(asf, 'run', s), 'bieg: ' + s);
+    assert((!bf(grunt, 'run', s) || bf(grunt, 'run', s + 1) <= bf(grunt, 'run', s)) && bf(asf, 'run', s + 1) >= bf(asf, 'run', s), 'bieg: ' + s);
   }
   assert(bf(grunt, 'bike', 4) < bf(asf, 'bike', 4) && bf(grunt, 'run', 4) < bf(asf, 'run', 4), 'teren: grunt tańszy od asfaltu');
   assert(bf(TR.pack({ highway: 'bridleway' }), 'bike', 1) === 0 && bf(TR.pack({ highway: 'bridleway' }), 'bike', 2) > 0, 'droga konna dopiero od środka');
