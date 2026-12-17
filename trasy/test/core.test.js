@@ -48,6 +48,23 @@ t('nawierzchnia bez tagu wg klasy: autostrada … strefa zamieszkania i drogi ro
   assert.strictEqual(run0(TR.pack({ highway: 'footway' })), run0(TR.pack({ highway: 'footway', surface: 'paving_stones' })), 'chodnik bez tagu jak kostka');
 });
 
+t('dojazdowa bez tagu: w mieście asfalt, poza miastem grunt', () => {
+  // gęsta siatka osiedlowych (11×11 ulic co 100 m) z dojazdową w środku, a 5 km dalej samotna dojazdowa przy jednej ulicy
+  let id = 1; const el = [], node = (lat, lon) => { el.push({ type: 'node', id, lat, lon }); return id++; };
+  const way = (tags, ids) => el.push({ type: 'way', id: id++, nodes: ids, tags });
+  const la0 = 51.25, lo0 = 15.55, dLa = 100 / 111320, dLo = 100 / (111320 * Math.cos(la0 * Math.PI / 180));
+  const g = []; for (let i = 0; i <= 10; i++) { g.push([]); for (let j = 0; j <= 10; j++) g[i].push(node(la0 + i * dLa, lo0 + j * dLo)); }
+  for (let i = 0; i <= 10; i++) { way({ highway: 'residential' }, g[i]); way({ highway: 'residential' }, g.map(r => r[i])); }
+  const s1 = node(la0 + 5.5 * dLa, lo0 + 5 * dLo), s2 = node(la0 + 5.5 * dLa, lo0 + 6 * dLo);
+  way({ highway: 'service' }, [g[5][5], s1, s2]);
+  const fl = la0 + 0.05, r1 = node(fl, lo0), r2 = node(fl, lo0 + 3 * dLo), v1 = node(fl + 1.5 * dLa, lo0 + 3 * dLo);
+  way({ highway: 'residential' }, [r1, r2]); way({ highway: 'service' }, [r2, v1]);
+  const G = TR.createGraph(); G.setProfile({ mode: 'run', surf: 0, traffic: 0.5 }); G.addCompact(TR.parseOverpass({ elements: el }));
+  const at = (lat, lon) => { const w = G.wayInfo(G.snap(lat, lon, -1).e); assert.strictEqual(w.cls, 8, 'dojazdowa'); return w.surf; };
+  assert.strictEqual(at(la0 + 5.5 * dLa, lo0 + 5.5 * dLo), 1 | 16, 'w mieście: asfalt');
+  assert.strictEqual(at(fl + 0.8 * dLa, lo0 + 3 * dLo), 7 | 16, 'poza miastem: grunt');
+});
+
 t('trasa po siatce: długość manhattańska, punkty na krawędziach', () => {
   const G = mk(road);
   const r = G.route(C.at(0, 0), C.at(3, 4), {});
