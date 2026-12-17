@@ -82,9 +82,10 @@
   // nawierzchnia (tag surface): 0 nieznana · 1 asfalt · 2 beton · 3 kostka · 4 bruk · 5 szuter ubity · 6 żwir · 7 grunt · 8 piasek · 9 trawa · 10 drewno
   // MTB — wg nawierzchni (bez tagu — przyjętej z klasy drogi, GUESS)
   const SURF_MTB = [1.2, 2.1, 1.9, 2.3, 2.4, 1, 1, 1, 2.2, 1.15, 1.3];
-  // bieg, wg położenia suwaka nawierzchni (0 twarde … 4 teren)
-  const RUN_SOFT = [2.5, 1.6, 1, 1, 1], RUN_SAND = [4, 2.5, 1.6, 1.4, 1.3], RUN_GRASS = [2.5, 1.6, 1.2, 1, 1],
-    RUN_UNP = [1.6, 1.25, 1, 1, 1], RUN_PAVED = [1, 1, 1, 1.35, 1.9], RUN_COBBLE = [1.15, 1.1, 1.15, 1.5, 2];
+  // bieg: mnożnik nawierzchni wg położenia suwaka (0 asfalt i chodniki · 1 głównie twarde · 2 mieszana · 3 głównie teren · 4 teren), 0 = nie wolno;
+  // twarde zawsze, szuter i żwir (utwardzone) od „głównie twarde", grunt, piasek i trawa tylko na „teren"
+  const RUN_HARD = [1, 1, 1, 1.35, 1.9], RUN_S = [RUN_HARD, RUN_HARD, RUN_HARD, RUN_HARD, [1.15, 1.1, 1.15, 1.5, 2],
+    [0, 1.25, 1, 1, 1.1], [0, 1.5, 1.1, 1, 1.1], [0, 0, 0, 0, 1], [0, 0, 0, 0, 1.3], [0, 0, 0, 0, 1.05], RUN_HARD];
   // rodzaj dróg poniżej zera („główne"): krajowe / wojewódzkie / powiatowe tanieją do 1 (ekspresowe nie całkiem), reszta drożeje
   const towardMain = (f, cls, k) => !k ? f : cls >= 1 && cls <= 4 ? 1 + (f - 1) * (1 - (cls === 1 ? 0.8 : 1) * k) : f * (1 + 0.35 * k);
   const runFactor = (a, lvl, t, k) => {
@@ -107,14 +108,8 @@
     }
     f = towardMain(f, cls, k);
     if (foot === 4) f *= 2;
-    // „asfalt i chodniki": jak rower na „tylko asfalt" — bez szutru, żwiru, gruntu, piasku, trawy (z tagu albo przyjętych z klasy drogi);
-    // chodnik, deptak, schody i droga rowerowa bez tagu liczą się jak asfalt
-    if (lvl === 0 && ((surf >= 5 && surf <= 9) || (!surf && guessOf(a) === 7))) return 0;
-    let s;
-    if (surf >= 5 && surf <= 9) s = (surf === 8 ? RUN_SAND : surf === 9 ? RUN_GRASS : RUN_SOFT)[lvl];
-    else if (!surf && guessOf(a) === 7) s = RUN_UNP[lvl]; // bez tagu, a klasa mówi „grunt" (dojazdowa, polna, ścieżka…): zwykle ziemna
-    else s = surf === 4 ? RUN_COBBLE[lvl] : RUN_PAVED[lvl];
-    return f * s;
+    // nawierzchnia z tagu albo przyjęta z klasy drogi (chodnik, deptak, schody i droga rowerowa bez tagu — twarde jak asfalt)
+    return f * RUN_S[surf || guessOf(a)][lvl];
   };
   // szosa: hard = tylko asfalt (bez szutrów i gruntu, kostka i bruk bardzo drogie)
   const roadFactor = (a, hard, t, k) => {
