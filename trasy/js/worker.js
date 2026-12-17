@@ -200,12 +200,7 @@ importScripts('idb.js' + self.location.search, 'core.js' + self.location.search)
       try {
         const r = await fetchT(ELE_URL(z, x, y), 20000);
         if (!r.ok) throw new Error('HTTP ' + r.status);
-        const bmp = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-        const c = new OffscreenCanvas(256, 256), ctx = c.getContext('2d', { willReadFrequently: true });
-        ctx.drawImage(bmp, 0, 0);
-        const d = ctx.getImageData(0, 0, 256, 256).data, h = new Float32Array(65536);
-        for (let i = 0; i < 65536; i++) h[i] = d[4 * i] * 256 + d[4 * i + 1] + d[4 * i + 2] / 256 - 32768;
-        return h;
+        return await TR.decodeTerrarium(await r.arrayBuffer()); // bez canvasa: ochrona przed odciskiem palca (Brave) psuje piksele
       } catch (e) { if (t) return null; }
     }
     return null;

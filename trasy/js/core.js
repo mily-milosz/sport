@@ -893,6 +893,40 @@
     return { ids, lat, lon, wid, wattr, wstart, wrefs };
   };
 
-  const TR = { dist, move, CLS, CLS_PL, SURF_PL, pack, baseFactor, shownSurf, parseOverpass, createGraph, vkey, TZ, tileBox, tilesFor, tileX, tileY, overpassQuery, layerOf, MZ, isMain, thinCompact, encodeCompact, decodeCompact, MPD, RAD };
+  // ── kafel wysokości Terrarium (PNG 256×256, RGB) → wysokości w m: R·256 + G + B/256 − 32768 ──
+  // Dekoduję PNG sam, bez canvasa: przeglądarki z ochroną przed odciskiem palca (np. Brave) celowo zmieniają
+  // piksele odczytane z canvasa o ±1, a ±1 w kanale R to ±256 m — pojedyncze „piki" na profilu.
+  const decodeTerrarium = async bytes => {
+    const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
+    if (dv.getUint32(0) !== 0x89504e47) throw new Error('to nie PNG');
+    let w = 0, hgt = 0, depth = 0, type = 0, inter = 0;
+    const idat = [];
+    for (let i = 8; i + 8 <= u.length;) {
+      const len = dv.getUint32(i), t = String.fromCharCode(u[i + 4], u[i + 5], u[i + 6], u[i + 7]);
+      if (t === 'IHDR') { w = dv.getUint32(i + 8); hgt = dv.getUint32(i + 12); depth = u[i + 16]; type = u[i + 17]; inter = u[i + 20]; }
+      else if (t === 'IDAT') idat.push(u.subarray(i + 8, i + 8 + len));
+      else if (t === 'IEND') break;
+      i += 12 + len;
+    }
+    if (depth !== 8 || (type !== 2 && type !== 6) || inter) throw new Error('nieobsługiwany PNG');
+    const raw = new Uint8Array(await new Response(new Blob(idat).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+    const bpp = type === 6 ? 4 : 3, stride = w * bpp, px = new Uint8Array(stride * hgt);
+    if (raw.length < (stride + 1) * hgt) throw new Error('ucięty PNG');
+    for (let y = 0; y < hgt; y++) {
+      const f = raw[y * (stride + 1)], src = y * (stride + 1) + 1, o = y * stride;
+      for (let x = 0; x < stride; x++) {
+        const a = x >= bpp ? px[o + x - bpp] : 0, b = y ? px[o - stride + x] : 0, c = x >= bpp && y ? px[o - stride + x - bpp] : 0;
+        let v = raw[src + x];
+        if (f === 1) v += a; else if (f === 2) v += b; else if (f === 3) v += (a + b) >> 1;
+        else if (f === 4) { const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c); v += pa <= pb && pa <= pc ? a : pb <= pc ? b : c; }
+        px[o + x] = v;
+      }
+    }
+    const out = new Float32Array(w * hgt);
+    for (let i = 0; i < w * hgt; i++) out[i] = px[i * bpp] * 256 + px[i * bpp + 1] + px[i * bpp + 2] / 256 - 32768;
+    return out;
+  };
+
+  const TR = { dist, move, decodeTerrarium, CLS, CLS_PL, SURF_PL, pack, baseFactor, shownSurf, parseOverpass, createGraph, vkey, TZ, tileBox, tilesFor, tileX, tileY, overpassQuery, layerOf, MZ, isMain, thinCompact, encodeCompact, decodeCompact, MPD, RAD };
   if (typeof module !== 'undefined' && module.exports) module.exports = TR; else root.TR = TR;
 })(typeof self !== 'undefined' ? self : this);
