@@ -90,6 +90,9 @@ gotowa mapa dróg z gałęzi `osm-data` tego repozytorium (przez raw.githubuserc
 gotowej mapy), kafle wysokości Terrarium (AWS Open Data), wyszukiwarka Photon, Intervals.icu. Ślady, trasy i ustawienia
 zostają w przeglądarce; drogi — w IndexedDB.
 
+**Wersja plików.** Po zmianie czegokolwiek w `trasy/` podbij `VER` w `trasy/js/app.js` i `?v=` w `trasy/index.html` —
+GitHub Pages pozwala przeglądarce trzymać pliki 10 minut, a stary silnik z nową stroną potrafi się zaciąć.
+
 **Mapa dróg.** Publiczne serwery Overpass bywają przeciążone, więc sieć dróg jest budowana z góry: workflow
 `.github/workflows/trasy-osm.yml` raz w miesiącu pobiera wycinek OSM z download.geofabrik.de (domyślnie cała Polska),
 skrypt `trasy/tools/build-tiles.js` tnie go na kafle (~12 × 12 km, zwarty format binarny + gzip) i workflow publikuje

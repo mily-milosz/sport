@@ -40,7 +40,9 @@
   };
 
   // ── worker ──
-  const worker = new Worker('js/worker.js');
+  // wersja plików: zmieniaj przy każdej zmianie silnika, żeby przeglądarka nie trzymała starych (GitHub Pages: 10 min)
+  const VER = '2026-12-17b';
+  const worker = new Worker('js/worker.js?v=' + VER);
   const pend = new Map();
   let rpc = 0;
   worker.onmessage = e => {
