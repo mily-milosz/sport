@@ -89,8 +89,9 @@
     [0, 1.4, 1, 1, 1.2], [0, 0, 1.2, 1, 1.2], [0, 0, 1, 1, 1], [0, 0, 0, 2.5, 2], [0, 0, 0, 0, 1.3], [1.5, 1.5, 1.2, 1.3, 1.5]];
   // bieg: 0 asfalt i chodniki — buty szosowe · 1 głównie twarde — szosowe + szuter · 2 mieszana — uniwersalne · 3 głównie teren — trailowe ·
   //       4 teren — trailowe, asfalt tylko jako dojazd
-  const R_HARD = [1, 1, 1, 1.5, 3];
-  const RUN_S = [R_HARD, R_HARD, R_HARD, R_HARD, [1.1, 1.1, 1.1, 1.5, 3],
+  //       (asfalt w terenie ×2 jak w rowerze — przy ×3 trasa robiła worki, byle ominąć krótki asfalt)
+  const R_HARD = [1, 1, 1, 1.5, 2];
+  const RUN_S = [R_HARD, R_HARD, R_HARD, R_HARD, [1.1, 1.1, 1.1, 1.5, 2.2],
     [0, 1.2, 1, 1, 1.2], [0, 1.5, 1.1, 1, 1.2], [0, 0, 1.2, 1, 1], [0, 0, 0, 1.5, 1.3], [0, 0, 0, 1.3, 1], R_HARD];
   // rodzaj dróg poniżej zera („główne"): krajowe / wojewódzkie / powiatowe tanieją do 1 (ekspresowe nie całkiem), reszta drożeje
   const towardMain = (f, cls, k) => !k ? f : cls >= 1 && cls <= 4 ? 1 + (f - 1) * (1 - (cls === 1 ? 0.8 : 1) * k) : f * (1 + 0.35 * k);
