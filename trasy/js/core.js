@@ -257,6 +257,9 @@
   // siatki: ślady (≈22 m) i wyszukiwanie krawędzi (≈430 m)
   const VLAT = 0.0002, VLON = 0.0003, VK = 4194304;
   const GLAT = 0.004, GLON = 0.006, GK = 65536;
+  // kara za ostry skręt w inną drogę (metry dobrej drogi) i od jakiego kąta skręt jest ostry (cos 55°)
+  let TURN_M = 100;
+  const TURN_COS = Math.cos(55 * Math.PI / 180);
   const vkey = (lat, lon) => Math.floor((lat + 90) / VLAT) * VK + Math.floor((lon + 180) / VLON);
 
   const createGraph = () => {
@@ -497,11 +500,15 @@
     const setUsed = lists => { used.fill(0); for (const l of lists || []) for (let i = 0; i < l.length; i++) if (l[i] < nE && used[l[i]] < 250) used[l[i]]++; };
     const addUsed = l => { for (let i = 0; i < l.length; i++) if (used[l[i]] < 250) used[l[i]]++; };
 
-    // A* między dwoma punktami na krawędziach. o = { nov: −1…1 (znane ↔ nowe), grp: 0 rower | 1 pieszo, rep: kara za powtórkę (0 = brak) }
+    // A* między dwoma punktami na krawędziach. o = { nov: −1…1 (znane ↔ nowe), grp: 0 rower | 1 pieszo, rep: kara za powtórkę (0 = brak),
+    //   turn: kara za ostry skręt w inną drogę, w metrach dobrej drogi (domyślnie TURN_M) }
+    // Kara za skręt: zjazd z drogi w boczną uliczkę i powrót na nią to cztery skręty, więc krótkie „worki" (byle ominąć kawałek
+    // głównej, kostki czy znanej drogi) przestają się opłacać, a dłuższe objazdy zostają. Skręt = zmiana drogi pod kątem > 55°.
+    // (A* po węzłach z poprzednią krawędzią — przybliżenie, ale wystarcza)
     const route = (A, B, o) => {
       prep();
       o = o || {};
-      const grp = o.grp || 0, bit = 1 << grp, nov = o.nov || 0, rep = o.rep || 0;
+      const grp = o.grp || 0, bit = 1 << grp, nov = o.nov || 0, rep = o.rep || 0, turn = o.turn != null ? o.turn : TURN_M;
       const mRid = nov > 0 ? 1 + 2.5 * nov : 1, mNew = nov < 0 ? 1 - 1.5 * nov : 1;
       const sa = A.e !== undefined ? A : snap(A.lat, A.lon, -1);
       if (!sa) return { ok: false, why: 'start' };
@@ -526,7 +533,10 @@
         if (closed[u] === stamp) continue;
         closed[u] = stamp;
         if (++pops > limit) break;
-        const gu = g[u];
+        const gu = g[u], pa = prev[u], pw = pa >= 0 ? eW[pa >> 1] : -1;
+        // kierunek dojazdu do u (z poprzedniego węzła), do liczenia kąta skrętu
+        let ix = 0, iy = 0, il = 0, cu = 1;
+        if (turn && pa >= 0) { const p = pa & 1 ? eB[pa >> 1] : eA[pa >> 1]; cu = Math.cos(nLat[u] * RAD); iy = nLat[u] - nLat[p]; ix = (nLon[u] - nLon[p]) * cu; il = Math.hypot(ix, iy); }
         if (u === c && gu + tailC < best) { best = gu + tailC; bestEnd = c; }
         if (u === d && gu + tailD < best) { best = gu + tailD; bestEnd = d; }
         for (let i = adjOff[u], end = adjOff[u + 1]; i < end; i++) {
@@ -534,7 +544,9 @@
           if (!f) continue;
           const v = dir ? eA[e] : eB[e];
           if (closed[v] === stamp) continue;
-          const ng = gu + eLen[e] * f * eT[e] * (eRid[e] & bit ? mRid : mNew) * (1 + rep * used[e]);
+          let tc = 0;
+          if (il && w !== pw) { const oy = nLat[v] - nLat[u], ox = (nLon[v] - nLon[u]) * cu, ol = Math.hypot(ox, oy); if (ol && (ix * ox + iy * oy) / (il * ol) < TURN_COS) tc = turn * minF; }
+          const ng = gu + tc + eLen[e] * f * eT[e] * (eRid[e] & bit ? mRid : mNew) * (1 + rep * used[e]);
           if (seen[v] !== stamp || ng < g[v]) { g[v] = ng; seen[v] = stamp; prev[v] = ad; heap.push(ng + dist(nLat[v], nLon[v], gLat, gLon) * minF, v); }
         }
       }
@@ -662,6 +674,39 @@
       }
     };
 
+    // Zawrotki w środku odcinka (trasa wjeżdża w drogę i wraca nią samą — „odjazd w nicość"): biorą się ze sklejania odcinków
+    // przy prostowaniu pętli, gdy skrót zaczyna się od cofnięcia drogą, którą trasa właśnie przyjechała. Wycinam je: zostaje węzeł, w którym
+    // odnoga się zaczyna (gdy to początek albo koniec odcinka — ten sam punkt, więc pętla się nie rozrywa).
+    const dropUturns = leg => {
+      for (let guard = 0; guard < 50; guard++) {
+        const E = leg.edges, p = leg.pts, n = E.length;
+        let cut = null;
+        for (let i = 1; i < n && !cut; i++) {
+          const ux = p[2 * i + 1] - p[2 * i - 1], uy = p[2 * i] - p[2 * i - 2], vx = p[2 * i + 3] - p[2 * i + 1], vy = p[2 * i + 2] - p[2 * i];
+          const lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy);
+          if (!lu || !lv || (ux * vx + uy * vy) / (lu * lv) > -0.95) continue;
+          let k = 1; // ile segmentów odnoga ma w każdą stronę: dopóki krawędzie się odbijają, a punkty pokrywają
+          while (i - 1 - k >= 0 && i + k < n && E[i - 1 - k] === E[i + k] && dist(p[2 * (i - k)], p[2 * (i - k) + 1], p[2 * (i + k)], p[2 * (i + k) + 1]) < 1) k++;
+          while (k > 0 && dist(p[2 * (i - k)], p[2 * (i - k) + 1], p[2 * (i + k)], p[2 * (i + k) + 1]) >= 1) k--;
+          if (k > 0 && 2 * k < n) cut = [i - k, i + k]; // także odnoga zaczynająca się w punkcie pośrednim: punkty i−k i i+k się pokrywają
+        }
+        if (!cut) return leg;
+        const [a, b] = cut; // segmenty a…b−1 wypadają; punkt a zostaje, dalej od segmentu b
+        const keep = [...Array(a).keys(), ...Array.from({ length: n - b }, (_, j) => b + j)];
+        const pts = new Float64Array(2 * keep.length + 2), surf = new Uint8Array(keep.length), cls = new Uint8Array(keep.length), edges = new Int32Array(keep.length);
+        let len = 0, fresh = 0;
+        keep.forEach((sg, j) => {
+          const from = j < a ? sg : sg; // punkt początkowy segmentu (dla b: punkt b ≈ punkt a)
+          pts[2 * j] = p[2 * from]; pts[2 * j + 1] = p[2 * from + 1];
+          surf[j] = leg.surf[sg]; cls[j] = leg.cls[sg]; edges[j] = E[sg];
+        });
+        pts[2 * keep.length] = p[2 * n]; pts[2 * keep.length + 1] = p[2 * n + 1];
+        for (let j = 0; j < keep.length; j++) { const l = dist(pts[2 * j], pts[2 * j + 1], pts[2 * j + 2], pts[2 * j + 3]); len += l; if (!(surf[j] & 32)) fresh += l; }
+        leg = Object.assign({}, leg, { pts, surf, cls, edges, dist: len, fresh });
+      }
+      return leg;
+    };
+
     // pętla o zadanej długości: kandydaci w różnych kierunkach, promień dopasowywany do dystansu, ocena = długość + nowość + powtórki
     const loop = (q, onProgress) => {
       prep();
@@ -690,7 +735,9 @@
           for (let j = 0; j < leg.edges.length; j++) { const e = leg.edges[j], w = eW[e]; cost += eLen[e] * (Math.max(wF[w], wB[w]) || 1) * eT[e]; }
         }
         relaxWaypoints(wps, legs, L, o);
+        for (let j = 0; j < legs.length; j++) legs[j] = dropUturns(legs[j]);
         trimPockets(wps, legs);
+        for (let j = 0; j < legs.length; j++) legs[j] = dropUturns(legs[j]);
         len = 0; fresh = 0; rep = 0;
         const cnt = new Map();
         for (const leg of legs) { len += leg.dist; fresh += leg.fresh; for (let j = 0; j < leg.edges.length; j++) { const e = leg.edges[j]; if (cnt.has(e)) rep += eLen[e]; else cnt.set(e, 1); } }
