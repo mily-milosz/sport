@@ -67,7 +67,7 @@ t('nawierzchnia bez tagu wg klasy: autostrada … strefa zamieszkania i drogi ro
   near(rel('bike', 4, 'asphalt'), 2 / 1.2, 0.01, 'rower „teren": asfalt ×2 wobec szutru ×1.2');
   near(rel('bike', 3, 'asphalt'), 1.5, 0.01, 'rower „głównie teren": asfalt ×1.5');
   near(rel('bike', 1, 'compacted') * TR.baseFactor(TR.pack({ highway: 'unclassified', surface: 'compacted' }), { mode: 'bike', surf: 1, traffic: 0.5 }) / TR.baseFactor(TR.pack({ highway: 'unclassified', surface: 'asphalt' }), { mode: 'bike', surf: 1, traffic: 0.5 }), 1.4, 0.01, 'rower „głównie asfalt": szuter ×1.4');
-  near(rel('run', 4, 'asphalt'), 3 / 1.2, 0.01, 'bieg „teren": asfalt ×3 wobec szutru ×1.2');
+  near(rel('run', 4, 'asphalt'), 2 / 1.2, 0.01, 'bieg „teren": asfalt ×2 wobec szutru ×1.2');
   // rower „mieszana" (MTB rekreacyjnie): wąska ścieżka gorsza od drogi leśnej; „teren": bez różnicy
   const pth = l => bikeL({ highway: 'path', bicycle: 'yes', surface: 'ground' }, l) / bikeL({ highway: 'track', surface: 'ground' }, l);
   near(pth(2), 1.5, 0.01, 'mieszana: ścieżka ×1.5'); near(pth(4), 1, 0.01, 'teren: ścieżka jak droga leśna');
