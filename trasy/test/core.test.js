@@ -93,6 +93,20 @@ t('dojazdowa bez tagu: w mieście asfalt, poza miastem grunt', () => {
   assert.strictEqual(at(fl + 0.8 * dLa, lo0 + 3 * dLo), 7 | 16, 'poza miastem: grunt');
 });
 
+t('kara za skręt: bez krótkich worków przez równoległą uliczkę', () => {
+  // główna droga 1 km na wschód; 300–700 m obok niej, 100 m na północ, równoległa osiedlowa z dwoma łącznikami
+  let id = 1; const el = [], node = (x, y) => { el.push({ type: 'node', id, lat: 51.2 + y * 100 / 111320, lon: 15.5 + x * 100 / (111320 * Math.cos(51.2 * Math.PI / 180)) }); return id++; };
+  const way = (tags, ids) => el.push({ type: 'way', id: id++, nodes: ids, tags });
+  const m = []; for (let x = 0; x <= 10; x++) m.push(node(x, 0));
+  way({ highway: 'primary' }, m.slice(0, 4)); way({ highway: 'primary' }, m.slice(3, 8)); way({ highway: 'primary' }, m.slice(7));
+  const p3 = node(3, 1), p7 = node(7, 1);
+  way({ highway: 'residential' }, [m[3], p3]); way({ highway: 'residential' }, [p3, p7]); way({ highway: 'residential' }, [p7, m[7]]);
+  const G = TR.createGraph(); G.setProfile({ mode: 'bike', surf: 0, traffic: 0.75 }); G.addCompact(TR.parseOverpass({ elements: el }));
+  const A = { lat: 51.2, lon: 15.5 }, B = { lat: 51.2, lon: 15.5 + 1000 / (111320 * Math.cos(51.2 * Math.PI / 180)) };
+  near(G.route(A, B, { turn: 0 }).dist, 1200, 5, 'bez kary: worek przez uliczkę');
+  near(G.route(A, B, {}).dist, 1000, 5, 'z karą: prosto główną');
+});
+
 t('trasa po siatce: długość manhattańska, punkty na krawędziach', () => {
   const G = mk(road);
   const r = G.route(C.at(0, 0), C.at(3, 4), {});
