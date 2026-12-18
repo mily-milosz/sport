@@ -25,6 +25,9 @@
   // dojazdowa w mieście (bit 21, ustawia graf wg gęstości ulic wokół) — asfalt
   const URBAN = 1 << 21;
   const guessOf = a => (a & URBAN) && (a & 31) === 8 ? 1 : GUESS[a & 31];
+  // nawierzchnia z tagu, ale droga polna / leśna nigdy nie jest twarda: asfalt, beton, kostka, płyty, szuter, żwir czy drewno wpisane
+  // przy track (w OSM częste i często nieprawdziwe, także z „grade1") liczę jak bez tagu — czyli grunt; piasek, trawa i grunt zostają
+  const tagSurf = a => { const s = (a >> 5) & 15; return (a & 31) === 9 && s && (s <= 6 || s === 10) ? 0 : s; };
   const SURF_OF = { asphalt: 1, chipseal: 1, concrete: 2, paved: 2, tartan: 2, rubber: 2, paving_stones: 3, 'paving_stones:lanes': 3, bricks: 3, brick: 3,
     sett: 4, cobblestone: 4, unhewn_cobblestone: 4, 'cobblestone:flattened': 4, 'concrete:plates': 4, 'concrete:lanes': 4, grass_paver: 4,
     compacted: 5, fine_gravel: 5, gravel: 6, pebblestone: 6, rock: 6, unpaved: 7, ground: 7, dirt: 7, earth: 7, mud: 7, sand: 8, grass: 9, wood: 10, metal: 10, metal_grid: 10 };
@@ -96,7 +99,7 @@
   // rodzaj dróg poniżej zera („główne"): krajowe / wojewódzkie / powiatowe tanieją do 1 (ekspresowe nie całkiem), reszta drożeje
   const towardMain = (f, cls, k) => !k ? f : cls >= 1 && cls <= 4 ? 1 + (f - 1) * (1 - (cls === 1 ? 0.8 : 1) * k) : f * (1 + 0.35 * k);
   const runFactor = (a, lvl, t, k) => {
-    const cls = a & 31, surf = (a >> 5) & 15, foot = (a >> 18) & 7, sidew = (a >> 25) & 1;
+    const cls = a & 31, surf = tagSurf(a), foot = (a >> 18) & 7, sidew = (a >> 25) & 1;
     if (foot === 3 && cls !== 10) return 0;
     let f;
     switch (cls) {
@@ -120,7 +123,7 @@
   };
   // szosa („tylko asfalt", „głównie asfalt"): klasa drogi jak dla szosy, nawierzchnia z BIKE_S
   const roadFactor = (a, lvl, t, k) => {
-    const cls = a & 31, surf = (a >> 5) & 15, bike = (a >> 15) & 7, smooth = (a >> 22) & 3,
+    const cls = a & 31, surf = tagSurf(a), bike = (a >> 15) & 7, smooth = (a >> 22) & 3,
       infra = (a >> 24) & 1, ms = (a >> 26) & 3;
     const okBike = bike === 1 || bike === 2;
     if ((cls === 12 || cls === 13 || cls === 15) && !okBike) return 0; // chodnik, deptak, droga konna — tylko z rowerem
@@ -155,7 +158,7 @@
   };
   // MTB („mieszana", „głównie teren", „teren"): drogi leśne i polne, szutry, ścieżki; główne drogi drogie, nawierzchnia z BIKE_S
   const mtbFactor = (a, lvl, t, k) => {
-    const cls = a & 31, surf = (a >> 5) & 15, bike = (a >> 15) & 7;
+    const cls = a & 31, surf = tagSurf(a), bike = (a >> 15) & 7;
     const okBike = bike === 1 || bike === 2;
     // chodnik i deptak tylko z rowerem — poza gruntowym chodnikiem (ścieżka w lesie); droga konna wolno
     if ((cls === 12 || cls === 13) && !okBike && !(cls === 12 && surf >= 5 && surf <= 9)) return 0;
@@ -201,7 +204,7 @@
   };
   // nawierzchnia pokazywana użytkownikowi: +16 = „przyjęta", gdy tagu nie ma, a klasa drogi mówi swoje
   function shownSurf(a) {
-    const surf = (a >> 5) & 15;
+    const surf = tagSurf(a);
     return surf || (guessOf(a) | 16);
   }
 
