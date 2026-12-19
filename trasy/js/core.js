@@ -504,7 +504,8 @@
     const addUsed = l => { for (let i = 0; i < l.length; i++) if (used[l[i]] < 250) used[l[i]]++; };
 
     // A* między dwoma punktami na krawędziach. o = { nov: −1…1 (znane ↔ nowe), grp: 0 rower | 1 pieszo, rep: kara za powtórkę (0 = brak),
-    //   turn: kara za ostry skręt w inną drogę, w metrach dobrej drogi (domyślnie TURN_M) }
+    //   turn: kara za ostry skręt w inną drogę, w metrach dobrej drogi (domyślnie TURN_M),
+    //   cost: własny mnożnik kosztu (e, kierunek) → ≥ 1 albo 0 = nie wolno — zamiast profilu (dopasowanie pliku GPX do dróg) }
     // Kara za skręt: zjazd z drogi w boczną uliczkę i powrót na nią to cztery skręty, więc krótkie „worki" (byle ominąć kawałek
     // głównej, kostki czy znanej drogi) przestają się opłacać, a dłuższe objazdy zostają. Skręt = zmiana drogi pod kątem > 55°.
     // (A* po węzłach z poprzednią krawędzią — przybliżenie, ale wystarcza)
@@ -517,7 +518,8 @@
       if (!sa) return { ok: false, why: 'start' };
       const sb = B.e !== undefined ? B : snap(B.lat, B.lon, find(eA[sa.e]));
       if (!sb) return { ok: false, why: 'end' };
-      const mult = (e, dir) => { const w = eW[e], f = dir ? wB[w] : wF[w]; return f ? f * eT[e] * (eRid[e] & bit ? mRid : mNew) * (1 + rep * used[e]) : 0; };
+      const cf = o.cost;
+      const mult = cf || ((e, dir) => { const w = eW[e], f = dir ? wB[w] : wF[w]; return f ? f * eT[e] * (eRid[e] & bit ? mRid : mNew) * (1 + rep * used[e]) : 0; });
       const e1 = sa.e, e2 = sb.e, c = eA[e2], d = eB[e2], gLat = sb.lat, gLon = sb.lon;
       // dojście do celu: z c jedziemy „zgodnie" (c→d), z d „przeciwnie"
       const tailC = mult(e2, 0) ? sb.t * eLen[e2] * mult(e2, 0) : Infinity, tailD = mult(e2, 1) ? (1 - sb.t) * eLen[e2] * mult(e2, 1) : Infinity;
@@ -543,13 +545,13 @@
         if (u === c && gu + tailC < best) { best = gu + tailC; bestEnd = c; }
         if (u === d && gu + tailD < best) { best = gu + tailD; bestEnd = d; }
         for (let i = adjOff[u], end = adjOff[u + 1]; i < end; i++) {
-          const ad = adjE[i], e = ad >> 1, dir = ad & 1, w = eW[e], f = dir ? wB[w] : wF[w];
+          const ad = adjE[i], e = ad >> 1, dir = ad & 1, w = eW[e], f = cf ? cf(e, dir) : dir ? wB[w] : wF[w];
           if (!f) continue;
           const v = dir ? eA[e] : eB[e];
           if (closed[v] === stamp) continue;
           let tc = 0;
           if (il && w !== pw) { const oy = nLat[v] - nLat[u], ox = (nLon[v] - nLon[u]) * cu, ol = Math.hypot(ox, oy); if (ol && (ix * ox + iy * oy) / (il * ol) < TURN_COS) tc = turn * minF; }
-          const ng = gu + tc + eLen[e] * f * eT[e] * (eRid[e] & bit ? mRid : mNew) * (1 + rep * used[e]);
+          const ng = gu + tc + (cf ? eLen[e] * f : eLen[e] * f * eT[e] * (eRid[e] & bit ? mRid : mNew) * (1 + rep * used[e]));
           if (seen[v] !== stamp || ng < g[v]) { g[v] = ng; seen[v] = stamp; prev[v] = ad; heap.push(ng + dist(nLat[v], nLon[v], gLat, gLon) * minF, v); }
         }
       }
@@ -829,7 +831,182 @@
       return { ridden: rt, avail: at, rc: Array.from(rc), ac: Array.from(ac), rs: Array.from(rs), as: Array.from(as), mCls: mult(rc, ac), mSurf: mult(rs, as) };
     };
 
-    return { addCompact, setProfile, eleTodo, setEle, climbOf, setBlocked, wayInfo, setTracks, snap, route, routeMany, setUsed, loop, unridden, style, prep,
+    // ── trasa z pliku GPX (Strava, Komoot, Garmin…): dopasowanie do dróg z mapy ──
+    // Ślad dzielę na kawałki ~800 m (pętle i nawroty dalej, aż koniec kawałka nie leży tuż przy jego początku), a każdy kawałek
+    // prowadzę A* po korytarzu wokół śladu: droga tym droższa, im dalej od niego (σ = 20 m). Kawałek, którego tak nie da się przejść
+    // (droga spoza mapy, przełaj), zostaje linią z pliku. Kawałki łączę w odcinki po kilka km — ich końce to punkty trasy do edycji.
+    const MATCH_SIG = 20, MATCH_R = 60, MATCH_CHUNK = 800;
+    const match = (raw, o, onProgress) => {
+      prep();
+      o = o || {};
+      const grp = o.grp || 0;
+      // punkty co najmniej 5 m od siebie (zapis co sekundę nic nie wnosi), długość narastająco
+      const P = [], cum = [];
+      for (let i = 0; i + 1 < raw.length; i += 2) {
+        const la = +raw[i], lo = +raw[i + 1];
+        if (!(Math.abs(la) <= 90 && Math.abs(lo) <= 180)) continue;
+        const k = P.length;
+        if (k) { const d = dist(P[k - 2], P[k - 1], la, lo); if (d < 5 && i + 2 < raw.length) continue; cum.push(cum[cum.length - 1] + d); } else cum.push(0);
+        P.push(la, lo);
+      }
+      const n = P.length / 2;
+      if (n < 2) return null;
+      const total = cum[n - 1];
+      // rzadkie punkty (sama lista miejsc po drodze, a nie przebieg): to punkty trasy, prowadzi zwykły profil;
+      // przerzedzony zapis (punkt co kilkaset metrów) — dopasowanie z szerszym korytarzem, bo droga między punktami się wygina
+      const gap = total / (n - 1), SIG = Math.max(MATCH_SIG, gap / 10), RR = Math.max(MATCH_R, gap / 4);
+      if (gap > 1000) return { sparse: true, wps: Array.from({ length: n }, (_, k) => [P[2 * k], P[2 * k + 1]]), dist: total };
+      const la = k => P[2 * k], lo = k => P[2 * k + 1];
+      // klasa drogi przy dopasowaniu: rower woli jezdnię od chodnika obok, nikt nie jedzie autostradą
+      const clsMul = c => c === 0 ? 0 : c === 14 ? (grp ? 1.5 : 3) : !grp && (c === 12 || c === 13) ? 1.3 : !grp && c === 11 ? 1.1 : 1;
+      // punkt podziału: najbliższa droga (do 60 m), najlepiej w kierunku śladu
+      const snaps = new Map();
+      const snapAt = k => {
+        if (snaps.has(k)) return snaps.get(k);
+        const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1), cl = Math.cos(la(k) * RAD);
+        const hx = (lo(b) - lo(a)) * cl, hy = la(b) - la(a), hl = Math.hypot(hx, hy);
+        let best = null, bs = Infinity;
+        eachEdgeNear(la(k), lo(k), RR, e => {
+          const m = clsMul(wAttr[eW[e]] & 31);
+          if (!m) return;
+          const A = eA[e], B = eB[e];
+          const ax = (nLon[A] - lo(k)) * cl, ay = nLat[A] - la(k), dx = (nLon[B] - nLon[A]) * cl, dy = nLat[B] - nLat[A], q = dx * dx + dy * dy;
+          const t = q > 0 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / q)) : 0, d = Math.hypot(ax + dx * t, ay + dy * t) * MPD;
+          if (d > RR) return;
+          const al = hl && q ? Math.abs(hx * dx + hy * dy) / (hl * Math.sqrt(q)) : 1;
+          const sc = d + 15 * (1 - al) + 10 * (m - 1);
+          if (sc < bs) { bs = sc; best = { e, t, d, lat: nLat[A] + (nLat[B] - nLat[A]) * t, lon: nLon[A] + (nLon[B] - nLon[A]) * t }; }
+        });
+        snaps.set(k, best);
+        return best;
+      };
+      // odległość od śladu i…j w metrach (układ lokalny wokół punktu i)
+      const corridor = (i, j) => {
+        const cl = Math.cos(la(i) * RAD) * MPD, m = j - i, X = new Float64Array(m + 1), Y = new Float64Array(m + 1);
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+        for (let k = 0; k <= m; k++) {
+          X[k] = (lo(i + k) - lo(i)) * cl; Y[k] = (la(i + k) - la(i)) * MPD;
+          x0 = Math.min(x0, X[k]); x1 = Math.max(x1, X[k]); y0 = Math.min(y0, Y[k]); y1 = Math.max(y1, Y[k]);
+        }
+        const dxy = (x, y) => {
+          let b = Infinity;
+          for (let k = 0; k < m; k++) {
+            const dx = X[k + 1] - X[k], dy = Y[k + 1] - Y[k], q = dx * dx + dy * dy;
+            const t = q > 0 ? Math.max(0, Math.min(1, ((x - X[k]) * dx + (y - Y[k]) * dy) / q)) : 0;
+            const ex = X[k] + dx * t - x, ey = Y[k] + dy * t - y, d = ex * ex + ey * ey;
+            if (d < b) b = d;
+          }
+          return Math.sqrt(m ? b : (x - X[0]) ** 2 + (y - Y[0]) ** 2);
+        };
+        const at = (lat, lon) => dxy((lon - lo(i)) * cl, (lat - la(i)) * MPD);
+        const PAD = 400, out = (x, y) => x < x0 - PAD || x > x1 + PAD || y < y0 - PAD || y > y1 + PAD;
+        const memo = new Map();
+        const cost = e => {
+          let c = memo.get(e);
+          if (c !== undefined) return c;
+          const A = eA[e], B = eB[e], m2 = clsMul(wAttr[eW[e]] & 31);
+          const ax = (nLon[A] - lo(i)) * cl, ay = (nLat[A] - la(i)) * MPD, bx = (nLon[B] - lo(i)) * cl, by = (nLat[B] - la(i)) * MPD;
+          if (!m2 || (out(ax, ay) && out(bx, by))) c = 0;
+          else { const d = Math.max(dxy(ax, ay), dxy(bx, by), dxy((ax + bx) / 2, (ay + by) / 2)); c = (1 + (d / SIG) ** 2) * m2; }
+          memo.set(e, c);
+          return c;
+        };
+        return { at, cost };
+      };
+      // kawałek i…j po drogach; null, gdy droga odbiega od śladu (wtedy dzielę dalej albo zostawiam linię z pliku)
+      const along = (i, j) => {
+        const sa = snapAt(i), sb = snapAt(j);
+        if (!sa || !sb) return null;
+        const C = corridor(i, j), r = route(sa, sb, { cost: C.cost, turn: 0, grp, limit: 400000 });
+        const L = cum[j] - cum[i];
+        if (!r.ok || r.dist > 1.3 * L + 80) return null;
+        // obie strony: droga blisko śladu i ślad blisko drogi
+        for (let k = 0; k < r.pts.length; k += 2) if (C.at(r.pts[k], r.pts[k + 1]) > RR + 20) return null;
+        const D = corridorOf(r.pts);
+        for (let k = i + 1; k < j; k++) if (D(la(k), lo(k)) > RR + 20) return null;
+        return r;
+      };
+      const corridorOf = pts => { // odległość punktu od łamanej pts (metry, przybliżenie lokalne)
+        const lat0 = pts[0], cl = Math.cos(lat0 * RAD) * MPD, m = pts.length / 2;
+        return (lat, lon) => {
+          let b = Infinity;
+          const x = (lon - pts[1]) * cl, y = (lat - lat0) * MPD;
+          for (let k = 0; k + 1 < m; k++) {
+            const X0 = (pts[2 * k + 1] - pts[1]) * cl, Y0 = (pts[2 * k] - lat0) * MPD, dx = (pts[2 * k + 3] - pts[1]) * cl - X0, dy = (pts[2 * k + 2] - lat0) * MPD - Y0, q = dx * dx + dy * dy;
+            const t = q > 0 ? Math.max(0, Math.min(1, ((x - X0) * dx + (y - Y0) * dy) / q)) : 0, ex = X0 + dx * t - x, ey = Y0 + dy * t - y;
+            b = Math.min(b, ex * ex + ey * ey);
+          }
+          return Math.sqrt(m > 1 ? b : (x * x + y * y));
+        };
+      };
+      // linia z pliku: punkty pliku; styk z kawałkiem po drogach — w punkcie tej drogi
+      const fileLeg = Q => {
+        let d = 0;
+        for (let k = 0; k + 3 < Q.length; k += 2) d += dist(Q[k], Q[k + 1], Q[k + 2], Q[k + 3]);
+        const m = Q.length / 2 - 1;
+        return { ok: true, free: true, pts: Float64Array.from(Q), cls: new Uint8Array(m).fill(16), surf: new Uint8Array(m), edges: new Int32Array(0), dist: d, fresh: 0, a: [Q[0], Q[1]], b: [Q[Q.length - 2], Q[Q.length - 1]] };
+      };
+      const chunks = [];
+      const pushRoad = r => { const last = chunks[chunks.length - 1]; if (last && last.free) chunks[chunks.length - 1] = fileLeg(Array.from(last.pts).concat(r.a)); chunks.push(r); };
+      const pushFile = (i, j) => {
+        const last = chunks[chunks.length - 1], Q = last && last.free ? Array.from(last.pts) : last ? last.b.slice() : [la(i), lo(i)];
+        for (let k = i + 1; k <= j; k++) Q.push(la(k), lo(k));
+        if (last && last.free) chunks[chunks.length - 1] = fileLeg(Q); else chunks.push(fileLeg(Q));
+      };
+      // podział: pętla albo nawrót (koniec blisko początku) → w punkcie najdalszym od początku
+      const cuts = [0];
+      for (let k = 1; k < n - 1; k++) if (cum[k] - cum[cuts[cuts.length - 1]] >= MATCH_CHUNK && cum[n - 1] - cum[k] >= 200) cuts.push(k);
+      cuts.push(n - 1);
+      const pieces = [];
+      const split = (i, j) => {
+        const L = cum[j] - cum[i];
+        if (L > 150 && j - i >= 2 && dist(la(i), lo(i), la(j), lo(j)) < 0.6 * L) {
+          let far = -1, fd = -1;
+          for (let k = i + 1; k < j; k++) { const d = dist(la(i), lo(i), la(k), lo(k)); if (d > fd) { fd = d; far = k; } }
+          if (far > i && far < j) { split(i, far); split(far, j); return; }
+        }
+        pieces.push([i, j]);
+      };
+      for (let c = 0; c + 1 < cuts.length; c++) split(cuts[c], cuts[c + 1]);
+      // każdy kawałek: po drogach, a gdy się nie da — połówkami (do ~200 m), na końcu linia z pliku
+      const solve = (i, j, depth) => {
+        const r = along(i, j);
+        if (r) { pushRoad(r); return; }
+        if (depth < 4 && j - i >= 2 && cum[j] - cum[i] > 200) {
+          const half = (cum[i] + cum[j]) / 2;
+          let k = i + 1;
+          while (k < j - 1 && cum[k] < half) k++;
+          solve(i, k, depth + 1); solve(k, j, depth + 1); return;
+        }
+        pushFile(i, j);
+      };
+      pieces.forEach(([i, j], q) => { solve(i, j, 0); if (onProgress && q % 10 === 9) onProgress(q + 1, pieces.length); });
+      // krótkie (< 200 m) kawałki po drogach wśród linii z pliku też jako linia z pliku — bez gąszczu punktów w terenie
+      for (let k = 0; k < chunks.length; k++) {
+        const c = chunks[k];
+        if (!c.free && c.dist < 200 && ((chunks[k - 1] && chunks[k - 1].free) || (chunks[k + 1] && chunks[k + 1].free))) chunks[k] = fileLeg(Array.from(c.pts));
+      }
+      // odcinki po kilka km (punkty trasy na ich końcach); po drogach i z pliku osobno
+      const T = Math.min(8000, Math.max(1500, total / 30)), legs = [];
+      let cur = null;
+      const cat = (A, B, T2) => { const o2 = new T2(A.length + B.length); o2.set(A); o2.set(B, A.length); return o2; };
+      for (const c of chunks) {
+        if (cur && !cur.free === !c.free && cur.dist < T) {
+          cur.pts = cat(cur.pts, c.pts.subarray(2), Float64Array);
+          cur.cls = cat(cur.cls, c.cls, Uint8Array); cur.surf = cat(cur.surf, c.surf, Uint8Array); cur.edges = cat(cur.edges, c.edges, Int32Array);
+          cur.dist += c.dist; cur.fresh += c.fresh; cur.b = c.b;
+        } else {
+          cur = { ok: true, free: !!c.free, gpx: true, pts: c.pts, cls: c.cls, surf: c.surf, edges: c.edges, dist: c.dist, fresh: c.fresh, a: c.a, b: c.b };
+          legs.push(cur);
+        }
+      }
+      const wps = [legs[0].a].concat(legs.map(l => l.b));
+      let onRoads = 0;
+      for (const l of legs) if (!l.free) onRoads += l.dist;
+      return { wps, legs, dist: total, onRoads };
+    };
+
+    return { addCompact, setProfile, eleTodo, setEle, climbOf, setBlocked, wayInfo, setTracks, snap, route, routeMany, setUsed, loop, unridden, style, prep, match,
       stats: () => ({ nodes: nN, edges: nE, ways: nW, visited: [visited[0].size, visited[1].size] }) };
   };
 
@@ -984,6 +1161,31 @@
     return out;
   };
 
-  const TR = { dist, move, decodeTerrarium, CLS, CLS_PL, SURF_PL, pack, baseFactor, shownSurf, parseOverpass, createGraph, vkey, TZ, tileBox, tilesFor, tileX, tileY, overpassQuery, layerOf, MZ, isMain, thinCompact, encodeCompact, decodeCompact, MPD, RAD };
+  // ── plik GPX z innej strony: przebieg (trk), a gdy go nie ma — trasa (rte); nazwa i rodzaj (rower / bieg), jeśli plik je podaje ──
+  const parseRouteGpx = text => {
+    text = String(text || '');
+    const T = '<(?:[\\w-]+:)?';
+    const pick = tag => {
+      const re = new RegExp(T + tag + '\\b([^>]*)>', 'g'), out = [];
+      let m;
+      while ((m = re.exec(text))) {
+        const la = /\blat\s*=\s*["']\s*([-+\d.eE]+)/.exec(m[1]), lo = /\blon\s*=\s*["']\s*([-+\d.eE]+)/.exec(m[1]);
+        if (la && lo && isFinite(+la[1]) && isFinite(+lo[1]) && (+la[1] || +lo[1])) out.push(+la[1], +lo[1]);
+      }
+      return out;
+    };
+    let pts = pick('trkpt'), head = new RegExp(T + 'trk\\b[\\s\\S]*?' + T + 'trkseg\\b').exec(text);
+    if (pts.length < 4) { pts = pick('rtept'); head = new RegExp(T + 'rte\\b[\\s\\S]*?' + T + 'rtept\\b').exec(text); }
+    const unxml = v => v.replace(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/, '$1').replace(/&(#x?[\da-f]+|amp|lt|gt|quot|apos);/gi, (m, c) =>
+      c[0] === '#' ? String.fromCodePoint(parseInt(c[1] === 'x' || c[1] === 'X' ? c.slice(2) : c.slice(1), c[1] === 'x' || c[1] === 'X' ? 16 : 10)) : { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[c.toLowerCase()]).trim();
+    const tagIn = (src, tag) => { const m = src && new RegExp(T + tag + '>([\\s\\S]*?)<\\/(?:[\\w-]+:)?' + tag + '>').exec(src); return m ? unxml(m[1]) : ''; };
+    const meta = (new RegExp(T + 'metadata\\b[\\s\\S]*?<\\/(?:[\\w-]+:)?metadata>').exec(text) || [''])[0];
+    const name = (tagIn(head && head[0], 'name') || tagIn(meta, 'name')).slice(0, 120);
+    const type = tagIn(head && head[0], 'type');
+    const mode = /run|walk|hik|foot|bieg|marsz|^9$/i.test(type) ? 'run' : /cycl|bik|ride|rower|gravel|mtb|^1$/i.test(type) ? 'bike' : null;
+    return { pts, name, mode };
+  };
+
+  const TR = { dist, move, decodeTerrarium, parseRouteGpx, CLS, CLS_PL, SURF_PL, pack, baseFactor, shownSurf, parseOverpass, createGraph, vkey, TZ, tileBox, tilesFor, tileX, tileY, overpassQuery, layerOf, MZ, isMain, thinCompact, encodeCompact, decodeCompact, MPD, RAD };
   if (typeof module !== 'undefined' && module.exports) module.exports = TR; else root.TR = TR;
 })(typeof self !== 'undefined' ? self : this);

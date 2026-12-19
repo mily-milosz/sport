@@ -264,6 +264,21 @@ importScripts('idb.js' + self.location.search, 'core.js' + self.location.search)
       await ensureTiles(tiles, progress);
       return G.unridden(q.box, q.grp);
     },
+    // trasa z pliku GPX: mapa dróg wzdłuż śladu (ramki co ~2 km z zapasem 600 m, obie warstwy — plik może iść ścieżką) i dopasowanie
+    async match(q, progress) {
+      const p = q.pts, jobs = new Map();
+      let b = null, run = 0;
+      const flush = () => { for (const [x, y] of TR.tilesFor(grow(b, 600))) for (const l of ['R', 'P']) jobs.set(l + '/' + x + '/' + y, [l, x, y]); };
+      for (let i = 0; i + 1 < p.length; i += 2) {
+        if (!b) { b = [p[i], p[i + 1], p[i], p[i + 1]]; continue; }
+        b[0] = Math.min(b[0], p[i]); b[1] = Math.min(b[1], p[i + 1]); b[2] = Math.max(b[2], p[i]); b[3] = Math.max(b[3], p[i + 1]);
+        if ((run += TR.dist(p[i - 2], p[i - 1], p[i], p[i + 1])) > 2000) { flush(); b = [p[i], p[i + 1], p[i], p[i + 1]]; run = 0; }
+      }
+      if (!b) return null;
+      flush();
+      await ensureJobs([...jobs.values()], progress);
+      return G.match(p, q.o, (done, total) => progress({ what: 'match', done, total }));
+    },
     async style(q, progress) { await ensureTiles(q.tiles, progress); return G.style(q.grp); },
     stats() { return Object.assign(G.stats(), { tiles: mem.R.size + mem.P.size + mem.M.size }); },
     async forget() { await IDB.clear('osm'); await IDB.del('kv', 'osm.index').catch(() => {}); indexP = null; return true; }

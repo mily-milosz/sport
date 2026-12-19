@@ -1,4 +1,4 @@
-// Ironroad · Trasy — strona: mapa, edycja trasy, pętle, ślady, eksport GPX.
+// Ironroad · Trasy — strona: mapa, edycja trasy, pętle, ślady, trasy z plików GPX, eksport GPX.
 // Liczenie tras robi worker (js/worker.js + js/core.js); tu jest tylko stan i rysowanie.
 (() => {
   'use strict';
@@ -57,7 +57,7 @@
 
   // ── worker ──
   // wersja plików: zmieniaj przy każdej zmianie silnika, żeby przeglądarka nie trzymała starych (GitHub Pages: 10 min)
-  const VER = '2026-12-18c';
+  const VER = '2026-12-19a';
   const worker = new Worker('js/worker.js?v=' + VER);
   const pend = new Map();
   let rpc = 0;
@@ -196,7 +196,7 @@
     add.type = 'button'; add.textContent = 'Dodaj punkt tutaj';
     add.onclick = () => { map.closePopup(); insertPoint(i, ll); };
     const pop = L.popup({ offset: [0, -4] }).setLatLng(ll).setContent(box).openOn(map);
-    if (leg.free) { info.textContent = 'Odcinek po prostej'; return; }
+    if (leg.free) { info.textContent = leg.gpx ? 'Odcinek z pliku — tu nie ma drogi na mapie' : 'Odcinek po prostej'; return; }
     const e = leg.edges && leg.edges.length ? leg.edges[Math.min(nearestSeg(leg, ll), leg.edges.length - 1)] : -1;
     const w = e >= 0 ? await call('wayInfo', { e }).catch(() => null) : null;
     if (!w) { info.textContent = 'Przelicz trasę (np. zmień tryb tam i z powrotem), żeby móc omijać drogi.'; pop.update(); return; }
@@ -303,7 +303,7 @@
     // pasek nawierzchni w kolejności skali (od asfaltu do terenu): tag z OSM albo — jaśniej — nawierzchnia przyjęta z klasy drogi
     const rows = [];
     for (const k of SURF_ORDER) for (const i of [k, k | 16]) if (t.surf[i] > 0) rows.push({ name: SURF_PL[k] + (i & 16 ? ' (wg klasy drogi)' : ''), col: SURF_COL[k], op: i & 16 ? 0.55 : 1, m: t.surf[i] });
-    if (t.surf[32] > 0) rows.push({ name: 'po prostej', col: '#8a94a6', op: 0.5, m: t.surf[32] });
+    if (t.surf[32] > 0) rows.push({ name: 'poza drogami z mapy', col: '#8a94a6', op: 0.5, m: t.surf[32] });
     $('s-surf').innerHTML = rows.map(r => `<i style="width:${(100 * r.m / t.d).toFixed(2)}%;background:${r.col};opacity:${r.op}" title="${esc(r.name)}"></i>`).join('');
     const top = rows.slice().sort((a, b) => b.m - a.m).slice(0, 6);
     $('s-legend').innerHTML = rows.filter(r => top.includes(r)).map(r => `<li><i style="background:${r.col};opacity:${r.op}"></i>${esc(r.name)} <b>${r.m >= 950 ? km(r.m) + ' km' : Math.round(r.m / 10) * 10 + ' m'}</b></li>`).join('');
@@ -397,6 +397,22 @@
     changed();
   };
   const routeAll = () => routeRange(0, R.legs.length - 1);
+  // tylko brakujące odcinki (te z pliku GPX zostają, jak były)
+  const routeMissing = async () => {
+    const runs = [];
+    let s0 = -1;
+    R.legs.forEach((l, i) => { if (!l) { if (s0 < 0) s0 = i; } else if (s0 >= 0) { runs.push([s0, i - 1]); s0 = -1; } });
+    if (s0 >= 0) runs.push([s0, R.legs.length - 1]);
+    if (!runs.length) return changed();
+    for (const [a, b] of runs) await routeRange(a, b);
+  };
+  const keepFile = () => R.legs.map(l => l && l.gpx ? l : null);
+  // odcinek z pliku w drugą stronę
+  const revLeg = l => {
+    const n = l.pts.length / 2, pts = new Float64Array(l.pts.length);
+    for (let k = 0; k < n; k++) { pts[2 * k] = l.pts[2 * (n - 1 - k)]; pts[2 * k + 1] = l.pts[2 * (n - 1 - k) + 1]; }
+    return Object.assign({}, l, { pts, cls: l.cls.slice().reverse(), surf: l.surf.slice().reverse(), edges: l.edges.slice().reverse(), a: l.b, b: l.a });
+  };
 
   const addPoint = ll => {
     pushUndo();
@@ -419,14 +435,14 @@
   $('undo').addEventListener('click', () => { const s = undoStack.pop(); if (s) { restore(s); changed(); } });
   $('clear').addEventListener('click', clearRoute);
   $('close').addEventListener('click', () => { if (R.wps.length > 1) addPoint({ lat: R.wps[0].lat, lng: R.wps[0].lon }); });
-  $('reverse').addEventListener('click', () => { if (R.legs.length) { pushUndo(); R.wps.reverse(); R.free.reverse(); R.legs = R.legs.map(() => null); routeAll(); } });
+  $('reverse').addEventListener('click', () => { if (R.legs.length) { pushUndo(); R.wps.reverse(); R.free.reverse(); R.legs = R.legs.reverse().map(l => l && l.gpx ? revLeg(l) : null); routeMissing(); } });
   document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); $('undo').click(); } });
 
   // ── zapis, eksport ──
   const pack = () => ({ name: R.name, mode: prefs.mode, wps: R.wps.map(w => [w.lat, w.lon]), free: R.free.slice(),
-    legs: R.legs.map(l => l && l.ok ? { ok: true, free: !!l.free, pts: l.pts, cls: l.cls, surf: l.surf, dist: l.dist, fresh: l.fresh, a: l.a, b: l.b } : null) });
+    legs: R.legs.map(l => l && l.ok ? { ok: true, free: !!l.free, gpx: !!l.gpx, pts: l.pts, cls: l.cls, surf: l.surf, dist: l.dist, fresh: l.fresh, a: l.a, b: l.b } : null) });
   // numery krawędzi grafu są ważne tylko w bieżącej sesji — po wczytaniu trasa zachowuje kształt, ale „nie powtarzaj" jej nie widzi
-  const unpack = p => { R.name = p.name || ''; $('name').value = R.name; setRoute(p.wps, p.legs.map(l => l ? Object.assign({}, l, { edges: new Int32Array(0) }) : null), p.free); if (R.legs.some(l => !l)) routeAll(); };
+  const unpack = p => { R.name = p.name || ''; $('name').value = R.name; setRoute(p.wps, p.legs.map(l => l ? Object.assign({}, l, { edges: new Int32Array(0) }) : null), p.free); if (R.legs.some(l => !l)) routeMissing(); };
   const gpxText = async name => {
     const pts = allPts();
     let ele = null;
@@ -444,6 +460,30 @@
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
   });
+  // ── trasa z pliku GPX z innej strony (Strava, Komoot, Garmin…): dopasowana do dróg z mapy, zostaje taka jak w pliku ──
+  const importRoute = async files => {
+    const list = [...files], f = list.find(x => /\.gpx$/i.test(x.name)) || list[0];
+    if (!f) return;
+    let g = null;
+    try { g = TR.parseRouteGpx(await f.text()); } catch (e) {}
+    if (!g || g.pts.length < 4) return toast('W tym pliku nie ma trasy GPX.', true);
+    if (prefs.tab !== 'route') { prefs.tab = 'route'; savePrefs(); syncControls(); drawCands(); }
+    if (g.mode && g.mode !== prefs.mode) { prefs.mode = g.mode; savePrefs(); syncControls(); heat.redraw(); histInfo(); await pushProfile(); }
+    let r;
+    try { r = await busy('Dopasowuję trasę z pliku do dróg…', p => call('match', { pts: Float64Array.from(g.pts), o: { grp: grp() } }, p)); }
+    catch (e) { return toast(e.message, true); }
+    if (!r) return toast('W tym pliku nie ma trasy GPX.', true);
+    if (cands.length) { cands = []; showCands(-1); }
+    pushUndo();
+    R.name = g.name || f.name.replace(/\.[^.]*$/, '').replace(/[-_]+/g, ' ').trim(); $('name').value = R.name;
+    if (prefs.color === 'plain') { prefs.color = 'surf'; savePrefs(); syncControls(); } // od razu widać nawierzchnię
+    if (r.sparse) { setRoute(r.wps, r.wps.slice(1).map(() => null)); fit(); await routeAll(); toast(`Wczytano „${R.name}” — w pliku są tylko punkty po drodze, więc trasę między nimi ułożyłem sam.`); return; }
+    setRoute(r.wps, r.legs, r.legs.map(l => !!l.free)); fit();
+    const off = r.legs.reduce((a, l) => a + (l.free ? l.dist : 0), 0);
+    toast(`Wczytano „${R.name}”` + (off > 50 ? ` — ${km(off)} km poza drogami z mapy (szara linia).` : '.') + (list.length > 1 ? ' Wziąłem pierwszy plik.' : ''), off > 0.25 * r.dist);
+  };
+  $('r-file').addEventListener('change', e => { importRoute(e.target.files); e.target.value = ''; });
+
   const listSaved = async () => {
     const rows = (await IDB.all('routes').catch(() => [])).sort((a, b) => b.at - a.at);
     $('saved').hidden = !rows.length;
@@ -598,9 +638,14 @@
   };
   $('h-files').addEventListener('change', e => { takeFiles(e.target.files); e.target.value = ''; });
   window.addEventListener('dragover', e => e.preventDefault());
-  window.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer && e.dataTransfer.files.length) takeFiles(e.dataTransfer.files); });
+  window.addEventListener('drop', e => {
+    e.preventDefault();
+    const f = e.dataTransfer && e.dataTransfer.files;
+    if (!f || !f.length) return;
+    if (e.target.closest && e.target.closest('#hist')) takeFiles(f); else importRoute(f);
+  });
   $('h-clear').addEventListener('click', async () => { if (confirm('Usunąć wszystkie ślady z tej przeglądarki? (W Intervals i na dysku zostają.)')) { await Hist.clear(); $('h-msg').textContent = 'Ślady usunięte.'; } });
-  $('blk-clear').addEventListener('click', async () => { blockedIds = []; write('blocked', blockedIds); await pushBlocked(); blockedInfo(); toast('Wszystkie drogi znowu dostępne.'); if (R.legs.length) { pushUndo(); routeAll(); } });
+  $('blk-clear').addEventListener('click', async () => { blockedIds = []; write('blocked', blockedIds); await pushBlocked(); blockedInfo(); toast('Wszystkie drogi znowu dostępne.'); if (R.legs.some(l => !(l && l.gpx))) { pushUndo(); R.legs = keepFile(); routeMissing(); } });
   blockedInfo();
   $('osm-clear').addEventListener('click', async () => { await call('forget'); toast('Pamięć mapy dróg wyczyszczona — po odświeżeniu strony pobiorę ją na nowo.'); });
 
@@ -662,7 +707,7 @@
     $('roads').value = prefs.roads; $('roads-t').textContent = ROADS_NAMES[prefs.roads];
   };
   // zmiana sposobu prowadzenia: profil do workera i cała trasa od nowa
-  const reprofile = debounce(async () => { await pushProfile(); if (R.legs.length) { pushUndo(); R.legs = R.legs.map(() => null); routeAll(); } if (prefs.unr) refreshUnr(); }, 250);
+  const reprofile = debounce(async () => { await pushProfile(); if (R.legs.some(l => !(l && l.gpx))) { pushUndo(); R.legs = keepFile(); routeMissing(); } if (prefs.unr) refreshUnr(); }, 250);
   const onPref = fn => () => { fn(); savePrefs(); syncControls(); reprofile(); };
   $('norep').addEventListener('change', onPref(() => { prefs.norep = $('norep').checked; }));
   $('surf').addEventListener('input', () => { $('surf-t').textContent = SURF_NAMES[prefs.mode][+$('surf').value]; });
