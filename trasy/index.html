@@ -12,7 +12,7 @@
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="../css/ironroad.css">
-<link rel="stylesheet" href="css/trasy.css?v=2026-12-19a">
+<link rel="stylesheet" href="css/trasy.css?v=2026-12-19b">
 <script src="../js/boot.js"></script>
 </head>
 <body class="tr-body">
@@ -28,6 +28,7 @@
       <button type="button" id="o-heat" aria-pressed="false" title="Mapa cieplna Twoich śladów">Moje ślady</button><button type="button" id="o-unr" aria-pressed="false" title="Zielone: drogi, którymi jeszcze nie jechałeś (przy większym przybliżeniu)">Nowe drogi</button>
     </div>
     <div class="tr-tools" id="tools" role="group" aria-label="Edycja trasy">
+      <button type="button" id="import" title="Wczytaj trasę z pliku GPX (Strava, Komoot, Garmin…) — albo upuść plik na mapę">📂<span> Wczytaj</span> GPX</button><input type="file" id="r-file" hidden>
       <button type="button" id="undo" title="Cofnij (Ctrl+Z)">↶<span> Cofnij</span></button>
       <button type="button" id="close" title="Dołóż powrót do startu">⟲<span> Zamknij pętlę</span></button>
       <button type="button" id="reverse" title="Odwróć kierunek trasy">⇄<span> Odwróć</span></button>
@@ -77,7 +78,7 @@
           <p class="tr-note" id="h-info"></p>
           <div class="tr-row">
             <button class="tr-btn" id="h-icu" type="button">Pobierz z Intervals.icu</button>
-            <label class="tr-btn tr-file">Wczytaj pliki GPX<input type="file" id="h-files" accept=".gpx,application/gpx+xml" multiple hidden></label>
+            <label class="tr-btn tr-file" title="Przejechane / przebiegnięte — do mapy cieplnej i „nowych dróg”. Trasę do planowania wczytasz przyciskiem 📂 GPX na mapie.">Dodaj przejechane z GPX<input type="file" id="h-files" accept=".gpx,application/gpx+xml" multiple hidden></label>
           </div>
           <div class="tr-row" id="h-key" hidden>
             <input class="tr-in" type="password" id="h-keyin" placeholder="Klucz API Intervals.icu" autocomplete="off" aria-label="Klucz API Intervals.icu">
@@ -85,6 +86,11 @@
           </div>
           <div class="tr-progress" id="h-prog" hidden><i></i></div>
           <p class="tr-note" id="h-msg"></p>
+          <div id="h-filebox" hidden>
+            <h2 class="tr-h">Ślady z plików</h2>
+            <p class="tr-note">Kliknij ślad, żeby otworzyć go jako trasę do planowania; × usuwa go ze śladów.</p>
+            <ul class="tr-list" id="h-filelist"></ul>
+          </div>
 
           <h2 class="tr-h">Mój styl</h2>
           <p class="tr-note" id="st-info">Porównuję drogi, którymi jeździsz, z tymi, które masz w okolicy — z tego bierze się „Po mojemu”.</p>
@@ -100,8 +106,7 @@
       <section class="tr-tab" data-tab="route">
         <p class="tr-hint">Klikaj na mapie — każdy klik dokłada punkt, a trasa sama idzie drogami. Punkt możesz przeciągnąć; linię chwyć i przeciągnij, żeby poprowadzić inaczej. Klik w linię pokaże, co to za droga, i pozwoli ją omijać (np. zarośniętą).</p>
         <label class="tr-check"><input type="checkbox" id="free"><span>Następny odcinek po prostej <small>(gdy na mapie nie ma drogi)</small></span></label>
-        <div class="tr-row"><label class="tr-btn tr-file">Wczytaj trasę z GPX<input type="file" id="r-file" hidden></label></div>
-        <p class="tr-note">Trasa z innej strony — Strava (trasa → Eksportuj GPX), Komoot, Garmin… Plik możesz też upuścić na mapę.</p>
+        <p class="tr-note">Trasę z innej strony — Strava (trasa → Eksportuj GPX), Komoot, Garmin — wczytasz przyciskiem <b>📂 GPX</b> na mapie albo upuszczając plik na mapę.</p>
       </section>
 
       <section class="tr-tab" data-tab="loop">
@@ -141,10 +146,10 @@
 </div>
 
 <script src="vendor/leaflet/leaflet.js"></script>
-<script src="js/idb.js?v=2026-12-19a"></script>
-<script src="js/core.js?v=2026-12-19a"></script>
-<script src="js/hist.js?v=2026-12-19a"></script>
-<script src="js/elev.js?v=2026-12-19a"></script>
-<script src="js/app.js?v=2026-12-19a"></script>
+<script src="js/idb.js?v=2026-12-19b"></script>
+<script src="js/core.js?v=2026-12-19b"></script>
+<script src="js/hist.js?v=2026-12-19b"></script>
+<script src="js/elev.js?v=2026-12-19b"></script>
+<script src="js/app.js?v=2026-12-19b"></script>
 </body>
 </html>
