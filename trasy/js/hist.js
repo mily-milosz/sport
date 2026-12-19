@@ -173,6 +173,7 @@ window.Hist = (() => {
     emit();
     return { added, dup, bad };
   };
+  const remove = async id => { const i = tracks.findIndex(t => t.id === id); if (i >= 0) tracks.splice(i, 1); await IDB.del('tracks', id).catch(() => {}); emit(); };
   const clear = async () => { await IDB.clear('tracks'); await IDB.del('kv', 'icu.nogps').catch(() => {}); tracks.length = 0; emit(); };
 
   // podsumowanie „jak planuję": dystanse, pętle, typowa prędkość
@@ -247,7 +248,7 @@ window.Hist = (() => {
     ctx.stroke();
   });
 
-  return { tracks, load, importIntervals, importFiles, clear, creds, summary, topTiles, home, heatLayer, segLayer, simplify, parseGpx, groupOf,
+  return { tracks, load, importIntervals, importFiles, clear, remove, creds, summary, topTiles, home, heatLayer, segLayer, simplify, parseGpx, groupOf,
     subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
     forWorker: () => tracks.map(t => ({ g: t.g, pts: t.pts })) };
 })();

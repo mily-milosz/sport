@@ -57,7 +57,7 @@
 
   // ── worker ──
   // wersja plików: zmieniaj przy każdej zmianie silnika, żeby przeglądarka nie trzymała starych (GitHub Pages: 10 min)
-  const VER = '2026-12-19a';
+  const VER = '2026-12-19b';
   const worker = new Worker('js/worker.js?v=' + VER);
   const pend = new Map();
   let rpc = 0;
@@ -461,28 +461,54 @@
     setTimeout(() => URL.revokeObjectURL(url), 5000);
   });
   // ── trasa z pliku GPX z innej strony (Strava, Komoot, Garmin…): dopasowana do dróg z mapy, zostaje taka jak w pliku ──
-  const importRoute = async files => {
-    const list = [...files], f = list.find(x => /\.gpx$/i.test(x.name)) || list[0];
-    if (!f) return;
-    let g = null;
-    try { g = TR.parseRouteGpx(await f.text()); } catch (e) {}
-    if (!g || g.pts.length < 4) return toast('W tym pliku nie ma trasy GPX.', true);
+  // linia prosto z pliku (gdy mapy dróg nie dało się pobrać): odcinki po ~3 km, każdy jak „poza drogami"
+  const fileLegs = pts => {
+    const legs = [];
+    let cur = [pts[0], pts[1]], d = 0;
+    const close = () => { const m = cur.length / 2 - 1; legs.push({ ok: true, free: true, gpx: true, pts: Float64Array.from(cur), cls: new Uint8Array(m).fill(16), surf: new Uint8Array(m), edges: new Int32Array(0), dist: d, fresh: 0, a: [cur[0], cur[1]], b: [cur[cur.length - 2], cur[cur.length - 1]] }); };
+    for (let i = 2; i + 1 < pts.length; i += 2) {
+      d += dist(pts[i - 2], pts[i - 1], pts[i], pts[i + 1]); cur.push(pts[i], pts[i + 1]);
+      if (d >= 3000 && i + 2 < pts.length) { close(); cur = [pts[i], pts[i + 1]]; d = 0; }
+    }
+    if (cur.length >= 4) close();
+    return legs;
+  };
+  // trasa do planowania z punktów [lat, lon, …]: dopasowana do dróg z mapy, zostaje taka jak w pliku
+  const loadRoute = async (g, extra) => {
     if (prefs.tab !== 'route') { prefs.tab = 'route'; savePrefs(); syncControls(); drawCands(); }
     if (g.mode && g.mode !== prefs.mode) { prefs.mode = g.mode; savePrefs(); syncControls(); heat.redraw(); histInfo(); await pushProfile(); }
-    let r;
+    let r = null, why = '';
     try { r = await busy('Dopasowuję trasę z pliku do dróg…', p => call('match', { pts: Float64Array.from(g.pts), o: { grp: grp() } }, p)); }
-    catch (e) { return toast(e.message, true); }
-    if (!r) return toast('W tym pliku nie ma trasy GPX.', true);
+    catch (e) { why = e.message; }
+    if (!r) { const legs = fileLegs(g.pts); r = { legs, wps: [legs[0].a].concat(legs.map(l => l.b)), dist: legs.reduce((a, l) => a + l.dist, 0) }; }
     if (cands.length) { cands = []; showCands(-1); }
     pushUndo();
-    R.name = g.name || f.name.replace(/\.[^.]*$/, '').replace(/[-_]+/g, ' ').trim(); $('name').value = R.name;
+    R.name = g.name; $('name').value = R.name;
     if (prefs.color === 'plain') { prefs.color = 'surf'; savePrefs(); syncControls(); } // od razu widać nawierzchnię
+    if ($('panel').classList.contains('folded')) { $('panel').classList.remove('folded'); setTimeout(() => map.invalidateSize(), 50); }
     if (r.sparse) { setRoute(r.wps, r.wps.slice(1).map(() => null)); fit(); await routeAll(); toast(`Wczytano „${R.name}” — w pliku są tylko punkty po drodze, więc trasę między nimi ułożyłem sam.`); return; }
     setRoute(r.wps, r.legs, r.legs.map(l => !!l.free)); fit();
     const off = r.legs.reduce((a, l) => a + (l.free ? l.dist : 0), 0);
-    toast(`Wczytano „${R.name}”` + (off > 50 ? ` — ${km(off)} km poza drogami z mapy (szara linia).` : '.') + (list.length > 1 ? ' Wziąłem pierwszy plik.' : ''), off > 0.25 * r.dist);
+    if (why) return toast(`Wczytano „${R.name}” jako linię z pliku — mapy dróg nie udało się pobrać (${why}), więc bez nawierzchni.`, true);
+    toast(`Wczytano „${R.name}” do planowania` + (off > 50 ? ` — ${km(off)} km poza drogami z mapy (szara linia).` : '.') + (extra || ''), off > 0.25 * r.dist);
+  };
+  // plik: GPX, TCX albo KML (UTF-8 albo UTF-16); FIT to plik binarny z zegarka — tego nie czytam
+  const importRoute = async files => {
+    const list = [...files], f = list.find(x => /\.(gpx|tcx|kml)$/i.test(x.name)) || list[0];
+    if (!f) return;
+    let g = null;
+    try {
+      const u = new Uint8Array(await f.arrayBuffer());
+      if (u.length > 12 && String.fromCharCode(u[8], u[9], u[10], u[11]) === '.FIT') return toast('To plik FIT z zegarka — pobierz trasę jako GPX (w Stravie: „Eksportuj GPX”).', true);
+      const enc = u[0] === 0xFF && u[1] === 0xFE ? 'utf-16le' : u[0] === 0xFE && u[1] === 0xFF ? 'utf-16be' : 'utf-8';
+      g = TR.parseRouteGpx(new TextDecoder(enc).decode(u));
+    } catch (e) {}
+    if (!g || g.pts.length < 4) return toast('W tym pliku nie ma trasy (czytam GPX, TCX i KML).', true);
+    g.name = g.name || f.name.replace(/\.[^.]*$/, '').replace(/[-_]+/g, ' ').trim();
+    await loadRoute(g, list.length > 1 ? ' Wziąłem pierwszy plik.' : '');
   };
   $('r-file').addEventListener('change', e => { importRoute(e.target.files); e.target.value = ''; });
+  $('import').addEventListener('click', () => $('r-file').click());
 
   const listSaved = async () => {
     const rows = (await IDB.all('routes').catch(() => [])).sort((a, b) => b.at - a.at);
@@ -603,11 +629,12 @@
   const histInfo = () => {
     const b = Hist.summary(0), f = Hist.summary(1), part = (s, what) => s ? `<b>${s.n}</b> ${what} (${km(s.total, 0)} km, zwykle ${km(s.med, 0)} km, ${pct(s.loops)} to pętle)` : '';
     const parts = [part(b, 'przejazdów'), part(f, 'biegów i marszów')].filter(Boolean);
-    $('h-info').innerHTML = parts.length ? 'Mam ' + parts.join(' i ') + '.' : 'Nie mam jeszcze żadnych Twoich śladów. Pobierz je z Intervals.icu albo wczytaj pliki GPX (np. z eksportu Stravy) — wtedy pokażę mapę cieplną i poprowadzę trasy tam, gdzie Cię jeszcze nie było.';
+    $('h-info').innerHTML = parts.length ? 'Mam ' + parts.join(' i ') + '.' : 'Nie mam jeszcze żadnych Twoich śladów. Pobierz je z Intervals.icu albo dodaj przejechane z plików GPX (np. z eksportu Stravy) — wtedy pokażę mapę cieplną i poprowadzę trasy tam, gdzie Cię jeszcze nie było. Trasę do planowania wczytasz przyciskiem 📂 GPX na mapie.';
     $('h-key').hidden = !!Hist.creds().key;
     const s = styles[grp()];
     $('l-mine').classList.toggle('off', !s); $('mine').disabled = !s;
     $('mine-t').textContent = s ? '— jak zwykle jeżdżę' : '— najpierw „Mój styl”';
+    fileTracks();
     const n = Hist.tracks.length;
     $('h-sum').textContent = n ? `· ${n} ${n === 1 ? 'ślad' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'ślady' : 'śladów'}` : '· jeszcze brak';
     renderStyle();
@@ -637,6 +664,20 @@
     if (r.added && !view && !R.wps.length) { const h = Hist.home(); if (h) map.setView(h, 12); }
   };
   $('h-files').addEventListener('change', e => { takeFiles(e.target.files); e.target.value = ''; });
+  // ślady z plików: kliknięcie otwiera ślad jako trasę do planowania, × usuwa go ze śladów
+  const fileTracks = () => {
+    const T = Hist.tracks.filter(t => t.src === 'gpx').sort((a, b) => (b.date || '') < (a.date || '') ? -1 : 1);
+    $('h-filebox').hidden = !T.length;
+    $('h-filelist').innerHTML = T.map(t => `<li><button type="button" class="tr-open" data-id="${esc(t.id)}" title="Otwórz jako trasę do planowania">${t.g ? '🏃' : '🚴'} ${esc(t.name || 'ślad')}<small>${t.date ? esc(t.date.split('-').reverse().join('.')) + ' · ' : ''}${km(t.dist)} km</small></button><button type="button" class="tr-del" data-id="${esc(t.id)}" aria-label="Usuń ślad ${esc(t.name || '')}" title="Usuń ze śladów">×</button></li>`).join('');
+  };
+  $('h-filelist').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-id]');
+    if (!b) return;
+    const t = Hist.tracks.find(x => x.id === b.dataset.id);
+    if (!t) return;
+    if (b.classList.contains('tr-del')) { await Hist.remove(t.id); toast(`Usunięto ślad „${t.name || 'ślad'}”.`); return; }
+    await loadRoute({ pts: Array.from(t.pts, v => v / 1e6), name: t.name || 'Trasa z pliku', mode: t.g ? 'run' : 'bike' });
+  });
   window.addEventListener('dragover', e => e.preventDefault());
   window.addEventListener('drop', e => {
     e.preventDefault();

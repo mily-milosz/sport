@@ -1161,7 +1161,8 @@
     return out;
   };
 
-  // ── plik GPX z innej strony: przebieg (trk), a gdy go nie ma — trasa (rte); nazwa i rodzaj (rower / bieg), jeśli plik je podaje ──
+  // ── plik z trasą z innej strony: GPX — przebieg (trk), a gdy go nie ma — trasa (rte); TCX (Garmin, Strava); KML (Google, Mapy.cz);
+  // nazwa i rodzaj (rower / bieg), jeśli plik je podaje ──
   const parseRouteGpx = text => {
     text = String(text || '');
     const T = '<(?:[\\w-]+:)?';
@@ -1176,6 +1177,23 @@
     };
     let pts = pick('trkpt'), head = new RegExp(T + 'trk\\b[\\s\\S]*?' + T + 'trkseg\\b').exec(text);
     if (pts.length < 4) { pts = pick('rtept'); head = new RegExp(T + 'rte\\b[\\s\\S]*?' + T + 'rtept\\b').exec(text); }
+    const num = v => +v, ok = (la, lo) => isFinite(la) && isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180 && (la || lo);
+    if (pts.length < 4 && /<(?:[\w-]+:)?LatitudeDegrees>/.test(text)) { // TCX: <Position><LatitudeDegrees>…<LongitudeDegrees>…
+      pts = [];
+      const re = /<(?:[\w-]+:)?LatitudeDegrees>\s*([-+\d.eE]+)\s*<\/(?:[\w-]+:)?LatitudeDegrees>\s*<(?:[\w-]+:)?LongitudeDegrees>\s*([-+\d.eE]+)/g;
+      let m;
+      while ((m = re.exec(text))) if (ok(num(m[1]), num(m[2]))) pts.push(num(m[1]), num(m[2]));
+      head = new RegExp(T + '(?:Course|Activity)\\b[\\s\\S]*?' + T + '(?:Track|Lap)\\b').exec(text);
+      if (head) head[0] = head[0].replace(/<(?:[\w-]+:)?Name>/, '<name>').replace(/<\/(?:[\w-]+:)?Name>/, '</name>') + (/Sport\s*=\s*"Running"/.test(head[0]) ? '<type>running</type>' : /Sport\s*=\s*"Biking"/.test(head[0]) ? '<type>cycling</type>' : '');
+    }
+    if (pts.length < 4 && /<(?:[\w-]+:)?(coordinates|coord)>/.test(text)) { // KML: <LineString><coordinates>lon,lat[,h] …  albo gx:Track
+      pts = [];
+      const re = /<(?:[\w-]+:)?LineString\b[\s\S]*?<(?:[\w-]+:)?coordinates>([\s\S]*?)<\/(?:[\w-]+:)?coordinates>/g;
+      let m;
+      while ((m = re.exec(text))) for (const c of m[1].trim().split(/\s+/)) { const v = c.split(','); if (ok(num(v[1]), num(v[0]))) pts.push(num(v[1]), num(v[0])); }
+      if (pts.length < 4) { const g = /<gx:coord>\s*([-+\d.eE]+)\s+([-+\d.eE]+)/g; while ((m = g.exec(text))) if (ok(num(m[2]), num(m[1]))) pts.push(num(m[2]), num(m[1])); }
+      head = /<(?:[\w-]+:)?(?:Document|Placemark)\b[\s\S]*?<(?:[\w-]+:)?name>[\s\S]*?<\/(?:[\w-]+:)?name>/.exec(text);
+    }
     const unxml = v => v.replace(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/, '$1').replace(/&(#x?[\da-f]+|amp|lt|gt|quot|apos);/gi, (m, c) =>
       c[0] === '#' ? String.fromCodePoint(parseInt(c[1] === 'x' || c[1] === 'X' ? c.slice(2) : c.slice(1), c[1] === 'x' || c[1] === 'X' ? 16 : 10)) : { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[c.toLowerCase()]).trim();
     const tagIn = (src, tag) => { const m = src && new RegExp(T + tag + '>([\\s\\S]*?)<\\/(?:[\\w-]+:)?' + tag + '>').exec(src); return m ? unxml(m[1]) : ''; };
