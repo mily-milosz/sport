@@ -159,6 +159,58 @@ t('bez powtórek: powrót inną drogą', () => {
   assert(Array.from(plain[1].edges).filter(e => new Set(plain[0].edges).has(e)).length > 5, 'bez kary wraca tą samą');
 });
 
+t('plik GPX z innej strony: przebieg, nazwa, rodzaj', () => {
+  const g = TR.parseRouteGpx(`<?xml version="1.0"?><gpx xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>meta</name></metadata>
+    <wpt lat="1" lon="2"><name>Punkt</name></wpt><trk><name>Pętla &amp; las</name><type>cycling</type><trkseg>
+    <trkpt lat="52.1" lon="21.1"><ele>100</ele></trkpt><trkpt lon="21.2" lat="52.2"/><trkpt lat='52.3' lon='21.3'></trkpt></trkseg></trk></gpx>`);
+  assert.deepStrictEqual(g.pts, [52.1, 21.1, 52.2, 21.2, 52.3, 21.3]);
+  assert.strictEqual(g.name, 'Pętla & las'); assert.strictEqual(g.mode, 'bike');
+  const r = TR.parseRouteGpx('<gpx><metadata><name>Z planera</name></metadata><rte><type>running</type><rtept lat="50" lon="20"/><rtept lat="50.1" lon="20.1"/></rte></gpx>');
+  assert.deepStrictEqual(r.pts, [50, 20, 50.1, 20.1]); assert.strictEqual(r.name, 'Z planera'); assert.strictEqual(r.mode, 'run');
+  const n = TR.parseRouteGpx('<gpx:gpx><gpx:trk><gpx:trkseg><gpx:trkpt lat="1.5" lon="2.5"/><gpx:trkpt lat="1.6" lon="2.6"/></gpx:trkseg></gpx:trk></gpx:gpx>');
+  assert.deepStrictEqual(n.pts, [1.5, 2.5, 1.6, 2.6]); assert.strictEqual(n.mode, null);
+  assert.strictEqual(TR.parseRouteGpx('to nie jest gpx').pts.length, 0);
+});
+
+t('trasa z pliku: dopasowana do ulic (też chodnikiem i z nawrotem), poza mapą — linia z pliku', () => {
+  const G = mk(road); // „tylko asfalt": dopasowanie i tak idzie tym, czym szedł plik
+  let seed = 3; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  // przez punkty siatki (wiersz, kolumna), punkt co 10 m, szum GPS ±6 m
+  const path = (cells, noise) => {
+    const out = [];
+    for (let k = 0; k + 1 < cells.length; k++) {
+      const a = cells[k], b = cells[k + 1], n = Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) * 10);
+      for (let i = k ? 1 : 0; i <= n; i++) {
+        const p = C.at(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n);
+        out.push(p.lat + (rnd() - 0.5) * 2 * noise / 111195, p.lon + (rnd() - 0.5) * 2 * noise / 68000);
+      }
+    }
+    return out;
+  };
+  // wiersz 2 na wschód, nawrót (tam i z powrotem 300 m), na północ kolumną 5 do chodnika (wiersz 11), chodnikiem na wschód
+  const cells = [[2, 1], [2, 8], [2, 5], [11, 5], [11, 14]], len = 700 + 300 + 900 + 900;
+  const r = G.match(path(cells, 6), { grp: 0 });
+  assert(!r.sparse && r.legs.length === r.wps.length - 1);
+  const d = r.legs.reduce((a, l) => a + l.dist, 0);
+  near(d, len, 0.03 * len, 'długość jak w pliku');
+  near(r.onRoads, d, 1, 'całość po ulicach');
+  for (let i = 1; i < r.legs.length; i++) near(TR.dist(r.legs[i - 1].b[0], r.legs[i - 1].b[1], r.legs[i].a[0], r.legs[i].a[1]), 0, 0.01, 'odcinki się stykają');
+  assert(r.legs.every(l => l.gpx), 'odcinki z pliku');
+  let foot = 0; for (const l of r.legs) for (let i = 0; i < l.cls.length; i++) if (l.cls[i] === 12) foot += TR.dist(l.pts[2 * i], l.pts[2 * i + 1], l.pts[2 * i + 2], l.pts[2 * i + 3]);
+  near(foot, 900, 40, 'chodnikiem, którym szedł plik');
+  // wyjazd 400 m poza miasto i powrót: ten kawałek zostaje linią z pliku, reszta po ulicach
+  const out = path([[0, 2], [0, 5], [-4, 5], [-4, 6], [0, 6], [0, 9]], 0), r2 = G.match(out, { grp: 0 });
+  const free = r2.legs.filter(l => l.free).reduce((a, l) => a + l.dist, 0);
+  assert(free > 700 && free < 1000, 'poza mapą: ' + free);
+  near(r2.legs.reduce((a, l) => a + l.dist, 0), 300 + 400 + 100 + 400 + 300, 40, 'długość z wyjazdem');
+  // pętla: koniec w punkcie startu, długość obwodu
+  const loop = G.match(path([[3, 3], [3, 9], [8, 9], [8, 3], [3, 3]], 4), { grp: 1 });
+  near(loop.legs.reduce((a, l) => a + l.dist, 0), 2200, 60, 'pętla');
+  // same punkty po drodze co ~2 km — to punkty trasy, nie przebieg
+  const sp = G.match([C.at(0, 0).lat, C.at(0, 0).lon, C.at(20, 0).lat, C.at(20, 0).lon, C.at(20, 20).lat, C.at(20, 20).lon], {});
+  assert(sp.sparse && sp.wps.length === 3);
+});
+
 t('historia: przejechane ulice i nowość', () => {
   const G = mk(road);
   // ślad wzdłuż ulicy r=2 od c=0 do c=20, punkty co ~33 m z szumem ~5 m
