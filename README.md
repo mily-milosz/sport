@@ -131,13 +131,18 @@ liczy kąty i długości i podpowiada, co zmienić w siodle, mostku, korbach i b
 Wszystko dzieje się w przeglądarce: zdjęcia nigdzie nie są wysyłane (CSP pozwala łączyć się tylko z własnym adresem strony).
 
 - **Zdjęcia:** z boku z pedałem na dole, korbą poziomo i pedałem u góry oraz z przodu. Strona sama rozpoznaje bok / przód,
-  a po zaznaczeniu suportu i środka pedału — położenie korby; każdy pomiar bierze z właściwego ujęcia. Gdy jest jedno ujęcie
-  z boku, pozostałe położenia nogi szacuje (oznaczone `~`).
-- **Punkty:** stawy znajduje model pozy (MediaPipe Pose) — trzeba je poprawić ręcznie. Rower zaznacza się samemu: suport,
-  środek pedału, siodło (tył i nos), mostek (oba końce), osie kół i krawędź opony. Punkty roweru z jednego zdjęcia przenoszą się
-  na pozostałe zdjęcia z boku o tych samych wymiarach (aparat na statywie).
+  a z suportu i środka pedału — położenie korby; każdy pomiar bierze z właściwego ujęcia. Gdy jest jedno ujęcie
+  z boku, kolano w sąsiednich położeniach korby szacuje (oznaczone `~`) — tylko ze sprawdzonego suportu i pedału, najwyżej
+  o 1/3 obrotu; wynik bez sensu nie jest pokazywany wcale.
+- **Punkty:** stawy znajduje model pozy (MediaPipe Pose), koła — wykrywanie okręgów (`fit/js/detect.js`). Resztę roweru strona
+  proponuje sama: suport z typowej długości tylnych widełek, środek pedału pod przodem stopy, siodło pod biodrem na linii rury
+  podsiodłowej, mostek przy dłoniach. Propozycje to puste kółka z dokładnością kilku centymetrów: dobre się zatwierdza
+  („Dobrze", „Wszystkie dobrze"), złe przeciąga; niesprawdzone idą za poprawkami innych punktów, a wymiary z nich mają `~`.
+  Sprawdzone punkty roweru przenoszą się na pozostałe zdjęcia z boku o tych samych wymiarach (aparat na statywie).
 - **Poziom i skala:** poziom to linia osi kół, skala — promień koła z oponą (w zapasie długość korby), więc wyniki są
   w milimetrach i nie zależą od przechyłu aparatu ani od tego, w którą stronę stoi rower.
+- **Trenażer bez kół / rower stacjonarny:** osobne ustawienie. Punktów kół wtedy nie ma, poziom to krawędź zdjęcia (aparat
+  musi stać poziomo), skala — długość korby, a suport i pedał strona stawia pod stopą według położenia korby.
 - **Style:** szosa wyścigowa, endurance, gravel, czasówka / triathlon, szosa z lemondką, MTB XC, trekking, miejski.
   Zakresy leżą w jednej tabeli `STYLES` na początku `fit/js/geom.js`.
   Na kierownicy szosowej wybiera się też **chwyt** ze zdjęcia: klamkomanetki, dolny chwyt albo aero na klamkach
@@ -157,7 +162,8 @@ dają tylko te pierwsze. Jedno płaskie zdjęcie ma dokładność rzędu 3–5°
 w dolnym chwycie, pozycja aero na klamkach). Czasówka zmieściła się w zakresach w całości. Zdjęcia szosowe pokazały trzy braki,
 które są już poprawione: brak rozróżnienia chwytu, zalecenie zmiany siodła o kilka centymetrów z chwilowej pozycji
 (teraz strona każe najpierw sprawdzić zdjęcie) i ocenianie „kolana nad pedałem" w pozycji aero. To kilka zdjęć, a nie badanie —
-poprawki chwytu są umowne.
+poprawki chwytu są umowne. Na tych samych zdjęciach sprawdzone jest wykrywanie kół i propozycje punktów roweru; na zdjęciu
+z prawdziwego trenażera bez kół — jeszcze nie.
 
 **Wersja plików.** Po zmianie czegokolwiek w `fit/` podbij `?v=` w `fit/index.html`.
 
@@ -165,6 +171,7 @@ poprawki chwytu są umowne.
 |---|---|
 | `fit/index.html`, `fit/css/fit.css` | strona i style (kolory i motyw z `css/ironroad.css`) |
 | `fit/js/geom.js` | silnik: punkty → kąty i wymiary, zakresy stylów, zalecenia — czyste funkcje |
+| `fit/js/detect.js` | wykrywanie kół na zdjęciu (głosowanie Hougha po krawędziach + dopasowanie okręgu) — czysta funkcja |
 | `fit/js/app.js` | zdjęcia, model pozy, rysowanie, przeciąganie punktów, panel |
 | `fit/vendor/mediapipe/` | MediaPipe Tasks Vision 1.5.0 (silnik WASM ~14 MB) i model `pose_landmarker_full` (~9 MB), licencja Apache 2.0 (`LICENSE` obok) |
 | `fit/test/` | testy silnika na sylwetce zbudowanej z wymiarów: `node fit/test/geom.test.js` |

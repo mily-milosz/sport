@@ -50,13 +50,16 @@ t('z jednego zdjęcia: kolano w dolnym i górnym położeniu oszacowane z innego
   const o = { saddleH: 690 };
   const bottom = met(side(Object.assign({ crankDeg: 170 }, o)), 'kneeBottom'), top = met(side(Object.assign({ crankDeg: 0 }, o)), 'kneeTop');
   assert(!bottom.est && !top.est);
-  for (const deg of [90, 45, 0, 250]) {
+  for (const deg of [90, 60, 250]) {
     const r = side(Object.assign({ crankDeg: deg }, o)), kb = met(r, 'kneeBottom');
     assert(kb.est, 'oszacowanie przy ' + deg); near(kb.value, bottom.value, 3, 'kolano na dole z korby ' + deg);
   }
-  const r = side(Object.assign({ crankDeg: 170 }, o));
+  const r = side(Object.assign({ crankDeg: 100 }, o));
   assert(met(r, 'kneeTop').est); near(met(r, 'kneeTop').value, top.value, 3, 'kolano u góry');
-  assert(met(r, 'kops').est, 'kolano nad pedałem — oszacowane');
+  assert(met(side(Object.assign({ crankDeg: 170 }, o)), 'kops').est, 'kolano nad pedałem — oszacowane');
+  // przeliczenie o ponad 120° obrotu korby (z góry na dół i odwrotnie) jest zbyt niepewne — wtedy nie ma liczby, zamiast „~0°”
+  assert.strictEqual(met(side(Object.assign({ crankDeg: 10 }, o)), 'kneeBottom').value, null);
+  assert.strictEqual(met(side(Object.assign({ crankDeg: 175 }, o)), 'kneeTop').value, null);
 });
 
 t('siodło: za nisko → podnieś, za wysoko → opuść, o tyle, żeby kolano wróciło do zakresu', () => {
@@ -94,7 +97,7 @@ t('styl zmienia ocenę tej samej pozycji; lemondka liczy podłokietniki od łokc
   assert.strictEqual(met(run('race'), 'torso').status, 'ok');
   assert.notStrictEqual(met(run('endurance'), 'torso').status, 'ok');
   assert.strictEqual(met(run('city'), 'torso').status, 'bad');
-  for (const st of ['tt', 'clip']) { const c = rec(run(st), 'cockpit'); assert(c && c.move.at === 'elbow' && /podłokietniki/.test(c.title), st + ': ' + (c && c.title)); }
+  for (const st of ['tt', 'clip']) { const c = rec(run(st), 'cockpit'); assert(c && c.move.at === 'elbow' && /podłokietniki/i.test(c.title), st + ': ' + (c && c.title)); }
   assert.strictEqual(rec(run('endurance'), 'cockpit').move.at, 'wrist');
   for (const k in F.STYLES) for (const key of ['knee', 'torso', 'shoulder', 'elbow', 'kops', 'drop', 'tilt']) assert(F.STYLES[k][key] === null && key === 'kops' && F.STYLES[k].aero || F.STYLES[k][key][0] < F.STYLES[k][key][1], k + '.' + key);
 });
@@ -116,6 +119,55 @@ t('zdrowy rozsądek: kilka centymetrów siodła to najpierw pytanie o zdjęcie; 
   const tt = side({ crankDeg: 90, saddleH: 695 }, { style: 'tt' });
   assert(!rec(tt, 'setback') && met(tt, 'kops').status === 'info', 'czasówka: bez zalecenia przód–tył z KOPS');
   assert.deepStrictEqual([150, 195, 201, 146].map(F.phaseOf), ['bottom', 'bottom', 'other', 'other']);
+});
+
+t('propozycja punktów roweru z kół i sylwetki trafia w pobliże prawdziwych; wymiary z niej są oznaczone jako przybliżone', () => {
+  for (const facing of [1, -1]) {
+    const d = F.demo({ facing, saddleH: 700 }), T = d.pts, body = {};
+    for (const k of ['shoulder', 'elbow', 'wrist', 'hip', 'knee', 'ankle', 'heel', 'toe']) body[k] = T[k];
+    const W = { a: facing > 0 ? T.rearAxle : T.frontAxle, b: facing > 0 ? T.frontAxle : T.rearAxle, r: d.wheelPx };
+    const G = F.guessBike(body, { style: 'endurance' }, W), mm = 339 / d.wheelPx;
+    near(F.dist(G.rearAxle, T.rearAxle), 0, 1e-6, 'oś tylna'); near(F.dist(G.frontAxle, T.frontAxle), 0, 1e-6, 'oś przednia');
+    near(F.dist(G.frontAxle, G.tire), d.wheelPx, 1e-6, 'krawędź opony');
+    for (const [k, tol] of [['bb', 30], ['pedal', 45], ['saddleBack', 70], ['saddleNose', 70], ['bar', 60], ['stemBase', 70]]) {
+      assert(G[k] && G[k].guess && G[k].auto, k + ' — propozycja'); near(F.dist(G[k], T[k]) * mm, 0, tol, `${k} (jazda w ${facing > 0 ? 'prawo' : 'lewo'}), mm`);
+    }
+    assert(!G.rearAxle.guess && G.rearAxle.auto);
+    const r = F.analyze([{ kind: 'side', pts: Object.assign({}, body, G), phase: 'auto' }], { style: 'endurance' });
+    assert(met(r, 'saddleH').approx && met(r, 'drop').approx, 'wymiary przybliżone');
+    assert.strictEqual(met(r, 'tilt').value, null); assert.strictEqual(met(r, 'stem').value, null);
+    const c = rec(r, 'cockpit'); assert(!c || c.move.stem == null, 'bez przeliczania na mostek ze zgadniętych końców');
+    delete G.saddleBack.guess; delete G.saddleNose.guess; delete G.bb.guess;
+    assert(!met(F.analyze([{ kind: 'side', pts: Object.assign({}, body, G), phase: 'auto' }], {}), 'saddleH').approx, 'po sprawdzeniu punktów — zwykły pomiar');
+  }
+});
+
+t('trenażer bez kół: propozycja z samej sylwetki, skala z korby, bez próśb o koła', () => {
+  for (const [deg, ph] of [[175, 'bottom'], [90, 'front'], [5, 'top']]) {
+    const d = F.demo({ crankDeg: deg, saddleH: 700 }), T = d.pts, body = {};
+    for (const k of ['shoulder', 'elbow', 'wrist', 'hip', 'knee', 'ankle', 'heel', 'toe']) body[k] = T[k];
+    const G = F.guessBike(body, { style: 'endurance' }, null), mm = 339 / d.wheelPx;
+    assert(!G.rearAxle && !G.frontAxle && !G.tire, 'bez kół');
+    for (const [k, tol] of [['bb', 60], ['pedal', 45], ['saddleBack', 90], ['saddleNose', 90], ['bar', 70]]) { assert(G[k] && G[k].guess, k); near(F.dist(G[k], T[k]) * mm, 0, tol, `${k} przy korbie ${deg}°, mm`); }
+    const r = F.analyze([{ kind: 'side', pts: Object.assign({}, body, G), phase: 'auto' }], { style: 'endurance', trainer: true });
+    assert.strictEqual(r.per[0].phase, ph, 'położenie korby z propozycji'); assert.strictEqual(r.per[0].scaleFrom, 'crank');
+    assert(met(r, 'saddleH').approx, 'wymiary przybliżone'); assert(rec(r, 'level') && /Bez kół/.test(rec(r, 'level').title) && !rec(r, 'noscale'));
+  }
+  // sylwetka, która nie wygląda na kolarza z boku (tułów pionowo), nie dostaje zgadywanego roweru
+  const up = F.demo({}).pts, st = { shoulder: { x: up.hip.x + 10, y: up.hip.y - 500 } };
+  assert.deepStrictEqual(F.guessBike(Object.assign({}, up, st, { bb: undefined, pedal: undefined }), { style: 'endurance' }, null), {});
+  // z suportu i pedału ustawionych automatycznie nie szacuję kolana w innych położeniach korby
+  const d5 = F.demo({ crankDeg: 90 }).pts, g5 = Object.assign({}, d5, { bb: Object.assign({ guess: true }, d5.bb) });
+  const r5 = F.analyze([{ kind: 'side', pts: g5, phase: 'auto' }], { style: 'endurance' });
+  assert(met(r5, 'kneeBottom').value == null && r5.todo.some(x => /Sprawdź suport/.test(x)), 'bez szacunku z niepewnej korby');
+  assert(met(F.analyze([{ kind: 'side', pts: d5, phase: 'auto' }], { style: 'endurance' }), 'kneeBottom').est, 'z potwierdzonej — szacunek');
+  const p = F.pedalAt({ heel: { x: 0, y: 0 }, toe: { x: 100, y: 0 }, ankle: { x: 10, y: -30 } }, { x: 60, y: -150 }, 172.5);
+  near(F.dist(p, { x: 60, y: -150 }), 172.5, 1e-6, 'pedał na okręgu korby'); assert(p.y > 0, 'pod podeszwą');
+});
+
+t('kilkanaście centymetrów do celu to pytanie o zdjęcie, nie zalecenie zmiany mostka', () => {
+  const r = F.analyze([{ kind: 'side', pts: F.demo({ torso: 20, saddleH: 730 }).pts, phase: 'auto' }], { style: 'city' }), c = rec(r, 'cockpit');
+  assert(c && /od celu — najpierw sprawdź zdjęcie/.test(c.title) && !/mostek (krótszy|dłuższy)/i.test(c.title), c && c.title);
 });
 
 t('bez punktów roweru są same kąty ciała, a korba nie jest zgadywana', () => {
