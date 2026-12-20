@@ -140,6 +140,8 @@ Wszystko dzieje się w przeglądarce: zdjęcia nigdzie nie są wysyłane (CSP po
   w milimetrach i nie zależą od przechyłu aparatu ani od tego, w którą stronę stoi rower.
 - **Style:** szosa wyścigowa, endurance, gravel, czasówka / triathlon, szosa z lemondką, MTB XC, trekking, miejski.
   Zakresy leżą w jednej tabeli `STYLES` na początku `fit/js/geom.js`.
+  Na kierownicy szosowej wybiera się też **chwyt** ze zdjęcia: klamkomanetki, dolny chwyt albo aero na klamkach
+  (tabela `GRIPS`) — przesuwa on zakresy tułowia, barku i łokcia.
 - **Zalecenia** idą w kolejności ustawiania roweru: siodło (wysokość z kąta kolana, przód–tył, pochylenie), kierownica
   (przesunięcie chwytu przeliczone na długość mostka i podkładki; na lemondce — przesunięcie podłokietników), korby, bloki.
 - **Zapis:** obraz PNG z liniami i raport tekstowy do schowka.
@@ -150,6 +152,12 @@ zgięcie łokcia ok. 20° (Holliday, Swart 2021). Reszta — kąt tułowia, bark
 widełki fitterów; przeglądy literatury nie znajdują dla nich ustalonych zaleceń. Reguła „kolano nad osią pedału" nie ma podstaw
 biomechanicznych i jest tylko wskazówką. Strona oznacza każdy zakres jako *badania* albo *praktyka*; czerwoną ocenę w zaleceniach
 dają tylko te pierwsze. Jedno płaskie zdjęcie ma dokładność rzędu 3–5° i ok. 1 cm — to punkt wyjścia, nie diagnoza.
+
+**Sprawdzone na zdjęciach z wyścigów.** Zakresy porównałem z kilkoma zdjęciami zawodowców z profilu (czasówka, zjazd
+w dolnym chwycie, pozycja aero na klamkach). Czasówka zmieściła się w zakresach w całości. Zdjęcia szosowe pokazały trzy braki,
+które są już poprawione: brak rozróżnienia chwytu, zalecenie zmiany siodła o kilka centymetrów z chwilowej pozycji
+(teraz strona każe najpierw sprawdzić zdjęcie) i ocenianie „kolana nad pedałem" w pozycji aero. To kilka zdjęć, a nie badanie —
+poprawki chwytu są umowne.
 
 **Wersja plików.** Po zmianie czegokolwiek w `fit/` podbij `?v=` w `fit/index.html`.
 

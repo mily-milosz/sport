@@ -96,7 +96,26 @@ t('styl zmienia ocenę tej samej pozycji; lemondka liczy podłokietniki od łokc
   assert.strictEqual(met(run('city'), 'torso').status, 'bad');
   for (const st of ['tt', 'clip']) { const c = rec(run(st), 'cockpit'); assert(c && c.move.at === 'elbow' && /podłokietniki/.test(c.title), st + ': ' + (c && c.title)); }
   assert.strictEqual(rec(run('endurance'), 'cockpit').move.at, 'wrist');
-  for (const k in F.STYLES) for (const key of ['knee', 'torso', 'shoulder', 'elbow', 'kops', 'drop', 'tilt']) assert(F.STYLES[k][key][0] < F.STYLES[k][key][1], k + '.' + key);
+  for (const k in F.STYLES) for (const key of ['knee', 'torso', 'shoulder', 'elbow', 'kops', 'drop', 'tilt']) assert(F.STYLES[k][key] === null && key === 'kops' && F.STYLES[k].aero || F.STYLES[k][key][0] < F.STYLES[k][key][1], k + '.' + key);
+});
+
+t('chwyt: dolny i aero przesuwają zakresy tułowia i łokcia tylko na kierownicy szosowej', () => {
+  const pts = F.demo({ torso: 22, saddleH: 695 }).pts, run = cfg => F.analyze([{ kind: 'side', pts, phase: 'auto' }], cfg);
+  assert.strictEqual(met(run({ style: 'race' }), 'torso').status, 'bad');
+  assert.strictEqual(met(run({ style: 'race', grip: 'drops' }), 'torso').status, 'ok');
+  assert.deepStrictEqual(met(run({ style: 'race', grip: 'aero' }), 'elbow').range, [90, 125]);
+  assert.strictEqual(met(run({ style: 'race', grip: 'aero' }), 'elbow').ev, 'p');
+  assert.deepStrictEqual(met(run({ style: 'xc', grip: 'drops' }), 'torso').range, F.STYLES.xc.torso, 'MTB nie ma dolnego chwytu');
+  assert.deepStrictEqual(F.STYLES.race.torso, [30, 45], 'tabela stylów zostaje nietknięta');
+});
+
+t('zdrowy rozsądek: kilka centymetrów siodła to najpierw pytanie o zdjęcie; czasówka bez reguły kolana nad pedałem', () => {
+  const r = rec(side({ saddleH: 600 }, { style: 'endurance' }), 'saddleH');
+  assert(r && r.level === 'warn' && /najpierw sprawdź zdjęcie/.test(r.title) && r.up === true, r && r.title);
+  assert(/^Podnieś siodło/.test(rec(side({ saddleH: 665 }, { style: 'endurance' }), 'saddleH').title), 'mała różnica dalej daje konkretną liczbę');
+  const tt = side({ crankDeg: 90, saddleH: 695 }, { style: 'tt' });
+  assert(!rec(tt, 'setback') && met(tt, 'kops').status === 'info', 'czasówka: bez zalecenia przód–tył z KOPS');
+  assert.deepStrictEqual([150, 195, 201, 146].map(F.phaseOf), ['bottom', 'bottom', 'other', 'other']);
 });
 
 t('bez punktów roweru są same kąty ciała, a korba nie jest zgadywana', () => {

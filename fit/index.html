@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#f3f4f6">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../css/ironroad.css">
-<link rel="stylesheet" href="css/fit.css?v=2026-12-20b">
+<link rel="stylesheet" href="css/fit.css?v=2026-12-20c">
 <script src="../js/boot.js"></script>
 </head>
 <body class="bf-body">
@@ -56,6 +56,7 @@
       <details class="bf-box" id="setup" open>
         <summary>Rower i styl jazdy</summary>
         <label class="bf-field"><span>Styl</span><select class="bf-in" id="style"></select></label>
+        <label class="bf-field" id="grip-f" title="Zakresy tułowia, barku i łokcia zależą od tego, gdzie trzymasz ręce. Ustaw tak, jak na zdjęciu."><span>Chwyt</span><select class="bf-in" id="grip"></select></label>
         <div class="bf-pair">
           <label class="bf-field"><span>Koło</span><select class="bf-in" id="bsd"></select></label>
           <label class="bf-field"><span>Opona</span><input class="bf-in" type="number" id="tire" min="18" max="80" step="1" inputmode="numeric"><i>mm</i></label>
@@ -105,7 +106,7 @@
           <li><b>Z boku:</b> aparat prostopadle do roweru, na wysokości siodła–suportu, z co najmniej 3–4 m (lepiej przybliżyć zoomem, niż podejść). W kadrze cały rower i Ty.</li>
           <li><b>Komplet ujęć z boku:</b> noga od strony aparatu <i>na dole</i> (korba w przedłużeniu rury podsiodłowej) — wysokość siodła; korba <i>poziomo z przodu</i> — kolano nad pedałem; noga <i>u góry</i> — kąt biodra i zgięcie kolana. Wrzuć wszystkie naraz: strona sama rozpozna, które jest które. Wystarczy też jedno — resztę oszacuje.</li>
           <li><b>Nie ruszaj aparatu</b> między ujęciami (statyw) — punkty roweru zaznaczysz raz, a strona przeniesie je na pozostałe zdjęcia; dojdzie tylko oś pedału.</li>
-          <li><b>Ręce</b> tam, gdzie trzymasz je najczęściej, łokcie lekko ugięte, wzrok przed siebie.</li>
+          <li><b>Ręce</b> tam, gdzie trzymasz je najczęściej, łokcie lekko ugięte, wzrok przed siebie. Jeśli to dolny chwyt, wybierz go w polu „Chwyt”.</li>
           <li><b>Z przodu:</b> aparat na wprost, na wysokości kierownicy, trzymany poziomo; korby poziomo.</li>
           <li><b>Strój</b> obcisły, tło spokojne. Najlepsza jest klatka z filmu nagranego podczas pedałowania — wtedy wybierz „Z jazdy”.</li>
         </ul>
@@ -118,7 +119,9 @@
           <li>Poziom to linia osi kół, skala — promień koła z oponą (w zapasie długość korby). Z punktów wychodzą kąty w stawach i wymiary roweru w milimetrach.</li>
           <li><b>Potwierdzone w badaniach:</b> zgięcie kolana 25–35° w dolnym położeniu korby mierzone w bezruchu; w ruchu kolano jest zgięte o ok. 8° bardziej (stąd 33–43° dla klatki z jazdy); zgięcie łokcia ok. 20° u wytrenowanych kolarzy.</li>
           <li><b>Tylko praktyka fitterów:</b> kąt tułowia, barku i biodra, wysokość kierownicy, tor kolan. Przeglądy literatury mówią wprost, że dla tych wielkości nie ma ustalonych zaleceń, a jakość badań jest słaba — traktuj je jako punkt wyjścia.</li>
-          <li><b>Bez podstaw naukowych:</b> reguła „kolano nad osią pedału” — pokazuję ją tylko jako wskazówkę.</li>
+          <li><b>Bez podstaw naukowych:</b> reguła „kolano nad osią pedału” — pokazuję ją tylko jako wskazówkę, a w pozycji aero (czasówka, lemondka) nie oceniam jej wcale.</li>
+          <li><b>Chwyt ma znaczenie:</b> zakresy tułowia, barku i łokcia opisują jazdę na klamkomanetkach. Dla zdjęcia w dolnym chwycie albo w pozycji aero na klamkach ustaw „Chwyt” — inaczej strona uzna niską pozycję za błąd.</li>
+          <li><b>Zdjęcie z wyścigu to nie zdjęcie do fittingu:</b> na zjeździe, w luzie albo na nosie siodła kolano bywa zgięte o kilkanaście stopni bardziej. Gdy z rachunku wychodzi kilka centymetrów zmiany siodła, strona każe najpierw sprawdzić zdjęcie.</li>
           <li>Jedno płaskie zdjęcie ma dokładność rzędu 3–5° i ok. 1 cm. Zmieniaj po jednej rzeczy, małymi krokami, i sprawdzaj kolejnym zdjęciem.</li>
           <li>To punkt wyjścia, nie diagnoza. Ból, drętwienie albo duża asymetria — do fittera lub fizjoterapeuty.</li>
         </ul>
@@ -127,7 +130,7 @@
     </div>
   </aside>
 </div>
-<script src="js/geom.js?v=2026-12-20b"></script>
-<script src="js/app.js?v=2026-12-20b"></script>
+<script src="js/geom.js?v=2026-12-20c"></script>
+<script src="js/app.js?v=2026-12-20c"></script>
 </body>
 </html>

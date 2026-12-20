@@ -471,7 +471,12 @@
   $('bsd').value = String(cfg.bsd); $('tire').value = cfg.tire; $('crank').value = cfg.crank; $('inseam').value = cfg.inseam || '';
   const setDyn = () => { for (const b of $('dyn').children) b.setAttribute('aria-pressed', (b.dataset.v === '1') === !!cfg.dynamic); };
   setDyn();
-  $('style').addEventListener('change', e => { cfg.style = e.target.value; saveCfg(); });
+  $('grip').innerHTML = Object.entries(F.GRIPS).map(([k, g]) => `<option value="${k}">${esc(g.name)}</option>`).join('');
+  if (!F.GRIPS[cfg.grip]) cfg.grip = F.DEFAULTS.grip;
+  const setGrip = () => { const on = !!F.STYLES[cfg.style].bar; $('grip-f').hidden = !on; $('grip').value = on ? cfg.grip : 'hoods'; }; // chwyt ma sens tylko na kierownicy szosowej
+  setGrip();
+  $('style').addEventListener('change', e => { cfg.style = e.target.value; setGrip(); saveCfg(); });
+  $('grip').addEventListener('change', e => { cfg.grip = e.target.value; saveCfg(); });
   $('bsd').addEventListener('change', e => { cfg.bsd = +e.target.value; saveCfg(); });
   const num = (id, key, lo, hi, opt) => $(id).addEventListener('input', e => { const v = parseFloat(String(e.target.value).replace(',', '.')); if (v >= lo && v <= hi) cfg[key] = v; else if (opt && !e.target.value) cfg[key] = null; else return; saveCfg(); });
   num('tire', 'tire', 18, 80); num('crank', 'crank', 140, 185); num('inseam', 'inseam', 60, 105, true);

@@ -124,3 +124,4 @@ select.bf-in{appearance:auto}
 .bf-met small em{font-style:normal;margin-left:6px;padding:0 5px;border-radius:4px;background:var(--grid);font-size:.66rem}
 .bf-met small em.b{background:var(--okBg);color:var(--ok)}
 .bf-note b{color:var(--fg);font-weight:600}.bf-note a,.bf-list a{color:var(--acc)}
+.bf-field[hidden]{display:none}
