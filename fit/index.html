@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#f3f4f6">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../css/ironroad.css">
-<link rel="stylesheet" href="css/fit.css?v=2026-12-20e">
+<link rel="stylesheet" href="css/fit.css?v=2026-12-20g">
 <script src="../js/boot.js"></script>
 </head>
 <body class="bf-body">
@@ -87,7 +87,7 @@
         </div>
         <div class="bf-chips" id="chips"></div>
         <label class="bf-field" id="phase-f"><span>Korba</span><select class="bf-in" id="phase">
-          <option value="auto">rozpoznaj sama</option><option value="bottom">pedał na dole (6:00)</option><option value="front">pedał z przodu (3:00)</option><option value="top">pedał u góry (12:00)</option><option value="other">pomiędzy</option>
+          <option value="auto">rozpoznaj sama</option><option value="bottom">pedał na dole (6:00)</option><option value="front">pedał z przodu (3:00)</option><option value="top">pedał u góry (12:00)</option><option value="back">pedał z tyłu (9:00)</option><option value="other">pomiędzy</option>
         </select></label>
         <div class="bf-row">
           <button class="bf-btn" id="redetect" type="button" title="Ustaw od nowa punkty ciała i te punkty roweru, których jeszcze nie poprawiono">Wykryj od nowa</button>
@@ -122,10 +122,11 @@
           <li>Stawy znajduje model pozy (MediaPipe Pose) działający w przeglądarce. Myli się o kilka centymetrów — popraw punkty, zwłaszcza biodro (krętarz) i kolano.</li>
           <li>Koła znajduję na zdjęciu jako okręgi. Suport, pedał, siodło i mostek proponuję z typowej geometrii roweru i z sylwetki — to przybliżenie o kilka centymetrów, dlatego są pustymi kółkami, a wymiary z nich mają „~”, dopóki ich nie sprawdzisz. Na zdjęciach robionych pod kątem albo z zasłoniętymi kołami wykrywanie może się nie udać.</li>
           <li>Poziom to linia osi kół, skala — promień koła z oponą (w zapasie długość korby). Na trenażerze bez kół poziom to krawędź zdjęcia, a skala — długość korby. Z punktów wychodzą kąty w stawach i wymiary roweru w milimetrach.</li>
-          <li>Kolano w innym położeniu korby szacuję tylko ze sprawdzonego suportu i pedału i najwyżej o 1/3 obrotu; gdy wynik nie ma sensu, nie pokazuję go wcale — do wysokości siodła potrzebne jest zdjęcie z pedałem na dole.</li>
+          <li>Kolano w innym położeniu korby szacuję tylko ze sprawdzonego suportu i pedału i najwyżej o 1/3 obrotu, a z pedału z tyłu wyprostu nie szacuję wcale (z mocno zgiętego kolana wychodzi zawyżony); gdy wynik nie ma sensu, nie pokazuję go wcale — do wysokości siodła potrzebne jest zdjęcie z pedałem na dole.</li>
           <li><b>Potwierdzone w badaniach:</b> zgięcie kolana 25–35° w dolnym położeniu korby mierzone w bezruchu; w ruchu kolano jest zgięte o ok. 8° bardziej (stąd 33–43° dla klatki z jazdy); zgięcie łokcia ok. 20° u wytrenowanych kolarzy.</li>
           <li><b>Tylko praktyka fitterów:</b> kąt tułowia, barku i biodra, wysokość kierownicy, tor kolan. Przeglądy literatury mówią wprost, że dla tych wielkości nie ma ustalonych zaleceń, a jakość badań jest słaba — traktuj je jako punkt wyjścia.</li>
           <li><b>Bez podstaw naukowych:</b> reguła „kolano nad osią pedału” — pokazuję ją tylko jako wskazówkę, a w pozycji aero (czasówka, lemondka) nie oceniam jej wcale.</li>
+          <li><b>Styl musi pasować do zdjęcia:</b> gdy przedramiona leżą poziomo, a wybrany jest styl szosowy, pytam o styl (czasówka, lemondka, aero na klamkach) zamiast zalecać przebudowę kierownicy.</li>
           <li><b>Chwyt ma znaczenie:</b> zakresy tułowia, barku i łokcia opisują jazdę na klamkomanetkach. Dla zdjęcia w dolnym chwycie albo w pozycji aero na klamkach ustaw „Chwyt” — inaczej strona uzna niską pozycję za błąd.</li>
           <li><b>Zdjęcie z wyścigu to nie zdjęcie do fittingu:</b> na zjeździe, w luzie albo na nosie siodła kolano bywa zgięte o kilkanaście stopni bardziej. Gdy z rachunku wychodzi kilka centymetrów zmiany siodła, strona każe najpierw sprawdzić zdjęcie.</li>
           <li>Jedno płaskie zdjęcie ma dokładność rzędu 3–5° i ok. 1 cm. Zmieniaj po jednej rzeczy, małymi krokami, i sprawdzaj kolejnym zdjęciem.</li>
@@ -136,8 +137,8 @@
     </div>
   </aside>
 </div>
-<script src="js/geom.js?v=2026-12-20e"></script>
-<script src="js/detect.js?v=2026-12-20e"></script>
-<script src="js/app.js?v=2026-12-20e"></script>
+<script src="js/geom.js?v=2026-12-20g"></script>
+<script src="js/detect.js?v=2026-12-20g"></script>
+<script src="js/app.js?v=2026-12-20g"></script>
 </body>
 </html>

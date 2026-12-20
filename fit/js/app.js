@@ -349,7 +349,7 @@
   }
 
   // ── panel ──
-  const GROUPS = [['Noga', ['kneeBottom', 'kneeTop', 'hipTop', 'kops', 'foot']], ['Tułów i ręce', ['torso', 'shoulder', 'elbow']],
+  const GROUPS = [['Noga', ['kneeBottom', 'kneeTop', 'kneeBack', 'hipTop', 'kops', 'foot']], ['Tułów i ręce', ['torso', 'shoulder', 'elbow']],
     ['Rower', ['saddleH', 'setback', 'tilt', 'drop', 'cockpit', 'stem', 'crank']], ['Z przodu', ['lKnee', 'rKnee', 'pelvis', 'shoulders', 'hands']]];
   const ARC = { kneeBottom: 'knee', kneeTop: 'knee', hipTop: 'hip' }; // pomiar → łuk na zdjęciu
   function photoLabel(ph, i) {
@@ -389,7 +389,7 @@
     // zalecenia
     $('s-recs').hidden = !any;
     if (R) {
-      $('recs').innerHTML = R.recs.map(r => `<li class="${r.level}"><small>${esc(r.group)}</small><strong>${esc(r.title)}</strong><p>${esc(r.text)}</p></li>`).join('') ||
+      $('recs').innerHTML = R.recs.map(r => `<li class="${r.level}"><small>${esc(r.group)}</small><strong>${esc(r.title)}</strong><p>${esc(r.text)}</p>${r.actions ? `<div class="bf-acts">${r.actions.map(a => `<button type="button" class="bf-btn" data-set="${esc(JSON.stringify(a.set))}">${esc(a.label)}</button>`).join('')}</div>` : ''}</li>`).join('') ||
         (R.allOk ? `<li class="ok"><strong>Pozycja mieści się w zakresach dla ${esc(R.style.short)}</strong><p>Nie ma czego poprawiać na podstawie tych zdjęć. Jeśli coś mimo to boli albo drętwieje, zmierz jeszcze raz na zdjęciu z jazdy.</p></li>` : '');
       $('todo').innerHTML = R.todo.map(t => `<li>${esc(t)}</li>`).join('');
       // pomiary
@@ -623,6 +623,11 @@
       const ds = defs(ph), i = ds.findIndex(d => d.id === S.sel), nx = ds.slice(i + 1).concat(ds.slice(0, i)).find(d => ph.pts[d.id] && ph.pts[d.id].auto);
       S.sel = nx ? nx.id : nextTodo(ph); shareBike(); update();
     } else removePoint();
+  });
+  $('recs').addEventListener('click', e => { // zalecenie z gotową zmianą ustawień (np. styl rozpoznany z pozycji)
+    const b = e.target.closest('button[data-set]'); if (!b) return;
+    Object.assign(cfg, JSON.parse(b.dataset.set)); $('style').value = cfg.style; setGrip(); saveCfg();
+    toast(`Ustawione: ${F.STYLES[cfg.style].name}${F.STYLES[cfg.style].bar && cfg.grip !== 'hoods' ? ', ' + F.GRIPS[cfg.grip].name.toLowerCase() : ''}.`);
   });
   $('undo').addEventListener('click', undo);
   $('phase').addEventListener('change', e => { const ph = cur(); if (ph) { ph.phase = e.target.value; reguess(ph); update(); } });

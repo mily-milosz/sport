@@ -26,7 +26,7 @@
   // Co stoi za liczbami (EV niżej: 'b' = badania, 'p' = praktyka fitterów, bez potwierdzenia w badaniach):
   // knee     zgięcie kolana w dolnym położeniu, zdjęcie w bezruchu: 25–35° (Holmes, Pruitt, Whalen 1994; przegląd Bini, Hume, Croft 2011
   //          zaleca 25–30°). W ruchu kolano jest zgięte o ok. 8° bardziej (Bini, Hume 2016: 8,2 ± 5°), stąd 33–43° dla klatki z jazdy
-  //          (Ferrer-Roca i in. 2012 podają 30–40°). Zakres nie zależy od stylu; dla trekkingu i miasta dopuszczam więcej (wygoda).
+  //          (Ferrer-Roca i in. 2012 podają 30–40°). Zakres nie zależy od stylu.
   // elbow    kąt bark–łokieć–nadgarstek (180° = wyprost). U 50 wytrenowanych kolarzy w swobodnie wybranej pozycji zgięcie 19 ± 8°
   //          (Holliday, Swart 2021), czyli ok. 153–169°; zalecenie praktyków to 20–30° zgięcia na klamkach.
   // torso    tułów (biodro → bark) względem poziomu, ręce na klamkach — umowne widełki fitterów (ok. 30–45° szybka szosa, 40–55° rekreacja).
@@ -38,12 +38,9 @@
   const STYLES = {
     race: { name: 'Szosa — wyścigowa', short: 'szosy wyścigowej', knee: [25, 35], torso: [30, 45], shoulder: [80, 95], elbow: [145, 168], hipMin: 43, kops: [-50, 0], drop: [50, 110], tilt: [-3, 0.5], head: 73, hands: [0.9, 1.3], bar: true },
     endurance: { name: 'Szosa — endurance', short: 'szosy endurance', knee: [25, 35], torso: [40, 55], shoulder: [75, 92], elbow: [145, 168], hipMin: 48, kops: [-50, 0], drop: [10, 70], tilt: [-3, 0.5], head: 72.5, hands: [0.9, 1.3], bar: true },
-    gravel: { name: 'Gravel', short: 'gravela', knee: [25, 35], torso: [40, 55], shoulder: [75, 92], elbow: [145, 168], hipMin: 48, kops: [-55, 0], drop: [0, 60], tilt: [-3, 0.5], head: 71.5, hands: [1, 1.45], bar: true },
     tt: { name: 'Czasówka / triathlon', short: 'czasówki', knee: [25, 35], torso: [12, 25], shoulder: [72, 90], elbow: [85, 110], hipMin: 38, kops: null, drop: [70, 160], tilt: [-9, 0], head: 73, hands: null, aero: true },
     clip: { name: 'Szosa z lemondką', short: 'szosy z lemondką', knee: [25, 35], torso: [18, 30], shoulder: [72, 92], elbow: [85, 115], hipMin: 40, kops: null, drop: [40, 120], tilt: [-6, 0], head: 73, hands: null, aero: true },
     xc: { name: 'MTB XC / maraton', short: 'MTB XC', knee: [25, 35], torso: [40, 55], shoulder: [75, 92], elbow: [140, 168], hipMin: 48, kops: [-60, -5], drop: [0, 60], tilt: [-3, 0.5], head: 69, hands: [1.6, 2.3] },
-    trek: { name: 'Trekking / fitness', short: 'trekkingu', knee: [25, 40], torso: [50, 65], shoulder: [65, 85], elbow: [145, 168], hipMin: 55, kops: [-75, -10], drop: [-40, 30], tilt: [-2, 1], head: 71, hands: [1.3, 2] },
-    city: { name: 'Miejski / rekreacja', short: 'jazdy miejskiej', knee: [25, 40], torso: [65, 85], shoulder: [45, 70], elbow: [140, 170], hipMin: 65, kops: [-110, -30], drop: [-150, -20], tilt: [-2, 2], head: 69, hands: [1.3, 2.1] }
   };
   // Chwyt na zdjęciu (tylko kierownica szosowa). Zakresy tułowia, barku i łokcia w STYLES opisują jazdę na klamkomanetkach;
   // w dolnym chwycie tułów schodzi o ok. 10–15°, a w pozycji aero na klamkach (przedramiona poziomo) łokieć jest zgięty prawie jak na lemondce.
@@ -107,8 +104,8 @@
 
   // ── położenie korby ──
   // kąt: 0° = pedał u góry (12:00), 90° = z przodu (3:00), 180° = na dole (6:00)
-  const PHASES = { bottom: 'na dole', front: 'z przodu', top: 'u góry', other: 'pomiędzy' };
-  const phaseOf = deg => deg >= 330 || deg <= 25 ? 'top' : deg >= 60 && deg <= 120 ? 'front' : deg >= 150 && deg <= 195 ? 'bottom' : 'other';
+  const PHASES = { bottom: 'na dole', front: 'z przodu', top: 'u góry', back: 'z tyłu', other: 'pomiędzy' };
+  const phaseOf = deg => deg >= 330 || deg <= 25 ? 'top' : deg >= 60 && deg <= 120 ? 'front' : deg >= 150 && deg <= 195 ? 'bottom' : deg >= 240 && deg <= 300 ? 'back' : 'other';
   const clock = deg => { const m = Math.round(wrap(deg) * 2 / 15) * 15 % 720, h = Math.floor(m / 60) || 12; return h + ':' + String(m % 60).padStart(2, '0'); };
 
   // typowe pochylenie stopy (palce w dół) w obrocie korby: najbardziej płasko tuż za poziomem z przodu, najmocniej przy podciąganiu
@@ -152,6 +149,7 @@
     if (has('shoulder', 'hip')) v.torso = ang(sub(Q.shoulder, Q.hip));
     if (has('hip', 'shoulder', 'elbow')) v.shoulder = angle(Q.hip, Q.shoulder, Q.elbow);
     if (has('shoulder', 'elbow', 'wrist')) v.elbow = angle(Q.shoulder, Q.elbow, Q.wrist);
+    if (has('elbow', 'wrist')) v.forearm = ang(sub(Q.wrist, Q.elbow)); // przedramię względem poziomu: 0° płasko do przodu, minus — dłoń niżej niż łokieć
     if (has('heel', 'toe')) v.foot = -ang(sub(Q.toe, Q.heel)); // + = palce niżej niż pięta
 
     if (has('bb', 'pedal')) { v.crankDeg = wrap(Math.atan2(Q.pedal.x, Q.pedal.y) * DEG); M.crankPx = len(Q.pedal); if (mmWheel) v.crankSeen = M.crankPx * mmWheel; }
@@ -185,7 +183,8 @@
       for (let d = 120; d <= 230; d += 1) { const r = at(d); if (!far || r.reach > far.reach) far = r; }
       for (let d = 300; d <= 400; d += 1) { const r = at(d); if (!near || r.reach < near.reach) near = r; }
       const fr = at(90);
-      if (away(175) <= 120 && !far.over) est.kneeBottom = far.flex;
+      // z pedału z tyłu (noga w drodze do góry, kolano zgięte pod kątem prostym) wyprostu nie szacuję: 2–3 cm błędu punktów daje tam kilkanaście stopni
+      if (away(175) <= 120 && M.phase !== 'back' && !far.over) est.kneeBottom = far.flex;
       if (away(0) <= 120 && !near.over) { est.kneeTop = near.flex; if (Q.shoulder) est.hipTop = angle(Q.shoulder, Q.hip, near.knee); }
       if (mm && away(90) <= 120 && !fr.over) est.kops = (fr.knee.x - fr.pedal.x) * mm;
     }
@@ -197,9 +196,8 @@
   // i sylwetka: suport z długości tylnych widełek i obniżenia suportu, środek pedału pod przodem stopy na okręgu korby, siodło na linii
   // rury podsiodłowej pod biodrem, kierownica pod dłońmi. To punkt wyjścia do poprawienia (guess: true), nie pomiar.
   const GEO = {
-    race: { cs: 410, drop: 70, seat: 73.5, stem: 110 }, endurance: { cs: 415, drop: 72, seat: 73.5, stem: 100 }, gravel: { cs: 425, drop: 72, seat: 73.5, stem: 90 },
-    tt: { cs: 405, drop: 72, seat: 77, stem: 80, sad: 245 }, clip: { cs: 410, drop: 70, seat: 74.5, stem: 100 }, xc: { cs: 435, drop: 58, seat: 74.5, stem: 70 },
-    trek: { cs: 445, drop: 65, seat: 73, stem: 90 }, city: { cs: 455, drop: 60, seat: 70, stem: 80 }
+    race: { cs: 410, drop: 70, seat: 73.5, stem: 110 }, endurance: { cs: 415, drop: 72, seat: 73.5, stem: 100 },
+    tt: { cs: 405, drop: 72, seat: 77, stem: 80, sad: 245 }, clip: { cs: 410, drop: 70, seat: 74.5, stem: 100 }, xc: { cs: 435, drop: 58, seat: 74.5, stem: 70 }
   };
   const HANDS = { hoods: [-80, -40], drops: [-50, 100], aero: [-110, -50], flat: [15, -35] }; // środek kierownicy względem nadgarstka: do przodu, w górę (mm)
   // Bez kół (trenażer, rower stacjonarny) nie ma czego wykrywać: poziom to krawędź zdjęcia, wielkość biorę z długości nogi,
@@ -234,8 +232,9 @@
       f = { x: s, y: 0 }; up = { x: 0, y: -1 };
       const legPx = dist(P.hip, P.knee) + dist(P.knee, P.ankle), legMm = cfg.inseam ? cfg.inseam * 10 + 10 : 850; // udo + podudzie
       px = v => v * legPx / legMm;
-      const flex = 180 - angle(P.hip, P.knee, P.ankle), ph = phase && phase !== 'auto' && phase !== 'other' ? phase : flex < 55 ? 'bottom' : flex > 100 ? 'top' : 'front';
-      const t = { bottom: 175, top: 5, front: 90 }[ph] / DEG, c = px(cfg.crank);
+      const flex = 180 - angle(P.hip, P.knee, P.ankle), mid = ((P.heel.x + P.toe.x) / 2 - P.hip.x) * s; // stopa przed biodrem: daleko — pedał z przodu, prawie pod nim — z tyłu
+      const ph = phase && phase !== 'auto' && phase !== 'other' ? phase : flex < 55 ? 'bottom' : flex > 100 ? 'top' : mid < px(200) ? 'back' : 'front';
+      const t = { bottom: 175, top: 5, front: 90, back: 270 }[ph] / DEG, c = px(cfg.crank);
       ball = K.pedal || sole(up, px); put('pedal', ball, true);
       bb = K.bb || sub(ball, add(mul(f, Math.sin(t) * c), mul(up, Math.cos(t) * c)));
     }
@@ -349,7 +348,7 @@
   }
 
   // ── całość: zdjęcia + ustawienia → pomiary i zalecenia ──
-  // photos: [{ kind: 'side' | 'front', pts: { id: {x, y} }, phase: 'auto' | 'bottom' | 'front' | 'top' | 'other' }]
+  // photos: [{ kind: 'side' | 'front', pts: { id: {x, y} }, phase: 'auto' | 'bottom' | 'front' | 'top' | 'back' | 'other' }]
   function analyze(photos, cfg) {
     cfg = Object.assign({}, DEFAULTS, cfg);
     const base = STYLES[cfg.style] || STYLES.endurance, g = base.bar && cfg.grip !== 'hoods' ? GRIPS[cfg.grip] : null;
@@ -370,7 +369,7 @@
       return e ? { val: e.m.est[estKey], src: e.i, M: e.m, est: true } : { val: null };
     };
     const any = (key, order) => {
-      for (const ph of order || ['front', 'bottom', 'other', 'top']) { const e = sides.find(s => s.m.phase === ph && s.m.v[key] != null); if (e) return { val: e.m.v[key], src: e.i, M: e.m }; }
+      for (const ph of order || ['front', 'bottom', 'other', 'back', 'top']) { const e = sides.find(s => s.m.phase === ph && s.m.v[key] != null); if (e) return { val: e.m.v[key], src: e.i, M: e.m }; }
       return { val: null };
     };
     const tag = x => x.val == null ? {} : { src: x.src, est: !!x.est };
@@ -383,6 +382,8 @@
       const mKb = put('kneeBottom', 'Zgięcie kolana, pedał na dole', kb.val, '°', kneeR, 4, tag(kb));
       const kt = from('top', 'kneeFlex', 'kneeTop');
       const mKt = put('kneeTop', 'Zgięcie kolana, pedał u góry', kt.val, '°', [null, 115], 5, tag(kt));
+      const kk = from('back', 'kneeFlex');
+      put('kneeBack', 'Zgięcie kolana, pedał z tyłu', kk.val, '°', null, 0, Object.assign(tag(kk), { note: 'tylko do wglądu — dla tego położenia nie ma zakresów' }));
       const ht = from('top', 'hip', 'hipTop');
       const mHt = put('hipTop', 'Kąt biodra, pedał u góry', ht.val, '°', [st.hipMin, null], 5, tag(ht));
       let ko = from('front', 'kops', 'kops');
@@ -395,8 +396,16 @@
       const mTo = put('torso', 'Tułów względem poziomu', to.val, '°', st.torso, 4, tag(to));
       const mSh = put('shoulder', 'Kąt w barku (biodro–bark–łokieć)', sh.val, '°', st.shoulder, 5, tag(sh));
       const mEl = put('elbow', 'Kąt w łokciu', el.val, '°', st.elbow, 6, Object.assign(tag(el), g && g.elbow ? { ev: 'p' } : {}));
+      // Przedramiona prawie poziomo przy mocno zgiętym łokciu i niskim tułowiu to pozycja aero (podłokietniki albo klamki),
+      // a nie chwyt, dla którego są zakresy wybranego stylu — wtedy pytam o styl zamiast zalecać przebudowę roweru.
+      const fa = any('forearm');
+      const aeroPose = !st.aero && cfg.grip !== 'aero' && el.val != null && fa.val != null && to.val != null && el.val <= 130 && fa.val >= -15 && fa.val <= 35 && to.val <= 42;
+      if (aeroPose) recs.push({ id: 'style', level: 'warn', group: 'Pomiar', title: 'To wygląda na pozycję aero — wybierz właściwy styl', src: el.src,
+        text: `Przedramiona leżą prawie poziomo, łokieć jest zgięty do ${N(el.val)}°, tułów ma ${N(to.val)}° — tak się jedzie na podłokietnikach, a oceniam według zakresów dla ${st.short}. ` +
+          'Wybierz, co jest na zdjęciu. Do tego czasu pomijam zalecenia dotyczące kierownicy i cofnięcia siodła — byłyby liczone dla innej pozycji.',
+        actions: [{ label: 'Czasówka / triathlon', set: { style: 'tt' } }, { label: 'Szosa z lemondką', set: { style: 'clip' } }].concat(base.bar ? [{ label: 'Aero na klamkach', set: { grip: 'aero' } }] : []) });
       // ── rower ──
-      const B = k => any(k, ['bottom', 'front', 'other', 'top']);
+      const B = k => any(k, ['bottom', 'front', 'other', 'back', 'top']);
       const sH = B('saddleH'), sb = B('setback'), dr = B('drop'), ck = B('cockpit'), sa = B('stemAngle');
       let ti = B('tilt'), sl = B('stemLen'), cs = B('crankSeen');
       // punkty ustawione automatycznie z geometrii: siodło i kierownica dają wymiary przybliżone, a pochylenia siodła, mostka i korby nie da się z nich odczytać
@@ -454,7 +463,7 @@
         text: `Stopa w dolnym położeniu jest pochylona o ${N(ft.val)}° palcami w dół. Jeśli to nie Twój naturalny styl pedałowania, siodło jest faktycznie wyżej, niż pokazuje kąt kolana — rozważ opuszczenie o 3–5 mm.` });
 
       // ── siodło: przód–tył i pochylenie ──
-      if (ko.val != null && st.kops && mKo.status !== 'ok') {
+      if (ko.val != null && st.kops && mKo.status !== 'ok' && !aeroPose) {
         const fwd = ko.val < st.kops[0], d = clamp(Math.abs(into(ko.val, st.kops) - ko.val), 3, 20);
         recs.push({ id: 'setback', level: 'info', group: 'Siodło', title: `Przesuń siodło ${fwd ? 'do przodu' : 'do tyłu'} o ok. ${N(step(d, 1))} mm`,
           text: `Przy korbie poziomo środek kolana jest ${N(Math.abs(ko.val))} mm ${ko.val < 0 ? 'za' : 'przed'} osią pedału${ko.est ? ' (oszacowane)' : ''}; dla ${st.short} przyjmuję ${rng(st.kops, ' mm')}. ` +
@@ -469,7 +478,7 @@
 
       // ── kokpit ──
       const up = to.M && to.M.v.shoulder != null && to.M.v.elbow != null ? to.M : null;
-      const c = up ? cockpit(up, st) : null;
+      const c = up && !aeroPose ? cockpit(up, st) : null;
       if (c && !c.ok) {
         const why = [];
         if (mTo.status !== 'ok') why.push(`tułów ${N(to.val)}° (zakres ${rng(st.torso, '°')})`);
@@ -549,7 +558,7 @@
     const todo = [];
     if (!sides.length) todo.push('Dodaj zdjęcie z boku — z niego liczę siodło i kierownicę.');
     else {
-      if (!sides.some(s => s.m.phase === 'bottom') ) todo.push(sides.some(s => s.m.est.kneeBottom != null) ? 'Zdjęcie z pedałem na dole potwierdzi kąt kolana — teraz jest oszacowany.' : 'Dodaj zdjęcie z boku z pedałem na dole — z niego policzę wysokość siodła.');
+      if (!sides.some(s => s.m.phase === 'bottom') ) todo.push(sides.some(s => s.m.est.kneeBottom != null) ? 'Zdjęcie z pedałem na dole potwierdzi kąt kolana — teraz jest oszacowany.' : sides.some(s => s.m.phase === 'back') ? 'Z pedału z tyłu nie szacuję wyprostu kolana — dodaj zdjęcie z boku z pedałem na dole, z niego policzę wysokość siodła.' : 'Dodaj zdjęcie z boku z pedałem na dole — z niego policzę wysokość siodła.');
       if (st.kops && !sides.some(s => s.m.phase === 'front') && !sides.some(s => s.m.est.kops != null)) todo.push('Zdjęcie z korbą poziomo z przodu pokaże położenie kolana nad pedałem.');
     }
     if (sides.some(s => s.m.rough && s.m.rough.crank)) todo.unshift('Sprawdź suport i środek pedału (puste kółka na zdjęciu) — dopiero z potwierdzonych oszacuję kolano w innych położeniach korby.');

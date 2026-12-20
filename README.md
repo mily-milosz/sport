@@ -133,7 +133,8 @@ Wszystko dzieje się w przeglądarce: zdjęcia nigdzie nie są wysyłane (CSP po
 - **Zdjęcia:** z boku z pedałem na dole, korbą poziomo i pedałem u góry oraz z przodu. Strona sama rozpoznaje bok / przód,
   a z suportu i środka pedału — położenie korby; każdy pomiar bierze z właściwego ujęcia. Gdy jest jedno ujęcie
   z boku, kolano w sąsiednich położeniach korby szacuje (oznaczone `~`) — tylko ze sprawdzonego suportu i pedału, najwyżej
-  o 1/3 obrotu; wynik bez sensu nie jest pokazywany wcale.
+  o 1/3 obrotu; wynik bez sensu nie jest pokazywany wcale. Ujęcie z pedałem z tyłu (ok. 9:00) jest rozpoznawane osobno:
+  kąt kolana jest z niego tylko pokazywany, a wyprostu na dole strona z niego nie szacuje.
 - **Punkty:** stawy znajduje model pozy (MediaPipe Pose), koła — wykrywanie okręgów (`fit/js/detect.js`). Resztę roweru strona
   proponuje sama: suport z typowej długości tylnych widełek, środek pedału pod przodem stopy, siodło pod biodrem na linii rury
   podsiodłowej, mostek przy dłoniach. Propozycje to puste kółka z dokładnością kilku centymetrów: dobre się zatwierdza
@@ -143,10 +144,12 @@ Wszystko dzieje się w przeglądarce: zdjęcia nigdzie nie są wysyłane (CSP po
   w milimetrach i nie zależą od przechyłu aparatu ani od tego, w którą stronę stoi rower.
 - **Trenażer bez kół / rower stacjonarny:** osobne ustawienie. Punktów kół wtedy nie ma, poziom to krawędź zdjęcia (aparat
   musi stać poziomo), skala — długość korby, a suport i pedał strona stawia pod stopą według położenia korby.
-- **Style:** szosa wyścigowa, endurance, gravel, czasówka / triathlon, szosa z lemondką, MTB XC, trekking, miejski.
+- **Style:** szosa wyścigowa, endurance, czasówka / triathlon, szosa z lemondką, MTB XC.
   Zakresy leżą w jednej tabeli `STYLES` na początku `fit/js/geom.js`.
   Na kierownicy szosowej wybiera się też **chwyt** ze zdjęcia: klamkomanetki, dolny chwyt albo aero na klamkach
   (tabela `GRIPS`) — przesuwa on zakresy tułowia, barku i łokcia.
+  Gdy na zdjęciu przedramiona leżą poziomo (pozycja aero), a wybrany jest styl szosowy, strona pyta o styl i daje
+  przyciski zmiany — zamiast zalecać przebudowę kierownicy według złych zakresów.
 - **Zalecenia** idą w kolejności ustawiania roweru: siodło (wysokość z kąta kolana, przód–tył, pochylenie), kierownica
   (przesunięcie chwytu przeliczone na długość mostka i podkładki; na lemondce — przesunięcie podłokietników), korby, bloki.
 - **Zapis:** obraz PNG z liniami i raport tekstowy do schowka.
