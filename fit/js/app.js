@@ -18,7 +18,28 @@
   const cur = () => S.photos[S.cur] || null;
   const defs = ph => ph.kind === 'front' ? F.FRONT_PTS : F.SIDE_PTS;
   const defOf = (ph, id) => defs(ph).find(d => d.id === id);
-  const nextTodo = ph => { const d = defs(ph).find(d => !ph.pts[d.id]); return d ? d.id : null; };
+  const nextTodo = ph => { const d = defs(ph).find(d => !ph.pts[d.id] && !ph.skip[d.id]); return d ? d.id : null; };
+
+  // ── cofanie: każda zmiana punktu (postawienie, przesunięcie, usunięcie) zostawia poprzedni stan ──
+  const hist = [];
+  const mark = (ph, id, key) => {
+    const last = hist[hist.length - 1];
+    if (key && last && last.ph === ph && last.id === id && last.key) return; // seria strzałek to jedna zmiana
+    hist.push({ ph, id, prev: ph.pts[id] ? Object.assign({}, ph.pts[id]) : null, key: !!key });
+    if (hist.length > 200) hist.shift();
+  };
+  function undo() {
+    let h; do h = hist.pop(); while (h && !S.photos.includes(h.ph));
+    if (!h) return;
+    if (h.prev) h.ph.pts[h.id] = h.prev; else delete h.ph.pts[h.id];
+    delete h.ph.skip[h.id];
+    const i = S.photos.indexOf(h.ph);
+    if (i !== S.cur) { S.cur = i; fit(); }
+    S.sel = h.id; update();
+    toast(`Cofnięte: ${defOf(h.ph, h.id).name}${h.prev ? '' : ' — kliknij na zdjęciu, żeby postawić ponownie'}.`);
+  }
+  function removePoint() { const ph = cur(); if (!ph || !S.sel || !ph.pts[S.sel]) return; mark(ph, S.sel); delete ph.pts[S.sel]; update(); }
+  function skipPoint() { const ph = cur(); if (!ph || !S.sel || ph.pts[S.sel]) return; ph.skip[S.sel] = true; S.sel = nextTodo(ph); update(); }
 
   // ── komunikaty ──
   const toastEl = $('toast');
@@ -64,7 +85,7 @@
     return c;
   }
   const thumbOf = img => { const h = 140, c = document.createElement('canvas'); c.height = h; c.width = Math.max(1, Math.round(img.width * h / img.height)); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.7); };
-  const newPhoto = (img, name) => ({ img, w: img.width, h: img.height, name, kind: 'side', pts: {}, phase: 'auto', lm: null, thumb: thumbOf(img), busy: false });
+  const newPhoto = (img, name) => ({ img, w: img.width, h: img.height, name, kind: 'side', pts: {}, skip: {}, phase: 'auto', lm: null, thumb: thumbOf(img), busy: false });
 
   async function addFiles(list) {
     const files = [...list].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif|avif)$/i.test(f.name));
@@ -109,7 +130,7 @@
   }
   function setKind(kind) {
     const ph = cur(); if (!ph || ph.kind === kind) return;
-    ph.kind = kind; ph.pts = ph.lm ? F.fromPose(ph.lm, ph.w, ph.h, kind) : {};
+    ph.kind = kind; ph.pts = ph.lm ? F.fromPose(ph.lm, ph.w, ph.h, kind) : {}; ph.skip = {};
     S.sel = nextTodo(ph); update();
   }
 
@@ -224,9 +245,15 @@
         if (rc && has(rc.move.at)) {
           const from = P[rc.move.at], t = M.back(rc.move.to), d = F.dist(t, from);
           if (d > 6 * u) {
-            line(from, t, COL.warn, 2, [3, 5]);
-            c.beginPath(); c.arc(t.x, t.y, 8 * u, 0, 7); c.strokeStyle = 'rgba(10,12,16,.55)'; c.lineWidth = 4.4 * u; c.stroke(); c.strokeStyle = COL.warn; c.lineWidth = 2.2 * u; c.stroke();
-            label(t, rc.move.at === 'elbow' ? 'łokcie tutaj' : 'dłonie tutaj', COL.warn, 0, -22);
+            // to cel z zalecenia, nie punkt: strzałka od obecnego miejsca i celownik (punkty są pełnymi kółkami)
+            const ux = (t.x - from.x) / d, uy = (t.y - from.y) / d, tip = { x: t.x - ux * 11 * u, y: t.y - uy * 11 * u };
+            line(from, tip, COL.warn, 2, [3, 5]);
+            const wing = s => ({ x: tip.x - (ux * 9 - s * uy * 5) * u, y: tip.y - (uy * 9 + s * ux * 5) * u });
+            line(wing(1), tip, COL.warn, 2); line(wing(-1), tip, COL.warn, 2);
+            c.setLineDash([3 * u, 3 * u]); c.beginPath(); c.arc(t.x, t.y, 9 * u, 0, 7); c.strokeStyle = 'rgba(10,12,16,.55)'; c.lineWidth = 4.4 * u; c.stroke(); c.strokeStyle = COL.warn; c.lineWidth = 2.2 * u; c.stroke(); c.setLineDash([]);
+            for (const [ax, ay] of [[1, 0], [0, 1]]) line({ x: t.x - ax * 4 * u, y: t.y - ay * 4 * u }, { x: t.x + ax * 4 * u, y: t.y + ay * 4 * u }, COL.warn, 1.6);
+            label(t, rc.move.at === 'elbow' ? 'cel: łokcie tutaj' : 'cel: dłonie tutaj', COL.warn, 0, -24);
+            if (c === ctx) S.target = { x: t.x, y: t.y, at: rc.move.at };
           }
         }
       } else {
@@ -259,6 +286,7 @@
     const { k, x, y } = S.view;
     ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * x, dpr * y);
     ctx.imageSmoothingQuality = 'high'; ctx.drawImage(ph.img, 0, 0);
+    S.target = null;
     paint(ctx, ph, S.res && S.res.per[S.cur], (stage.clientWidth < 520 ? 0.8 : 1) / k, S.cur, S.sel); // na wąskim ekranie drobniejsze opisy
   }
   const loupeEl = $('loupe'), lctx = loupeEl.getContext('2d');
@@ -347,13 +375,27 @@
     else {
       const d = S.sel && defOf(ph, S.sel), ds = defs(ph), left = ds.filter(x => !ph.pts[x.id]).length;
       hint.hidden = false;
+      const M = R && R.per[S.cur], pic = d && ph.kind === 'side' && d.g === 'bike' ? bikeSvg(d.id, M && M.facing < 0) : '';
+      const btn = (act, text, title) => `<button type="button" data-act="${act}" title="${esc(title)}">${text}</button>`;
       if (ph.busy) hint.innerHTML = 'Szukam sylwetki…';
-      else if (d && !ph.pts[d.id]) hint.innerHTML = `Kliknij na zdjęciu: <b>${esc(d.name)}</b>${d.hint ? ` <small>— ${esc(d.hint)}</small>` : ''} <small>(zostało ${left})</small>`;
-      else if (d) hint.innerHTML = `<b>${esc(d.name)}</b>${d.hint ? ` <small>— ${esc(d.hint)}</small>` : ''}`;
+      else if (d && !ph.pts[d.id]) hint.innerHTML = `${pic}<span>Kliknij na zdjęciu: <b>${esc(d.name)}</b>${d.hint ? ` <small>— ${esc(d.hint)}</small>` : ''} <small>(zostało ${left})</small></span>${btn('skip', 'Pomiń', 'Nie zaznaczaj tego punktu (np. gdy go nie widać) — przejdź do następnego')}`;
+      else if (d) hint.innerHTML = `${pic}<span><b>${esc(d.name)}</b>${d.hint ? ` <small>— ${esc(d.hint)}</small>` : ''} <small>· przeciągnij, żeby poprawić</small></span>${btn('del', 'Usuń punkt', 'Zdejmij ten punkt ze zdjęcia (Delete)')}`;
       else if (ds.some(x => ph.pts[x.id] && ph.pts[x.id].auto)) hint.innerHTML = 'Puste kółka to punkty do sprawdzenia (z modelu albo z innego zdjęcia) — przeciągnij je na miejsce.';
       else hint.hidden = true;
     }
     cv.classList.toggle('place', !!(ph && S.sel && !ph.pts[S.sel]));
+    $('undo').disabled = !hist.some(h => S.photos.includes(h.ph));
+  }
+  // schemat roweru z zaznaczonym miejscem punktu — odwrócony, gdy rower na zdjęciu jedzie w lewo
+  const SPOT = { bb: [52, 52], pedal: [61, 62], saddleBack: [35, 20], saddleNose: [53, 21], stemBase: [81, 20], bar: [92, 18], rearAxle: [26, 50], frontAxle: [94, 50], tire: [113, 50] };
+  function bikeSvg(id, flip) {
+    const p = SPOT[id]; if (!p) return '';
+    return `<svg viewBox="0 0 120 72" width="124" height="74" aria-hidden="true"><g${flip ? ' transform="translate(120 0) scale(-1 1)"' : ''} fill="none" stroke="#c3cad6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">` +
+      '<circle cx="26" cy="50" r="18"/><circle cx="94" cy="50" r="18"/>' +
+      '<path d="M26 50 52 52 44 25 26 50M44 25 83 25M52 52 85 32M83 21 86 33 94 50"/>' +
+      '<path d="M44 25 43 21M35 20 53 21" stroke-width="3"/><path d="M81 20 92 18c6 0 7 3 6 9" stroke-width="2.6"/>' +
+      '<circle cx="52" cy="52" r="5"/><path d="M52 52 61 62M57 62h8" stroke-width="2.6"/>' +
+      `<circle cx="${p[0]}" cy="${p[1]}" r="7.5" stroke="#ffc233" stroke-width="1.6"/><circle cx="${p[0]}" cy="${p[1]}" r="3.6" fill="#ffc233" stroke="#fff" stroke-width="1.2"/></g></svg>`;
   }
   // inne zdjęcie z boku o tych samych wymiarach, z którego da się wziąć punkty roweru
   const donor = ph => S.photos.find(o => o !== ph && o.kind === 'side' && o.w === ph.w && o.h === ph.h && BIKE_FIXED.some(id => o.pts[id] && !ph.pts[id]));
@@ -366,7 +408,7 @@
       for (const o of S.photos) if (o !== d && o.kind === 'side' && !o.busy && o.w === d.w && o.h === d.h)
         for (const id of BIKE_FIXED) if (!o.pts[id]) { o.pts[id] = { x: d.pts[id].x, y: d.pts[id].y, auto: true }; n++; }
     }
-    if (n) toast('Punkty roweru przeniosłam na pozostałe zdjęcia z boku — sprawdź je tam i zaznacz oś pedału.');
+    if (n) toast('Punkty roweru przeniosłam na pozostałe zdjęcia z boku — sprawdź je tam i zaznacz środek pedału.');
     return n;
   }
 
@@ -396,6 +438,7 @@
     if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, k: S.view.k }; drag = null; loupe(null); return; }
     const id = hit(s, e.pointerType === 'mouse' ? 13 : 26);
     if (id) { const p = ph.pts[id], q = toImg(s.x, s.y); drag = { id, ox: p.x - q.x, oy: p.y - q.y, moved: false, sx: s.x, sy: s.y }; }
+    else if (S.target && Math.hypot(S.target.x * S.view.k + S.view.x - s.x, S.target.y * S.view.k + S.view.y - s.y) < (e.pointerType === 'mouse' ? 14 : 24)) drag = { target: true, sx: s.x, sy: s.y, moved: false };
     else drag = { pan: true, sx: s.x, sy: s.y, vx: S.view.x, vy: S.view.y, moved: false };
   });
   cv.addEventListener('pointermove', e => {
@@ -412,7 +455,9 @@
     }
     if (!drag.moved && Math.hypot(s.x - drag.sx, s.y - drag.sy) < (e.pointerType === 'mouse' ? 3 : 7)) return;
     drag.moved = true;
+    if (drag.target) return;
     if (drag.id) {
+      if (!drag.saved) { mark(ph, drag.id); drag.saved = true; }
       S.sel = drag.id; cv.classList.add('drag');
       const q = toImg(s.x, s.y), p = { x: clamp(q.x + drag.ox, 0, ph.w), y: clamp(q.y + drag.oy, 0, ph.h) };
       ph.pts[drag.id] = p; loupe(p, s.x); update(true);
@@ -423,9 +468,13 @@
     ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null;
     drag = null; cv.classList.remove('drag'); loupe(null);
     if (!ph || !d || e.type === 'pointercancel') return;
+    if (d.target && (d.moved || !(S.sel && !ph.pts[S.sel]))) { // próba złapania celu z zalecenia
+      toast(`To nie punkt, tylko cel z zalecenia: tu powinny trafić ${S.target && S.target.at === 'elbow' ? 'łokcie' : 'dłonie'} po zmianie kierownicy. Przesunie się sam, gdy poprawisz punkty albo zmienisz styl.`, false, false);
+      return;
+    }
     if (!d.moved) {
       // klik: punkt czekający na postawienie ma pierwszeństwo (oś pedału leży tuż przy stopie), potem wybór punktu, potem powrót do kolejki
-      if (S.sel && !ph.pts[S.sel]) { const q = toImg(s.x, s.y); if (q.x >= 0 && q.y >= 0 && q.x <= ph.w && q.y <= ph.h) { ph.pts[S.sel] = q; S.sel = nextTodo(ph); } }
+      if (S.sel && !ph.pts[S.sel]) { const q = toImg(s.x, s.y); if (q.x >= 0 && q.y >= 0 && q.x <= ph.w && q.y <= ph.h) { mark(ph, S.sel); ph.pts[S.sel] = q; S.sel = nextTodo(ph); } }
       else S.sel = d.id && d.id !== S.sel ? d.id : nextTodo(ph);
     } else if (d.id && ph.pts[d.id]) { delete ph.pts[d.id].auto; S.sel = nextTodo(ph) || d.id; }
     shareBike(); update();
@@ -437,8 +486,9 @@
     const ph = cur(); if (!ph || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
     const p = S.sel && ph.pts[S.sel], step = e.shiftKey ? 5 : 1;
     const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-    if (mv && p) { e.preventDefault(); ph.pts[S.sel] = { x: clamp(p.x + mv[0] * step, 0, ph.w), y: clamp(p.y + mv[1] * step, 0, ph.h) }; update(true); }
-    else if ((e.key === 'Delete' || e.key === 'Backspace') && p) { e.preventDefault(); delete ph.pts[S.sel]; update(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
+    if (mv && p) { e.preventDefault(); mark(ph, S.sel, true); ph.pts[S.sel] = { x: clamp(p.x + mv[0] * step, 0, ph.w), y: clamp(p.y + mv[1] * step, 0, ph.h) }; update(true); }
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && p) { e.preventDefault(); removePoint(); }
     else if (e.key === 'Escape') { S.sel = null; update(); }
   });
 
@@ -490,13 +540,15 @@
     const b = e.target.closest('[data-i]'); if (b) select(+b.dataset.i);
   });
   $('kind').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setKind(b.dataset.v); });
-  $('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.sel = S.sel === b.dataset.id ? null : b.dataset.id; update(); });
+  $('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.sel = S.sel === b.dataset.id ? null : b.dataset.id; const ph = cur(); if (ph && S.sel) delete ph.skip[S.sel]; update(); });
+  $('hint').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.act === 'skip') skipPoint(); else removePoint(); });
+  $('undo').addEventListener('click', undo);
   $('phase').addEventListener('change', e => { const ph = cur(); if (ph) { ph.phase = e.target.value; update(); } });
-  $('redetect').addEventListener('click', () => { const ph = cur(); if (!ph || ph.busy) return; for (const d of defs(ph)) if (d.g === 'body') delete ph.pts[d.id]; runPose(ph, false); });
+  $('redetect').addEventListener('click', () => { const ph = cur(); if (!ph || ph.busy) return; for (const d of defs(ph)) if (d.g === 'body') { delete ph.pts[d.id]; delete ph.skip[d.id]; } runPose(ph, false); });
   $('copybike').addEventListener('click', () => {
     const ph = cur(), o = ph && donor(ph); if (!o) return;
     for (const id of BIKE_FIXED) if (o.pts[id] && !ph.pts[id]) ph.pts[id] = { x: o.pts[id].x, y: o.pts[id].y };
-    S.sel = nextTodo(ph); update(); toast('Punkty roweru przeniesione — sprawdź, czy leżą na miejscu, i zaznacz oś pedału.');
+    S.sel = nextTodo(ph); update(); toast('Punkty roweru przeniesione — sprawdź, czy leżą na miejscu, i zaznacz środek pedału.');
   });
   $('met').addEventListener('click', e => { const r = e.target.closest('tr[data-src]'); if (r && +r.dataset.src !== S.cur) select(+r.dataset.src); });
   $('z-in').addEventListener('click', () => zoomAt(stage.clientWidth / 2, stage.clientHeight / 2, 1.4));
@@ -516,6 +568,6 @@
   document.addEventListener('paste', e => { const f = [...(e.clipboardData ? e.clipboardData.files : [])]; if (f.length) addFiles(f); });
 
   new ResizeObserver(() => { const had = cur(); resize(); if (had && !drag) { fit(); draw(); } }).observe(stage);
-  window.BF = { S, cfg, update, select, addFiles, addDemo }; // do testów w przeglądarce
+  window.BF = { S, cfg, update, select, addFiles, addDemo, undo, hist }; // do testów w przeglądarce
   resize(); update();
 })();
