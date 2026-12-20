@@ -43,10 +43,11 @@
     xc: { name: 'MTB XC / maraton', short: 'MTB XC', knee: [25, 35], torso: [40, 55], shoulder: [75, 92], elbow: [140, 168], hipMin: 48, kops: [-60, -5], drop: [0, 60], tilt: [-3, 0.5], head: 69, hands: [1.6, 2.3] },
   };
   // Chwyt na zdjęciu (tylko kierownica szosowa). Zakresy tułowia, barku i łokcia w STYLES opisują jazdę na klamkomanetkach;
-  // w dolnym chwycie tułów schodzi o ok. 10–15°, a w pozycji aero na klamkach (przedramiona poziomo) łokieć jest zgięty prawie jak na lemondce.
+  // z dłońmi na górze kierownicy siedzi się o kilka stopni wyżej; w dolnym chwycie tułów schodzi o ok. 10–15°, a w pozycji aero na klamkach (przedramiona poziomo) łokieć jest zgięty prawie jak na lemondce.
   // To poprawki umowne — sprawdzone na zdjęciach zawodowców z wyścigów, nie na badaniach.
   const GRIPS = {
     hoods: { name: 'Klamkomanetki' },
+    tops: { name: 'Górny chwyt (na kierownicy)', short: 'górny chwyt', torso: 6, hip: 3, shoulder: [65, 88] },
     drops: { name: 'Dolny chwyt', short: 'dolny chwyt', torso: -12, hip: -4 },
     aero: { name: 'Aero na klamkach', short: 'aero na klamkach', torso: -8, hip: -4, elbow: [90, 125], shoulder: [60, 85] }
   };
@@ -199,7 +200,7 @@
     race: { cs: 410, drop: 70, seat: 73.5, stem: 110 }, endurance: { cs: 415, drop: 72, seat: 73.5, stem: 100 },
     tt: { cs: 405, drop: 72, seat: 77, stem: 80, sad: 245 }, clip: { cs: 410, drop: 70, seat: 74.5, stem: 100 }, xc: { cs: 435, drop: 58, seat: 74.5, stem: 70 }
   };
-  const HANDS = { hoods: [-80, -40], drops: [-50, 100], aero: [-110, -50], flat: [15, -35] }; // środek kierownicy względem nadgarstka: do przodu, w górę (mm)
+  const HANDS = { hoods: [-80, -40], tops: [35, -35], drops: [-50, 100], aero: [-110, -50], flat: [15, -35] }; // środek kierownicy względem nadgarstka: do przodu, w górę (mm)
   // Bez kół (trenażer, rower stacjonarny) nie ma czego wykrywać: poziom to krawędź zdjęcia, wielkość biorę z długości nogi,
   // a suport stawiam pod stopą według położenia korby (phase: 'bottom' | 'front' | 'top'; bez niego — po zgięciu kolana).
   // K: punkty roweru już sprawdzone przez człowieka (suport, środek pedału) — reszta propozycji opiera się na nich.
@@ -353,7 +354,15 @@
     cfg = Object.assign({}, DEFAULTS, cfg);
     const base = STYLES[cfg.style] || STYLES.endurance, g = base.bar && cfg.grip !== 'hoods' ? GRIPS[cfg.grip] : null;
     const st = g ? Object.assign({}, base, { short: `${base.short} (${g.short})`, grip: cfg.grip, torso: base.torso.map(x => x + g.torso), hipMin: base.hipMin + g.hip, elbow: g.elbow || base.elbow, shoulder: g.shoulder || base.shoulder }) : base;
-    const per = photos.map(p => p.kind === 'front' ? Object.assign(frontMetrics(p.pts), { kind: 'front' }) : Object.assign(sideMetrics(p.pts, cfg, p.phase), { kind: 'side' }));
+    // kind 'skip': zdjęcie spoza analizowanej grupy (zostaje w tablicy, żeby numery się zgadzały).
+    // Klatka z filmu niesie poprawki: adj — o ile średnia z obrotów różni się od tej jednej klatki, avg — rozrzut i liczbę obrotów.
+    const per = photos.map(p => {
+      if (p.kind === 'skip') return { kind: 'skip' };
+      if (p.kind === 'front') return Object.assign(frontMetrics(p.pts), { kind: 'front' });
+      const M = Object.assign(sideMetrics(p.pts, cfg, p.phase), { kind: 'side', avg: p.avg || null });
+      if (p.adj) for (const k in p.adj) if (M.v[k] != null && p.adj[k] === p.adj[k]) M.v[k] += p.adj[k];
+      return M;
+    });
     const sides = per.map((m, i) => ({ m, i })).filter(e => e.m.kind === 'side'), fronts = per.map((m, i) => ({ m, i })).filter(e => e.m.kind === 'front');
     const metrics = [], recs = [], dyn = cfg.dynamic ? DYNAMIC : 0;
     const kneeR = [st.knee[0] + dyn, st.knee[1] + dyn];
@@ -364,15 +373,15 @@
     // wartość z właściwego zdjęcia, a gdy go nie ma — oszacowanie z innego
     const from = (phase, key, estKey) => {
       let e = sides.find(s => s.m.phase === phase && s.m.v[key] != null);
-      if (e) return { val: e.m.v[key], src: e.i, M: e.m, est: false };
+      if (e) return { val: e.m.v[key], src: e.i, M: e.m, est: false, key };
       e = estKey && (sides.find(s => s.m.phase === 'front' && s.m.est[estKey] != null) || sides.find(s => s.m.est[estKey] != null));
       return e ? { val: e.m.est[estKey], src: e.i, M: e.m, est: true } : { val: null };
     };
     const any = (key, order) => {
-      for (const ph of order || ['front', 'bottom', 'other', 'back', 'top']) { const e = sides.find(s => s.m.phase === ph && s.m.v[key] != null); if (e) return { val: e.m.v[key], src: e.i, M: e.m }; }
+      for (const ph of order || ['front', 'bottom', 'other', 'back', 'top']) { const e = sides.find(s => s.m.phase === ph && s.m.v[key] != null); if (e) return { val: e.m.v[key], src: e.i, M: e.m, key }; }
       return { val: null };
     };
-    const tag = x => x.val == null ? {} : { src: x.src, est: !!x.est };
+    const tag = x => x.val == null ? {} : Object.assign({ src: x.src, est: !!x.est }, !x.est && x.key && x.M && x.M.avg && x.M.avg[x.key] ? { avg: { sd: x.M.avg[x.key].sd, n: x.M.avg[x.key].n } } : {});
 
     if (sides.length) {
       // ── noga ──
