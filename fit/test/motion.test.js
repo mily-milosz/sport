@@ -66,4 +66,30 @@ t('wnioski z zestawienia pozycji', () => {
   assert(low.some(x => /różni się o 6°/.test(x.text)) && low.some(x => /Nierówny ruch/.test(x.text)) && low.some(x => /poniżej minimum/.test(x.text)));
 });
 
+t('stopa i kostka z filmu: średnie z obrotów trafiają do pomiarów i wniosków', () => {
+  const film = synth.film([['hoods', 25, 80], ['move', 2, 80], ['drops', 22, 85]], { fps: 15, noise: 2, seed: 4 }), r = M.analyze(film.frames, { w: film.w, h: film.h });
+  assert.deepStrictEqual(r.segs.map(s => s.kind), ['hoods', 'drops']);
+  // prawda z tej samej sylwetki: pochylenie stopy na dole i u góry obrotu, zakres kąta kostki
+  const tr = (() => { let lo = 999, hi = 0, kmin = 999, kmax = 0, fb, ft; for (let d = 0; d < 360; d += 1) { const m = F.sideMetrics(F.demo({ crankDeg: d, saddleH: 700, torso: 42 }).pts, {}); lo = Math.min(lo, m.v.ankle); hi = Math.max(hi, m.v.ankle); if (m.v.kneeFlex < kmin) { kmin = m.v.kneeFlex; fb = m.v.foot; } if (m.v.kneeFlex > kmax) { kmax = m.v.kneeFlex; ft = m.v.foot; } } return { range: hi - lo, fb, ft }; })();
+  const st = r.segs[0].stat;
+  near(st.footBottom.mean, tr.fb, 3, 'stopa na dole'); near(st.footTop.mean, tr.ft, 3, 'stopa u góry'); near(st.ankleRange.mean, tr.range, 6, 'praca kostki');
+  assert(st.footBottom.n >= 25 && st.footBottom.sd < 4);
+  const rep = r.segs[0].rep, photos = ['bottom', 'top', 'front'].map(k => ({ kind: 'side', phase: rep[k].phase, adj: rep[k].adj, avg: rep[k].avg, more: rep[k].more, pts: Object.assign(M.bodyPts(film.frames[rep[k].i].lm, film.w, film.h, r.facing), synth.bike()) }));
+  const R = F.analyze(photos, { style: 'race', dynamic: true }), met = id => R.metrics.find(m => m.id === id);
+  near(met('foot').value, st.footBottom.mean, 1.5, 'stopa na dole w pomiarach'); assert(met('foot').avg && met('foot').avg.n === st.footBottom.n, 'średnia z obrotów');
+  near(met('footTop').value, st.footTop.mean, 1.5, 'stopa u góry w pomiarach'); near(met('ankleRange').value, st.ankleRange.mean, 1e-9, 'praca kostki w pomiarach');
+  // film bez widocznej stopy: reszta liczy się jak dotąd
+  for (const f of film.frames) if (f.lm) for (const j of [29, 30, 31, 32]) f.lm[j].v = 0.05;
+  const blind = M.analyze(film.frames, { w: film.w, h: film.h });
+  assert(blind.segs.length === 2 && blind.segs[0].stat.footBottom == null && blind.segs[0].rep.bottom.adj.foot === undefined && blind.segs[0].stat.kneeBottom.n >= 25);
+  // wnioski
+  const row = (name, kb, foot, fs, ar) => ({ name, n: 30, cadence: 80, m: { kneeBottom: { value: kb, status: 'ok', range: [33, 43], sd: 1.5 }, foot: { value: foot, status: fs, range: [-2, 28] }, ankleRange: { value: ar, status: 'info' } } });
+  let s = M.summary([row('Klamki', 36, 18, 'ok', 22), row('Lemondka', 37, 20, 'ok', 25)]);
+  assert(s.some(x => /Stopa na dole obrotu: 18–20°.*kostka pracuje w zakresie 22–25°.*typowe ułożenie/.test(x.text) && x.level === 'ok'), s.map(x => x.text).join(' | '));
+  s = M.summary([row('Klamki', 35, 16, 'ok', 22), row('Lemondka', 42, 34, 'warn', 25)]);
+  assert(s.some(x => /Mocno opuszczone palce \(Lemondka\)/.test(x.text) && x.level === 'warn') && s.some(x => /opuszczasz palce o 18° mocniej/.test(x.text)), s.map(x => x.text).join(' | '));
+  s = M.summary([row('Klamki', 35, 16, 'ok', 22), row('Lemondka', 42, 17, 'ok', 25)]);
+  assert(s.some(x => /stopa pracuje podobnie.*siedzisz inaczej na siodle/.test(x.text)), s.map(x => x.text).join(' | '));
+});
+
 console.log(`\n${n} testów OK`);

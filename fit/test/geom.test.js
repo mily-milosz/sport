@@ -243,4 +243,41 @@ t('punkty z modelu pozy: strona ciała zgodna z kierunkiem jazdy', () => {
   assert.strictEqual(Object.keys(F.fromPose(lm, 1000, 800, 'front')).length, F.FRONT_PTS.length);
 });
 
+t('stopa i siodło: kąt kolana czytany razem z ułożeniem stopy', () => {
+  const sad = r => r.recs.filter(x => x.group === 'Siodło' && x.id !== 'setback');
+  // typowa stopa: nic nowego
+  let r = side({ saddleH: 700 }, { style: 'race' });
+  assert(met(r, 'foot').status === 'ok' && !rec(r, 'foot') && !rec(r, 'saddleH'), 'typowa stopa bez zaleceń');
+  // kolano w zakresie, ale palce mocno w dół: siodło za wysoko
+  r = side({ saddleH: 705, foot: 14 }, { style: 'race' });
+  assert(met(r, 'kneeBottom').status === 'ok' && met(r, 'foot').value > 36, 'kolano w zakresie, stopa ' + met(r, 'foot').value);
+  assert(rec(r, 'foot') && rec(r, 'foot').level === 'warn' && /za wysoko/.test(rec(r, 'foot').title) && /opuść siodło o ok\. \d+ mm/.test(rec(r, 'foot').text), 'sięganie palcami');
+  // kolano w zakresie, ale pięta opada: siodło może być za nisko
+  r = side({ saddleH: 640, foot: -30 }, { style: 'race' });
+  assert(met(r, 'kneeBottom').status === 'ok' && rec(r, 'foot') && rec(r, 'foot').level === 'info' && /za nisko/.test(rec(r, 'foot').title), 'opadająca pięta');
+  // kolano poza zakresem tylko przez stopę: siodła nie ruszać
+  r = side({ saddleH: 660, foot: -30 }, { style: 'race' });
+  assert(met(r, 'kneeBottom').status !== 'ok' && /zostaw/.test(rec(r, 'saddleH').title) && rec(r, 'saddleH').level === 'info' && rec(r, 'saddleH').up === undefined && !rec(r, 'foot'), 'siodło zostaje: ' + sad(r).map(x => x.title));
+  // za wysokie siodło i do tego sięganie palcami: zalecenie zostaje, z dopiskiem
+  r = side({ saddleH: 712, foot: 14 }, { style: 'race' });
+  assert(/Opuść siodło/.test(rec(r, 'saddleH').title) && /sięgasz do pedału/.test(rec(r, 'saddleH').text), 'dopisek o palcach');
+  // przeliczenie kolana: palce w dół zginają, pięta w dół prostuje
+  const M = F.sideMetrics(F.demo({ saddleH: 700 }).pts, {});
+  assert(M.kneeIfFoot(10) > 3 && M.kneeIfFoot(-10) < -3 && Math.abs(M.kneeIfFoot(0)) < 1e-6, 'kierunek poprawki: ' + M.kneeIfFoot(10));
+  assert(M.v.ankle > 95 && M.v.ankle < 125, 'kąt kostki: ' + M.v.ankle);
+});
+
+t('oś pedału pod stopą: tylko z pedału wskazanego na zdjęciu, bez oceny', () => {
+  let r = side({ saddleH: 700 }, { style: 'race' });
+  const a = met(r, 'axle'); near(a.value, 64, 3, 'oś pedału w % długości buta'); assert(a.range == null && a.status === 'info' && /tylko do wglądu/.test(a.note));
+  const P = F.demo({ saddleH: 700 }).pts; P.pedal = Object.assign({}, P.pedal, { guess: true });
+  assert(met(F.analyze([{ kind: 'side', pts: P, phase: 'bottom' }], {}), 'axle').value == null, 'z propozycji pedału nie liczę');
+  P.pedal = { x: P.pedal.x, y: P.pedal.y, der: true };
+  assert(met(F.analyze([{ kind: 'side', pts: P, phase: 'bottom' }], {}), 'axle').value == null, 'z pedału dopasowanego do stopy też nie');
+  // praca kostki i stopa u góry: tylko gdy są dane
+  assert(met(r, 'ankleRange').value == null && met(r, 'footTop').value == null);
+  r = F.analyze([{ kind: 'side', pts: F.demo({ crankDeg: 0 }).pts, phase: 'auto', more: { ankleRange: { mean: 24, sd: 2, n: 20 } } }], {});
+  assert(met(r, 'footTop').value != null && met(r, 'ankleRange').value === 24 && met(r, 'ankleRange').avg.n === 20);
+});
+
 console.log(`\n${n} testów OK`);

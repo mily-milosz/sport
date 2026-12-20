@@ -242,7 +242,7 @@
         const f = res.segs[g].rep[key]; await seek(Math.min(f.t, dur - 0.02));
         const c = document.createElement('canvas'); c.width = Math.round(v.videoWidth * kf); c.height = Math.round(v.videoHeight * kf);
         c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
-        made.push(Object.assign(newPhoto(c, `${file.name} ${mmss(f.t)}`), { film: true, seg: g, rep: key, t: f.t, phase: f.phase, adj: f.adj, avg: f.avg, pts: FM.bodyPts(frames[f.i].lm, c.width, c.height, res.facing) }));
+        made.push(Object.assign(newPhoto(c, `${file.name} ${mmss(f.t)}`), { film: true, seg: g, rep: key, t: f.t, phase: f.phase, adj: f.adj, avg: f.avg, more: f.more, pts: FM.bodyPts(frames[f.i].lm, c.width, c.height, res.facing) }));
       }
       S.segs = res.segs.map(sg => ({ kind: sg.kind, n: sg.n, cadence: sg.cadence, spans: sg.spans, stat: sg.stat }));
       Object.assign(film, { busy: false, dur, fps, frames: frames.length, cycles: res.cycles, found: res.found, track: res.track });
@@ -469,12 +469,12 @@
   }
 
   // ── panel ──
-  const GROUPS = [['Noga', ['kneeBottom', 'kneeTop', 'kneeBack', 'hipTop', 'kops', 'foot']], ['Tułów i ręce', ['torso', 'shoulder', 'elbow']],
+  const GROUPS = [['Noga', ['kneeBottom', 'kneeTop', 'kneeBack', 'hipTop', 'kops', 'foot', 'footTop', 'ankleRange', 'axle']], ['Tułów i ręce', ['torso', 'shoulder', 'elbow']],
     ['Rower', ['saddleH', 'setback', 'tilt', 'drop', 'cockpit', 'stem', 'crank']], ['Z przodu', ['lKnee', 'rKnee', 'pelvis', 'shoulders', 'hands']]];
   const ARC = { kneeBottom: 'knee', kneeTop: 'knee', hipTop: 'hip' }; // pomiar → łuk na zdjęciu
   const REP = { bottom: 'Pedał na dole', top: 'Pedał u góry', front: 'Korba z przodu' };
   const segName = k => { const kind = S.segs[k].kind, same = S.segs.filter(x => x.kind === kind), i = same.indexOf(S.segs[k]); return FM.KINDS[kind] + (same.length > 1 ? ' ' + (i + 1) : ''); };
-  const CMP = [['kneeBottom', 'Kolano na dole'], ['kneeTop', 'Kolano u góry'], ['hipTop', 'Biodro u góry'], ['torso', 'Tułów'], ['shoulder', 'Bark'], ['elbow', 'Łokieć']];
+  const CMP = [['kneeBottom', 'Kolano na dole'], ['kneeTop', 'Kolano u góry'], ['hipTop', 'Biodro u góry'], ['foot', 'Stopa na dole'], ['footTop', 'Stopa u góry'], ['ankleRange', 'Praca kostki'], ['torso', 'Tułów'], ['shoulder', 'Bark'], ['elbow', 'Łokieć']];
   // zestawienie pozycji z filmu: pomiary każdej już ocenione według jej chwytu
   const cmpRows = () => S.segs.map((sg, k) => { const m = {}; for (const x of (S.all[k] || { metrics: [] }).metrics) if (x.value != null) m[x.id] = { value: x.value, status: x.status, range: x.range, sd: x.avg ? x.avg.sd : 0, soft: x.soft }; return { name: segName(k), n: sg.n, cadence: sg.cadence, m }; });
   function photoLabel(ph, i) {
@@ -626,7 +626,7 @@
     const c0 = cur(), g = groupOf(c0);
     if (c0 && c0.film) syncFilm(c0);
     const run = (grp, conf) => {
-      const R = F.analyze(S.photos.map(p => groupOf(p) === grp ? { kind: p.kind, pts: ptsOf(p), phase: p.phase, adj: p.adj, avg: p.avg } : { kind: 'skip' }), conf);
+      const R = F.analyze(S.photos.map(p => groupOf(p) === grp ? { kind: p.kind, pts: ptsOf(p), phase: p.phase, adj: p.adj, avg: p.avg, more: p.more } : { kind: 'skip' }), conf);
       if (grp != null) { R.recs = R.recs.filter(r => r.id !== 'style'); R.todo = []; } // chwyt pozycji wybiera się na pasku pozycji; ujęć nie trzeba dokładać
       return R;
     };

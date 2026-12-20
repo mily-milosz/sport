@@ -51,6 +51,7 @@
     drops: { name: 'Dolny chwyt', short: 'dolny chwyt', torso: -12, hip: -4 },
     aero: { name: 'Aero na klamkach', short: 'aero na klamkach', torso: -8, hip: -4, elbow: [90, 125], shoulder: [60, 85] }
   };
+  const FOOT = [-2, 28]; // pochylenie stopy (pięta → palce) przy pedale na dole, + = palce niżej; widełki umowne
   const DYNAMIC = 8; // o tyle stopni kolano jest bardziej zgięte w ruchu niż w bezruchu (dolne położenie korby)
   const EV = { kneeBottom: 'b', elbow: 'b', kneeTop: 'p', hipTop: 'p', kops: 'p', foot: 'p', torso: 'p', shoulder: 'p', tilt: 'p', drop: 'p', lKnee: 'p', rKnee: 'p', pelvis: 'p', shoulders: 'p', hands: 'p' };
   const WHEELS = { 622: '700C / 29″ (622 mm)', 584: '650B / 27,5″ (584 mm)', 559: '26″ (559 mm)', 406: '20″ (406 mm)' };
@@ -152,6 +153,15 @@
     if (has('shoulder', 'elbow', 'wrist')) v.elbow = angle(Q.shoulder, Q.elbow, Q.wrist);
     if (has('elbow', 'wrist')) v.forearm = ang(sub(Q.wrist, Q.elbow)); // przedramię względem poziomu: 0° płasko do przodu, minus — dłoń niżej niż łokieć
     if (has('heel', 'toe')) v.foot = -ang(sub(Q.toe, Q.heel)); // + = palce niżej niż pięta
+    // kostka: kąt między podudziem a stopą (90° — stopa prostopadle do goleni, więcej — palce w dół)
+    if (has('knee', 'ankle', 'heel', 'toe')) v.ankle = angle(Q.knee, Q.ankle, add(Q.ankle, sub(Q.toe, Q.heel)));
+    // O ile zmieniłoby się zgięcie kolana, gdyby stopa obróciła się wokół swojego przodu o d stopni (+ = palce bardziej w dół):
+    // uniesiona pięta przybliża kostkę do biodra i zgina kolano, opuszczona — prostuje. Kąt kolana czytam więc razem ze stopą
+    // (Millour i in. 2020: u zawodowców kąt kolana przy wybranej wysokości siodła zależy od ułożenia stopy).
+    if (has('hip', 'knee', 'ankle', 'heel', 'toe')) {
+      const ball = add(Q.heel, mul(sub(Q.toe, Q.heel), 0.7)), k0 = v.kneeFlex;
+      M.kneeIfFoot = d => { const r = leg(Q.hip, add(ball, rot(sub(Q.ankle, ball), -d)), M.L1, M.L2); return r.over ? null : r.flex - k0; };
+    }
 
     if (has('bb', 'pedal')) { v.crankDeg = wrap(Math.atan2(Q.pedal.x, Q.pedal.y) * DEG); M.crankPx = len(Q.pedal); if (mmWheel) v.crankSeen = M.crankPx * mmWheel; }
     M.phaseAuto = v.crankDeg != null ? phaseOf(v.crankDeg) : 'other'; // bez suportu i osi pedału nie zgaduję, gdzie jest korba
@@ -159,6 +169,8 @@
     M.phase = phaseSet && phaseSet !== 'auto' ? phaseSet : M.phaseAuto;
 
     if (has('knee', 'pedal') && mm) v.kops = (Q.knee.x - Q.pedal.x) * mm;
+    // gdzie pod stopą jest oś pedału: % długości buta od pięty — tylko z pedału wskazanego na zdjęciu, nie z propozycji
+    if (has('heel', 'toe', 'pedal') && !P.pedal.guess && !P.pedal.der) { const ft = sub(Q.toe, Q.heel), l2 = dot(ft, ft); if (l2 > 1) v.axle = 100 * dot(sub(Q.pedal, Q.heel), ft) / l2; }
     if (has('saddleBack', 'saddleNose')) {
       M.saddle = mid(Q.saddleBack, Q.saddleNose);
       v.tilt = ang(sub(Q.saddleNose, Q.saddleBack));
@@ -359,7 +371,7 @@
     const per = photos.map(p => {
       if (p.kind === 'skip') return { kind: 'skip' };
       if (p.kind === 'front') return Object.assign(frontMetrics(p.pts), { kind: 'front' });
-      const M = Object.assign(sideMetrics(p.pts, cfg, p.phase), { kind: 'side', avg: p.avg || null });
+      const M = Object.assign(sideMetrics(p.pts, cfg, p.phase), { kind: 'side', avg: p.avg || null, more: p.more || null });
       if (p.adj) for (const k in p.adj) if (M.v[k] != null && p.adj[k] === p.adj[k]) M.v[k] += p.adj[k];
       return M;
     });
@@ -399,7 +411,14 @@
       if (ko.est && (kbFail || Math.abs(ko.val) > 160)) ko = { val: null };
       const mKo = put('kops', 'Kolano względem osi pedału', ko.val, 'mm', st.kops, 15, Object.assign(tag(ko), st.kops ? {} : { note: 'w pozycji aero nie oceniam — siedzisz celowo z przodu' }));
       const ft = from('bottom', 'foot');
-      put('foot', 'Stopa, pedał na dole (palce w dół +)', ft.val, '°', [-2, 28], 8, tag(ft));
+      put('foot', 'Stopa, pedał na dole (palce w dół +)', ft.val, '°', FOOT, 8, tag(ft));
+      const fTop = from('top', 'foot');
+      put('footTop', 'Stopa, pedał u góry (palce w dół +)', fTop.val, '°', null, 0, Object.assign(tag(fTop), { note: 'tylko do wglądu' }));
+      // praca kostki w obrocie — tylko z filmu
+      const ar = sides.map(s => s.m.more && s.m.more.ankleRange ? { st: s.m.more.ankleRange, src: s.i } : null).find(Boolean);
+      put('ankleRange', 'Praca kostki w obrocie', ar ? ar.st.mean : null, '°', null, 0, ar ? { src: ar.src, avg: { sd: ar.st.sd, n: ar.st.n }, note: 'zakres ruchu w stawie skokowym; zwykle ok. 20–30° (praktyka)' } : {});
+      const ax = any('axle', ['front', 'bottom', 'other', 'top', 'back']);
+      put('axle', 'Oś pedału pod stopą (od pięty)', ax.val, '%', null, 0, Object.assign(tag(ax), { note: 'długości buta, ±1–2 cm; przód stopy leży zwykle w ok. 70% — tylko do wglądu' }));
       // ── tułów i ręce ──
       const to = any('torso'), sh = any('shoulder'), el = any('elbow');
       const mTo = put('torso', 'Tułów względem poziomu', to.val, '°', st.torso, 4, tag(to));
@@ -468,8 +487,32 @@
         recs.push({ id: 'saddleH', level: 'info', group: 'Siodło', title: `Wysokość siodła odbiega od wzoru o ${N(Math.abs(sH.val - lemond))} mm`,
           text: `Zmierzona: ${N(sH.val)} mm, ze wzoru LeMonda: ${N(lemond)} mm. To tylko punkt wyjścia — rozstrzyga kąt kolana, więc zaznacz biodro, kolano i kostkę.` });
       }
-      if (ft.val != null && ft.val > 36) recs.push({ id: 'foot', level: 'warn', group: 'Siodło', title: 'Sięgasz palcami do pedału',
-        text: `Stopa w dolnym położeniu jest pochylona o ${N(ft.val)}° palcami w dół. Jeśli to nie Twój naturalny styl pedałowania, siodło jest faktycznie wyżej, niż pokazuje kąt kolana — rozważ opuszczenie o 3–5 mm.` });
+      // ── siodło a stopa: kąt kolana czytam razem z ułożeniem stopy ──
+      // Gdy stopa na dole jest poza typowym zakresem, przeliczam kolano na stopę ułożoną na brzegu tego zakresu i dopiero to oceniam.
+      if (ft.val != null && kb.val != null && !kb.est && ft.M === kb.M && kb.M.kneeIfFoot && (ft.val > FOOT[1] || ft.val < FOOT[0])) {
+        const toes = ft.val > FOOT[1], dk = kb.M.kneeIfFoot((toes ? FOOT[1] : FOOT[0]) - ft.val);
+        if (dk != null) {
+          const kn = kb.val + dk, okN = grade(kn, kneeR, 4) === 'ok', rs = recs.find(r => r.id === 'saddleH');
+          const how = toes ? `jest pochylona o ${N(ft.val)}° palcami w dół (zwykle do ${N(FOOT[1])}°)` : `ma piętę poniżej palców (${N(ft.val)}°)`;
+          const why = toes ? 'Uniesiona pięta zgina kolano' : 'Opuszczona pięta prostuje kolano';
+          const pts = ft.M.avg ? '' : ' Sprawdź też na zdjęciu punkty pięty i palców.';
+          if (mKb.status === 'ok' && !okN && (toes ? kn < kneeR[0] : kn > kneeR[1])) {
+            const s = saddleShift(kb.M, kn, into(kn, kneeR)), mmS = N(Math.max(3, Math.abs(s != null ? s : (into(kn, kneeR) - kn) * 2.5)));
+            recs.push(toes
+              ? { id: 'foot', level: 'warn', group: 'Siodło', src: ft.src, title: 'Siodło prawdopodobnie za wysoko — sięgasz palcami do pedału',
+                text: `Kolano na dole ma ${N(kb.val)}° i mieści się w zakresie, ale stopa ${how}. ${why}: przy typowym ułożeniu stopy miałoby ok. ${N(kn)}°, czyli poniżej zakresu ${rng(kneeR, '°')}. Jeśli nie pedałujesz tak celowo, opuść siodło o ok. ${mmS} mm — po 3–5 mm — i sprawdź, czy pięta zejdzie niżej.${pts}` }
+              : { id: 'foot', level: 'info', group: 'Siodło', src: ft.src, title: 'Pięta opada — siodło może być za nisko',
+                text: `Kolano na dole ma ${N(kb.val)}° i mieści się w zakresie, ale stopa ${how}. ${why}: przy typowym ułożeniu stopy miałoby ok. ${N(kn)}°, czyli powyżej zakresu ${rng(kneeR, '°')}. Jeśli to nie Twój styl pedałowania, spróbuj podnieść siodło o ok. ${mmS} mm — po 3–5 mm.${pts}` });
+          } else if (rs && mKb.status !== 'ok' && okN) {
+            // kolano poza zakresem tylko przez stopę: zmiana wysokości siodła według samego kolana poszłaby w złą stronę
+            Object.assign(rs, { level: 'info', title: 'Wysokość siodła zostaw — kąt kolana wynika z ułożenia stopy',
+              text: `Zgięcie kolana w dolnym położeniu: ${N(kb.val)}°, zakres dla ${st.short}: ${rng(kneeR, '°')} — samo kolano wskazywałoby na siodło za ${kb.val > kneeR[1] ? 'niskie' : 'wysokie'}. Ale stopa ${how}. ${why}: przy typowym ułożeniu stopy miałoby ok. ${N(kn)}°, czyli w zakresie. ` +
+                `Nie zmieniaj siodła z samego kąta kolana. Nie zmuszaj też stopy do innego ułożenia — narzucona technika pogarsza sprawność (Cannon i in. 2007); jeśli ${toes ? 'opuszczanie palców' : 'opuszczanie pięty'} nie jest Twoim stylem, ${toes ? 'opuść' : 'podnieś'} siodło o 3 mm i porównaj.${pts}` });
+            delete rs.up;
+          } else if (rs && toes && kb.val < kneeR[0]) rs.text += ` Do tego stopa ${how} — sięgasz do pedału, więc siodło jest faktycznie jeszcze wyżej, niż pokazuje samo kolano.`;
+          else if (rs && !toes && kb.val > kneeR[1]) rs.text += ` Do tego stopa ${how}, co jest typowe przy za niskim siodle.`;
+        }
+      }
 
       // ── siodło: przód–tył i pochylenie ──
       if (ko.val != null && st.kops && mKo.status !== 'ok' && !aeroPose) {
@@ -593,7 +636,7 @@
     B.bar = add(B.stemBase, mul(dir(90 - head - 6), o.stem));
     B.pedal = mul({ x: Math.sin(o.crankDeg / DEG), y: Math.cos(o.crankDeg / DEG) }, o.crank);
     // stopa: kostka za i nad osią pedału, palce lekko w dół
-    const ft = footTilt(o.crankDeg);
+    const ft = footTilt(o.crankDeg) + (o.foot || 0); // foot: dodatkowe opuszczenie palców (stopnie)
     B.ankle = add(B.pedal, add(mul(dir(180 - ft), 95), mul(dir(90 - ft), 95)));
     B.heel = add(B.ankle, add(mul(dir(180 - ft), 55), mul(dir(-90 - ft), 62)));
     B.toe = add(B.pedal, add(mul(dir(-ft), 85), mul(dir(-90 - ft), 8)));
