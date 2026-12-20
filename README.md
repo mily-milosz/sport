@@ -159,6 +159,11 @@ Wszystko dzieje się w przeglądarce: zdjęcia i film nigdzie nie są wysyłane 
   (tabela `GRIPS`) — przesuwa on zakresy tułowia, barku i łokcia.
   Gdy na zdjęciu przedramiona leżą poziomo (pozycja aero), a wybrany jest styl szosowy, strona pyta o styl i daje
   przyciski zmiany — zamiast zalecać przebudowę kierownicy według złych zakresów.
+- **Stopa i bloki:** strona mierzy pochylenie stopy (pięta → palce) na dole i u góry obrotu, a z filmu także zakres pracy
+  kostki — jako średnie z obrotów. Wysokość siodła ocenia z kolana i stopy razem: gdy stopa na dole jest poza typowym
+  zakresem, przelicza kolano na typowe ułożenie stopy (uniesiona pięta zgina kolano, opuszczona prostuje) i dopiero to
+  ocenia — potrafi więc wskazać za wysokie siodło przy kolanie „w normie” albo odradzić zmianę, gdy kolano wynika ze stopy.
+  Położenie bloku jest tylko pokazywane (oś pedału w % długości buta, z pedału wskazanego na zdjęciu), bez zaleceń.
 - **Zalecenia** idą w kolejności ustawiania roweru: siodło (wysokość z kąta kolana, przód–tył, pochylenie), kierownica
   (przesunięcie chwytu przeliczone na długość mostka i podkładki; na lemondce — przesunięcie podłokietników), korby, bloki.
 - **Zapis:** obraz PNG z liniami i raport tekstowy do schowka.
@@ -167,7 +172,9 @@ Wszystko dzieje się w przeglądarce: zdjęcia i film nigdzie nie są wysyłane 
 (Holmes, Pruitt, Whalen 1994; przegląd Bini, Hume, Croft 2011), w ruchu ok. 8° więcej (Bini, Hume 2016; Ferrer-Roca i in. 2012),
 zgięcie łokcia ok. 20° (Holliday, Swart 2021). Reszta — kąt tułowia, barku, biodra, wysokość kierownicy, tor kolan — to umowne
 widełki fitterów; przeglądy literatury nie znajdują dla nich ustalonych zaleceń. Reguła „kolano nad osią pedału" nie ma podstaw
-biomechanicznych i jest tylko wskazówką. Strona oznacza każdy zakres jako *badania* albo *praktyka*; czerwoną ocenę w zaleceniach
+biomechanicznych i jest tylko wskazówką. Kąt kolana zależy od ułożenia stopy (Millour i in. 2020), a narzucona praca kostki
+pogarsza sprawność (Cannon i in. 2007); dla położenia bloku przód–tył badania nie znajdują optimum (Van Sickle, Hull 2007;
+Paton 2009; przegląd Husband i in. 2024), a dla luzu bloku, klinów i rozstawu pedałów dowody są słabe — stąd brak zaleceń. Strona oznacza każdy zakres jako *badania* albo *praktyka*; czerwoną ocenę w zaleceniach
 dają tylko te pierwsze. Jedno płaskie zdjęcie ma dokładność rzędu 3–5° i ok. 1 cm — to punkt wyjścia, nie diagnoza.
 
 **Sprawdzone na zdjęciach z wyścigów.** Zakresy porównałem z kilkoma zdjęciami zawodowców z profilu (czasówka, zjazd

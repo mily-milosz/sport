@@ -39,7 +39,7 @@
   // ── sygnały klatka po klatce ──
   function signals(frames, w, h, facing) {
     const n = frames.length, S = { t: new Float64Array(n), ok: new Uint8Array(n) };
-    for (const k of ['knee', 'hip', 'torso', 'shoulder', 'elbow', 'forearm', 'wx', 'wy', 'hx', 'hy', 'trunk']) S[k] = new Float64Array(n).fill(NaN);
+    for (const k of ['knee', 'hip', 'torso', 'shoulder', 'elbow', 'forearm', 'foot', 'ankle', 'wx', 'wy', 'hx', 'hy', 'trunk']) S[k] = new Float64Array(n).fill(NaN);
     const ix = SIDE[facing >= 0 ? 'r' : 'l'];
     frames.forEach((fr, i) => {
       S.t[i] = fr.t; if (!fr.lm) return;
@@ -54,6 +54,11 @@
       S.elbow[i] = angle(P.shoulder, P.elbow, P.wrist);
       S.forearm[i] = Math.atan2(P.elbow.y - P.wrist.y, (P.wrist.x - P.elbow.x) * facing) * DEG;
       S.trunk[i] = dist(P.shoulder, P.hip);
+      // stopa: pochylenie linii pięta → palce (+ = palce niżej) i kąt między podudziem a stopą
+      if (Math.min(...[ix.heel, ix.toe].map(j => fr.lm[j].v == null ? 1 : fr.lm[j].v)) >= 0.2 && dist(P.heel, P.toe) > 1) {
+        S.foot[i] = Math.atan2(P.toe.y - P.heel.y, (P.toe.x - P.heel.x) * facing) * DEG;
+        S.ankle[i] = angle(P.knee, P.ankle, { x: P.ankle.x + P.toe.x - P.heel.x, y: P.ankle.y + P.toe.y - P.heel.y });
+      }
       S.wx[i] = (P.wrist.x - P.hip.x) * facing; S.wy[i] = P.hip.y - P.wrist.y; S.hx[i] = P.hip.x; S.hy[i] = P.hip.y;
     });
     const T = median(Array.from(S.trunk).filter(x => x === x)) || 1; // długość tułowia w pikselach — miara wielkości sylwetki
@@ -94,7 +99,10 @@
   // obrót: dół → góra → dół. Pedałowanie poznaję po tym, że kolano zgina się mocno (góra ≥ 80°), a biodro stoi w miejscu
   // (przy chodzeniu biodro jedzie przez kadr, a kolano zgina się najwyżej do ok. 65°).
   function cycles(S) {
-    const knee = smooth(S.knee), hip = smooth(S.hip), ev = extrema(S.t, knee, 25), out = [];
+    const knee = smooth(S.knee), hip = smooth(S.hip), foot = smooth(S.foot), ank = smooth(S.ankle), ev = extrema(S.t, knee, 25), out = [];
+    const around = (s, i) => mean([s[i - 1], s[i], s[i + 1]].filter(x => x === x)); // stopa zmienia się wolno — trzy klatki tłumią szum punktów buta
+    // zakres pracy kostki w obrocie: po dwie skrajne próbki z każdej strony, żeby jedna zaszumiona klatka go nie zawyżała
+    const swing = idx => { const a = idx.map(i => ank[i]).filter(x => x === x).sort((x, y) => x - y), k = a.length >= 8 ? 2 : 1; return a.length < 5 ? NaN : mean(a.slice(-k)) - mean(a.slice(0, k)); };
     for (let e = 0; e + 2 < ev.length; e++) {
       const a = ev[e], b = ev[e + 1], c = ev[e + 2];
       if (a.type !== 'min' || b.type !== 'max' || c.type !== 'min' || a.run !== c.run) continue;
@@ -107,7 +115,8 @@
       if (hipMove > 0.12 || hipDrift > 0.08) continue; // wstawanie z siodła, wsiadanie, chodzenie
       const handMove = Math.max(...idx.map(i => Math.hypot(S.wx[i] - wx, S.wy[i] - wy)));
       out.push({ t0: a.t, t1: c.t, period: T, top: b, bottom: c, kneeMin: c.v, kneeMax: b.v, hipMin: vertex(hip, idx.reduce((m, i) => hip[i] < hip[m] ? i : m, idx[0])).v,
-        torso: av('torso'), shoulder: av('shoulder'), elbow: av('elbow'), forearm: av('forearm'), wx, wy, moving: handMove > 0.1 });
+        torso: av('torso'), shoulder: av('shoulder'), elbow: av('elbow'), forearm: av('forearm'), wx, wy, moving: handMove > 0.1,
+        footBottom: around(foot, c.i), footTop: around(foot, b.i), ankleRange: swing(idx) });
     }
     return out;
   }
@@ -158,7 +167,8 @@
     for (const x of classify(cluster(cyc, opts.minCycles), opts.grip)) {
       const m = x.g.m, st = {
         kneeBottom: robust(m.map(c => c.kneeMin)), kneeTop: robust(m.map(c => c.kneeMax)), hip: robust(m.map(c => c.hipMin)),
-        torso: robust(m.map(c => c.torso)), shoulder: robust(m.map(c => c.shoulder)), elbow: robust(m.map(c => c.elbow))
+        torso: robust(m.map(c => c.torso)), shoulder: robust(m.map(c => c.shoulder)), elbow: robust(m.map(c => c.elbow)),
+        footBottom: robust(m.map(c => c.footBottom)), footTop: robust(m.map(c => c.footTop)), ankleRange: robust(m.map(c => c.ankleRange)) // null, gdy stopy nie było widać
       };
       // klatki reprezentatywne: obrót, w którym kolano na dole (u góry) jest najbliżej średniej
       const near = (key, mu) => m.reduce((b, c) => Math.abs(c[key] - mu) < Math.abs(b[key] - mu) ? c : b, m[0]);
@@ -167,9 +177,10 @@
       for (let i = cb.top.i; i <= cb.bottom.i; i++) if (S.ok[i] && Math.abs(S.t[i] - tf) < Math.abs(S.t[fi] - tf)) fi = i;
       const pose = i => ({ torso: st.torso.mean - raw('torso', i), shoulder: st.shoulder.mean - raw('shoulder', i), elbow: st.elbow.mean - raw('elbow', i) });
       const avg = { torso: st.torso, shoulder: st.shoulder, elbow: st.elbow };
+      const footAdj = (s, i) => s ? { foot: s.mean - raw('foot', i) } : {}, footAvg = s => s ? { foot: s } : {};
       const rep = {
-        bottom: { i: cb.bottom.i, t: S.t[cb.bottom.i], phase: 'bottom', adj: Object.assign(pose(cb.bottom.i), { kneeFlex: st.kneeBottom.mean - raw('knee', cb.bottom.i) }), avg: Object.assign({ kneeFlex: st.kneeBottom }, avg) },
-        top: { i: ct.top.i, t: S.t[ct.top.i], phase: 'top', adj: Object.assign(pose(ct.top.i), { kneeFlex: st.kneeTop.mean - raw('knee', ct.top.i), hip: st.hip.mean - raw('hip', ct.top.i) }), avg: Object.assign({ kneeFlex: st.kneeTop, hip: st.hip }, avg) },
+        bottom: { i: cb.bottom.i, t: S.t[cb.bottom.i], phase: 'bottom', adj: Object.assign(pose(cb.bottom.i), { kneeFlex: st.kneeBottom.mean - raw('knee', cb.bottom.i) }, footAdj(st.footBottom, cb.bottom.i)), avg: Object.assign({ kneeFlex: st.kneeBottom }, avg, footAvg(st.footBottom)), more: { ankleRange: st.ankleRange } },
+        top: { i: ct.top.i, t: S.t[ct.top.i], phase: 'top', adj: Object.assign(pose(ct.top.i), { kneeFlex: st.kneeTop.mean - raw('knee', ct.top.i), hip: st.hip.mean - raw('hip', ct.top.i) }, footAdj(st.footTop, ct.top.i)), avg: Object.assign({ kneeFlex: st.kneeTop, hip: st.hip }, avg, footAvg(st.footTop)) },
         front: { i: fi, t: S.t[fi], phase: 'auto', adj: pose(fi), avg }
       };
       // odcinki filmu, w których trwała ta pozycja
@@ -194,10 +205,24 @@
       out.push({ level: bad.length ? 'warn' : 'ok', text: s });
       if (kb.length > 1 && Math.max(...vals) - Math.min(...vals) >= 5) {
         const lo = kb.reduce((a, b) => a.m.kneeBottom.value <= b.m.kneeBottom.value ? a : b), hi = kb.reduce((a, b) => a.m.kneeBottom.value >= b.m.kneeBottom.value ? a : b);
-        out.push({ level: 'info', text: `Między pozycjami kolano na dole różni się o ${N(hi.m.kneeBottom.value - lo.m.kneeBottom.value)}° (${lo.name}: ${N(lo.m.kneeBottom.value)}°, ${hi.name}: ${N(hi.m.kneeBottom.value)}°) — w pozycji „${hi.name}” przesuwasz się na siodle albo mocniej opuszczasz palce.` });
+        // skąd różnica: stopa (uniesiona pięta zgina kolano) albo miejsce na siodle
+        const df = hi.m.foot && lo.m.foot ? hi.m.foot.value - lo.m.foot.value : null;
+        const why = df == null ? `w pozycji „${hi.name}” przesuwasz się na siodle albo mocniej opuszczasz palce.`
+          : df >= 6 ? `w pozycji „${hi.name}” opuszczasz palce o ${N(df)}° mocniej, a uniesiona pięta zgina kolano.`
+          : `stopa pracuje podobnie (różnica ${N(Math.abs(df))}°), więc w pozycji „${hi.name}” siedzisz inaczej na siodle — zwykle bliżej jego nosa.`;
+        out.push({ level: 'info', text: `Między pozycjami kolano na dole różni się o ${N(hi.m.kneeBottom.value - lo.m.kneeBottom.value)}° (${lo.name}: ${N(lo.m.kneeBottom.value)}°, ${hi.name}: ${N(hi.m.kneeBottom.value)}°) — ${why}` });
       }
       const shaky = kb.filter(x => x.m.kneeBottom.sd > 4);
       if (shaky.length) out.push({ level: 'info', text: `Nierówny ruch: w pozycji ${shaky.map(x => `„${x.name}” ±${N(x.m.kneeBottom.sd)}°`).join(', ')} kolano na dole zmienia się z obrotu na obrót — kołyszesz biodrami albo nagranie jest za ciemne lub rozmyte.` });
+    }
+    const fo = has('foot');
+    if (fo.length) {
+      const toes = fo.filter(x => x.m.foot.status !== 'ok' && x.m.foot.range && x.m.foot.value > x.m.foot.range[1]), heel = fo.filter(x => x.m.foot.status !== 'ok' && x.m.foot.range && x.m.foot.value < x.m.foot.range[0]), ar = has('ankleRange');
+      let s = `Stopa na dole obrotu: ${span(fo.map(x => x.m.foot.value), '°')} (plus = palce niżej niż pięta)` + (ar.length ? `, kostka pracuje w zakresie ${span(ar.map(x => x.m.ankleRange.value), '°')}` : '') + '. ';
+      s += toes.length ? `Mocno opuszczone palce (${toes.map(x => x.name).join(', ')}) — uniesiona pięta zgina kolano, więc siodło może być wyżej, niż pokazuje sam kąt kolana.`
+        : heel.length ? `Pięta opada poniżej palców (${heel.map(x => x.name).join(', ')}) — to prostuje kolano, więc siodło może być niżej, niż pokazuje sam kąt kolana.`
+        : 'To typowe ułożenie — kąt kolana dobrze opisuje wysokość siodła.';
+      out.push({ level: toes.length ? 'warn' : heel.length ? 'info' : 'ok', text: s });
     }
     const hp = has('hipTop');
     if (hp.length) {
