@@ -124,17 +124,26 @@ Aktywności, które Intervals ma tylko ze Stravy, nie są dostępne przez API �
 | `trasy/vendor/leaflet/` | Leaflet 1.9.4 (licencja BSD-2, `LICENSE` obok) |
 | `trasy/test/` | testy silnika na sztucznej siatce ulic: `node trasy/test/core.test.js` |
 
-## Bike fit — pozycja na rowerze ze zdjęć (`/fit/`)
+## Bike fit — pozycja na rowerze ze zdjęć albo z filmu (`/fit/`)
 
-Trzecia strona w tym samym repo. Wrzucasz zdjęcia z boku i z przodu (kilka naraz), strona nanosi na nie punkty i linie,
+Trzecia strona w tym samym repo. Wrzucasz zdjęcia z boku i z przodu (kilka naraz) albo jeden film z boku, strona nanosi punkty i linie,
 liczy kąty i długości i podpowiada, co zmienić w siodle, mostku, korbach i blokach — zależnie od stylu jazdy.
-Wszystko dzieje się w przeglądarce: zdjęcia nigdzie nie są wysyłane (CSP pozwala łączyć się tylko z własnym adresem strony).
+Wszystko dzieje się w przeglądarce: zdjęcia i film nigdzie nie są wysyłane (CSP pozwala łączyć się tylko z własnym adresem strony).
 
 - **Zdjęcia:** z boku z pedałem na dole, korbą poziomo i pedałem u góry oraz z przodu. Strona sama rozpoznaje bok / przód,
   a z suportu i środka pedału — położenie korby; każdy pomiar bierze z właściwego ujęcia. Gdy jest jedno ujęcie
   z boku, kolano w sąsiednich położeniach korby szacuje (oznaczone `~`) — tylko ze sprawdzonego suportu i pedału, najwyżej
   o 1/3 obrotu; wynik bez sensu nie jest pokazywany wcale. Ujęcie z pedałem z tyłu (ok. 9:00) jest rozpoznawane osobno:
   kąt kolana jest z niego tylko pokazywany, a wyprostu na dole strona z niego nie szacuje.
+- **Film z boku:** jedno nagranie ze statywu, w którym kręcisz po kolei w kilku pozycjach (klamki, górny chwyt, dolny chwyt,
+  lemondka — po ok. 30 s). Kamerę można włączyć przed wejściem na rower: dojście, wsiadanie i przerwy są pomijane. Strona
+  przegląda film klatka po klatce (10–20 klatek/s), z kąta kolana wyznacza obroty korby, dzieli je na pozycje według
+  położenia dłoni względem biodra i pochylenia tułowia, a każdy kąt podaje jako średnią z obrotów z rozrzutem (±).
+  Pozycje nazywa sama (lemondka — po zgiętym łokciu i poziomym przedramieniu; pozostałe — względem siebie: najniższe dłonie
+  to dolny chwyt, najbliższe biodra — górny); nazwę można poprawić. Z każdej pozycji zostają trzy klatki (pedał na dole,
+  u góry, korba z przodu) z naniesioną sylwetką; punkty roweru zaznacza się na jednej klatce i obowiązują na wszystkich.
+  Wynik: zalecenia dla każdej pozycji, tabela porównująca pozycje i wnioski z całego filmu. Kolano oceniane jest według
+  zakresu dla ruchu. Film z przodu nie jest jeszcze obsługiwany.
 - **Punkty:** stawy znajduje model pozy (MediaPipe Pose), koła — wykrywanie okręgów (`fit/js/detect.js`). Resztę roweru strona
   proponuje sama: suport z typowej długości tylnych widełek, środek pedału pod przodem stopy, siodło pod biodrem na linii rury
   podsiodłowej, mostek przy dłoniach. Propozycje to puste kółka z dokładnością kilku centymetrów: dobre się zatwierdza
@@ -146,7 +155,7 @@ Wszystko dzieje się w przeglądarce: zdjęcia nigdzie nie są wysyłane (CSP po
   musi stać poziomo), skala — długość korby, a suport i pedał strona stawia pod stopą według położenia korby.
 - **Style:** szosa wyścigowa, endurance, czasówka / triathlon, szosa z lemondką, MTB XC.
   Zakresy leżą w jednej tabeli `STYLES` na początku `fit/js/geom.js`.
-  Na kierownicy szosowej wybiera się też **chwyt** ze zdjęcia: klamkomanetki, dolny chwyt albo aero na klamkach
+  Na kierownicy szosowej wybiera się też **chwyt** ze zdjęcia: klamkomanetki, górny chwyt, dolny chwyt albo aero na klamkach
   (tabela `GRIPS`) — przesuwa on zakresy tułowia, barku i łokcia.
   Gdy na zdjęciu przedramiona leżą poziomo (pozycja aero), a wybrany jest styl szosowy, strona pyta o styl i daje
   przyciski zmiany — zamiast zalecać przebudowę kierownicy według złych zakresów.
@@ -168,6 +177,10 @@ które są już poprawione: brak rozróżnienia chwytu, zalecenie zmiany siodła
 poprawki chwytu są umowne. Na tych samych zdjęciach sprawdzone jest wykrywanie kół i propozycje punktów roweru; na zdjęciu
 z prawdziwego trenażera bez kół — jeszcze nie.
 
+**Film — co jest sprawdzone.** Podział na pozycje i średnie są przetestowane na filmie syntetycznym (sylwetka zbudowana
+z wymiarów, z szumem, dojściem do roweru i zmianami chwytu) oraz w przeglądarce na nagraniu testowym z podstawionymi punktami.
+Na prawdziwym nagraniu pedałowania i na tablecie — jeszcze nie; progi podziału (`fit/js/motion.js`) mogą wymagać strojenia.
+
 **Wersja plików.** Po zmianie czegokolwiek w `fit/` podbij `?v=` w `fit/index.html`.
 
 | Plik | Rola |
@@ -175,6 +188,7 @@ z prawdziwego trenażera bez kół — jeszcze nie.
 | `fit/index.html`, `fit/css/fit.css` | strona i style (kolory i motyw z `css/ironroad.css`) |
 | `fit/js/geom.js` | silnik: punkty → kąty i wymiary, zakresy stylów, zalecenia — czyste funkcje |
 | `fit/js/detect.js` | wykrywanie kół na zdjęciu (głosowanie Hougha po krawędziach + dopasowanie okręgu) — czysta funkcja |
-| `fit/js/app.js` | zdjęcia, model pozy, rysowanie, przeciąganie punktów, panel |
+| `fit/js/motion.js` | film: klatki z modelu pozy → obroty korby, podział na pozycje, średnie, klatki reprezentatywne, wnioski — czyste funkcje |
+| `fit/js/app.js` | zdjęcia i film, model pozy, rysowanie, przeciąganie punktów, panel |
 | `fit/vendor/mediapipe/` | MediaPipe Tasks Vision 1.5.0 (silnik WASM ~14 MB) i model `pose_landmarker_full` (~9 MB), licencja Apache 2.0 (`LICENSE` obok) |
-| `fit/test/` | testy silnika na sylwetce zbudowanej z wymiarów: `node fit/test/geom.test.js` |
+| `fit/test/` | testy silnika na sylwetce zbudowanej z wymiarów: `node fit/test/geom.test.js`; testy filmu na filmie syntetycznym (`synth.js`): `node fit/test/motion.test.js` |
