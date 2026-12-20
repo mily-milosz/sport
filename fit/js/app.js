@@ -11,12 +11,18 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const MAX_SIDE = 2200; // dłuższy bok zdjęcia po wczytaniu, px
   const COL = { body: '#5cc8ff', bike: '#c9a0ff', ok: '#3ddc84', warn: '#ffc233', bad: '#ff5c5c', info: '#ffffff', na: '#ffffff' };
+  const BIKE_ALL = ['bb', 'pedal', 'saddleBack', 'saddleNose', 'stemBase', 'bar', 'rearAxle', 'frontAxle', 'tire'];
   const BIKE_FIXED = ['bb', 'saddleBack', 'saddleNose', 'stemBase', 'bar', 'rearAxle', 'frontAxle', 'tire']; // nie zmieniają się między ujęciami z tego samego miejsca
 
   const cfg = Object.assign({}, F.DEFAULTS, read('cfg', {}));
   const S = { photos: [], cur: -1, sel: null, lines: true, view: { k: 1, x: 0, y: 0 }, res: null, col: [] };
   const cur = () => S.photos[S.cur] || null;
-  const defs = ph => ph.kind === 'front' ? F.FRONT_PTS : F.SIDE_PTS;
+  const wheelPt = id => F.WHEEL_PTS.includes(id);
+  // na trenażerze bez kół punktów kół nie ma ani na liście, ani w rachunku
+  const defs = ph => ph.kind === 'front' ? F.FRONT_PTS : cfg.trainer ? F.SIDE_PTS.filter(d => !wheelPt(d.id)) : F.SIDE_PTS;
+  const ptsOf = ph => { if (!cfg.trainer || ph.kind !== 'side') return ph.pts; const o = {}; for (const id in ph.pts) if (!wheelPt(id)) o[id] = ph.pts[id]; return o; };
+  const bikeIds = () => cfg.trainer ? BIKE_ALL.filter(id => !wheelPt(id)) : BIKE_ALL;
+  const fixedIds = () => cfg.trainer ? BIKE_FIXED.filter(id => !wheelPt(id)) : BIKE_FIXED;
   const defOf = (ph, id) => defs(ph).find(d => d.id === id);
   const nextTodo = ph => { const d = defs(ph).find(d => !ph.pts[d.id] && !ph.skip[d.id]); return d ? d.id : null; };
 
@@ -31,12 +37,12 @@
   function undo() {
     let h; do h = hist.pop(); while (h && !S.photos.includes(h.ph));
     if (!h) return;
-    if (h.prev) h.ph.pts[h.id] = h.prev; else delete h.ph.pts[h.id];
-    delete h.ph.skip[h.id];
+    for (const g of h.group || [h]) { if (g.prev) h.ph.pts[g.id] = g.prev; else delete h.ph.pts[g.id]; delete h.ph.skip[g.id]; }
+    reguess(h.ph);
     const i = S.photos.indexOf(h.ph);
     if (i !== S.cur) { S.cur = i; fit(); }
-    S.sel = h.id; update();
-    toast(`Cofnięte: ${defOf(h.ph, h.id).name}${h.prev ? '' : ' — kliknij na zdjęciu, żeby postawić ponownie'}.`);
+    S.sel = h.group || !defOf(h.ph, h.id) ? null : h.id; update();
+    toast(h.group ? 'Cofnięte: zatwierdzenie wszystkich punktów.' : `Cofnięte: ${(defOf(h.ph, h.id) || F.SIDE_PTS.find(d => d.id === h.id)).name}${h.prev ? '' : ' — kliknij na zdjęciu, żeby postawić ponownie'}.`);
   }
   function removePoint() { const ph = cur(); if (!ph || !S.sel || !ph.pts[S.sel]) return; mark(ph, S.sel); delete ph.pts[S.sel]; update(); }
   function skipPoint() { const ph = cur(); if (!ph || !S.sel || ph.pts[S.sel]) return; ph.skip[S.sel] = true; S.sel = nextTodo(ph); update(); }
@@ -110,14 +116,53 @@
       if (lm) {
         if (fresh) ph.kind = looksFront(lm, ph.w, ph.h) ? 'front' : 'side';
         Object.assign(ph.pts, F.fromPose(lm, ph.w, ph.h, ph.kind));
-        toast(ph.kind === 'front' ? 'Zdjęcie z przodu — sprawdź punkty.' : 'Sylwetka znaleziona — popraw punkty, potem zaznacz rower.');
-      } else toast('Nie widzę sylwetki — zaznacz punkty ręcznie.', true);
+      }
+      const bike = autoBike(ph);
+      if (!lm) toast(bike === 'wheels' ? 'Nie widzę sylwetki — zaznacz punkty ciała ręcznie; koła znalazłam.' : 'Nie widzę sylwetki — zaznacz punkty ręcznie.', true);
+      else if (ph.kind === 'front') toast('Zdjęcie z przodu — sprawdź punkty.');
+      else if (bike === 'wheels') toast('Sylwetka i rower znalezione. Puste kółka to propozycje — przeciągnij te, które nie trafiły.');
+      else if (bike && cfg.trainer) toast('Sylwetka znaleziona, a punkty roweru zaproponowałam z niej (bez kół). Sprawdź zwłaszcza suport i środek pedału.');
+      else if (bike) toast('Kół nie znalazłam — punkty roweru zaproponowałam z samej sylwetki, więc są mniej pewne. Trenażer bez kół? Zaznacz to w ustawieniach.', true);
+      else toast('Sylwetka znaleziona. Punkty roweru zaznacz ręcznie.', true);
     } catch (e) {
       console.error(e); toast('Model pozy się nie wczytał — punkty zaznacz ręcznie.', true);
     }
     ph.busy = false; shareBike();
     if (ph === cur()) S.sel = nextTodo(ph);
     update();
+  }
+  // koła jako okręgi — z punktów na zdjęciu (wykrytych albo postawionych ręcznie); bez kompletu albo na trenażerze: brak
+  const wheelsOf = ph => {
+    const P = ph.pts; if (cfg.trainer || !(P.rearAxle && P.frontAxle && P.tire)) return null;
+    const r = F.dist(P.frontAxle, P.tire); return r > 5 ? { a: P.rearAxle, b: P.frontAxle, r } : null;
+  };
+  const guessFor = ph => {
+    const K = {}; for (const id of ['bb', 'pedal']) if (ph.pts[id] && !ph.pts[id].guess) K[id] = ph.pts[id];
+    return F.guessBike(ph.pts, cfg, wheelsOf(ph), ph.phase, K);
+  };
+  // rower: koła znalezione na zdjęciu, reszta punktów zaproponowana z typowej geometrii i sylwetki (wszystko „do sprawdzenia”).
+  // Zwraca 'wheels' (z kołami), 'body' (z samej sylwetki) albo false (nic nie dopisano).
+  function autoBike(ph) {
+    if (ph.kind !== 'side' || ph.demo || bikeIds().every(id => ph.pts[id])) return false;
+    if (!cfg.trainer && window.FITD && !F.WHEEL_PTS.some(id => ph.pts[id])) {
+      try {
+        const img = ph.img.getContext('2d').getImageData(0, 0, ph.w, ph.h), hip = ph.pts.hip;
+        const W = window.FITD.wheels(img, hip ? { hip } : null);
+        if (W && W.score >= (hip ? 1.9 : 2.4) && Math.abs(W.a.r - W.b.r) <= 0.14 * W.r) {
+          const G = F.guessBike(ph.pts, cfg, W);
+          for (const id of F.WHEEL_PTS) { ph.pts[id] = G[id]; delete ph.skip[id]; }
+        }
+      } catch (e) { console.error(e); }
+    }
+    const G = guessFor(ph); let n = 0;
+    for (const id of bikeIds()) if (G[id] && !ph.pts[id]) { ph.pts[id] = G[id]; delete ph.skip[id]; n++; }
+    return wheelsOf(ph) ? 'wheels' : n ? 'body' : false;
+  }
+  // propozycje, których nikt jeszcze nie ruszył, idą za poprawkami: innymi punktami, położeniem korby, ustawieniami
+  function reguess(ph) {
+    if (ph.kind !== 'side' || !BIKE_ALL.some(id => ph.pts[id] && ph.pts[id].guess)) return;
+    const G = guessFor(ph);
+    for (const id of BIKE_ALL) if (ph.pts[id] && ph.pts[id].guess && G[id]) ph.pts[id] = G[id];
   }
   function select(i) {
     S.cur = clamp(i, -1, S.photos.length - 1);
@@ -131,6 +176,7 @@
   function setKind(kind) {
     const ph = cur(); if (!ph || ph.kind === kind) return;
     ph.kind = kind; ph.pts = ph.lm ? F.fromPose(ph.lm, ph.w, ph.h, kind) : {}; ph.skip = {};
+    autoBike(ph);
     S.sel = nextTodo(ph); update();
   }
 
@@ -187,7 +233,7 @@
 
   // ── rysowanie (to samo na ekranie i w zapisywanym obrazie; u = ile pikseli zdjęcia ma jeden piksel ekranu) ──
   function paint(c, ph, M, u, idx, sel) {
-    const P = ph.pts, has = (...ids) => ids.every(i => P[i]);
+    const P = ptsOf(ph), has = (...ids) => ids.every(i => P[i]);
     const colOf = id => COL[(S.col[idx] || {})[id]] || '#fff';
     const line = (a, b, color, w, dash) => {
       c.setLineDash(dash ? dash.map(d => d * u) : []); c.lineCap = 'round';
@@ -322,7 +368,7 @@
     $('cover').innerHTML = [['bottom', 'bok: pedał na dole'], ['front', 'bok: korba poziomo'], ['top', 'bok: pedał u góry'], ['face', 'z przodu']].map(([k, t]) => `<span class="${have[k] ? 'on' : ''}">${have[k] ? '✓ ' : ''}${t}</span>`).join('');
     const n = R ? R.recs.length : 0;
     $('quick').textContent = any ? `${S.photos.length} ${S.photos.length === 1 ? 'zdjęcie' : S.photos.length < 5 ? 'zdjęcia' : 'zdjęć'} · ${n} ${n === 1 ? 'zalecenie' : n > 1 && n < 5 ? 'zalecenia' : 'zaleceń'}` : '';
-    $('wheel-t').textContent = `Koło z oponą: ${F.N(2 * F.wheelRadius(cfg))} mm średnicy — z tego jest skala zdjęcia.`;
+    $('wheel-t').textContent = cfg.trainer ? 'Bez kół: skala zdjęcia z długości korby, poziom z krawędzi zdjęcia — trzymaj aparat poziomo.' : `Koło z oponą: ${F.N(2 * F.wheelRadius(cfg))} mm średnicy — z tego jest skala zdjęcia.`;
 
     // punkty bieżącego zdjęcia
     $('s-pts').hidden = !ph;
@@ -332,7 +378,7 @@
       for (const b of $('kind').children) b.setAttribute('aria-pressed', b.dataset.v === ph.kind);
       const chip = d => `<button type="button" data-id="${d.id}" style="--c:${COL[d.g]}" class="${!ph.pts[d.id] ? 'todo' : ph.pts[d.id].auto ? 'auto' : ''}" aria-pressed="${d.id === S.sel}" title="${esc(d.hint || '')}">${esc(d.name)}</button>`;
       const body = ds.filter(d => d.g === 'body'), bike = ds.filter(d => d.g === 'bike');
-      $('chips').innerHTML = `<b>Ciało — z modelu, popraw</b>${body.map(chip).join('')}` + (bike.length ? `<b>Rower — zaznacz</b>${bike.map(chip).join('')}` : '');
+      $('chips').innerHTML = `<b>Ciało — z modelu, popraw</b>${body.map(chip).join('')}` + (bike.length ? `<b>Rower — ${bike.some(d => ph.pts[d.id] && ph.pts[d.id].auto) ? 'propozycje, popraw' : 'zaznacz'}</b>${bike.map(chip).join('')}` : '');
       $('phase-f').hidden = ph.kind !== 'side'; $('phase').value = ph.phase;
       const M = R && R.per[S.cur];
       $('phase').options[0].textContent = 'rozpoznaj sama' + (ph.kind === 'side' && M && M.v.crankDeg != null ? ` — ${F.PHASES[M.phaseAuto]}, godz. ${F.clock(M.v.crankDeg)}` : '');
@@ -361,7 +407,7 @@
             bar = `<div class="bf-bar"><i style="left:33.3%;right:33.3%"></i><b style="left:${pos.toFixed(1)}%"></b></div>`;
           }
           html += `<tr class="${m.soft && m.status !== 'ok' ? 'info' : m.status}"${m.src != null && S.photos.length > 1 ? ` data-src="${m.src}" title="Pokaż zdjęcie, z którego to pochodzi"` : ''}><td>${esc(m.label)}${m.note ? `<small>${esc(m.note)}</small>` : ''}${bar}</td>` +
-            `<td><span class="v"${m.est ? ' title="Oszacowane z innego położenia korby"' : ''}>${m.est ? '~' : ''}${esc(m.text)}</span>${m.target ? `<small>${esc(m.target)}${m.ev ? `<em class="${m.ev}" title="${m.ev === 'b' ? 'Zakres potwierdzony w badaniach' : 'Umowne widełki fitterów — bez potwierdzenia w badaniach'}">${m.ev === 'b' ? 'badania' : 'praktyka'}</em>` : ''}</small>` : ''}</td></tr>`;
+            `<td><span class="v"${m.est ? ' title="Oszacowane z innego położenia korby"' : m.approx ? ' title="Przybliżone: z punktów roweru ustawionych automatycznie — sprawdź je na zdjęciu"' : ''}>${m.est || m.approx ? '~' : ''}${esc(m.text)}</span>${m.target ? `<small>${esc(m.target)}${m.ev ? `<em class="${m.ev}" title="${m.ev === 'b' ? 'Zakres potwierdzony w badaniach' : 'Umowne widełki fitterów — bez potwierdzenia w badaniach'}">${m.ev === 'b' ? 'badania' : 'praktyka'}</em>` : ''}</small>` : ''}</td></tr>`;
         }
       }
       $('met').innerHTML = html; $('s-met').hidden = !shown;
@@ -379,8 +425,8 @@
       const btn = (act, text, title) => `<button type="button" data-act="${act}" title="${esc(title)}">${text}</button>`;
       if (ph.busy) hint.innerHTML = 'Szukam sylwetki…';
       else if (d && !ph.pts[d.id]) hint.innerHTML = `${pic}<span>Kliknij na zdjęciu: <b>${esc(d.name)}</b>${d.hint ? ` <small>— ${esc(d.hint)}</small>` : ''} <small>(zostało ${left})</small></span>${btn('skip', 'Pomiń', 'Nie zaznaczaj tego punktu (np. gdy go nie widać) — przejdź do następnego')}`;
-      else if (d) hint.innerHTML = `${pic}<span><b>${esc(d.name)}</b>${d.hint ? ` <small>— ${esc(d.hint)}</small>` : ''} <small>· przeciągnij, żeby poprawić</small></span>${btn('del', 'Usuń punkt', 'Zdejmij ten punkt ze zdjęcia (Delete)')}`;
-      else if (ds.some(x => ph.pts[x.id] && ph.pts[x.id].auto)) hint.innerHTML = 'Puste kółka to punkty do sprawdzenia (z modelu albo z innego zdjęcia) — przeciągnij je na miejsce.';
+      else if (d) hint.innerHTML = `${pic}<span><b>${esc(d.name)}</b>${d.hint ? ` <small>— ${esc(d.hint)}</small>` : ''} <small>· przeciągnij, żeby poprawić</small></span>${ph.pts[d.id].auto ? btn('ok', 'Dobrze', 'Punkt leży na miejscu — zatwierdź i pokaż następny do sprawdzenia') : ''}${btn('del', 'Usuń punkt', 'Zdejmij ten punkt ze zdjęcia (Delete)')}`;
+      else if (ds.some(x => ph.pts[x.id] && ph.pts[x.id].auto)) hint.innerHTML = `<span>Puste kółka to moje propozycje — przeciągnij te, które nie trafiły. Dotknij punktu, żeby zobaczyć, co oznacza.</span>${btn('okall', 'Wszystkie dobrze', 'Wszystkie punkty leżą na miejscu — zatwierdź je naraz')}`;
       else hint.hidden = true;
     }
     cv.classList.toggle('place', !!(ph && S.sel && !ph.pts[S.sel]));
@@ -398,23 +444,36 @@
       `<circle cx="${p[0]}" cy="${p[1]}" r="7.5" stroke="#ffc233" stroke-width="1.6"/><circle cx="${p[0]}" cy="${p[1]}" r="3.6" fill="#ffc233" stroke="#fff" stroke-width="1.2"/></g></svg>`;
   }
   // inne zdjęcie z boku o tych samych wymiarach, z którego da się wziąć punkty roweru
-  const donor = ph => S.photos.find(o => o !== ph && o.kind === 'side' && o.w === ph.w && o.h === ph.h && BIKE_FIXED.some(id => o.pts[id] && !ph.pts[id]));
-
-  // rower zaznaczony do końca na jednym zdjęciu z boku → te same punkty (jako „do sprawdzenia”) na pozostałych o tych samych wymiarach
+  const donor = ph => S.photos.find(o => o !== ph && o.kind === 'side' && o.w === ph.w && o.h === ph.h && fixedIds().some(id => o.pts[id] && !o.pts[id].auto && (!ph.pts[id] || ph.pts[id].auto)));
+  // punkty stałe roweru z d na o (tam, gdzie o ma puste miejsce albo tylko propozycję); środek pedału — pod stopą, na okręgu korby
+  function copyBike(d, o, auto) {
+    let n = 0;
+    for (const id of fixedIds()) {
+      const a = d.pts[id], b = o.pts[id];
+      if (!a || a.auto || (b && (!b.auto || (b.x === a.x && b.y === a.y && !b.guess)))) continue;
+      o.pts[id] = Object.assign({ x: a.x, y: a.y }, auto ? { auto: true } : {}); delete o.skip[id]; n++;
+    }
+    const bb = o.pts.bb, pd = o.pts.pedal;
+    if (bb && d.pts.pedal && d.pts.bb && !d.pts.pedal.guess && (!pd || pd.guess) && !o.skip.pedal) {
+      const q = F.pedalAt(o.pts, bb, F.dist(d.pts.bb, d.pts.pedal));
+      if (q && !(pd && Math.hypot(pd.x - q.x, pd.y - q.y) < 0.5)) { o.pts.pedal = { x: q.x, y: q.y, auto: true, guess: true }; n++; }
+    }
+    return n;
+  }
+  // rower sprawdzony do końca na jednym zdjęciu z boku → te same punkty (jako „do sprawdzenia”) na pozostałych o tych samych wymiarach
   function shareBike() {
     let n = 0;
     for (const d of S.photos) {
-      if (d.kind !== 'side' || !BIKE_FIXED.every(id => d.pts[id] && !d.pts[id].auto)) continue;
-      for (const o of S.photos) if (o !== d && o.kind === 'side' && !o.busy && o.w === d.w && o.h === d.h)
-        for (const id of BIKE_FIXED) if (!o.pts[id]) { o.pts[id] = { x: d.pts[id].x, y: d.pts[id].y, auto: true }; n++; }
+      if (d.kind !== 'side' || d.busy || !fixedIds().every(id => d.pts[id] && !d.pts[id].auto)) continue;
+      for (const o of S.photos) if (o !== d && o.kind === 'side' && !o.busy && o.w === d.w && o.h === d.h) n += copyBike(d, o, true);
     }
-    if (n) toast('Punkty roweru przeniosłam na pozostałe zdjęcia z boku — sprawdź je tam i zaznacz środek pedału.');
+    if (n) toast('Punkty roweru przeniosłam na pozostałe zdjęcia z boku — sprawdź tam środek pedału.');
     return n;
   }
 
   let raf = 0;
   function update(light) {
-    S.res = F.analyze(S.photos.map(p => ({ kind: p.kind, pts: p.pts, phase: p.phase })), cfg);
+    S.res = F.analyze(S.photos.map(p => ({ kind: p.kind, pts: ptsOf(p), phase: p.phase })), cfg);
     S.col = S.photos.map(() => ({}));
     for (const m of S.res.metrics) if (m.src != null && !m.est && m.value != null && m.range) S.col[m.src][ARC[m.id] || m.id] = m.soft ? 'info' : m.status;
     if (light) { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { renderPanel(); draw(); }); }
@@ -474,9 +533,9 @@
     }
     if (!d.moved) {
       // klik: punkt czekający na postawienie ma pierwszeństwo (oś pedału leży tuż przy stopie), potem wybór punktu, potem powrót do kolejki
-      if (S.sel && !ph.pts[S.sel]) { const q = toImg(s.x, s.y); if (q.x >= 0 && q.y >= 0 && q.x <= ph.w && q.y <= ph.h) { mark(ph, S.sel); ph.pts[S.sel] = q; S.sel = nextTodo(ph); } }
+      if (S.sel && !ph.pts[S.sel]) { const q = toImg(s.x, s.y); if (q.x >= 0 && q.y >= 0 && q.x <= ph.w && q.y <= ph.h) { mark(ph, S.sel); ph.pts[S.sel] = q; S.sel = nextTodo(ph); reguess(ph); } }
       else S.sel = d.id && d.id !== S.sel ? d.id : nextTodo(ph);
-    } else if (d.id && ph.pts[d.id]) { delete ph.pts[d.id].auto; S.sel = nextTodo(ph) || d.id; }
+    } else if (d.id && ph.pts[d.id]) { delete ph.pts[d.id].auto; delete ph.pts[d.id].guess; S.sel = nextTodo(ph) || d.id; reguess(ph); }
     shareBike(); update();
   };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
@@ -509,18 +568,20 @@
     if (R.recs.length) { out.push('Co zmienić:'); R.recs.forEach((r, i) => out.push(`${i + 1}. [${r.group}] ${r.title}`, `   ${r.text}`)); out.push(''); }
     else if (R.allOk) out.push(`Pozycja mieści się w zakresach dla ${R.style.short}.`, '');
     out.push('Pomiary:');
-    for (const m of R.metrics) if (m.value != null) out.push(`- ${m.label}: ${m.est ? '~' : ''}${m.text}${m.target ? ` (${m.target})` : ''}`);
+    for (const m of R.metrics) if (m.value != null) out.push(`- ${m.label}: ${m.est || m.approx ? '~' : ''}${m.text}${m.target ? ` (${m.target})` : ''}`);
     return out.join('\n');
   }
 
   // ── ustawienia ──
-  const saveCfg = () => { write('cfg', cfg); update(); };
+  const saveCfg = () => { write('cfg', cfg); S.photos.forEach(reguess); update(); };
   $('style').innerHTML = Object.entries(F.STYLES).map(([k, s]) => `<option value="${k}">${esc(s.name)}</option>`).join('');
   $('bsd').innerHTML = Object.entries(F.WHEELS).sort((a, b) => b[0] - a[0]).map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('');
   $('style').value = F.STYLES[cfg.style] ? cfg.style : (cfg.style = F.DEFAULTS.style);
   $('bsd').value = String(cfg.bsd); $('tire').value = cfg.tire; $('crank').value = cfg.crank; $('inseam').value = cfg.inseam || '';
   const setDyn = () => { for (const b of $('dyn').children) b.setAttribute('aria-pressed', (b.dataset.v === '1') === !!cfg.dynamic); };
   setDyn();
+  const setMount = () => { for (const b of $('mount').children) b.setAttribute('aria-pressed', (b.dataset.v === '1') === !!cfg.trainer); $('wheel-f').hidden = !!cfg.trainer; };
+  setMount();
   $('grip').innerHTML = Object.entries(F.GRIPS).map(([k, g]) => `<option value="${k}">${esc(g.name)}</option>`).join('');
   if (!F.GRIPS[cfg.grip]) cfg.grip = F.DEFAULTS.grip;
   const setGrip = () => { const on = !!F.STYLES[cfg.style].bar; $('grip-f').hidden = !on; $('grip').value = on ? cfg.grip : 'hoods'; }; // chwyt ma sens tylko na kierownicy szosowej
@@ -530,6 +591,13 @@
   $('bsd').addEventListener('change', e => { cfg.bsd = +e.target.value; saveCfg(); });
   const num = (id, key, lo, hi, opt) => $(id).addEventListener('input', e => { const v = parseFloat(String(e.target.value).replace(',', '.')); if (v >= lo && v <= hi) cfg[key] = v; else if (opt && !e.target.value) cfg[key] = null; else return; saveCfg(); });
   num('tire', 'tire', 18, 80); num('crank', 'crank', 140, 185); num('inseam', 'inseam', 60, 105, true);
+  $('mount').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b || (b.dataset.v === '1') === !!cfg.trainer) return;
+    cfg.trainer = b.dataset.v === '1'; setMount(); write('cfg', cfg);
+    for (const ph of S.photos) { if (!ph.busy) autoBike(ph); reguess(ph); }
+    const ph = cur(); if (ph && S.sel && !defOf(ph, S.sel)) S.sel = nextTodo(ph);
+    update();
+  });
   $('dyn').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; cfg.dynamic = b.dataset.v === '1'; setDyn(); saveCfg(); });
 
   // ── przyciski ──
@@ -541,14 +609,28 @@
   });
   $('kind').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setKind(b.dataset.v); });
   $('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.sel = S.sel === b.dataset.id ? null : b.dataset.id; const ph = cur(); if (ph && S.sel) delete ph.skip[S.sel]; update(); });
-  $('hint').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.act === 'skip') skipPoint(); else removePoint(); });
+  $('hint').addEventListener('click', e => {
+    const b = e.target.closest('button'), ph = cur(); if (!b || !ph) return;
+    if (b.dataset.act === 'skip') skipPoint();
+    else if (b.dataset.act === 'okall') { // jedno cofnięcie przywraca wszystkie
+      const group = [];
+      for (const d of defs(ph)) { const q = ph.pts[d.id]; if (q && q.auto) { group.push({ id: d.id, prev: Object.assign({}, q) }); delete q.auto; delete q.guess; } }
+      if (group.length) hist.push({ ph, group });
+      shareBike(); update();
+    }
+    else if (b.dataset.act === 'ok' && ph.pts[S.sel]) { // zatwierdzenie propozycji i przejście do następnej
+      mark(ph, S.sel); delete ph.pts[S.sel].auto; delete ph.pts[S.sel].guess;
+      const ds = defs(ph), i = ds.findIndex(d => d.id === S.sel), nx = ds.slice(i + 1).concat(ds.slice(0, i)).find(d => ph.pts[d.id] && ph.pts[d.id].auto);
+      S.sel = nx ? nx.id : nextTodo(ph); shareBike(); update();
+    } else removePoint();
+  });
   $('undo').addEventListener('click', undo);
-  $('phase').addEventListener('change', e => { const ph = cur(); if (ph) { ph.phase = e.target.value; update(); } });
-  $('redetect').addEventListener('click', () => { const ph = cur(); if (!ph || ph.busy) return; for (const d of defs(ph)) if (d.g === 'body') { delete ph.pts[d.id]; delete ph.skip[d.id]; } runPose(ph, false); });
+  $('phase').addEventListener('change', e => { const ph = cur(); if (ph) { ph.phase = e.target.value; reguess(ph); update(); } });
+  $('redetect').addEventListener('click', () => { const ph = cur(); if (!ph || ph.busy) return; for (const d of defs(ph)) if (d.g === 'body' || (ph.pts[d.id] && ph.pts[d.id].auto)) { delete ph.pts[d.id]; delete ph.skip[d.id]; } runPose(ph, false); });
   $('copybike').addEventListener('click', () => {
     const ph = cur(), o = ph && donor(ph); if (!o) return;
-    for (const id of BIKE_FIXED) if (o.pts[id] && !ph.pts[id]) ph.pts[id] = { x: o.pts[id].x, y: o.pts[id].y };
-    S.sel = nextTodo(ph); update(); toast('Punkty roweru przeniesione — sprawdź, czy leżą na miejscu, i zaznacz środek pedału.');
+    copyBike(o, ph, false); reguess(ph);
+    S.sel = nextTodo(ph); update(); toast('Punkty roweru przeniesione — sprawdź, czy leżą na miejscu, zwłaszcza środek pedału.');
   });
   $('met').addEventListener('click', e => { const r = e.target.closest('tr[data-src]'); if (r && +r.dataset.src !== S.cur) select(+r.dataset.src); });
   $('z-in').addEventListener('click', () => zoomAt(stage.clientWidth / 2, stage.clientHeight / 2, 1.4));
@@ -568,6 +650,6 @@
   document.addEventListener('paste', e => { const f = [...(e.clipboardData ? e.clipboardData.files : [])]; if (f.length) addFiles(f); });
 
   new ResizeObserver(() => { const had = cur(); resize(); if (had && !drag) { fit(); draw(); } }).observe(stage);
-  window.BF = { S, cfg, update, select, addFiles, addDemo, undo, hist }; // do testów w przeglądarce
+  window.BF = { S, cfg, update, select, addFiles, addDemo, undo, hist, autoBike }; // do testów w przeglądarce
   resize(); update();
 })();

@@ -56,7 +56,7 @@
   const DYNAMIC = 8; // o tyle stopni kolano jest bardziej zgięte w ruchu niż w bezruchu (dolne położenie korby)
   const EV = { kneeBottom: 'b', elbow: 'b', kneeTop: 'p', hipTop: 'p', kops: 'p', foot: 'p', torso: 'p', shoulder: 'p', tilt: 'p', drop: 'p', lKnee: 'p', rKnee: 'p', pelvis: 'p', shoulders: 'p', hands: 'p' };
   const WHEELS = { 622: '700C / 29″ (622 mm)', 584: '650B / 27,5″ (584 mm)', 559: '26″ (559 mm)', 406: '20″ (406 mm)' };
-  const DEFAULTS = { style: 'endurance', bsd: 622, tire: 28, crank: 172.5, inseam: null, dynamic: false, grip: 'hoods' };
+  const DEFAULTS = { style: 'endurance', bsd: 622, tire: 28, crank: 172.5, inseam: null, dynamic: false, grip: 'hoods', trainer: false };
   // promień koła z oponą: obręcz + dwie wysokości opony (wysokość ≈ szerokość)
   const wheelRadius = cfg => ((+cfg.bsd || 622) + 2 * (+cfg.tire || 28)) / 2;
 
@@ -80,6 +80,7 @@
     { id: 'frontAxle', g: 'bike', name: 'Oś przedniego koła', hint: 'sam środek przedniego koła (piasta)' },
     { id: 'tire', g: 'bike', name: 'Krawędź opony', hint: 'dowolny punkt na zewnętrznej krawędzi przedniej opony — z tego biorę skalę' }
   ];
+  const WHEEL_PTS = ['rearAxle', 'frontAxle', 'tire']; // na trenażerze bez kół nie ma ich na zdjęciu
   const FRONT_PTS = [
     { id: 'rShoulder', g: 'body', name: 'Bark prawy' }, { id: 'lShoulder', g: 'body', name: 'Bark lewy' },
     { id: 'rElbow', g: 'body', name: 'Łokieć prawy' }, { id: 'lElbow', g: 'body', name: 'Łokieć lewy' },
@@ -119,7 +120,7 @@
     const d = clamp(dist(H, A), Math.abs(L1 - L2) + 1e-6, L1 + L2 - 1e-6);
     const inner = Math.acos(clamp((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2), -1, 1)) * DEG;
     const a = Math.acos(clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1)) * DEG;
-    return { knee: add(H, mul(dir(ang(sub(A, H)) + a), L1)), flex: 180 - inner, reach: d };
+    return { knee: add(H, mul(dir(ang(sub(A, H)) + a), L1)), flex: 180 - inner, reach: d, over: dist(H, A) > L1 + L2 };
   }
 
   // ── zdjęcie z boku ──
@@ -167,19 +168,103 @@
     }
     if (has('stemBase', 'bar')) { if (mm) v.stemLen = dist(Q.stemBase, Q.bar) * mm; v.stemAngle = ang(sub(Q.bar, Q.stemBase)); }
 
-    // z jednego zdjęcia: jak wyglądałaby noga w innym położeniu korby (stopa obraca się wokół osi pedału tak, jak u typowego kolarza)
-    if (has('hip', 'knee', 'ankle', 'bb', 'pedal')) {
-      const off = sub(Q.ankle, Q.pedal), c = M.crankPx, t0 = footTilt(v.crankDeg);
+    // punkty ustawione automatycznie z geometrii roweru (a nie znalezione na zdjęciu) — dopóki ich nie sprawdzisz, wymiary są przybliżone
+    const guess = (...ids) => ids.some(i => P[i] && P[i].guess);
+    M.rough = { saddle: guess('saddleBack', 'saddleNose', 'bb'), bar: guess('bar'), stem: guess('stemBase', 'bar'), crank: guess('bb', 'pedal'), scale: !mmWheel && guess('bb', 'pedal') };
+
+    // z jednego zdjęcia: jak wyglądałaby noga w innym położeniu korby (stopa obraca się wokół osi pedału tak, jak u typowego kolarza).
+    // Promień to prawdziwa długość korby, gdy skala jest z koła — źle postawiony środek pedału nie psuje wtedy wyniku.
+    // Przeliczam najwyżej o 120° obrotu korby: dalej (np. z góry na dół) błąd punktów rośnie do kilkunastu stopni.
+    // Z suportu albo pedału ustawionego automatycznie nie szacuję wcale — to byłoby zgadywanie na zgadywaniu.
+    if (has('hip', 'knee', 'ankle', 'bb', 'pedal') && !M.rough.crank) {
+      const c = mmWheel && cfg.crank ? cfg.crank / mmWheel : M.crankPx, ped = mul(unit(Q.pedal), c);
+      const off = sub(Q.ankle, ped), t0 = footTilt(v.crankDeg);
       const at = deg => { const p = mul({ x: Math.sin(deg / DEG), y: Math.cos(deg / DEG) }, c); return Object.assign(leg(Q.hip, add(p, rot(off, t0 - footTilt(deg))), M.L1, M.L2), { pedal: p }); };
+      const away = deg => { const d = Math.abs(wrap(v.crankDeg - deg)); return Math.min(d, 360 - d); };
       let far = null, near = null;
       for (let d = 120; d <= 230; d += 1) { const r = at(d); if (!far || r.reach > far.reach) far = r; }
       for (let d = 300; d <= 400; d += 1) { const r = at(d); if (!near || r.reach < near.reach) near = r; }
       const fr = at(90);
-      est.kneeBottom = far.flex; est.kneeTop = near.flex;
-      if (Q.shoulder) est.hipTop = angle(Q.shoulder, Q.hip, near.knee);
-      if (mm) est.kops = (fr.knee.x - fr.pedal.x) * mm;
+      if (away(175) <= 120 && !far.over) est.kneeBottom = far.flex;
+      if (away(0) <= 120 && !near.over) { est.kneeTop = near.flex; if (Q.shoulder) est.hipTop = angle(Q.shoulder, Q.hip, near.knee); }
+      if (mm && away(90) <= 120 && !fr.over) est.kops = (fr.knee.x - fr.pedal.x) * mm;
     }
     return M;
+  }
+
+  // ── propozycja punktów roweru ──
+  // Koła są znalezione na zdjęciu (detect.js): W = { a: {x, y}, b: {x, y}, r } w pikselach. Reszta to typowa geometria roweru danego stylu
+  // i sylwetka: suport z długości tylnych widełek i obniżenia suportu, środek pedału pod przodem stopy na okręgu korby, siodło na linii
+  // rury podsiodłowej pod biodrem, kierownica pod dłońmi. To punkt wyjścia do poprawienia (guess: true), nie pomiar.
+  const GEO = {
+    race: { cs: 410, drop: 70, seat: 73.5, stem: 110 }, endurance: { cs: 415, drop: 72, seat: 73.5, stem: 100 }, gravel: { cs: 425, drop: 72, seat: 73.5, stem: 90 },
+    tt: { cs: 405, drop: 72, seat: 77, stem: 80, sad: 245 }, clip: { cs: 410, drop: 70, seat: 74.5, stem: 100 }, xc: { cs: 435, drop: 58, seat: 74.5, stem: 70 },
+    trek: { cs: 445, drop: 65, seat: 73, stem: 90 }, city: { cs: 455, drop: 60, seat: 70, stem: 80 }
+  };
+  const HANDS = { hoods: [-80, -40], drops: [-50, 100], aero: [-110, -50], flat: [15, -35] }; // środek kierownicy względem nadgarstka: do przodu, w górę (mm)
+  // Bez kół (trenażer, rower stacjonarny) nie ma czego wykrywać: poziom to krawędź zdjęcia, wielkość biorę z długości nogi,
+  // a suport stawiam pod stopą według położenia korby (phase: 'bottom' | 'front' | 'top'; bez niego — po zgięciu kolana).
+  // K: punkty roweru już sprawdzone przez człowieka (suport, środek pedału) — reszta propozycji opiera się na nich.
+  function guessBike(P, cfg, W, phase, K) {
+    cfg = Object.assign({}, DEFAULTS, cfg); K = K || {};
+    const st = STYLES[cfg.style] || STYLES.endurance, g = GEO[cfg.style] || GEO.endurance, out = {};
+    let s = 1;
+    for (const [a, b] of [['hip', 'wrist'], ['hip', 'shoulder'], ['heel', 'toe']]) if (P[a] && P[b] && Math.abs(P[b].x - P[a].x) > 1) { s = Math.sign(P[b].x - P[a].x); break; }
+    const put = (id, p, guess) => { out[id] = Object.assign({ x: p.x, y: p.y, auto: true }, guess ? { guess: true } : {}); };
+    // przód stopy: pod nim leży środek pedału
+    let ball = null;
+    const sole = (up, px) => {
+      const ft = sub(P.toe, P.heel); let n = unit({ x: -ft.y, y: ft.x });
+      if (P.ankle ? dot(sub(P.ankle, P.heel), n) > 0 : dot(n, up) > 0) n = mul(n, -1); // w stronę podeszwy
+      return add(add(P.heel, mul(ft, 0.7)), mul(n, px(28)));
+    };
+    let f, up, px, bb;
+    if (W) {
+      const L = W.a.x <= W.b.x ? W.a : W.b, R = L === W.a ? W.b : W.a, rear = s < 0 ? R : L, front = s < 0 ? L : R;
+      f = unit(sub(front, rear)); up = { x: f.y, y: -f.x }; if (up.y > 0) up = mul(up, -1);
+      px = v => v * W.r / wheelRadius(cfg);
+      put('rearAxle', rear); put('frontAxle', front); put('tire', add(front, mul(unit(add(f, up)), W.r)));
+      bb = K.bb || add(rear, add(mul(f, px(Math.sqrt(g.cs * g.cs - g.drop * g.drop))), mul(up, -px(g.drop))));
+      if (P.heel && P.toe && cfg.crank) { ball = sole(up, px); const d = sub(ball, bb); if (len(d) > 1) put('pedal', add(bb, mul(unit(d), px(cfg.crank))), true); }
+    } else {
+      if (!(P.hip && P.knee && P.ankle && P.heel && P.toe && cfg.crank)) return out;
+      // tylko gdy sylwetka wygląda na kolarza z boku: tułów pochylony do przodu, biodro nad kolanem i stopą
+      if (P.shoulder) { const t = Math.atan2(P.hip.y - P.shoulder.y, (P.shoulder.x - P.hip.x) * s) * DEG; if (t < -5 || t > 70) return out; }
+      if (P.hip.y > P.ankle.y - 0.5 * dist(P.knee, P.ankle) || P.hip.y > P.knee.y + 0.3 * dist(P.hip, P.knee)) return out;
+      f = { x: s, y: 0 }; up = { x: 0, y: -1 };
+      const legPx = dist(P.hip, P.knee) + dist(P.knee, P.ankle), legMm = cfg.inseam ? cfg.inseam * 10 + 10 : 850; // udo + podudzie
+      px = v => v * legPx / legMm;
+      const flex = 180 - angle(P.hip, P.knee, P.ankle), ph = phase && phase !== 'auto' && phase !== 'other' ? phase : flex < 55 ? 'bottom' : flex > 100 ? 'top' : 'front';
+      const t = { bottom: 175, top: 5, front: 90 }[ph] / DEG, c = px(cfg.crank);
+      ball = K.pedal || sole(up, px); put('pedal', ball, true);
+      bb = K.bb || sub(ball, add(mul(f, Math.sin(t) * c), mul(up, Math.cos(t) * c)));
+    }
+    put('bb', bb, true);
+    if (P.hip) {
+      const h = dot(sub(P.hip, bb), up) - px(65); // staw biodrowy jest kilka centymetrów nad siodłem
+      if (h > px(380)) {
+        const m = add(bb, add(mul(f, -h / Math.tan(g.seat / DEG)), mul(up, h))), half = px((g.sad || 265) / 2);
+        put('saddleBack', sub(m, mul(f, half)), true); put('saddleNose', add(m, mul(f, half)), true);
+      }
+    }
+    if (st.aero && P.elbow) { // kierownica bazowa leży pod podłokietnikami, kilka centymetrów pod łokciem
+      const bar = add(P.elbow, add(mul(f, px(40)), mul(up, -px(90))));
+      put('bar', bar, true); put('stemBase', sub(bar, mul(f, px(g.stem))), true);
+    }
+    if (P.wrist && !st.aero) {
+      const o = HANDS[st.bar ? (HANDS[cfg.grip] ? cfg.grip : 'hoods') : 'flat'], bar = add(P.wrist, add(mul(f, px(o[0])), mul(up, px(o[1]))));
+      put('bar', bar, true);
+      put('stemBase', sub(bar, add(mul(f, px(g.stem * 0.99)), mul(up, px(g.stem * 0.14)))), true);
+    }
+    return out;
+  }
+  // środek pedału pod przodem stopy, na okręgu korby o promieniu c (px) wokół suportu — po przeniesieniu suportu z innego zdjęcia
+  function pedalAt(P, bb, c) {
+    if (!(P.heel && P.toe)) return null;
+    const ft = sub(P.toe, P.heel); let n = unit({ x: -ft.y, y: ft.x });
+    if (P.ankle ? dot(sub(P.ankle, P.heel), n) > 0 : n.y < 0) n = mul(n, -1);
+    const d = sub(add(add(P.heel, mul(ft, 0.7)), mul(n, c * 28 / 172.5)), bb);
+    return len(d) > 1 ? add(bb, mul(unit(d), c)) : null;
   }
 
   // ── zdjęcie z przodu ──
@@ -251,7 +336,7 @@
     const k = M.mm || 0;
     const out = { dx: (W.x - Q[at].x) * k, dy: (W.y - Q[at].y) * k, target: t, at, to: W, ok: false, scaled: !!M.mm };
     // to samo przesunięcie rozłożone na długość mostka i podkładki pod mostkiem (wzdłuż rury sterowej)
-    if (M.mm && Q.stemBase && Q.bar && !st.aero) {
+    if (M.mm && Q.stemBase && Q.bar && !st.aero && !(M.rough && M.rough.stem)) {
       const us = { x: -Math.cos(st.head / DEG), y: Math.sin(st.head / DEG) }, um = unit(sub(Q.bar, Q.stemBase));
       const det = us.x * um.y - us.y * um.x;
       if (Math.abs(det) > 0.3) {
@@ -292,13 +377,16 @@
 
     if (sides.length) {
       // ── noga ──
-      const kb = from('bottom', 'kneeFlex', 'kneeBottom');
+      let kb = from('bottom', 'kneeFlex', 'kneeBottom');
+      const kbFail = !!kb.est && (kb.val < 12 || kb.val > 60); // przeliczenie wyszło poza to, co noga potrafi — nie pokazuję takiej liczby
+      if (kbFail) kb = { val: null };
       const mKb = put('kneeBottom', 'Zgięcie kolana, pedał na dole', kb.val, '°', kneeR, 4, tag(kb));
       const kt = from('top', 'kneeFlex', 'kneeTop');
       const mKt = put('kneeTop', 'Zgięcie kolana, pedał u góry', kt.val, '°', [null, 115], 5, tag(kt));
       const ht = from('top', 'hip', 'hipTop');
       const mHt = put('hipTop', 'Kąt biodra, pedał u góry', ht.val, '°', [st.hipMin, null], 5, tag(ht));
-      const ko = from('front', 'kops', 'kops');
+      let ko = from('front', 'kops', 'kops');
+      if (ko.est && (kbFail || Math.abs(ko.val) > 160)) ko = { val: null };
       const mKo = put('kops', 'Kolano względem osi pedału', ko.val, 'mm', st.kops, 15, Object.assign(tag(ko), st.kops ? {} : { note: 'w pozycji aero nie oceniam — siedzisz celowo z przodu' }));
       const ft = from('bottom', 'foot');
       put('foot', 'Stopa, pedał na dole (palce w dół +)', ft.val, '°', [-2, 28], 8, tag(ft));
@@ -309,13 +397,18 @@
       const mEl = put('elbow', 'Kąt w łokciu', el.val, '°', st.elbow, 6, Object.assign(tag(el), g && g.elbow ? { ev: 'p' } : {}));
       // ── rower ──
       const B = k => any(k, ['bottom', 'front', 'other', 'top']);
-      const sH = B('saddleH'), sb = B('setback'), ti = B('tilt'), dr = B('drop'), ck = B('cockpit'), sl = B('stemLen'), sa = B('stemAngle'), cs = B('crankSeen');
+      const sH = B('saddleH'), sb = B('setback'), dr = B('drop'), ck = B('cockpit'), sa = B('stemAngle');
+      let ti = B('tilt'), sl = B('stemLen'), cs = B('crankSeen');
+      // punkty ustawione automatycznie z geometrii: siodło i kierownica dają wymiary przybliżone, a pochylenia siodła, mostka i korby nie da się z nich odczytać
+      const rough = (x, k) => x.M && x.M.rough[k];
+      if (rough(ti, 'saddle')) ti = { val: null }; if (rough(sl, 'stem')) sl = { val: null }; if (rough(cs, 'crank')) cs = { val: null };
+      const ap = (x, ...ks) => Object.assign(tag(x), ks.concat('scale').some(k => rough(x, k)) ? { approx: true } : {});
       const lemond = cfg.inseam ? 0.883 * cfg.inseam * 10 : null;
-      put('saddleH', 'Wysokość siodła (suport → środek siodła)', sH.val, 'mm', null, 0, Object.assign(tag(sH), lemond ? { note: `wzór LeMonda (0,883 × przekrok): ${N(lemond)} mm` } : {}));
-      put('setback', 'Nos siodła za suportem', sb.val, 'mm', null, 0, Object.assign(tag(sb), cfg.style === 'tt' ? { note: 'zawody UCI: co najmniej 50 mm; w triathlonie bez ograniczeń' } : {}));
+      put('saddleH', 'Wysokość siodła (suport → środek siodła)', sH.val, 'mm', null, 0, Object.assign(ap(sH, 'saddle'), lemond ? { note: `wzór LeMonda (0,883 × przekrok): ${N(lemond)} mm` } : {}));
+      put('setback', 'Nos siodła za suportem', sb.val, 'mm', null, 0, Object.assign(ap(sb, 'saddle'), cfg.style === 'tt' ? { note: 'zawody UCI: co najmniej 50 mm; w triathlonie bez ograniczeń' } : {}));
       const mTi = put('tilt', 'Pochylenie siodła (nos w dół −)', ti.val, '°', st.tilt, 2, Object.assign(tag(ti), ti.val == null ? {} : { text: N(ti.val, 1) + '°' }));
-      put('drop', 'Siodło wyżej niż kierownica o', dr.val, 'mm', st.drop, 25, Object.assign(tag(dr), { soft: true }));
-      put('cockpit', 'Nos siodła → kierownica', ck.val, 'mm', null, 0, tag(ck));
+      put('drop', 'Siodło wyżej niż kierownica o', dr.val, 'mm', st.drop, 25, Object.assign(ap(dr, 'saddle', 'bar'), { soft: true }));
+      put('cockpit', 'Nos siodła → kierownica', ck.val, 'mm', null, 0, ap(ck, 'saddle', 'bar'));
       put('stem', 'Mostek', sl.val, 'mm', null, 0, Object.assign(tag(sl), sl.val == null ? {} : { text: `${N(sl.val)} mm · ${N(sa.val)}° do poziomu` }));
       const crankOff = cs.val != null && cfg.crank ? Math.abs(cs.val / cfg.crank - 1) : 0;
       put('crank', 'Korba zmierzona na zdjęciu', cs.val, 'mm', cfg.crank ? [cfg.crank * 0.94, cfg.crank * 1.06] : null, cfg.crank * 0.04, Object.assign(tag(cs), { target: cfg.crank ? `wpisana: ${N(cfg.crank, 1)} mm` : '' }));
@@ -324,18 +417,17 @@
       const main = (kb.M || to.M || sides[0].m);
       if (crankOff > 0.06) recs.push({ id: 'scale', level: 'warn', group: 'Pomiar', title: 'Sprawdź skalę zdjęcia',
         text: `Korba na zdjęciu wychodzi ${N(cs.val)} mm, a wpisana ma ${N(cfg.crank, 1)} mm. Popraw punkty: suport, środek pedału, oś przedniego koła i krawędź opony — albo rozmiar koła i szerokość opony. Do tego czasu milimetry są niepewne.` });
-      if (!main.level) recs.push({ id: 'level', level: 'info', group: 'Pomiar', title: 'Zaznacz osie kół',
-        text: 'Bez osi obu kół za poziom biorę krawędź zdjęcia — kąt tułowia i pochylenie siodła mogą być przekłamane o przechył aparatu.' });
+      if (cfg.trainer) recs.push({ id: 'level', level: 'info', group: 'Pomiar', title: 'Bez kół: poziom z krawędzi zdjęcia, skala z korby',
+        text: `Ustaw aparat poziomo (poziomica w telefonie) — przechył aparatu wprost przekłamuje kąt tułowia i pochylenie siodła. Milimetry liczę z długości korby (${N(cfg.crank, 1)} mm): wpisz ją dokładnie i starannie ustaw suport oraz środek pedału.` });
+      else if (!main.level) recs.push({ id: 'level', level: 'info', group: 'Pomiar', title: 'Zaznacz osie kół',
+        text: 'Bez osi obu kół za poziom biorę krawędź zdjęcia — kąt tułowia i pochylenie siodła mogą być przekłamane o przechył aparatu. Jeśli rower stoi na trenażerze bez kół, wybierz to w ustawieniach.' });
       if (!main.mm) recs.push({ id: 'noscale', level: 'info', group: 'Pomiar', title: 'Brak skali',
-        text: 'Zaznacz oś przedniego koła i krawędź opony (albo suport i środek pedału) — wtedy podam zmiany w milimetrach, a nie tylko kierunek.' });
+        text: cfg.trainer ? 'Ustaw suport i środek pedału — z długości korby policzę zmiany w milimetrach, a nie tylko kierunek.' : 'Zaznacz oś przedniego koła i krawędź opony (albo suport i środek pedału) — wtedy podam zmiany w milimetrach, a nie tylko kierunek.' });
 
       // ── siodło: wysokość ──
-      const badEst = !!kb.est && (kb.val < 8 || kb.val > 60);
-      if (badEst) { mKb.status = 'info'; if (ko.est && ko.src === kb.src) mKo.status = 'info'; } // nieudane przeliczenie nogi — nie oceniam ani kolana, ani tego, co z niego wynika
-      if (badEst) {
-        // oszacowanie wyszło poza to, co noga potrafi — to znak źle postawionych punktów, a nie siodła
-        recs.push({ id: 'saddleH', level: 'info', group: 'Siodło', title: 'Wysokości siodła nie da się oszacować z tego zdjęcia',
-          text: `Przeliczenie na dolne położenie korby dało zgięcie kolana ${N(kb.val)}° — to nierealne. Sprawdź punkty: biodro, kolano, kostka, suport i środek pedału, albo zrób zdjęcie z pedałem na dole.` });
+      if (kbFail) {
+        recs.push({ id: 'saddleH', level: 'info', group: 'Siodło', title: 'Do wysokości siodła potrzebne zdjęcie z pedałem na dole',
+          text: 'Z tego ujęcia nie da się wiarygodnie przeliczyć kąta kolana w dolnym położeniu korby. Dodaj zdjęcie z boku z pedałem na dole (korba w przedłużeniu rury podsiodłowej) — albo sprawdź punkty: biodro, kolano, kostka, suport i środek pedału.' });
       } else if (kb.val != null && mKb.status !== 'ok') {
         const low = kb.val > kneeR[1], goal = into(kb.val, kneeR), mmS = saddleShift(kb.M, kb.val, goal);
         const huge = mmS != null ? Math.abs(mmS) > 40 : Math.abs(goal - kb.val) > 16;
@@ -362,7 +454,7 @@
         text: `Stopa w dolnym położeniu jest pochylona o ${N(ft.val)}° palcami w dół. Jeśli to nie Twój naturalny styl pedałowania, siodło jest faktycznie wyżej, niż pokazuje kąt kolana — rozważ opuszczenie o 3–5 mm.` });
 
       // ── siodło: przód–tył i pochylenie ──
-      if (ko.val != null && st.kops && mKo.status !== 'ok' && mKo.status !== 'info') {
+      if (ko.val != null && st.kops && mKo.status !== 'ok') {
         const fwd = ko.val < st.kops[0], d = clamp(Math.abs(into(ko.val, st.kops) - ko.val), 3, 20);
         recs.push({ id: 'setback', level: 'info', group: 'Siodło', title: `Przesuń siodło ${fwd ? 'do przodu' : 'do tyłu'} o ok. ${N(step(d, 1))} mm`,
           text: `Przy korbie poziomo środek kolana jest ${N(Math.abs(ko.val))} mm ${ko.val < 0 ? 'za' : 'przed'} osią pedału${ko.est ? ' (oszacowane)' : ''}; dla ${st.short} przyjmuję ${rng(st.kops, ' mm')}. ` +
@@ -390,6 +482,10 @@
         if (!c.scaled) {
           const now = up.Q[c.at];
           title = `Przesuń ${what} ${[Math.abs(c.to.x - now.x) > 2 ? (c.to.x < now.x ? 'bliżej' : 'dalej') : '', Math.abs(c.to.y - now.y) > 2 ? (c.to.y > now.y ? 'wyżej' : 'niżej') : ''].filter(Boolean).join(' i ')}`;
+        } else if (Math.hypot(c.dx, c.dy) > 150) {
+          // kilkanaście centymetrów to nie regulacja, tylko znak, że coś nie gra ze zdjęciem albo ustawieniami
+          title = `${what[0].toUpperCase() + what.slice(1)} ${N(Math.hypot(c.dx, c.dy) / 10)} cm od celu — najpierw sprawdź zdjęcie`;
+          text += `Z rachunku wychodzi przesunięcie: ${mv(c.dx, c.dy)}. Tyle nie zmienia się mostkiem. Sprawdź punkty barku, biodra, łokcia i nadgarstka, ustawienia „Styl” i „Chwyt” oraz to, czy zdjęcie jest zrobione prostopadle z boku. `;
         } else if (c.stem != null) {
           // jedna zmiana to najwyżej 30 mm mostka i 30 mm podkładek — większą korektę skaluję do tego, co da się zrobić.
           // Mostek zmieniam dopiero od 15 mm: mniejsza różnica mieści się w dokładności pomiaru ze zdjęcia.
@@ -404,7 +500,7 @@
             (k < 1 ? `Tyle nie da się zrobić samym mostkiem — zacznij od zmiany powyżej i zrób nowe zdjęcie. Jeśli różnica zostanie duża, ${c.dy > 0 ? 'pomoże mostek o dodatnim kącie albo kierownica z podniesieniem; możliwe też, że rama jest za niska z przodu' : 'pomoże mostek o ujemnym kącie; możliwe też, że rama jest za wysoka z przodu'} — albo wybrany styl nie pasuje do tego, jak faktycznie chcesz jeździć. ` : '');
         } else {
           title = `Przesuń ${what}: ${mv(c.dx, c.dy)}`;
-          text += st.aero ? 'Ustaw to wspornikami podłokietników i długością nakładki. ' : 'Zaznacz oba końce mostka, a przeliczę to na długość mostka i podkładki. ';
+          text += st.aero ? 'Ustaw to wspornikami podłokietników i długością nakładki. ' : 'Ustaw dokładnie oba końce mostka, a przeliczę to na długość mostka i podkładki. ';
         }
         text += `Żółty cel na zdjęciu pokazuje, dokąd trafią ${st.aero ? 'łokcie' : 'dłonie'} — to wynik obliczeń, nie punkt do przesuwania. Liczone przy biodrze w obecnym miejscu — po zmianie siodła zrób zdjęcie jeszcze raz.`;
         if (title) recs.push({ id: 'cockpit', level: lvl, group: 'Kierownica', title, text, move: c, src: to.src });
@@ -453,9 +549,10 @@
     const todo = [];
     if (!sides.length) todo.push('Dodaj zdjęcie z boku — z niego liczę siodło i kierownicę.');
     else {
-      if (!sides.some(s => s.m.phase === 'bottom') ) todo.push(sides.some(s => s.m.est.kneeBottom != null) ? 'Zdjęcie z pedałem na dole potwierdzi kąt kolana — teraz jest oszacowany.' : 'Zaznacz suport i środek pedału albo dodaj zdjęcie z pedałem na dole — wtedy policzę wysokość siodła.');
+      if (!sides.some(s => s.m.phase === 'bottom') ) todo.push(sides.some(s => s.m.est.kneeBottom != null) ? 'Zdjęcie z pedałem na dole potwierdzi kąt kolana — teraz jest oszacowany.' : 'Dodaj zdjęcie z boku z pedałem na dole — z niego policzę wysokość siodła.');
       if (st.kops && !sides.some(s => s.m.phase === 'front') && !sides.some(s => s.m.est.kops != null)) todo.push('Zdjęcie z korbą poziomo z przodu pokaże położenie kolana nad pedałem.');
     }
+    if (sides.some(s => s.m.rough && s.m.rough.crank)) todo.unshift('Sprawdź suport i środek pedału (puste kółka na zdjęciu) — dopiero z potwierdzonych oszacuję kolano w innych położeniach korby.');
     if (!fronts.length) todo.push('Zdjęcie z przodu pokaże tor kolan, miednicę i szerokość kierownicy.');
     // kolejność jak przy ustawianiu roweru: najpierw siodło, potem kierownica, na końcu korby i bloki
     const rank = { bad: 0, warn: 1, info: 2 }, order = ['Pomiar', 'Siodło', 'Kierownica', 'Korby', 'Stopy i bloki'];
@@ -494,6 +591,6 @@
     return { w, h, pts, wheelPx: R * o.scale, headPx: 62 * o.scale };
   }
 
-  const FIT = { footTilt, DYNAMIC, EV, STYLES, GRIPS, WHEELS, DEFAULTS, SIDE_PTS, FRONT_PTS, PHASES, wheelRadius, fromPose, sideMetrics, frontMetrics, analyze, cockpit, saddleShift, leg, demo, phaseOf, clock, angle, dist, N };
+  const FIT = { footTilt, DYNAMIC, EV, STYLES, GRIPS, WHEELS, DEFAULTS, SIDE_PTS, FRONT_PTS, PHASES, wheelRadius, fromPose, guessBike, pedalAt, WHEEL_PTS, sideMetrics, frontMetrics, analyze, cockpit, saddleShift, leg, demo, phaseOf, clock, angle, dist, N };
   if (typeof module !== 'undefined' && module.exports) module.exports = FIT; else root.FIT = FIT;
 })(typeof self !== 'undefined' ? self : this);
