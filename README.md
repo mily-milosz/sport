@@ -143,10 +143,12 @@ Wszystko dzieje się w przeglądarce: zdjęcia nigdzie nie są wysyłane (CSP po
   w milimetrach i nie zależą od przechyłu aparatu ani od tego, w którą stronę stoi rower.
 - **Trenażer bez kół / rower stacjonarny:** osobne ustawienie. Punktów kół wtedy nie ma, poziom to krawędź zdjęcia (aparat
   musi stać poziomo), skala — długość korby, a suport i pedał strona stawia pod stopą według położenia korby.
-- **Style:** szosa wyścigowa, endurance, gravel, czasówka / triathlon, szosa z lemondką, MTB XC, trekking, miejski.
+- **Style:** szosa wyścigowa, endurance, czasówka / triathlon, szosa z lemondką, MTB XC.
   Zakresy leżą w jednej tabeli `STYLES` na początku `fit/js/geom.js`.
   Na kierownicy szosowej wybiera się też **chwyt** ze zdjęcia: klamkomanetki, dolny chwyt albo aero na klamkach
   (tabela `GRIPS`) — przesuwa on zakresy tułowia, barku i łokcia.
+  Gdy na zdjęciu przedramiona leżą poziomo (pozycja aero), a wybrany jest styl szosowy, strona pyta o styl i daje
+  przyciski zmiany — zamiast zalecać przebudowę kierownicy według złych zakresów.
 - **Zalecenia** idą w kolejności ustawiania roweru: siodło (wysokość z kąta kolana, przód–tył, pochylenie), kierownica
   (przesunięcie chwytu przeliczone na długość mostka i podkładki; na lemondce — przesunięcie podłokietników), korby, bloki.
 - **Zapis:** obraz PNG z liniami i raport tekstowy do schowka.

@@ -96,7 +96,9 @@ t('styl zmienia ocenę tej samej pozycji; lemondka liczy podłokietniki od łokc
   const pts = F.demo({ torso: 38, saddleH: 695 }).pts, run = st => F.analyze([{ kind: 'side', pts, phase: 'auto' }], { style: st });
   assert.strictEqual(met(run('race'), 'torso').status, 'ok');
   assert.notStrictEqual(met(run('endurance'), 'torso').status, 'ok');
-  assert.strictEqual(met(run('city'), 'torso').status, 'bad');
+  assert.notStrictEqual(met(run('xc'), 'torso').status, 'ok');
+  assert.deepStrictEqual(Object.keys(F.STYLES), ['race', 'endurance', 'tt', 'clip', 'xc']);
+  assert.strictEqual(run('gravel').style, F.STYLES.endurance, 'zapisany styl, którego już nie ma, wraca do domyślnego');
   for (const st of ['tt', 'clip']) { const c = rec(run(st), 'cockpit'); assert(c && c.move.at === 'elbow' && /podłokietniki/i.test(c.title), st + ': ' + (c && c.title)); }
   assert.strictEqual(rec(run('endurance'), 'cockpit').move.at, 'wrist');
   for (const k in F.STYLES) for (const key of ['knee', 'torso', 'shoulder', 'elbow', 'kops', 'drop', 'tilt']) assert(F.STYLES[k][key] === null && key === 'kops' && F.STYLES[k].aero || F.STYLES[k][key][0] < F.STYLES[k][key][1], k + '.' + key);
@@ -166,8 +168,24 @@ t('trenażer bez kół: propozycja z samej sylwetki, skala z korby, bez próśb 
 });
 
 t('kilkanaście centymetrów do celu to pytanie o zdjęcie, nie zalecenie zmiany mostka', () => {
-  const r = F.analyze([{ kind: 'side', pts: F.demo({ torso: 20, saddleH: 730 }).pts, phase: 'auto' }], { style: 'city' }), c = rec(r, 'cockpit');
+  const r = F.analyze([{ kind: 'side', pts: F.demo({ torso: 38, saddleH: 695 }).pts, phase: 'auto' }], { style: 'tt' }), c = rec(r, 'cockpit');
   assert(c && /od celu — najpierw sprawdź zdjęcie/.test(c.title) && !/mostek (krótszy|dłuższy)/i.test(c.title), c && c.title);
+});
+
+t('pozycja aero przy stylu szosowym: pytanie o styl zamiast zaleceń dla kierownicy i cofania siodła', () => {
+  // zdjęcie z czasówki: punkty postawione ręcznie (px), korba u góry
+  const P = { rearAxle: [845, 1824], frontAxle: [2460, 1826], tire: [2460, 1280], bb: [1524, 1925], pedal: [1603, 1661], saddleBack: [1055, 813], saddleNose: [1440, 858],
+    shoulder: [2105, 480], elbow: [2208, 898], wrist: [2590, 800], hip: [1375, 760], knee: [2010, 1015], ankle: [1560, 1470], heel: [1370, 1489], toe: [1758, 1698] }, pts = {};
+  for (const k in P) pts[k] = { x: P[k][0], y: P[k][1] };
+  const run = cfg => F.analyze([{ kind: 'side', pts, phase: 'auto' }], Object.assign({ dynamic: true }, cfg));
+  const r = run({ style: 'race', grip: 'drops' }), q = rec(r, 'style');
+  assert(q && q.actions.map(a => a.set.style || a.set.grip).join() === 'tt,clip,aero', 'pytanie o styl z trzema odpowiedziami');
+  assert(!rec(r, 'cockpit') && !rec(r, 'setback'), 'bez zaleceń liczonych dla złego stylu');
+  assert.strictEqual(r.recs[0].id, 'style', 'na samej górze');
+  for (const cfg of [{ style: 'tt' }, { style: 'clip' }, { style: 'race', grip: 'aero' }]) assert(!rec(run(cfg), 'style'), 'po wyborze pytanie znika');
+  assert(!rec(run({ style: 'xc' }), 'style').actions.some(a => a.set.grip), 'prosta kierownica: bez chwytu aero');
+  // zwykła pozycja na klamkach i w dolnym chwycie nie wywołuje pytania
+  for (const torso of [36, 40, 46, 55]) for (const grip of ['hoods', 'drops']) assert(!rec(F.analyze([{ kind: 'side', pts: F.demo({ torso }).pts, phase: 'auto' }], { style: 'race', grip }), 'style'), `tułów ${torso}°, ${grip}`);
 });
 
 t('bez punktów roweru są same kąty ciała, a korba nie jest zgadywana', () => {
