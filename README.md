@@ -133,7 +133,8 @@ Wszystko dzieje się w przeglądarce: zdjęcia nigdzie nie są wysyłane (CSP po
 - **Zdjęcia:** z boku z pedałem na dole, korbą poziomo i pedałem u góry oraz z przodu. Strona sama rozpoznaje bok / przód,
   a z suportu i środka pedału — położenie korby; każdy pomiar bierze z właściwego ujęcia. Gdy jest jedno ujęcie
   z boku, kolano w sąsiednich położeniach korby szacuje (oznaczone `~`) — tylko ze sprawdzonego suportu i pedału, najwyżej
-  o 1/3 obrotu; wynik bez sensu nie jest pokazywany wcale.
+  o 1/3 obrotu; wynik bez sensu nie jest pokazywany wcale. Ujęcie z pedałem z tyłu (ok. 9:00) jest rozpoznawane osobno:
+  kąt kolana jest z niego tylko pokazywany, a wyprostu na dole strona z niego nie szacuje.
 - **Punkty:** stawy znajduje model pozy (MediaPipe Pose), koła — wykrywanie okręgów (`fit/js/detect.js`). Resztę roweru strona
   proponuje sama: suport z typowej długości tylnych widełek, środek pedału pod przodem stopy, siodło pod biodrem na linii rury
   podsiodłowej, mostek przy dłoniach. Propozycje to puste kółka z dokładnością kilku centymetrów: dobre się zatwierdza

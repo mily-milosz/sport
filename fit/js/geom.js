@@ -104,8 +104,8 @@
 
   // ── położenie korby ──
   // kąt: 0° = pedał u góry (12:00), 90° = z przodu (3:00), 180° = na dole (6:00)
-  const PHASES = { bottom: 'na dole', front: 'z przodu', top: 'u góry', other: 'pomiędzy' };
-  const phaseOf = deg => deg >= 330 || deg <= 25 ? 'top' : deg >= 60 && deg <= 120 ? 'front' : deg >= 150 && deg <= 195 ? 'bottom' : 'other';
+  const PHASES = { bottom: 'na dole', front: 'z przodu', top: 'u góry', back: 'z tyłu', other: 'pomiędzy' };
+  const phaseOf = deg => deg >= 330 || deg <= 25 ? 'top' : deg >= 60 && deg <= 120 ? 'front' : deg >= 150 && deg <= 195 ? 'bottom' : deg >= 240 && deg <= 300 ? 'back' : 'other';
   const clock = deg => { const m = Math.round(wrap(deg) * 2 / 15) * 15 % 720, h = Math.floor(m / 60) || 12; return h + ':' + String(m % 60).padStart(2, '0'); };
 
   // typowe pochylenie stopy (palce w dół) w obrocie korby: najbardziej płasko tuż za poziomem z przodu, najmocniej przy podciąganiu
@@ -183,7 +183,8 @@
       for (let d = 120; d <= 230; d += 1) { const r = at(d); if (!far || r.reach > far.reach) far = r; }
       for (let d = 300; d <= 400; d += 1) { const r = at(d); if (!near || r.reach < near.reach) near = r; }
       const fr = at(90);
-      if (away(175) <= 120 && !far.over) est.kneeBottom = far.flex;
+      // z pedału z tyłu (noga w drodze do góry, kolano zgięte pod kątem prostym) wyprostu nie szacuję: 2–3 cm błędu punktów daje tam kilkanaście stopni
+      if (away(175) <= 120 && M.phase !== 'back' && !far.over) est.kneeBottom = far.flex;
       if (away(0) <= 120 && !near.over) { est.kneeTop = near.flex; if (Q.shoulder) est.hipTop = angle(Q.shoulder, Q.hip, near.knee); }
       if (mm && away(90) <= 120 && !fr.over) est.kops = (fr.knee.x - fr.pedal.x) * mm;
     }
@@ -231,8 +232,9 @@
       f = { x: s, y: 0 }; up = { x: 0, y: -1 };
       const legPx = dist(P.hip, P.knee) + dist(P.knee, P.ankle), legMm = cfg.inseam ? cfg.inseam * 10 + 10 : 850; // udo + podudzie
       px = v => v * legPx / legMm;
-      const flex = 180 - angle(P.hip, P.knee, P.ankle), ph = phase && phase !== 'auto' && phase !== 'other' ? phase : flex < 55 ? 'bottom' : flex > 100 ? 'top' : 'front';
-      const t = { bottom: 175, top: 5, front: 90 }[ph] / DEG, c = px(cfg.crank);
+      const flex = 180 - angle(P.hip, P.knee, P.ankle), mid = ((P.heel.x + P.toe.x) / 2 - P.hip.x) * s; // stopa przed biodrem: daleko — pedał z przodu, prawie pod nim — z tyłu
+      const ph = phase && phase !== 'auto' && phase !== 'other' ? phase : flex < 55 ? 'bottom' : flex > 100 ? 'top' : mid < px(200) ? 'back' : 'front';
+      const t = { bottom: 175, top: 5, front: 90, back: 270 }[ph] / DEG, c = px(cfg.crank);
       ball = K.pedal || sole(up, px); put('pedal', ball, true);
       bb = K.bb || sub(ball, add(mul(f, Math.sin(t) * c), mul(up, Math.cos(t) * c)));
     }
@@ -346,7 +348,7 @@
   }
 
   // ── całość: zdjęcia + ustawienia → pomiary i zalecenia ──
-  // photos: [{ kind: 'side' | 'front', pts: { id: {x, y} }, phase: 'auto' | 'bottom' | 'front' | 'top' | 'other' }]
+  // photos: [{ kind: 'side' | 'front', pts: { id: {x, y} }, phase: 'auto' | 'bottom' | 'front' | 'top' | 'back' | 'other' }]
   function analyze(photos, cfg) {
     cfg = Object.assign({}, DEFAULTS, cfg);
     const base = STYLES[cfg.style] || STYLES.endurance, g = base.bar && cfg.grip !== 'hoods' ? GRIPS[cfg.grip] : null;
@@ -367,7 +369,7 @@
       return e ? { val: e.m.est[estKey], src: e.i, M: e.m, est: true } : { val: null };
     };
     const any = (key, order) => {
-      for (const ph of order || ['front', 'bottom', 'other', 'top']) { const e = sides.find(s => s.m.phase === ph && s.m.v[key] != null); if (e) return { val: e.m.v[key], src: e.i, M: e.m }; }
+      for (const ph of order || ['front', 'bottom', 'other', 'back', 'top']) { const e = sides.find(s => s.m.phase === ph && s.m.v[key] != null); if (e) return { val: e.m.v[key], src: e.i, M: e.m }; }
       return { val: null };
     };
     const tag = x => x.val == null ? {} : { src: x.src, est: !!x.est };
@@ -380,6 +382,8 @@
       const mKb = put('kneeBottom', 'Zgięcie kolana, pedał na dole', kb.val, '°', kneeR, 4, tag(kb));
       const kt = from('top', 'kneeFlex', 'kneeTop');
       const mKt = put('kneeTop', 'Zgięcie kolana, pedał u góry', kt.val, '°', [null, 115], 5, tag(kt));
+      const kk = from('back', 'kneeFlex');
+      put('kneeBack', 'Zgięcie kolana, pedał z tyłu', kk.val, '°', null, 0, Object.assign(tag(kk), { note: 'tylko do wglądu — dla tego położenia nie ma zakresów' }));
       const ht = from('top', 'hip', 'hipTop');
       const mHt = put('hipTop', 'Kąt biodra, pedał u góry', ht.val, '°', [st.hipMin, null], 5, tag(ht));
       let ko = from('front', 'kops', 'kops');
@@ -401,7 +405,7 @@
           'Wybierz, co jest na zdjęciu. Do tego czasu pomijam zalecenia dotyczące kierownicy i cofnięcia siodła — byłyby liczone dla innej pozycji.',
         actions: [{ label: 'Czasówka / triathlon', set: { style: 'tt' } }, { label: 'Szosa z lemondką', set: { style: 'clip' } }].concat(base.bar ? [{ label: 'Aero na klamkach', set: { grip: 'aero' } }] : []) });
       // ── rower ──
-      const B = k => any(k, ['bottom', 'front', 'other', 'top']);
+      const B = k => any(k, ['bottom', 'front', 'other', 'back', 'top']);
       const sH = B('saddleH'), sb = B('setback'), dr = B('drop'), ck = B('cockpit'), sa = B('stemAngle');
       let ti = B('tilt'), sl = B('stemLen'), cs = B('crankSeen');
       // punkty ustawione automatycznie z geometrii: siodło i kierownica dają wymiary przybliżone, a pochylenia siodła, mostka i korby nie da się z nich odczytać
@@ -554,7 +558,7 @@
     const todo = [];
     if (!sides.length) todo.push('Dodaj zdjęcie z boku — z niego liczę siodło i kierownicę.');
     else {
-      if (!sides.some(s => s.m.phase === 'bottom') ) todo.push(sides.some(s => s.m.est.kneeBottom != null) ? 'Zdjęcie z pedałem na dole potwierdzi kąt kolana — teraz jest oszacowany.' : 'Dodaj zdjęcie z boku z pedałem na dole — z niego policzę wysokość siodła.');
+      if (!sides.some(s => s.m.phase === 'bottom') ) todo.push(sides.some(s => s.m.est.kneeBottom != null) ? 'Zdjęcie z pedałem na dole potwierdzi kąt kolana — teraz jest oszacowany.' : sides.some(s => s.m.phase === 'back') ? 'Z pedału z tyłu nie szacuję wyprostu kolana — dodaj zdjęcie z boku z pedałem na dole, z niego policzę wysokość siodła.' : 'Dodaj zdjęcie z boku z pedałem na dole — z niego policzę wysokość siodła.');
       if (st.kops && !sides.some(s => s.m.phase === 'front') && !sides.some(s => s.m.est.kops != null)) todo.push('Zdjęcie z korbą poziomo z przodu pokaże położenie kolana nad pedałem.');
     }
     if (sides.some(s => s.m.rough && s.m.rough.crank)) todo.unshift('Sprawdź suport i środek pedału (puste kółka na zdjęciu) — dopiero z potwierdzonych oszacuję kolano w innych położeniach korby.');

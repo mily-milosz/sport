@@ -10,7 +10,7 @@ const rec = (r, id) => r.recs.find(x => x.id === id);
 t('kąt przy wierzchołku i położenie korby', () => {
   near(F.angle({ x: 1, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 1 }), 90, 1e-9, 'prosty');
   near(F.angle({ x: -1, y: 0 }, { x: 0, y: 0 }, { x: 5, y: 0 }), 180, 1e-9, 'półpełny');
-  assert.deepStrictEqual([0, 90, 180, 270, 340, 160].map(F.phaseOf), ['top', 'front', 'bottom', 'other', 'top', 'bottom']);
+  assert.deepStrictEqual([0, 90, 180, 270, 340, 160, 215, 45].map(F.phaseOf), ['top', 'front', 'bottom', 'back', 'top', 'bottom', 'other', 'other']);
   assert.strictEqual(F.clock(180), '6:00'); assert.strictEqual(F.clock(90), '3:00'); assert.strictEqual(F.clock(0), '12:00');
 });
 
@@ -50,7 +50,7 @@ t('z jednego zdjęcia: kolano w dolnym i górnym położeniu oszacowane z innego
   const o = { saddleH: 690 };
   const bottom = met(side(Object.assign({ crankDeg: 170 }, o)), 'kneeBottom'), top = met(side(Object.assign({ crankDeg: 0 }, o)), 'kneeTop');
   assert(!bottom.est && !top.est);
-  for (const deg of [90, 60, 250]) {
+  for (const deg of [90, 60, 225]) {
     const r = side(Object.assign({ crankDeg: deg }, o)), kb = met(r, 'kneeBottom');
     assert(kb.est, 'oszacowanie przy ' + deg); near(kb.value, bottom.value, 3, 'kolano na dole z korby ' + deg);
   }
@@ -186,6 +186,26 @@ t('pozycja aero przy stylu szosowym: pytanie o styl zamiast zaleceń dla kierown
   assert(!rec(run({ style: 'xc' }), 'style').actions.some(a => a.set.grip), 'prosta kierownica: bez chwytu aero');
   // zwykła pozycja na klamkach i w dolnym chwycie nie wywołuje pytania
   for (const torso of [36, 40, 46, 55]) for (const grip of ['hoods', 'drops']) assert(!rec(F.analyze([{ kind: 'side', pts: F.demo({ torso }).pts, phase: 'auto' }], { style: 'race', grip }), 'style'), `tułów ${torso}°, ${grip}`);
+});
+
+t('pedał z tyłu: osobne położenie, kąt kolana tylko do wglądu, bez szacowania wyprostu na dole', () => {
+  for (const deg of [245, 270, 277, 295]) {
+    const d = F.demo({ crankDeg: deg }), r = F.analyze([{ kind: 'side', pts: d.pts, phase: 'auto' }], { style: 'race' });
+    assert.strictEqual(r.per[0].phase, 'back', `korba ${deg}°`);
+    assert(met(r, 'kneeBottom').value == null && !rec(r, 'saddle'), 'bez wyprostu i bez zalecenia wysokości siodła');
+    const k = met(r, 'kneeBack'); assert(k.value > 60 && k.value < 115 && !k.est && !k.range, 'kolano zmierzone, bez zakresu');
+    assert(r.todo.some(x => /Z pedału z tyłu nie szacuję/.test(x)));
+  }
+  assert.strictEqual(F.analyze([{ kind: 'side', pts: F.demo({ crankDeg: 215 }).pts, phase: 'auto' }], {}).per[0].phase, 'other');
+  // ręczny wybór „z tyłu” działa tak samo; a z ujęcia z tyłu i z dołu razem wysokość siodła jest z dolnego
+  const both = F.analyze([{ kind: 'side', pts: F.demo({ crankDeg: 270 }).pts, phase: 'auto' }, { kind: 'side', pts: F.demo({ crankDeg: 175 }).pts, phase: 'auto' }], {});
+  assert(met(both, 'kneeBottom').value != null && !met(both, 'kneeBottom').est && met(both, 'kneeBottom').src === 1);
+  // trenażer bez kół: pedał z tyłu rozpoznany po stopie pod biodrem
+  const d = F.demo({ crankDeg: 270, saddleH: 700 }), body = {};
+  for (const k of ['shoulder', 'elbow', 'wrist', 'hip', 'knee', 'ankle', 'heel', 'toe']) body[k] = d.pts[k];
+  const G = F.guessBike(body, { style: 'endurance' }, null);
+  near(F.dist(G.bb, d.pts.bb) * 339 / d.wheelPx, 0, 70, 'suport przy pedale z tyłu, mm');
+  assert.strictEqual(F.analyze([{ kind: 'side', pts: Object.assign({}, body, G), phase: 'auto' }], { trainer: true }).per[0].phase, 'back');
 });
 
 t('bez punktów roweru są same kąty ciała, a korba nie jest zgadywana', () => {

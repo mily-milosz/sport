@@ -349,7 +349,7 @@
   }
 
   // ── panel ──
-  const GROUPS = [['Noga', ['kneeBottom', 'kneeTop', 'hipTop', 'kops', 'foot']], ['Tułów i ręce', ['torso', 'shoulder', 'elbow']],
+  const GROUPS = [['Noga', ['kneeBottom', 'kneeTop', 'kneeBack', 'hipTop', 'kops', 'foot']], ['Tułów i ręce', ['torso', 'shoulder', 'elbow']],
     ['Rower', ['saddleH', 'setback', 'tilt', 'drop', 'cockpit', 'stem', 'crank']], ['Z przodu', ['lKnee', 'rKnee', 'pelvis', 'shoulders', 'hands']]];
   const ARC = { kneeBottom: 'knee', kneeTop: 'knee', hipTop: 'hip' }; // pomiar → łuk na zdjęciu
   function photoLabel(ph, i) {
