@@ -123,3 +123,40 @@ Aktywności, które Intervals ma tylko ze Stravy, nie są dostępne przez API �
 | `trasy/js/idb.js` | IndexedDB |
 | `trasy/vendor/leaflet/` | Leaflet 1.9.4 (licencja BSD-2, `LICENSE` obok) |
 | `trasy/test/` | testy silnika na sztucznej siatce ulic: `node trasy/test/core.test.js` |
+
+## Bike fit — pozycja na rowerze ze zdjęć (`/fit/`)
+
+Trzecia strona w tym samym repo. Wrzucasz zdjęcia z boku i z przodu (kilka naraz), strona nanosi na nie punkty i linie,
+liczy kąty i długości i podpowiada, co zmienić w siodle, mostku, korbach i blokach — zależnie od stylu jazdy.
+Wszystko dzieje się w przeglądarce: zdjęcia nigdzie nie są wysyłane (CSP pozwala łączyć się tylko z własnym adresem strony).
+
+- **Zdjęcia:** z boku z pedałem na dole, korbą poziomo i pedałem u góry oraz z przodu. Strona sama rozpoznaje bok / przód,
+  a po zaznaczeniu suportu i osi pedału — położenie korby; każdy pomiar bierze z właściwego ujęcia. Gdy jest jedno ujęcie
+  z boku, pozostałe położenia nogi szacuje (oznaczone `~`).
+- **Punkty:** stawy znajduje model pozy (MediaPipe Pose) — trzeba je poprawić ręcznie. Rower zaznacza się samemu: suport,
+  oś pedału, siodło (tył i nos), mostek (oba końce), osie kół i krawędź opony. Punkty roweru z jednego zdjęcia przenoszą się
+  na pozostałe zdjęcia z boku o tych samych wymiarach (aparat na statywie).
+- **Poziom i skala:** poziom to linia osi kół, skala — promień koła z oponą (w zapasie długość korby), więc wyniki są
+  w milimetrach i nie zależą od przechyłu aparatu ani od tego, w którą stronę stoi rower.
+- **Style:** szosa wyścigowa, endurance, gravel, czasówka / triathlon, szosa z lemondką, MTB XC, trekking, miejski.
+  Zakresy leżą w jednej tabeli `STYLES` na początku `fit/js/geom.js`.
+- **Zalecenia** idą w kolejności ustawiania roweru: siodło (wysokość z kąta kolana, przód–tył, pochylenie), kierownica
+  (przesunięcie chwytu przeliczone na długość mostka i podkładki; na lemondce — przesunięcie podłokietników), korby, bloki.
+- **Zapis:** obraz PNG z liniami i raport tekstowy do schowka.
+
+**Skąd zakresy.** Potwierdzone w badaniach: zgięcie kolana 25–35° w dolnym położeniu korby mierzone w bezruchu
+(Holmes, Pruitt, Whalen 1994; przegląd Bini, Hume, Croft 2011), w ruchu ok. 8° więcej (Bini, Hume 2016; Ferrer-Roca i in. 2012),
+zgięcie łokcia ok. 20° (Holliday, Swart 2021). Reszta — kąt tułowia, barku, biodra, wysokość kierownicy, tor kolan — to umowne
+widełki fitterów; przeglądy literatury nie znajdują dla nich ustalonych zaleceń. Reguła „kolano nad osią pedału" nie ma podstaw
+biomechanicznych i jest tylko wskazówką. Strona oznacza każdy zakres jako *badania* albo *praktyka*; czerwoną ocenę w zaleceniach
+dają tylko te pierwsze. Jedno płaskie zdjęcie ma dokładność rzędu 3–5° i ok. 1 cm — to punkt wyjścia, nie diagnoza.
+
+**Wersja plików.** Po zmianie czegokolwiek w `fit/` podbij `?v=` w `fit/index.html`.
+
+| Plik | Rola |
+|---|---|
+| `fit/index.html`, `fit/css/fit.css` | strona i style (kolory i motyw z `css/ironroad.css`) |
+| `fit/js/geom.js` | silnik: punkty → kąty i wymiary, zakresy stylów, zalecenia — czyste funkcje |
+| `fit/js/app.js` | zdjęcia, model pozy, rysowanie, przeciąganie punktów, panel |
+| `fit/vendor/mediapipe/` | MediaPipe Tasks Vision 1.5.0 (silnik WASM ~14 MB) i model `pose_landmarker_full` (~9 MB), licencja Apache 2.0 (`LICENSE` obok) |
+| `fit/test/` | testy silnika na sylwetce zbudowanej z wymiarów: `node fit/test/geom.test.js` |

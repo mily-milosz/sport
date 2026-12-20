@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="pl" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bike fit · Ironroad</title>
+<meta name="description" content="Ironroad Bike fit — pozycja na rowerze ze zdjęć: punkty i linie na zdjęciu, kąty, długości i zalecenia ustawienia siodła i mostka.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="theme-color" content="#f3f4f6">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../css/ironroad.css">
+<link rel="stylesheet" href="css/fit.css?v=2026-12-20b">
+<script src="../js/boot.js"></script>
+</head>
+<body class="bf-body">
+<div class="bf" id="app">
+  <div class="bf-stage" id="stage">
+    <canvas class="bf-cv" id="cv" aria-label="Zdjęcie z naniesionymi punktami"></canvas>
+    <div class="bf-hint" id="hint" role="status" aria-live="polite" hidden></div>
+    <canvas class="bf-loupe" id="loupe" width="150" height="150" hidden></canvas>
+    <div class="bf-tools" id="tools" role="group" aria-label="Widok" hidden>
+      <button type="button" id="z-in" title="Powiększ" aria-label="Powiększ">＋</button><button type="button" id="z-out" title="Pomniejsz" aria-label="Pomniejsz">−</button><button type="button" id="z-fit" title="Całe zdjęcie">Całość</button><button type="button" id="lines" aria-pressed="true" title="Pokaż albo ukryj linie i kąty">Linie</button>
+    </div>
+    <div class="bf-toast" id="toast" role="status" aria-live="polite" hidden></div>
+    <div class="bf-empty" id="empty">
+      <h2>Pozycja na rowerze ze zdjęć</h2>
+      <p>Wrzuć zdjęcie z boku (i z przodu). Strona znajdzie stawy, Ty dopiszesz kilka punktów roweru — a ona policzy kąty i długości i powie, co zmienić w siodle i mostku.</p>
+      <div class="bf-row">
+        <label class="bf-btn bf-primary">Dodaj zdjęcia<input type="file" id="files" accept="image/*" multiple hidden></label>
+        <button class="bf-btn" id="demo" type="button">Zobacz przykład</button>
+      </div>
+      <p class="bf-note">Zdjęcia nie opuszczają tej przeglądarki — analiza działa na Twoim urządzeniu.</p>
+    </div>
+  </div>
+
+  <aside class="bf-panel" id="panel">
+    <header class="bf-head">
+      <a class="bf-back" href="../" title="Wróć do pulpitu Ironroad" aria-label="Wróć do pulpitu Ironroad">←</a>
+      <h1>Bike fit</h1>
+      <span class="bf-quick" id="quick"></span>
+    </header>
+
+    <div class="bf-scroll">
+      <section>
+        <div class="bf-photos" id="photos"></div>
+        <div class="bf-cover" id="cover" hidden title="Które ujęcia już są. Położenie korby rozpoznaję po zaznaczeniu suportu i osi pedału."></div>
+        <div class="bf-row">
+          <label class="bf-btn">＋ Zdjęcia<input type="file" id="files2" accept="image/*" multiple hidden></label>
+          <button class="bf-btn" id="save-png" type="button" hidden>Zapisz obraz</button>
+          <button class="bf-btn" id="copy" type="button" hidden>Kopiuj raport</button>
+        </div>
+      </section>
+
+      <details class="bf-box" id="setup" open>
+        <summary>Rower i styl jazdy</summary>
+        <label class="bf-field"><span>Styl</span><select class="bf-in" id="style"></select></label>
+        <div class="bf-pair">
+          <label class="bf-field"><span>Koło</span><select class="bf-in" id="bsd"></select></label>
+          <label class="bf-field"><span>Opona</span><input class="bf-in" type="number" id="tire" min="18" max="80" step="1" inputmode="numeric"><i>mm</i></label>
+        </div>
+        <div class="bf-pair">
+          <label class="bf-field"><span>Korba</span><input class="bf-in" type="number" id="crank" min="140" max="185" step="2.5" inputmode="decimal"><i>mm</i></label>
+          <label class="bf-field" title="Od podłogi do krocza, boso, książka dociśnięta do krocza. Niewymagane."><span>Przekrok</span><input class="bf-in" type="number" id="inseam" min="60" max="105" step="0.5" inputmode="decimal" placeholder="—"><i>cm</i></label>
+        </div>
+        <div class="bf-seg" id="dyn" role="group" aria-label="Jak powstało zdjęcie">
+          <button type="button" data-v="0" title="Noga zatrzymana w wybranym położeniu">Zdjęcie w bezruchu</button><button type="button" data-v="1" title="Klatka z filmu albo zdjęcie w trakcie pedałowania — kolano jest wtedy o kilka stopni bardziej zgięte">Z jazdy</button>
+        </div>
+        <p class="bf-note" id="wheel-t"></p>
+      </details>
+
+      <section class="bf-sec" id="s-recs" hidden>
+        <h2 class="bf-h">Co zmienić</h2>
+        <ol class="bf-recs" id="recs"></ol>
+        <ul class="bf-todo" id="todo"></ul>
+      </section>
+
+      <section class="bf-sec" id="s-pts" hidden>
+        <h2 class="bf-h">Punkty <small id="pts-sum"></small></h2>
+        <div class="bf-seg" id="kind" role="group" aria-label="Rodzaj zdjęcia">
+          <button type="button" data-v="side">Z boku</button><button type="button" data-v="front">Z przodu</button>
+        </div>
+        <div class="bf-chips" id="chips"></div>
+        <label class="bf-field" id="phase-f"><span>Korba</span><select class="bf-in" id="phase">
+          <option value="auto">rozpoznaj sama</option><option value="bottom">pedał na dole (6:00)</option><option value="front">pedał z przodu (3:00)</option><option value="top">pedał u góry (12:00)</option><option value="other">pomiędzy</option>
+        </select></label>
+        <div class="bf-row">
+          <button class="bf-btn" id="redetect" type="button" title="Ustaw punkty ciała od nowa według modelu">Wykryj ciało od nowa</button>
+          <button class="bf-btn" id="copybike" type="button" hidden title="Aparat i rower stały w tym samym miejscu? Przenieś punkty roweru z innego zdjęcia.">Rower jak na innym zdjęciu</button>
+        </div>
+        <p class="bf-note">Kliknij punkt na liście, potem miejsce na zdjęciu. Punkty można przeciągać; strzałki przesuwają zaznaczony o 1 piksel, Delete go usuwa. Kółko myszy albo dwa palce — powiększenie.</p>
+      </section>
+
+      <section class="bf-sec" id="s-met" hidden>
+        <h2 class="bf-h">Pomiary <small id="met-sum"></small></h2>
+        <table class="bf-met" id="met"></table>
+        <p class="bf-note">~ to wartość oszacowana z innego położenia korby. <b>badania</b> — zakres potwierdzony w publikacjach; <b>praktyka</b> — umowne widełki fitterów, bez potwierdzenia w badaniach (nie dają czerwonej oceny w zaleceniach).</p>
+      </section>
+
+      <details class="bf-box">
+        <summary>Jak zrobić dobre zdjęcia</summary>
+        <ul class="bf-list">
+          <li><b>Rower</b> na trenażerze albo oparty tak, żeby stał pionowo i poziomo. Kilka minut pokręć, zanim zrobisz zdjęcie — usiądziesz tak jak w trasie.</li>
+          <li><b>Z boku:</b> aparat prostopadle do roweru, na wysokości siodła–suportu, z co najmniej 3–4 m (lepiej przybliżyć zoomem, niż podejść). W kadrze cały rower i Ty.</li>
+          <li><b>Komplet ujęć z boku:</b> noga od strony aparatu <i>na dole</i> (korba w przedłużeniu rury podsiodłowej) — wysokość siodła; korba <i>poziomo z przodu</i> — kolano nad pedałem; noga <i>u góry</i> — kąt biodra i zgięcie kolana. Wrzuć wszystkie naraz: strona sama rozpozna, które jest które. Wystarczy też jedno — resztę oszacuje.</li>
+          <li><b>Nie ruszaj aparatu</b> między ujęciami (statyw) — punkty roweru zaznaczysz raz, a strona przeniesie je na pozostałe zdjęcia; dojdzie tylko oś pedału.</li>
+          <li><b>Ręce</b> tam, gdzie trzymasz je najczęściej, łokcie lekko ugięte, wzrok przed siebie.</li>
+          <li><b>Z przodu:</b> aparat na wprost, na wysokości kierownicy, trzymany poziomo; korby poziomo.</li>
+          <li><b>Strój</b> obcisły, tło spokojne. Najlepsza jest klatka z filmu nagranego podczas pedałowania — wtedy wybierz „Z jazdy”.</li>
+        </ul>
+      </details>
+
+      <details class="bf-box">
+        <summary>Jak to liczę i czego nie wiem</summary>
+        <ul class="bf-list">
+          <li>Stawy znajduje model pozy (MediaPipe Pose) działający w przeglądarce. Myli się o kilka centymetrów — popraw punkty, zwłaszcza biodro (krętarz) i kolano.</li>
+          <li>Poziom to linia osi kół, skala — promień koła z oponą (w zapasie długość korby). Z punktów wychodzą kąty w stawach i wymiary roweru w milimetrach.</li>
+          <li><b>Potwierdzone w badaniach:</b> zgięcie kolana 25–35° w dolnym położeniu korby mierzone w bezruchu; w ruchu kolano jest zgięte o ok. 8° bardziej (stąd 33–43° dla klatki z jazdy); zgięcie łokcia ok. 20° u wytrenowanych kolarzy.</li>
+          <li><b>Tylko praktyka fitterów:</b> kąt tułowia, barku i biodra, wysokość kierownicy, tor kolan. Przeglądy literatury mówią wprost, że dla tych wielkości nie ma ustalonych zaleceń, a jakość badań jest słaba — traktuj je jako punkt wyjścia.</li>
+          <li><b>Bez podstaw naukowych:</b> reguła „kolano nad osią pedału” — pokazuję ją tylko jako wskazówkę.</li>
+          <li>Jedno płaskie zdjęcie ma dokładność rzędu 3–5° i ok. 1 cm. Zmieniaj po jednej rzeczy, małymi krokami, i sprawdzaj kolejnym zdjęciem.</li>
+          <li>To punkt wyjścia, nie diagnoza. Ból, drętwienie albo duża asymetria — do fittera lub fizjoterapeuty.</li>
+        </ul>
+        <p class="bf-note">Źródła: Holmes, Pruitt, Whalen 1994 (Clin Sports Med 13:187–203) · <a href="https://read.qxmd.com/read/21615188/effects-of-bicycle-saddle-height-on-knee-injury-risk-and-cycling-performance" target="_blank" rel="noopener noreferrer">Bini, Hume, Croft 2011</a> · <a href="https://ojs.ub.uni-konstanz.de/cpa/article/view/4814" target="_blank" rel="noopener noreferrer">Ferrer-Roca i in. 2012</a> · <a href="https://hummov.awf.wroc.pl/A-comparison-of-static-and-dynamic-measures-of-lower-limb-joint-angles-in-cycling,183244,0,2.html" target="_blank" rel="noopener noreferrer">Bini, Hume 2016</a> · <a href="https://www.researchgate.net/publication/349871968_Anthropometrics_flexibility_and_training_history_as_determinants_for_bicycle_configuration" target="_blank" rel="noopener noreferrer">Holliday, Swart 2021</a> · <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9219349" target="_blank" rel="noopener noreferrer">przegląd zaleceń bike fittingu</a>.</p>
+      </details>
+    </div>
+  </aside>
+</div>
+<script src="js/geom.js?v=2026-12-20b"></script>
+<script src="js/app.js?v=2026-12-20b"></script>
+</body>
+</html>
