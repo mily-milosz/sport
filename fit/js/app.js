@@ -1,0 +1,521 @@
+// Ironroad · Bike fit — strona: wczytanie zdjęć, wykrycie sylwetki (MediaPipe Pose, w przeglądarce), punkty i linie
+// na zdjęciu, panel z pomiarami i zaleceniami. Liczenie jest w js/geom.js; tu tylko stan, rysowanie i obsługa.
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const F = window.FIT;
+  const LS = 'ironroad.fit.';
+  const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(LS + k)); return v == null ? d : v; } catch (e) { return d; } };
+  const write = (k, v) => { try { localStorage.setItem(LS + k, JSON.stringify(v)); } catch (e) {} };
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const MAX_SIDE = 2200; // dłuższy bok zdjęcia po wczytaniu, px
+  const COL = { body: '#5cc8ff', bike: '#c9a0ff', ok: '#3ddc84', warn: '#ffc233', bad: '#ff5c5c', info: '#ffffff', na: '#ffffff' };
+  const BIKE_FIXED = ['bb', 'saddleBack', 'saddleNose', 'stemBase', 'bar', 'rearAxle', 'frontAxle', 'tire']; // nie zmieniają się między ujęciami z tego samego miejsca
+
+  const cfg = Object.assign({}, F.DEFAULTS, read('cfg', {}));
+  const S = { photos: [], cur: -1, sel: null, lines: true, view: { k: 1, x: 0, y: 0 }, res: null, col: [] };
+  const cur = () => S.photos[S.cur] || null;
+  const defs = ph => ph.kind === 'front' ? F.FRONT_PTS : F.SIDE_PTS;
+  const defOf = (ph, id) => defs(ph).find(d => d.id === id);
+  const nextTodo = ph => { const d = defs(ph).find(d => !ph.pts[d.id]); return d ? d.id : null; };
+
+  // ── komunikaty ──
+  const toastEl = $('toast');
+  let toastT = null;
+  const toast = (text, warn, sticky) => {
+    clearTimeout(toastT);
+    toastEl.textContent = text || ''; toastEl.hidden = !text; toastEl.classList.toggle('warn', !!warn);
+    if (text && !sticky) toastT = setTimeout(() => { toastEl.hidden = true; }, warn ? 7000 : 3200);
+  };
+
+  // ── model pozy: ładowany dopiero przy pierwszym zdjęciu (silnik ~14 MB + model ~9 MB, potem z pamięci przeglądarki) ──
+  let poseP = null;
+  const pose = () => poseP || (poseP = (async () => {
+    const mp = await import('../vendor/mediapipe/vision_bundle.mjs');
+    const base = new URL('vendor/mediapipe/', document.baseURI).href;
+    const files = await mp.FilesetResolver.forVisionTasks(base + 'wasm');
+    return mp.PoseLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: base + 'pose_landmarker_full.task', delegate: 'CPU' },
+      runningMode: 'IMAGE', numPoses: 1, minPoseDetectionConfidence: 0.3, minPosePresenceConfidence: 0.3 });
+  })().catch(e => { poseP = null; throw e; }));
+  async function detect(ph) {
+    const r = (await pose()).detect(ph.img);
+    return r.landmarks && r.landmarks[0] ? r.landmarks[0].map(p => ({ x: p.x, y: p.y })) : null;
+  }
+  // z przodu barki są szeroko względem długości tułowia, z boku prawie się pokrywają
+  const looksFront = (lm, w, h) => {
+    const d = (a, b) => Math.hypot((lm[a].x - lm[b].x) * w, (lm[a].y - lm[b].y) * h);
+    const torso = Math.hypot(((lm[11].x + lm[12].x) - (lm[23].x + lm[24].x)) * w / 2, ((lm[11].y + lm[12].y) - (lm[23].y + lm[24].y)) * h / 2);
+    return d(11, 12) > 0.55 * torso && d(23, 24) > 0.3 * d(11, 12);
+  };
+
+  // ── zdjęcia ──
+  async function toCanvas(file) {
+    let src;
+    try { src = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+    catch (e) { // np. format, którego createImageBitmap nie zna — próba przez <img>
+      const url = URL.createObjectURL(file), img = new Image();
+      try { img.src = url; await img.decode(); src = img; } finally { URL.revokeObjectURL(url); }
+    }
+    const w0 = src.width || src.naturalWidth, h0 = src.height || src.naturalHeight, k = Math.min(1, MAX_SIDE / Math.max(w0, h0));
+    const c = document.createElement('canvas'); c.width = Math.round(w0 * k); c.height = Math.round(h0 * k);
+    const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, c.width, c.height);
+    if (src.close) src.close();
+    return c;
+  }
+  const thumbOf = img => { const h = 140, c = document.createElement('canvas'); c.height = h; c.width = Math.max(1, Math.round(img.width * h / img.height)); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.7); };
+  const newPhoto = (img, name) => ({ img, w: img.width, h: img.height, name, kind: 'side', pts: {}, phase: 'auto', lm: null, thumb: thumbOf(img), busy: false });
+
+  async function addFiles(list) {
+    const files = [...list].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif|avif)$/i.test(f.name));
+    if (!files.length) return;
+    for (let i = S.photos.length - 1; i >= 0; i--) if (S.photos[i].demo) S.photos.splice(i, 1); // przykład znika, gdy przychodzą własne zdjęcia
+    for (const f of files) {
+      let ph;
+      try { ph = newPhoto(await toCanvas(f), f.name); }
+      catch (e) { toast(`Nie umiem otworzyć „${f.name}” — spróbuj JPG albo PNG.`, true); continue; }
+      S.photos.push(ph); select(S.photos.length - 1);
+      await runPose(ph, true);
+    }
+  }
+  async function runPose(ph, fresh) {
+    ph.busy = true; update();
+    toast(poseP ? 'Szukam sylwetki…' : 'Wczytuję model pozy (jednorazowo ok. 23 MB)…', false, true);
+    await new Promise(r => setTimeout(r, 30)); // niech komunikat zdąży się namalować
+    try {
+      const lm = await detect(ph);
+      if (!S.photos.includes(ph)) return;
+      ph.lm = lm;
+      if (lm) {
+        if (fresh) ph.kind = looksFront(lm, ph.w, ph.h) ? 'front' : 'side';
+        Object.assign(ph.pts, F.fromPose(lm, ph.w, ph.h, ph.kind));
+        toast(ph.kind === 'front' ? 'Zdjęcie z przodu — sprawdź punkty.' : 'Sylwetka znaleziona — popraw punkty, potem zaznacz rower.');
+      } else toast('Nie widzę sylwetki — zaznacz punkty ręcznie.', true);
+    } catch (e) {
+      console.error(e); toast('Model pozy się nie wczytał — punkty zaznacz ręcznie.', true);
+    }
+    ph.busy = false; shareBike();
+    if (ph === cur()) S.sel = nextTodo(ph);
+    update();
+  }
+  function select(i) {
+    S.cur = clamp(i, -1, S.photos.length - 1);
+    const ph = cur(); S.sel = ph ? nextTodo(ph) : null;
+    fit(); update();
+  }
+  function removePhoto(i) {
+    S.photos.splice(i, 1);
+    select(S.photos.length ? Math.min(S.cur >= i ? Math.max(0, S.cur - (S.cur > i || S.cur === S.photos.length ? 1 : 0)) : S.cur, S.photos.length - 1) : -1);
+  }
+  function setKind(kind) {
+    const ph = cur(); if (!ph || ph.kind === kind) return;
+    ph.kind = kind; ph.pts = ph.lm ? F.fromPose(ph.lm, ph.w, ph.h, kind) : {};
+    S.sel = nextTodo(ph); update();
+  }
+
+  // ── przykład: narysowana sylwetka z punktami (żeby zobaczyć stronę bez własnego zdjęcia) ──
+  function addDemo(o) {
+    const d = F.demo(o || {}), c = document.createElement('canvas'); c.width = d.w; c.height = d.h;
+    const x = c.getContext('2d'), P = d.pts, s = d.wheelPx / 339;
+    const g = x.createLinearGradient(0, 0, 0, d.h); g.addColorStop(0, '#dfe5ec'); g.addColorStop(1, '#c3ccd6');
+    x.fillStyle = g; x.fillRect(0, 0, d.w, d.h);
+    const floor = P.rearAxle.y + d.wheelPx; x.fillStyle = '#aab3bf'; x.fillRect(0, floor, d.w, d.h - floor);
+    x.lineCap = 'round'; x.lineJoin = 'round';
+    const L = (pts, col, w) => { x.strokeStyle = col; x.lineWidth = w * s; x.beginPath(); pts.forEach((p, i) => i ? x.lineTo(p.x, p.y) : x.moveTo(p.x, p.y)); x.stroke(); };
+    const mid = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+    for (const a of [P.rearAxle, P.frontAxle]) { x.strokeStyle = '#23272e'; x.lineWidth = 26 * s; x.beginPath(); x.arc(a.x, a.y, d.wheelPx - 13 * s, 0, 7); x.stroke(); x.strokeStyle = '#8d96a3'; x.lineWidth = 2; x.beginPath(); x.arc(a.x, a.y, d.wheelPx - 32 * s, 0, 7); x.stroke(); }
+    const sad = mid(P.saddleBack, P.saddleNose, 0.5), seatTop = mid(P.bb, sad, 0.82), headTop = mid(P.stemBase, P.frontAxle, 0.1), headBot = mid(P.stemBase, P.frontAxle, 0.32);
+    const far = { x: 2 * P.bb.x - P.pedal.x, y: 2 * P.bb.y - P.pedal.y };
+    L([P.bb, far], '#6d7682', 16);
+    L([P.rearAxle, P.bb, seatTop, P.rearAxle], '#2f6fed', 18); L([seatTop, headTop], '#2f6fed', 18); L([P.bb, headBot], '#2f6fed', 22);
+    L([sad, seatTop], '#3a3f47', 14); L([headBot, P.frontAxle], '#3a3f47', 16); L([P.stemBase, headBot], '#3a3f47', 22); L([P.stemBase, P.bar], '#3a3f47', 16);
+    L([P.saddleBack, P.saddleNose], '#16181c', 22);
+    L([P.bar, mid(P.bar, P.wrist, 0.9), { x: P.wrist.x + (P.wrist.x - P.bar.x) * 0.25, y: P.wrist.y + 90 * s }], '#16181c', 14);
+    L([P.bb, P.pedal], '#16181c', 18);
+    L([P.hip, P.knee], '#252b36', 78); L([P.knee, P.ankle], '#252b36', 54);
+    x.fillStyle = '#f2f4f7'; x.beginPath(); x.moveTo(P.heel.x, P.heel.y); x.lineTo(P.toe.x, P.toe.y); x.lineTo(mid(P.ankle, P.toe, 0.45).x, mid(P.ankle, P.toe, 0.45).y - 26 * s); x.lineTo(P.ankle.x, P.ankle.y - 14 * s); x.closePath(); x.fill();
+    L([P.hip, P.shoulder], '#e0563f', 110); L([P.shoulder, P.elbow], '#e0563f', 52); L([P.elbow, P.wrist], '#d9a07a', 40);
+    const u = { x: (P.shoulder.x - P.hip.x), y: (P.shoulder.y - P.hip.y) }, ul = Math.hypot(u.x, u.y), hd = { x: P.shoulder.x + u.x / ul * 150 * s, y: P.shoulder.y + u.y / ul * 150 * s - 60 * s };
+    x.fillStyle = '#d9a07a'; x.beginPath(); x.arc(hd.x, hd.y, d.headPx * 1.5, 0, 7); x.fill();
+    x.fillStyle = '#16181c'; x.beginPath(); x.arc(hd.x, hd.y - 10 * s, d.headPx * 1.65, Math.PI * 0.95, Math.PI * 2.05); x.fill();
+    const ph = newPhoto(c, 'Przykład'); ph.pts = JSON.parse(JSON.stringify(P)); ph.demo = true;
+    S.photos.push(ph); select(S.photos.length - 1);
+    toast('Przykład: siodło za nisko, kierownica za nisko. Przeciągnij punkty i zobacz, jak zmieniają się zalecenia.');
+    return ph;
+  }
+
+  // ── widok ──
+  const cv = $('cv'), ctx = cv.getContext('2d'), stage = $('stage');
+  let dpr = 1;
+  function resize() {
+    dpr = window.devicePixelRatio || 1;
+    cv.width = Math.round(stage.clientWidth * dpr); cv.height = Math.round(stage.clientHeight * dpr);
+    draw();
+  }
+  function fit() {
+    const ph = cur(); if (!ph) return;
+    const W = stage.clientWidth, H = stage.clientHeight, k = Math.min(W / ph.w, H / ph.h) * 0.97;
+    S.view = { k, x: (W - ph.w * k) / 2, y: (H - ph.h * k) / 2 };
+  }
+  const toImg = (sx, sy) => ({ x: (sx - S.view.x) / S.view.k, y: (sy - S.view.y) / S.view.k });
+  function zoomAt(sx, sy, factor) {
+    const ph = cur(); if (!ph) return;
+    const min = Math.min(stage.clientWidth / ph.w, stage.clientHeight / ph.h) * 0.5, k = clamp(S.view.k * factor, min, 12), p = toImg(sx, sy);
+    S.view = { k, x: sx - p.x * k, y: sy - p.y * k }; draw();
+  }
+
+  // ── rysowanie (to samo na ekranie i w zapisywanym obrazie; u = ile pikseli zdjęcia ma jeden piksel ekranu) ──
+  function paint(c, ph, M, u, idx, sel) {
+    const P = ph.pts, has = (...ids) => ids.every(i => P[i]);
+    const colOf = id => COL[(S.col[idx] || {})[id]] || '#fff';
+    const line = (a, b, color, w, dash) => {
+      c.setLineDash(dash ? dash.map(d => d * u) : []); c.lineCap = 'round';
+      c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y);
+      c.strokeStyle = 'rgba(10,12,16,.55)'; c.lineWidth = (w + 2.4) * u; c.stroke();
+      c.strokeStyle = color; c.lineWidth = w * u; c.stroke(); c.setLineDash([]);
+    };
+    const label = (p, text, color, dx, dy) => {
+      c.font = `600 ${12.5 * u}px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`;
+      const w = c.measureText(text).width + 12 * u, h = 20 * u, x = p.x + (dx || 0) * u - w / 2, y = p.y + (dy || 0) * u - h / 2;
+      c.fillStyle = 'rgba(14,17,22,.86)'; c.beginPath();
+      if (c.roundRect) c.roundRect(x, y, w, h, 6 * u); else c.rect(x, y, w, h);
+      c.fill(); c.fillStyle = color || '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, x + w / 2, y + h / 2 + 0.5 * u);
+    };
+    // łuk przy wierzchołku v między kierunkami do a i do b (krótszą drogą) z podpisem na dwusiecznej
+    const arc = (v, a, b, r, color, text) => {
+      const a1 = Math.atan2(a.y - v.y, a.x - v.x); let d = Math.atan2(b.y - v.y, b.x - v.x) - a1;
+      while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+      c.beginPath(); c.arc(v.x, v.y, r * u, a1, a1 + d, d < 0);
+      c.strokeStyle = 'rgba(10,12,16,.55)'; c.lineWidth = 4.6 * u; c.stroke(); c.strokeStyle = color; c.lineWidth = 2.4 * u; c.stroke();
+      if (text) { const m = a1 + d / 2; label({ x: v.x + Math.cos(m) * (r + 20) * u, y: v.y + Math.sin(m) * (r + 20) * u }, text, color); }
+    };
+    const deg = x => F.N(x) + '°';
+
+    if (S.lines && M) {
+      if (ph.kind === 'side') {
+        const v = M.v;
+        // rower
+        if (has('rearAxle', 'frontAxle')) line(P.rearAxle, P.frontAxle, COL.bike, 1.4, [6, 6]);
+        if (has('frontAxle', 'tire')) { const r = F.dist(P.frontAxle, P.tire); c.setLineDash([4 * u, 6 * u]); c.strokeStyle = COL.bike; c.lineWidth = 1.4 * u; for (const a of [P.frontAxle, P.rearAxle]) if (a) { c.beginPath(); c.arc(a.x, a.y, r, 0, 7); c.stroke(); } c.setLineDash([]); }
+        if (has('bb', 'pedal')) line(P.bb, P.pedal, COL.bike, 2.6);
+        if (has('saddleBack', 'saddleNose')) line(P.saddleBack, P.saddleNose, COL.bike, 2.6);
+        if (has('stemBase', 'bar')) line(P.stemBase, P.bar, COL.bike, 2.6);
+        if (has('bb', 'saddleBack', 'saddleNose')) { const m = { x: (P.saddleBack.x + P.saddleNose.x) / 2, y: (P.saddleBack.y + P.saddleNose.y) / 2 }; line(P.bb, m, COL.bike, 1.6, [7, 6]); if (v.saddleH != null) label({ x: (P.bb.x + m.x) / 2, y: (P.bb.y + m.y) / 2 }, F.N(v.saddleH) + ' mm', COL.bike, -34 * M.facing, 0); }
+        if (has('stemBase', 'bar') && v.stemLen != null) label({ x: (P.stemBase.x + P.bar.x) / 2, y: (P.stemBase.y + P.bar.y) / 2 }, F.N(v.stemLen) + ' mm', COL.bike, 0, -18);
+        // ciało
+        if (has('ankle', 'heel')) line(P.ankle, P.heel, COL.body, 2); if (has('heel', 'toe')) line(P.heel, P.toe, COL.body, 2); if (has('ankle', 'toe')) line(P.ankle, P.toe, COL.body, 2);
+        if (has('hip', 'knee')) line(P.hip, P.knee, COL.body, 3); if (has('knee', 'ankle')) line(P.knee, P.ankle, COL.body, 3);
+        if (has('hip', 'shoulder')) line(P.hip, P.shoulder, COL.body, 3);
+        if (has('shoulder', 'elbow')) line(P.shoulder, P.elbow, COL.body, 3); if (has('elbow', 'wrist')) line(P.elbow, P.wrist, COL.body, 3);
+        // kąty
+        if (v.kneeFlex != null) { const ext = { x: 2 * P.knee.x - P.hip.x, y: 2 * P.knee.y - P.hip.y }, e2 = { x: P.knee.x + (ext.x - P.knee.x) * 0.3, y: P.knee.y + (ext.y - P.knee.y) * 0.3 }; line(P.knee, e2, COL.body, 1.4, [5, 5]); arc(P.knee, ext, P.ankle, 30, colOf('knee'), deg(v.kneeFlex)); }
+        if (v.torso != null) { const hz = { x: P.hip.x + M.f.x * 78 * u, y: P.hip.y + M.f.y * 78 * u }; line(P.hip, hz, COL.body, 1.4, [5, 5]); arc(P.hip, hz, P.shoulder, 56, colOf('torso'), deg(v.torso)); }
+        if (v.hip != null && M.phase === 'top') arc(P.hip, P.shoulder, P.knee, 30, colOf('hip'), deg(v.hip));
+        if (v.shoulder != null) arc(P.shoulder, P.hip, P.elbow, 30, colOf('shoulder'), deg(v.shoulder));
+        if (v.elbow != null) arc(P.elbow, P.shoulder, P.wrist, 24, colOf('elbow'), deg(v.elbow));
+        // pion przez oś pedału, gdy korba jest poziomo z przodu
+        if (v.kops != null && M.phase === 'front') {
+          const t = (P.knee.x - P.pedal.x) * M.up.x + (P.knee.y - P.pedal.y) * M.up.y, top = { x: P.pedal.x + M.up.x * t, y: P.pedal.y + M.up.y * t };
+          line(P.pedal, top, colOf('kops'), 1.6, [6, 5]); line(top, P.knee, colOf('kops'), 2.4);
+          label(top, (v.kops > 0 ? '+' : '') + F.N(v.kops) + ' mm', colOf('kops'), 0, -18);
+        }
+        // dokąd przesunąć dłonie
+        const rc = S.res && S.res.recs.find(r => r.id === 'cockpit' && r.src === idx && r.move && r.move.to);
+        if (rc && has(rc.move.at)) {
+          const from = P[rc.move.at], t = M.back(rc.move.to), d = F.dist(t, from);
+          if (d > 6 * u) {
+            line(from, t, COL.warn, 2, [3, 5]);
+            c.beginPath(); c.arc(t.x, t.y, 8 * u, 0, 7); c.strokeStyle = 'rgba(10,12,16,.55)'; c.lineWidth = 4.4 * u; c.stroke(); c.strokeStyle = COL.warn; c.lineWidth = 2.2 * u; c.stroke();
+            label(t, rc.move.at === 'elbow' ? 'łokcie tutaj' : 'dłonie tutaj', COL.warn, 0, -22);
+          }
+        }
+      } else {
+        const v = M.v;
+        for (const [a, b] of [['lShoulder', 'rShoulder'], ['lHip', 'rHip'], ['lShoulder', 'lElbow'], ['lElbow', 'lWrist'], ['rShoulder', 'rElbow'], ['rElbow', 'rWrist'], ['lHip', 'lKnee'], ['lKnee', 'lAnkle'], ['rHip', 'rKnee'], ['rKnee', 'rAnkle']])
+          if (has(a, b)) line(P[a], P[b], COL.body, 3);
+        for (const s of ['l', 'r']) {
+          if (!has(s + 'Hip', s + 'Ankle')) continue;
+          line(P[s + 'Hip'], P[s + 'Ankle'], colOf(s + 'Knee'), 1.5, [6, 6]);
+          const k = v[s + 'Knee'];
+          if (k != null && P[s + 'Knee']) label(P[s + 'Knee'], F.N(Math.abs(k)) + '%' + (Math.abs(k) < 0.5 ? '' : k > 0 ? ' na zewn.' : ' do środka'), colOf(s + 'Knee'), 0, -22);
+        }
+        if (v.pelvis != null) label({ x: (P.lHip.x + P.rHip.x) / 2, y: (P.lHip.y + P.rHip.y) / 2 }, 'miednica ' + F.N(Math.abs(v.pelvis), 1) + '°', colOf('pelvis'), 0, -18);
+        if (v.shoulders != null) label({ x: (P.lShoulder.x + P.rShoulder.x) / 2, y: (P.lShoulder.y + P.rShoulder.y) / 2 }, 'barki ' + F.N(Math.abs(v.shoulders), 1) + '°', colOf('shoulders'), 0, -18);
+      }
+    }
+    // punkty: pewne — pełne, z modelu i jeszcze nietknięte — puste w środku
+    for (const d of defs(ph)) {
+      const p = P[d.id]; if (!p) continue;
+      const col = COL[d.g], r = (d.id === sel ? 8.5 : 6) * u;
+      c.beginPath(); c.arc(p.x, p.y, r, 0, 7);
+      c.fillStyle = p.auto ? 'rgba(14,17,22,.75)' : col; c.fill();
+      c.lineWidth = (p.auto ? 2.4 : 1.8) * u; c.strokeStyle = p.auto ? col : '#fff'; c.stroke();
+      if (d.id === sel) { c.beginPath(); c.arc(p.x, p.y, r + 4 * u, 0, 7); c.lineWidth = 1.6 * u; c.strokeStyle = '#fff'; c.stroke(); label(p, d.name, '#fff', 0, 26); }
+    }
+  }
+  function draw() {
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
+    const ph = cur(); if (!ph) return;
+    const { k, x, y } = S.view;
+    ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * x, dpr * y);
+    ctx.imageSmoothingQuality = 'high'; ctx.drawImage(ph.img, 0, 0);
+    paint(ctx, ph, S.res && S.res.per[S.cur], (stage.clientWidth < 520 ? 0.8 : 1) / k, S.cur, S.sel); // na wąskim ekranie drobniejsze opisy
+  }
+  const loupeEl = $('loupe'), lctx = loupeEl.getContext('2d');
+  function loupe(p, sx) {
+    const ph = cur(); if (!ph || !p) { loupeEl.hidden = true; return; }
+    const z = Math.max(S.view.k * 3, 1.5), r = 75 / z;
+    lctx.fillStyle = '#000'; lctx.fillRect(0, 0, 150, 150);
+    lctx.imageSmoothingEnabled = z < 4;
+    lctx.drawImage(ph.img, p.x - r, p.y - r, 2 * r, 2 * r, 0, 0, 150, 150);
+    lctx.strokeStyle = 'rgba(255,255,255,.9)'; lctx.lineWidth = 1;
+    lctx.beginPath(); lctx.moveTo(75, 0); lctx.lineTo(75, 63); lctx.moveTo(75, 87); lctx.lineTo(75, 150); lctx.moveTo(0, 75); lctx.lineTo(63, 75); lctx.moveTo(87, 75); lctx.lineTo(150, 75); lctx.stroke();
+    lctx.strokeStyle = '#ff5c5c'; lctx.beginPath(); lctx.arc(75, 75, 3, 0, 7); lctx.stroke();
+    loupeEl.hidden = false; loupeEl.classList.toggle('left', sx > stage.clientWidth / 2);
+  }
+
+  // ── panel ──
+  const GROUPS = [['Noga', ['kneeBottom', 'kneeTop', 'hipTop', 'kops', 'foot']], ['Tułów i ręce', ['torso', 'shoulder', 'elbow']],
+    ['Rower', ['saddleH', 'setback', 'tilt', 'drop', 'cockpit', 'stem', 'crank']], ['Z przodu', ['lKnee', 'rKnee', 'pelvis', 'shoulders', 'hands']]];
+  const ARC = { kneeBottom: 'knee', kneeTop: 'knee', hipTop: 'hip' }; // pomiar → łuk na zdjęciu
+  function photoLabel(ph, i) {
+    if (ph.kind === 'front') return 'Przód';
+    const M = S.res && S.res.per[i];
+    return 'Bok' + (M && (M.phaseSure || ph.phase !== 'auto') ? ' · pedał ' + F.PHASES[M.phase] : '');
+  }
+  function renderPanel() {
+    const ph = cur(), R = S.res, any = S.photos.length > 0;
+    $('empty').hidden = any; $('tools').hidden = !any; $('save-png').hidden = !any; $('copy').hidden = !any;
+    $('photos').innerHTML = S.photos.map((p, i) => `<button type="button" class="bf-photo" data-i="${i}" aria-pressed="${i === S.cur}" title="${esc(p.name)}"><img src="${p.thumb}" alt=""><span>${esc(photoLabel(p, i))}</span><i data-x="${i}" title="Usuń zdjęcie" aria-label="Usuń zdjęcie">×</i></button>`).join('');
+    // które ujęcia już są (położenie korby pewne dopiero po zaznaczeniu suportu i osi pedału albo wskazane ręcznie)
+    const have = { bottom: false, front: false, top: false, face: false };
+    if (R) R.per.forEach((m, i) => { if (m.kind === 'front') have.face = true; else if (m.phaseSure || S.photos[i].phase !== 'auto') have[m.phase] = true; });
+    $('cover').hidden = !any;
+    $('cover').innerHTML = [['bottom', 'bok: pedał na dole'], ['front', 'bok: korba poziomo'], ['top', 'bok: pedał u góry'], ['face', 'z przodu']].map(([k, t]) => `<span class="${have[k] ? 'on' : ''}">${have[k] ? '✓ ' : ''}${t}</span>`).join('');
+    const n = R ? R.recs.length : 0;
+    $('quick').textContent = any ? `${S.photos.length} ${S.photos.length === 1 ? 'zdjęcie' : S.photos.length < 5 ? 'zdjęcia' : 'zdjęć'} · ${n} ${n === 1 ? 'zalecenie' : n > 1 && n < 5 ? 'zalecenia' : 'zaleceń'}` : '';
+    $('wheel-t').textContent = `Koło z oponą: ${F.N(2 * F.wheelRadius(cfg))} mm średnicy — z tego jest skala zdjęcia.`;
+
+    // punkty bieżącego zdjęcia
+    $('s-pts').hidden = !ph;
+    if (ph) {
+      const ds = defs(ph), done = ds.filter(d => ph.pts[d.id]).length;
+      $('pts-sum').textContent = `${done} z ${ds.length}`;
+      for (const b of $('kind').children) b.setAttribute('aria-pressed', b.dataset.v === ph.kind);
+      const chip = d => `<button type="button" data-id="${d.id}" style="--c:${COL[d.g]}" class="${!ph.pts[d.id] ? 'todo' : ph.pts[d.id].auto ? 'auto' : ''}" aria-pressed="${d.id === S.sel}" title="${esc(d.hint || '')}">${esc(d.name)}</button>`;
+      const body = ds.filter(d => d.g === 'body'), bike = ds.filter(d => d.g === 'bike');
+      $('chips').innerHTML = `<b>Ciało — z modelu, popraw</b>${body.map(chip).join('')}` + (bike.length ? `<b>Rower — zaznacz</b>${bike.map(chip).join('')}` : '');
+      $('phase-f').hidden = ph.kind !== 'side'; $('phase').value = ph.phase;
+      const M = R && R.per[S.cur];
+      $('phase').options[0].textContent = 'rozpoznaj sama' + (ph.kind === 'side' && M && M.v.crankDeg != null ? ` — ${F.PHASES[M.phaseAuto]}, godz. ${F.clock(M.v.crankDeg)}` : '');
+      $('redetect').hidden = !!ph.demo;
+      $('copybike').hidden = !(ph.kind === 'side' && donor(ph));
+    }
+
+    // zalecenia
+    $('s-recs').hidden = !any;
+    if (R) {
+      $('recs').innerHTML = R.recs.map(r => `<li class="${r.level}"><small>${esc(r.group)}</small><strong>${esc(r.title)}</strong><p>${esc(r.text)}</p></li>`).join('') ||
+        (R.allOk ? `<li class="ok"><strong>Pozycja mieści się w zakresach dla ${esc(R.style.short)}</strong><p>Nie ma czego poprawiać na podstawie tych zdjęć. Jeśli coś mimo to boli albo drętwieje, zmierz jeszcze raz na zdjęciu z jazdy.</p></li>` : '');
+      $('todo').innerHTML = R.todo.map(t => `<li>${esc(t)}</li>`).join('');
+      // pomiary
+      const by = {}; R.metrics.forEach(m => { by[m.id] = m; });
+      let html = '', shown = 0, okN = 0;
+      for (const [name, ids] of GROUPS) {
+        const rows = ids.map(id => by[id]).filter(m => m && m.value != null);
+        if (!rows.length) continue;
+        html += `<tr><th colspan="2">${name}</th></tr>`;
+        for (const m of rows) {
+          shown++; if (m.status === 'ok') okN++;
+          let bar = '';
+          if (m.range && m.range[0] != null && m.range[1] != null) {
+            const w = m.range[1] - m.range[0], lo = m.range[0] - w, pos = clamp((m.value - lo) / (3 * w), 0, 1) * 100;
+            bar = `<div class="bf-bar"><i style="left:33.3%;right:33.3%"></i><b style="left:${pos.toFixed(1)}%"></b></div>`;
+          }
+          html += `<tr class="${m.soft && m.status !== 'ok' ? 'info' : m.status}"${m.src != null && S.photos.length > 1 ? ` data-src="${m.src}" title="Pokaż zdjęcie, z którego to pochodzi"` : ''}><td>${esc(m.label)}${m.note ? `<small>${esc(m.note)}</small>` : ''}${bar}</td>` +
+            `<td><span class="v"${m.est ? ' title="Oszacowane z innego położenia korby"' : ''}>${m.est ? '~' : ''}${esc(m.text)}</span>${m.target ? `<small>${esc(m.target)}${m.ev ? `<em class="${m.ev}" title="${m.ev === 'b' ? 'Zakres potwierdzony w badaniach' : 'Umowne widełki fitterów — bez potwierdzenia w badaniach'}">${m.ev === 'b' ? 'badania' : 'praktyka'}</em>` : ''}</small>` : ''}</td></tr>`;
+        }
+      }
+      $('met').innerHTML = html; $('s-met').hidden = !shown;
+      const ranged = R.metrics.filter(m => m.value != null && m.range).length;
+      $('met-sum').textContent = ranged ? `${okN} z ${ranged} w zakresie` : '';
+    }
+
+    // podpowiedź nad zdjęciem
+    const hint = $('hint');
+    if (!ph) hint.hidden = true;
+    else {
+      const d = S.sel && defOf(ph, S.sel), ds = defs(ph), left = ds.filter(x => !ph.pts[x.id]).length;
+      hint.hidden = false;
+      if (ph.busy) hint.innerHTML = 'Szukam sylwetki…';
+      else if (d && !ph.pts[d.id]) hint.innerHTML = `Kliknij na zdjęciu: <b>${esc(d.name)}</b>${d.hint ? ` <small>— ${esc(d.hint)}</small>` : ''} <small>(zostało ${left})</small>`;
+      else if (d) hint.innerHTML = `<b>${esc(d.name)}</b>${d.hint ? ` <small>— ${esc(d.hint)}</small>` : ''}`;
+      else if (ds.some(x => ph.pts[x.id] && ph.pts[x.id].auto)) hint.innerHTML = 'Puste kółka to punkty do sprawdzenia (z modelu albo z innego zdjęcia) — przeciągnij je na miejsce.';
+      else hint.hidden = true;
+    }
+    cv.classList.toggle('place', !!(ph && S.sel && !ph.pts[S.sel]));
+  }
+  // inne zdjęcie z boku o tych samych wymiarach, z którego da się wziąć punkty roweru
+  const donor = ph => S.photos.find(o => o !== ph && o.kind === 'side' && o.w === ph.w && o.h === ph.h && BIKE_FIXED.some(id => o.pts[id] && !ph.pts[id]));
+
+  // rower zaznaczony do końca na jednym zdjęciu z boku → te same punkty (jako „do sprawdzenia”) na pozostałych o tych samych wymiarach
+  function shareBike() {
+    let n = 0;
+    for (const d of S.photos) {
+      if (d.kind !== 'side' || !BIKE_FIXED.every(id => d.pts[id] && !d.pts[id].auto)) continue;
+      for (const o of S.photos) if (o !== d && o.kind === 'side' && !o.busy && o.w === d.w && o.h === d.h)
+        for (const id of BIKE_FIXED) if (!o.pts[id]) { o.pts[id] = { x: d.pts[id].x, y: d.pts[id].y, auto: true }; n++; }
+    }
+    if (n) toast('Punkty roweru przeniosłam na pozostałe zdjęcia z boku — sprawdź je tam i zaznacz oś pedału.');
+    return n;
+  }
+
+  let raf = 0;
+  function update(light) {
+    S.res = F.analyze(S.photos.map(p => ({ kind: p.kind, pts: p.pts, phase: p.phase })), cfg);
+    S.col = S.photos.map(() => ({}));
+    for (const m of S.res.metrics) if (m.src != null && !m.est && m.value != null && m.range) S.col[m.src][ARC[m.id] || m.id] = m.soft ? 'info' : m.status;
+    if (light) { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { renderPanel(); draw(); }); }
+    else { renderPanel(); draw(); }
+  }
+
+  // ── mysz, dotyk, klawiatura ──
+  const ptrs = new Map();
+  let drag = null, pinch = null;
+  const at = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  function hit(s, tol) {
+    const ph = cur(); if (!ph) return null;
+    let best = null, bd = tol;
+    for (const d of defs(ph)) { const p = ph.pts[d.id]; if (!p) continue; const dd = Math.hypot(p.x * S.view.k + S.view.x - s.x, p.y * S.view.k + S.view.y - s.y) - (d.id === S.sel ? 3 : 0); if (dd < bd) { bd = dd; best = d.id; } }
+    return best;
+  }
+  cv.addEventListener('pointerdown', e => {
+    const ph = cur(); if (!ph || ph.busy) return;
+    cv.setPointerCapture(e.pointerId);
+    const s = at(e); ptrs.set(e.pointerId, s);
+    if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, k: S.view.k }; drag = null; loupe(null); return; }
+    const id = hit(s, e.pointerType === 'mouse' ? 13 : 26);
+    if (id) { const p = ph.pts[id], q = toImg(s.x, s.y); drag = { id, ox: p.x - q.x, oy: p.y - q.y, moved: false, sx: s.x, sy: s.y }; }
+    else drag = { pan: true, sx: s.x, sy: s.y, vx: S.view.x, vy: S.view.y, moved: false };
+  });
+  cv.addEventListener('pointermove', e => {
+    const ph = cur(); if (!ph) return;
+    const s = at(e);
+    if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, s);
+    if (pinch && ptrs.size === 2) {
+      const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, pinch.k * d / pinch.d / S.view.k); return;
+    }
+    if (!drag) { // sama mysz nad zdjęciem: lupa, gdy czeka punkt do postawienia
+      if (e.pointerType === 'mouse' && S.sel && !ph.pts[S.sel]) loupe(toImg(s.x, s.y), s.x); else if (!loupeEl.hidden) loupe(null);
+      return;
+    }
+    if (!drag.moved && Math.hypot(s.x - drag.sx, s.y - drag.sy) < (e.pointerType === 'mouse' ? 3 : 7)) return;
+    drag.moved = true;
+    if (drag.id) {
+      S.sel = drag.id; cv.classList.add('drag');
+      const q = toImg(s.x, s.y), p = { x: clamp(q.x + drag.ox, 0, ph.w), y: clamp(q.y + drag.oy, 0, ph.h) };
+      ph.pts[drag.id] = p; loupe(p, s.x); update(true);
+    } else { S.view.x = drag.vx + s.x - drag.sx; S.view.y = drag.vy + s.y - drag.sy; draw(); }
+  });
+  const up = e => {
+    const ph = cur(), s = at(e), d = drag;
+    ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null;
+    drag = null; cv.classList.remove('drag'); loupe(null);
+    if (!ph || !d || e.type === 'pointercancel') return;
+    if (!d.moved) {
+      // klik: punkt czekający na postawienie ma pierwszeństwo (oś pedału leży tuż przy stopie), potem wybór punktu, potem powrót do kolejki
+      if (S.sel && !ph.pts[S.sel]) { const q = toImg(s.x, s.y); if (q.x >= 0 && q.y >= 0 && q.x <= ph.w && q.y <= ph.h) { ph.pts[S.sel] = q; S.sel = nextTodo(ph); } }
+      else S.sel = d.id && d.id !== S.sel ? d.id : nextTodo(ph);
+    } else if (d.id && ph.pts[d.id]) { delete ph.pts[d.id].auto; S.sel = nextTodo(ph) || d.id; }
+    shareBike(); update();
+  };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('pointerleave', () => { if (!drag) loupe(null); });
+  cv.addEventListener('wheel', e => { e.preventDefault(); const s = at(e); zoomAt(s.x, s.y, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018))); }, { passive: false });
+  document.addEventListener('keydown', e => {
+    const ph = cur(); if (!ph || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+    const p = S.sel && ph.pts[S.sel], step = e.shiftKey ? 5 : 1;
+    const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (mv && p) { e.preventDefault(); ph.pts[S.sel] = { x: clamp(p.x + mv[0] * step, 0, ph.w), y: clamp(p.y + mv[1] * step, 0, ph.h) }; update(true); }
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && p) { e.preventDefault(); delete ph.pts[S.sel]; update(); }
+    else if (e.key === 'Escape') { S.sel = null; update(); }
+  });
+
+  // ── zapis: obraz z liniami, raport tekstem ──
+  function savePng() {
+    const ph = cur(); if (!ph) return;
+    const c = document.createElement('canvas'); c.width = ph.w; c.height = ph.h;
+    const x = c.getContext('2d'); x.drawImage(ph.img, 0, 0);
+    paint(x, ph, S.res.per[S.cur], Math.max(ph.w, ph.h) / 1100, S.cur, null);
+    c.toBlob(b => {
+      const a = document.createElement('a'), url = URL.createObjectURL(b);
+      a.href = url; a.download = `bikefit-${ph.kind === 'front' ? 'przod' : 'bok'}-${S.cur + 1}.png`; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    }, 'image/png');
+  }
+  function report() {
+    const R = S.res, out = [`Bike fit — ${R.style.name}`, ''];
+    if (R.recs.length) { out.push('Co zmienić:'); R.recs.forEach((r, i) => out.push(`${i + 1}. [${r.group}] ${r.title}`, `   ${r.text}`)); out.push(''); }
+    else if (R.allOk) out.push(`Pozycja mieści się w zakresach dla ${R.style.short}.`, '');
+    out.push('Pomiary:');
+    for (const m of R.metrics) if (m.value != null) out.push(`- ${m.label}: ${m.est ? '~' : ''}${m.text}${m.target ? ` (${m.target})` : ''}`);
+    return out.join('\n');
+  }
+
+  // ── ustawienia ──
+  const saveCfg = () => { write('cfg', cfg); update(); };
+  $('style').innerHTML = Object.entries(F.STYLES).map(([k, s]) => `<option value="${k}">${esc(s.name)}</option>`).join('');
+  $('bsd').innerHTML = Object.entries(F.WHEELS).sort((a, b) => b[0] - a[0]).map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('');
+  $('style').value = F.STYLES[cfg.style] ? cfg.style : (cfg.style = F.DEFAULTS.style);
+  $('bsd').value = String(cfg.bsd); $('tire').value = cfg.tire; $('crank').value = cfg.crank; $('inseam').value = cfg.inseam || '';
+  const setDyn = () => { for (const b of $('dyn').children) b.setAttribute('aria-pressed', (b.dataset.v === '1') === !!cfg.dynamic); };
+  setDyn();
+  $('grip').innerHTML = Object.entries(F.GRIPS).map(([k, g]) => `<option value="${k}">${esc(g.name)}</option>`).join('');
+  if (!F.GRIPS[cfg.grip]) cfg.grip = F.DEFAULTS.grip;
+  const setGrip = () => { const on = !!F.STYLES[cfg.style].bar; $('grip-f').hidden = !on; $('grip').value = on ? cfg.grip : 'hoods'; }; // chwyt ma sens tylko na kierownicy szosowej
+  setGrip();
+  $('style').addEventListener('change', e => { cfg.style = e.target.value; setGrip(); saveCfg(); });
+  $('grip').addEventListener('change', e => { cfg.grip = e.target.value; saveCfg(); });
+  $('bsd').addEventListener('change', e => { cfg.bsd = +e.target.value; saveCfg(); });
+  const num = (id, key, lo, hi, opt) => $(id).addEventListener('input', e => { const v = parseFloat(String(e.target.value).replace(',', '.')); if (v >= lo && v <= hi) cfg[key] = v; else if (opt && !e.target.value) cfg[key] = null; else return; saveCfg(); });
+  num('tire', 'tire', 18, 80); num('crank', 'crank', 140, 185); num('inseam', 'inseam', 60, 105, true);
+  $('dyn').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; cfg.dynamic = b.dataset.v === '1'; setDyn(); saveCfg(); });
+
+  // ── przyciski ──
+  for (const id of ['files', 'files2']) $(id).addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; addFiles(f); });
+  $('demo').addEventListener('click', () => addDemo());
+  $('photos').addEventListener('click', e => {
+    const x = e.target.closest('[data-x]'); if (x) { e.stopPropagation(); removePhoto(+x.dataset.x); return; }
+    const b = e.target.closest('[data-i]'); if (b) select(+b.dataset.i);
+  });
+  $('kind').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setKind(b.dataset.v); });
+  $('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.sel = S.sel === b.dataset.id ? null : b.dataset.id; update(); });
+  $('phase').addEventListener('change', e => { const ph = cur(); if (ph) { ph.phase = e.target.value; update(); } });
+  $('redetect').addEventListener('click', () => { const ph = cur(); if (!ph || ph.busy) return; for (const d of defs(ph)) if (d.g === 'body') delete ph.pts[d.id]; runPose(ph, false); });
+  $('copybike').addEventListener('click', () => {
+    const ph = cur(), o = ph && donor(ph); if (!o) return;
+    for (const id of BIKE_FIXED) if (o.pts[id] && !ph.pts[id]) ph.pts[id] = { x: o.pts[id].x, y: o.pts[id].y };
+    S.sel = nextTodo(ph); update(); toast('Punkty roweru przeniesione — sprawdź, czy leżą na miejscu, i zaznacz oś pedału.');
+  });
+  $('met').addEventListener('click', e => { const r = e.target.closest('tr[data-src]'); if (r && +r.dataset.src !== S.cur) select(+r.dataset.src); });
+  $('z-in').addEventListener('click', () => zoomAt(stage.clientWidth / 2, stage.clientHeight / 2, 1.4));
+  $('z-out').addEventListener('click', () => zoomAt(stage.clientWidth / 2, stage.clientHeight / 2, 1 / 1.4));
+  $('z-fit').addEventListener('click', () => { fit(); draw(); });
+  $('lines').addEventListener('click', e => { S.lines = !S.lines; e.currentTarget.setAttribute('aria-pressed', S.lines); draw(); });
+  $('save-png').addEventListener('click', savePng);
+  $('copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(report()); toast('Raport skopiowany do schowka.'); }
+    catch (e) { toast('Przeglądarka nie pozwoliła skopiować — zaznacz tekst w panelu ręcznie.', true); }
+  });
+
+  // upuszczenie i wklejenie zdjęć
+  stage.addEventListener('dragover', e => { e.preventDefault(); stage.classList.add('over'); });
+  stage.addEventListener('dragleave', () => stage.classList.remove('over'));
+  stage.addEventListener('drop', e => { e.preventDefault(); stage.classList.remove('over'); addFiles(e.dataTransfer.files); });
+  document.addEventListener('paste', e => { const f = [...(e.clipboardData ? e.clipboardData.files : [])]; if (f.length) addFiles(f); });
+
+  new ResizeObserver(() => { const had = cur(); resize(); if (had && !drag) { fit(); draw(); } }).observe(stage);
+  window.BF = { S, cfg, update, select, addFiles, addDemo }; // do testów w przeglądarce
+  resize(); update();
+})();
