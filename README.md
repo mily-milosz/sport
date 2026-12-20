@@ -131,10 +131,10 @@ liczy kąty i długości i podpowiada, co zmienić w siodle, mostku, korbach i b
 Wszystko dzieje się w przeglądarce: zdjęcia nigdzie nie są wysyłane (CSP pozwala łączyć się tylko z własnym adresem strony).
 
 - **Zdjęcia:** z boku z pedałem na dole, korbą poziomo i pedałem u góry oraz z przodu. Strona sama rozpoznaje bok / przód,
-  a po zaznaczeniu suportu i osi pedału — położenie korby; każdy pomiar bierze z właściwego ujęcia. Gdy jest jedno ujęcie
+  a po zaznaczeniu suportu i środka pedału — położenie korby; każdy pomiar bierze z właściwego ujęcia. Gdy jest jedno ujęcie
   z boku, pozostałe położenia nogi szacuje (oznaczone `~`).
 - **Punkty:** stawy znajduje model pozy (MediaPipe Pose) — trzeba je poprawić ręcznie. Rower zaznacza się samemu: suport,
-  oś pedału, siodło (tył i nos), mostek (oba końce), osie kół i krawędź opony. Punkty roweru z jednego zdjęcia przenoszą się
+  środek pedału, siodło (tył i nos), mostek (oba końce), osie kół i krawędź opony. Punkty roweru z jednego zdjęcia przenoszą się
   na pozostałe zdjęcia z boku o tych samych wymiarach (aparat na statywie).
 - **Poziom i skala:** poziom to linia osi kół, skala — promień koła z oponą (w zapasie długość korby), więc wyniki są
   w milimetrach i nie zależą od przechyłu aparatu ani od tego, w którą stronę stoi rower.

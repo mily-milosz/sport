@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#f3f4f6">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../css/ironroad.css">
-<link rel="stylesheet" href="css/fit.css?v=2026-12-20c">
+<link rel="stylesheet" href="css/fit.css?v=2026-12-20d">
 <script src="../js/boot.js"></script>
 </head>
 <body class="bf-body">
@@ -21,7 +21,7 @@
     <div class="bf-hint" id="hint" role="status" aria-live="polite" hidden></div>
     <canvas class="bf-loupe" id="loupe" width="150" height="150" hidden></canvas>
     <div class="bf-tools" id="tools" role="group" aria-label="Widok" hidden>
-      <button type="button" id="z-in" title="Powiększ" aria-label="Powiększ">＋</button><button type="button" id="z-out" title="Pomniejsz" aria-label="Pomniejsz">−</button><button type="button" id="z-fit" title="Całe zdjęcie">Całość</button><button type="button" id="lines" aria-pressed="true" title="Pokaż albo ukryj linie i kąty">Linie</button>
+      <button type="button" id="undo" title="Cofnij ostatnią zmianę punktu (Ctrl+Z)" disabled>↶ Cofnij</button><button type="button" id="z-in" title="Powiększ" aria-label="Powiększ">＋</button><button type="button" id="z-out" title="Pomniejsz" aria-label="Pomniejsz">−</button><button type="button" id="z-fit" title="Całe zdjęcie">Całość</button><button type="button" id="lines" aria-pressed="true" title="Pokaż albo ukryj linie i kąty">Linie</button>
     </div>
     <div class="bf-toast" id="toast" role="status" aria-live="polite" hidden></div>
     <div class="bf-empty" id="empty">
@@ -45,7 +45,7 @@
     <div class="bf-scroll">
       <section>
         <div class="bf-photos" id="photos"></div>
-        <div class="bf-cover" id="cover" hidden title="Które ujęcia już są. Położenie korby rozpoznaję po zaznaczeniu suportu i osi pedału."></div>
+        <div class="bf-cover" id="cover" hidden title="Które ujęcia już są. Położenie korby rozpoznaję po zaznaczeniu suportu i środka pedału."></div>
         <div class="bf-row">
           <label class="bf-btn">＋ Zdjęcia<input type="file" id="files2" accept="image/*" multiple hidden></label>
           <button class="bf-btn" id="save-png" type="button" hidden>Zapisz obraz</button>
@@ -90,7 +90,7 @@
           <button class="bf-btn" id="redetect" type="button" title="Ustaw punkty ciała od nowa według modelu">Wykryj ciało od nowa</button>
           <button class="bf-btn" id="copybike" type="button" hidden title="Aparat i rower stały w tym samym miejscu? Przenieś punkty roweru z innego zdjęcia.">Rower jak na innym zdjęciu</button>
         </div>
-        <p class="bf-note">Kliknij punkt na liście, potem miejsce na zdjęciu. Punkty można przeciągać; strzałki przesuwają zaznaczony o 1 piksel, Delete go usuwa. Kółko myszy albo dwa palce — powiększenie.</p>
+        <p class="bf-note">Kliknij punkt na liście, potem miejsce na zdjęciu. Punkty można przeciągać. Pomyłkę cofa „↶ Cofnij” pod zdjęciem, a zaznaczony punkt zdejmuje „Usuń punkt” u góry; punktu, którego nie widać, nie musisz stawiać — „Pomiń”. Z klawiatury: strzałki przesuwają o 1 piksel, Delete usuwa, Ctrl+Z cofa. Kółko myszy albo dwa palce — powiększenie.</p>
       </section>
 
       <section class="bf-sec" id="s-met" hidden>
@@ -105,7 +105,7 @@
           <li><b>Rower</b> na trenażerze albo oparty tak, żeby stał pionowo i poziomo. Kilka minut pokręć, zanim zrobisz zdjęcie — usiądziesz tak jak w trasie.</li>
           <li><b>Z boku:</b> aparat prostopadle do roweru, na wysokości siodła–suportu, z co najmniej 3–4 m (lepiej przybliżyć zoomem, niż podejść). W kadrze cały rower i Ty.</li>
           <li><b>Komplet ujęć z boku:</b> noga od strony aparatu <i>na dole</i> (korba w przedłużeniu rury podsiodłowej) — wysokość siodła; korba <i>poziomo z przodu</i> — kolano nad pedałem; noga <i>u góry</i> — kąt biodra i zgięcie kolana. Wrzuć wszystkie naraz: strona sama rozpozna, które jest które. Wystarczy też jedno — resztę oszacuje.</li>
-          <li><b>Nie ruszaj aparatu</b> między ujęciami (statyw) — punkty roweru zaznaczysz raz, a strona przeniesie je na pozostałe zdjęcia; dojdzie tylko oś pedału.</li>
+          <li><b>Nie ruszaj aparatu</b> między ujęciami (statyw) — punkty roweru zaznaczysz raz, a strona przeniesie je na pozostałe zdjęcia; dojdzie tylko środek pedału.</li>
           <li><b>Ręce</b> tam, gdzie trzymasz je najczęściej, łokcie lekko ugięte, wzrok przed siebie. Jeśli to dolny chwyt, wybierz go w polu „Chwyt”.</li>
           <li><b>Z przodu:</b> aparat na wprost, na wysokości kierownicy, trzymany poziomo; korby poziomo.</li>
           <li><b>Strój</b> obcisły, tło spokojne. Najlepsza jest klatka z filmu nagranego podczas pedałowania — wtedy wybierz „Z jazdy”.</li>
@@ -130,7 +130,7 @@
     </div>
   </aside>
 </div>
-<script src="js/geom.js?v=2026-12-20c"></script>
-<script src="js/app.js?v=2026-12-20c"></script>
+<script src="js/geom.js?v=2026-12-20d"></script>
+<script src="js/app.js?v=2026-12-20d"></script>
 </body>
 </html>

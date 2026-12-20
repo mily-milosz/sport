@@ -70,14 +70,14 @@
     { id: 'ankle', g: 'body', name: 'Kostka', hint: 'kostka boczna' },
     { id: 'heel', g: 'body', name: 'Pięta', hint: 'tył buta przy podeszwie' },
     { id: 'toe', g: 'body', name: 'Palce', hint: 'czubek buta' },
-    { id: 'bb', g: 'bike', name: 'Suport', hint: 'środek osi korb' },
-    { id: 'pedal', g: 'bike', name: 'Oś pedału', hint: 'środek osi pedału od strony aparatu' },
+    { id: 'bb', g: 'bike', name: 'Suport', hint: 'środek dużej zębatki z przodu, wokół którego kręcą się korby' },
+    { id: 'pedal', g: 'bike', name: 'Środek pedału', hint: 'tam, gdzie pedał jest wkręcony w korbę: koniec ramienia korby, pod przodem buta (noga bliżej aparatu)' },
     { id: 'saddleBack', g: 'bike', name: 'Tył siodła', hint: 'tylna krawędź siodła, na górze' },
     { id: 'saddleNose', g: 'bike', name: 'Nos siodła', hint: 'czubek siodła, na górze' },
-    { id: 'stemBase', g: 'bike', name: 'Mostek przy sterach', hint: 'środek mostka nad rurą sterową (śruba kapsla)' },
-    { id: 'bar', g: 'bike', name: 'Mostek przy kierownicy', hint: 'środek kierownicy w obejmie mostka' },
-    { id: 'rearAxle', g: 'bike', name: 'Oś tylnego koła', hint: 'środek piasty' },
-    { id: 'frontAxle', g: 'bike', name: 'Oś przedniego koła', hint: 'środek piasty' },
+    { id: 'stemBase', g: 'bike', name: 'Mostek przy sterach', hint: 'tylny koniec mostka: środek nad rurą sterową (kapsel ze śrubą)' },
+    { id: 'bar', g: 'bike', name: 'Mostek przy kierownicy', hint: 'przedni koniec mostka: środek rury kierownicy w obejmie' },
+    { id: 'rearAxle', g: 'bike', name: 'Oś tylnego koła', hint: 'sam środek tylnego koła (piasta)' },
+    { id: 'frontAxle', g: 'bike', name: 'Oś przedniego koła', hint: 'sam środek przedniego koła (piasta)' },
     { id: 'tire', g: 'bike', name: 'Krawędź opony', hint: 'dowolny punkt na zewnętrznej krawędzi przedniej opony — z tego biorę skalę' }
   ];
   const FRONT_PTS = [
@@ -323,11 +323,11 @@
       // ── zalecenia: jakość pomiaru ──
       const main = (kb.M || to.M || sides[0].m);
       if (crankOff > 0.06) recs.push({ id: 'scale', level: 'warn', group: 'Pomiar', title: 'Sprawdź skalę zdjęcia',
-        text: `Korba na zdjęciu wychodzi ${N(cs.val)} mm, a wpisana ma ${N(cfg.crank, 1)} mm. Popraw punkty: suport, oś pedału, oś przedniego koła i krawędź opony — albo rozmiar koła i szerokość opony. Do tego czasu milimetry są niepewne.` });
+        text: `Korba na zdjęciu wychodzi ${N(cs.val)} mm, a wpisana ma ${N(cfg.crank, 1)} mm. Popraw punkty: suport, środek pedału, oś przedniego koła i krawędź opony — albo rozmiar koła i szerokość opony. Do tego czasu milimetry są niepewne.` });
       if (!main.level) recs.push({ id: 'level', level: 'info', group: 'Pomiar', title: 'Zaznacz osie kół',
         text: 'Bez osi obu kół za poziom biorę krawędź zdjęcia — kąt tułowia i pochylenie siodła mogą być przekłamane o przechył aparatu.' });
       if (!main.mm) recs.push({ id: 'noscale', level: 'info', group: 'Pomiar', title: 'Brak skali',
-        text: 'Zaznacz oś przedniego koła i krawędź opony (albo suport i oś pedału) — wtedy podam zmiany w milimetrach, a nie tylko kierunek.' });
+        text: 'Zaznacz oś przedniego koła i krawędź opony (albo suport i środek pedału) — wtedy podam zmiany w milimetrach, a nie tylko kierunek.' });
 
       // ── siodło: wysokość ──
       const badEst = !!kb.est && (kb.val < 8 || kb.val > 60);
@@ -335,7 +335,7 @@
       if (badEst) {
         // oszacowanie wyszło poza to, co noga potrafi — to znak źle postawionych punktów, a nie siodła
         recs.push({ id: 'saddleH', level: 'info', group: 'Siodło', title: 'Wysokości siodła nie da się oszacować z tego zdjęcia',
-          text: `Przeliczenie na dolne położenie korby dało zgięcie kolana ${N(kb.val)}° — to nierealne. Sprawdź punkty: biodro, kolano, kostka, suport i oś pedału, albo zrób zdjęcie z pedałem na dole.` });
+          text: `Przeliczenie na dolne położenie korby dało zgięcie kolana ${N(kb.val)}° — to nierealne. Sprawdź punkty: biodro, kolano, kostka, suport i środek pedału, albo zrób zdjęcie z pedałem na dole.` });
       } else if (kb.val != null && mKb.status !== 'ok') {
         const low = kb.val > kneeR[1], goal = into(kb.val, kneeR), mmS = saddleShift(kb.M, kb.val, goal);
         const huge = mmS != null ? Math.abs(mmS) > 40 : Math.abs(goal - kb.val) > 16;
@@ -406,7 +406,7 @@
           title = `Przesuń ${what}: ${mv(c.dx, c.dy)}`;
           text += st.aero ? 'Ustaw to wspornikami podłokietników i długością nakładki. ' : 'Zaznacz oba końce mostka, a przeliczę to na długość mostka i podkładki. ';
         }
-        text += 'Liczone przy biodrze w obecnym miejscu — po zmianie siodła zrób zdjęcie jeszcze raz.';
+        text += `Żółty cel na zdjęciu pokazuje, dokąd trafią ${st.aero ? 'łokcie' : 'dłonie'} — to wynik obliczeń, nie punkt do przesuwania. Liczone przy biodrze w obecnym miejscu — po zmianie siodła zrób zdjęcie jeszcze raz.`;
         if (title) recs.push({ id: 'cockpit', level: lvl, group: 'Kierownica', title, text, move: c, src: to.src });
       }
       if (el.val != null && el.val > 172 && !st.aero) recs.push({ id: 'elbowLock', level: 'warn', group: 'Kierownica', title: 'Łokcie są zablokowane',
@@ -453,7 +453,7 @@
     const todo = [];
     if (!sides.length) todo.push('Dodaj zdjęcie z boku — z niego liczę siodło i kierownicę.');
     else {
-      if (!sides.some(s => s.m.phase === 'bottom') ) todo.push(sides.some(s => s.m.est.kneeBottom != null) ? 'Zdjęcie z pedałem na dole potwierdzi kąt kolana — teraz jest oszacowany.' : 'Zaznacz suport i oś pedału albo dodaj zdjęcie z pedałem na dole — wtedy policzę wysokość siodła.');
+      if (!sides.some(s => s.m.phase === 'bottom') ) todo.push(sides.some(s => s.m.est.kneeBottom != null) ? 'Zdjęcie z pedałem na dole potwierdzi kąt kolana — teraz jest oszacowany.' : 'Zaznacz suport i środek pedału albo dodaj zdjęcie z pedałem na dole — wtedy policzę wysokość siodła.');
       if (st.kops && !sides.some(s => s.m.phase === 'front') && !sides.some(s => s.m.est.kops != null)) todo.push('Zdjęcie z korbą poziomo z przodu pokaże położenie kolana nad pedałem.');
     }
     if (!fronts.length) todo.push('Zdjęcie z przodu pokaże tor kolan, miednicę i szerokość kierownicy.');
