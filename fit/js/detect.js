@@ -184,5 +184,72 @@
     return { x: (c.x + 0.5) * k, y: (c.y + 0.5) * k, r: c.r * k, score: best.score, n: Gs.length };
   }
 
-  return { wheels, chainring, gray, edges, fitCircle };
+  // Mostek. Propozycja z sylwetki (pod dłońmi, typowa długość) chybia o 1–3 cm, najczęściej za nisko. Szukam górnej krawędzi
+  // mostka: w poprzek linii z propozycji (od 50 mm pod nią do 60 mm nad nią) najmocniejszy skok jasności — nad mostkiem jest tło
+  // albo przedramię, pod nim ciemny (rzadziej jasny) mostek. Przez te krawędzie prowadzę prostą odporną na odstające punkty
+  // (mediana nachyleń), z tyłu szukam końca mostka (tam krawędź znika), a z dolnej krawędzi w środkowej części — grubości.
+  // Oś mostka leży w połowie grubości pod górną krawędzią, oś sterów ok. 19 mm przed tylnym końcem (promień rury sterowej
+  // i ścianka obejmy). Przednia obejma zostaje tam, gdzie była w propozycji — przed nią ciągnie się kierownica, więc końca nie widać.
+  // img: wycinek ImageData; hint: { a: mostek przy sterach, b: przy kierownicy (piksele wycinka), pxmm: pikseli na mm }.
+  // Zwraca { a, b, score, H (grubość, mm), back (czy znaleziono tył), rot (°) } albo null, gdy krawędzi nie widać.
+  function stem(img, hint) {
+    if (!(hint && hint.a && hint.b && hint.pxmm > 0)) return null;
+    const G = gray(img, Math.max(img.width, img.height) / Math.max(1, 2 * hint.pxmm)), k = G.k, g = blur(G.g, G.w, G.h), w = G.w, h = G.h;
+    const mm = v => v * hint.pxmm / k; // mm → piksele siatki
+    const at = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y); if (xi < 0 || yi < 0 || xi >= w - 1 || yi >= h - 1) return NaN;
+      const fx = x - xi, fy = y - yi, i = yi * w + xi; return g[i] * (1 - fx) * (1 - fy) + g[i + 1] * fx * (1 - fy) + g[i + w] * (1 - fx) * fy + g[i + w + 1] * fx * fy; };
+    const a = { x: hint.a.x / k, y: hint.a.y / k }, b = { x: hint.b.x / k, y: hint.b.y / k };
+    const L = Math.hypot(b.x - a.x, b.y - a.y); if (L < mm(40)) return null;
+    const u = { x: (b.x - a.x) / L, y: (b.y - a.y) / L }; let n = { x: u.y, y: -u.x }; if (n.y > 0) n = { x: -n.x, y: -n.y }; // n — „w górę”
+    const med = arr => { const v = arr.filter(x => x === x).sort((p, r) => p - r); return v.length ? v[v.length >> 1] : NaN; };
+    const Q0 = -50, Q1 = 60, mean = (v, i0, i1) => { let s = 0, c = 0; for (let i = i0; i <= i1; i++) if (v[i] === v[i]) { s += v[i]; c++; } return c > 2 ? s / c : NaN; };
+    // profil w poprzek w punkcie t (mm wzdłuż mostka od a): d[q] = jasność nad q − jasność pod q
+    const prof = t => {
+      const v = []; for (let q = Q0; q <= Q1; q++) v.push(at(a.x + u.x * mm(t) + n.x * mm(q), a.y + u.y * mm(t) + n.y * mm(q)));
+      const d = []; for (let q = Q0; q <= Q1; q++) { const i = q - Q0; d.push(i < 8 || i > v.length - 9 ? NaN : mean(v, i + 2, i + 7) - mean(v, i - 7, i - 2)); }
+      return d;
+    };
+    const Lmm = L * k / hint.pxmm, ts = [];
+    for (let t = -80; t <= 0.9 * Lmm; t += 3) ts.push(t);
+    const D = ts.map(prof), peak = (d, sg) => { let bq = null, bv = 0; d.forEach((x, i) => { if (sg * x > bv) { bv = sg * x; bq = i + Q0; } }); return { q: bq, v: bv }; };
+    const mid = ts.map((t, i) => i).filter(i => ts[i] >= 0.15 * Lmm);
+    // Ciemny mostek (jaśniej nad krawędzią) czy jasny? Po samej sile krawędzi nie da się tego rozstrzygnąć: pasek na tle ma dwie
+    // równie mocne krawędzie, a dopasowanie „złej” barwy łapie dolną krawędź. Rozstrzyga grubość: pod prawdziwą górną krawędzią,
+    // 25–50 mm niżej, w środkowej części jest krawędź przeciwna (dół mostka); pod dolną — już nie. Przy remisie — ciemny.
+    const fits = [fitEdge(1), fitEdge(-1)].filter(Boolean);
+    fits.sort((p, r) => (r.thick >= 3) - (p.thick >= 3) || (p.light - r.light));
+    return fits[0] || null;
+    function fitEdge(sgn) {
+    const top = D.map(d => peak(d, sgn)), pts = mid.filter(i => top[i].q != null && top[i].v >= 30).map(i => ({ t: ts[i], q: top[i].q, v: top[i].v }));
+    if (pts.length < 6 || pts.length < 0.6 * mid.length) return null;
+    // prosta przez krawędzie: mediana nachyleń par, potem dopasowanie do punktów bliskich tej prostej
+    const sl = []; for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) if (pts[j].t - pts[i].t > 8) sl.push((pts[j].q - pts[i].q) / (pts[j].t - pts[i].t));
+    let s0 = med(sl); if (!(Math.abs(s0) <= Math.tan(12 * Math.PI / 180))) return null;
+    let c0 = med(pts.map(p => p.q - s0 * p.t));
+    let inl = pts.filter(p => Math.abs(p.q - (c0 + s0 * p.t)) <= 3);
+    if (inl.length < 6 || inl.length < 0.6 * mid.length) return null;
+    { const n2 = inl.length, mt = inl.reduce((s, p) => s + p.t, 0) / n2, mq = inl.reduce((s, p) => s + p.q, 0) / n2;
+      let sxy = 0, sxx = 0; for (const p of inl) { sxy += (p.t - mt) * (p.q - mq); sxx += (p.t - mt) * (p.t - mt); }
+      if (sxx > 0) { s0 = sxy / sxx; c0 = mq - s0 * mt; } }
+    const line = t => c0 + s0 * t, score = med(inl.map(p => p.v));
+    // tył: idąc od środkowej części do tyłu, koniec tam, gdzie krawędź znika (dwa punkty z rzędu)
+    let back = null;
+    const on = i => { const dq = top[i].q != null ? top[i].q - line(ts[i]) : NaN; return top[i].v >= 0.5 * score && dq >= -4 && dq <= 10; }; // obejma sterów bywa wyższa niż mostek, a na niej kapsel
+    const i0 = ts.findIndex(t => t >= 0.15 * Lmm);
+    for (let i = i0; i >= 1; i--) if (!on(i - 1) && !(i >= 2 && on(i - 2))) { back = on(i) ? ts[i] : null; break; }
+    // grubość: przeciwny skok poniżej górnej krawędzi (25–50 mm niżej) tam, gdzie pod mostkiem jest tło
+    const th = [];
+    for (const p of inl) {
+      const d = D[ts.indexOf(p.t)]; let bq = null, bv = 0;
+      for (let q = p.q - 50; q <= p.q - 25; q++) { const x = d[q - Q0]; if (x === x && -sgn * x > bv) { bv = -sgn * x; bq = q; } }
+      if (bq != null && bv >= 0.4 * p.v) th.push(p.q - bq);
+    }
+    const H = th.length >= 3 ? Math.min(45, Math.max(26, med(th))) : 36;
+    const ta = back != null && back > -75 ? back + 19 : 0, tb = Lmm;
+    const pt = t => { const q = line(t) - H / 2; return { x: (a.x + u.x * mm(t) + n.x * mm(q)) * k, y: (a.y + u.y * mm(t) + n.y * mm(q)) * k }; };
+    return { a: pt(ta), b: pt(tb), score, H, back: back != null && back > -75, rot: Math.atan(s0) * 180 / Math.PI, light: sgn < 0, thick: th.length };
+    }
+  }
+
+  return { wheels, chainring, stem, gray, edges, fitCircle };
 });

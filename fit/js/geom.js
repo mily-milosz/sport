@@ -89,7 +89,7 @@
     { id: 'pedal', g: 'bike', name: 'Środek pedału', hint: 'tam, gdzie pedał jest wkręcony w korbę: koniec ramienia korby, pod przodem buta (noga bliżej aparatu)' },
     { id: 'saddleBack', g: 'bike', name: 'Tył siodła', hint: 'tylna krawędź siodła, na górze' },
     { id: 'saddleNose', g: 'bike', name: 'Nos siodła', hint: 'czubek siodła, na górze' },
-    { id: 'stemBase', g: 'bike', name: 'Mostek przy sterach', hint: 'tylny koniec mostka: środek nad rurą sterową (kapsel ze śrubą)' },
+    { id: 'stemBase', g: 'bike', name: 'Mostek przy sterach', hint: 'tylny koniec mostka: oś rury sterowej (pod kapslem ze śrubą), w połowie wysokości mostka' },
     { id: 'bar', g: 'bike', name: 'Mostek przy kierownicy', hint: 'przedni koniec mostka: środek rury kierownicy w obejmie' },
     { id: 'rearAxle', g: 'bike', name: 'Oś tylnego koła', hint: 'sam środek tylnego koła (piasta)' },
     { id: 'frontAxle', g: 'bike', name: 'Oś przedniego koła', hint: 'sam środek przedniego koła (piasta)' },
@@ -211,6 +211,7 @@
       const off = sub(Q.ankle, ped), t0 = footTilt(v.crankDeg);
       const at = deg => { const p = mul({ x: Math.sin(deg / DEG), y: Math.cos(deg / DEG) }, c); return Object.assign(leg(Q.hip, add(p, rot(off, t0 - footTilt(deg))), M.L1, M.L2), { pedal: p }); };
       const away = deg => { const d = Math.abs(wrap(v.crankDeg - deg)); return Math.min(d, 360 - d); };
+      M.legAt = at; // do sprawdzenia, czy zdjęcia w różnych położeniach korby pasują do siebie
       // dół to godzina 6: korba pionowo w dół (180°), a nie miejsce największego wyprostu — tam mierzy się kolano przy fittingu
       // i tam rysuję nogę; różnica między nimi to zwykle poniżej 1°
       const far = at(180);
@@ -296,6 +297,7 @@
       const o = HANDS[st.bar ? (HANDS[cfg.grip] ? cfg.grip : 'hoods') : 'flat'], bar = add(P.wrist, add(mul(f, px(o[0])), mul(up, px(o[1]))));
       put('bar', bar, true);
       put('stemBase', sub(bar, add(mul(f, px(g.stem * 0.99)), mul(up, px(g.stem * 0.14)))), true);
+      out.stemBase.pxmm = px(1); // skala dla wykrywania mostka na zdjęciu (detect.js)
     }
     return out;
   }
@@ -626,12 +628,21 @@
       // gdy wychodzi wyraźnie mniej albo więcej, któreś zdjęcie nie pokazuje skrajnego położenia albo punkty stoją źle (rozmyta klatka z filmu
       // potrafi przekłamać kolano przy prostej nodze o 10°). Wtedy z kąta kolana nie wolno zalecać zmiany siodła.
       // Na filmie nie sprawdzam — tam kąty są średnią z wielu obrotów.
+      // Ile noga powinna się wydłużyć, liczę dla faktycznych położeń korby na obu zdjęciach (z suportu i pedału), z biodrem za
+      // suportem i stopą obracającą się jak u typowego kolarza — każde zdjęcie przewiduje drugie, biorę średnią. Zdjęcie zrobione
+      // przy 1:00 zamiast 12:00 nie jest więc błędem. Próg −15%…+20%: różna praca kostki zmienia wynik o kilka procent (na filmie 5
+      // od −4 do +3%), a punkty modelu pozy o kolejne kilka. Łapie dopiero naprawdę niepasującą parę (np. 6 cm różnicy siodła).
       if (kb.val != null && kt.val != null && !kb.est && !kt.est && kb.M && kt.M && kb.M !== kt.M && !kb.M.avg && !kt.M.avg && kb.M.mm && kt.M.mm && cfg.crank) {
         const ext = M => { const Q = M.Q; if (!(Q.hip && Q.knee && Q.ankle) || M.v.kneeFlex == null) return null; const t = dist(Q.hip, Q.knee), s = dist(Q.knee, Q.ankle); return Math.sqrt(t * t + s * s + 2 * t * s * Math.cos(M.v.kneeFlex / DEG)) * M.mm; };
-        const eb = ext(kb.M), et = ext(kt.M), q = eb != null && et != null ? (eb - et) / (2 * cfg.crank) : null;
+        const eb = ext(kb.M), et = ext(kt.M);
+        const ch = [];
+        if (eb != null && kb.M.legAt && kt.M.v.crankDeg != null) ch.push(eb - kb.M.legAt(kt.M.v.crankDeg).reach * kb.M.mm);
+        if (et != null && kt.M.legAt && kb.M.v.crankDeg != null) ch.push(kt.M.legAt(kb.M.v.crankDeg).reach * kt.M.mm - et);
+        const E = ch.length ? ch.reduce((x, y) => x + y, 0) / ch.length : 2 * cfg.crank * 0.977;
+        const q = eb != null && et != null && E > 0.5 * cfg.crank ? (eb - et) / E : null;
         if (q != null && (q < 0.85 || q > 1.2)) {
           recs.push({ id: 'legfit', level: 'warn', group: 'Pomiar', ratio: q, title: 'Zdjęcia z pedałem na dole i u góry nie pasują do siebie',
-            text: `Między tymi zdjęciami noga wydłuża się o ok. ${N(eb - et)} mm, a przy korbie ${N(cfg.crank, 1)} mm powinna o ok. ${N(2 * cfg.crank)} mm. Kolano na dole (${N(kb.M.v.kneeFlex)}°) i u góry (${N(kt.M.v.kneeFlex)}°) nie mogą więc być oba prawdziwe: ` +
+            text: `Między tymi zdjęciami noga wydłuża się o ok. ${N(eb - et)} mm, a przy korbie ${N(cfg.crank, 1)} mm i tych położeniach korby powinna o ok. ${N(E)} mm. Kolano na dole (${N(kb.M.v.kneeFlex)}°) i u góry (${N(kt.M.v.kneeFlex)}°) nie mogą więc być oba prawdziwe: ` +
               'któreś zdjęcie nie pokazuje skrajnego położenia pedału albo punkty biodra, kolana lub kostki stoją nie tam, gdzie trzeba — częste na rozmytej klatce z filmu. ' +
               'Popraw punkty albo zrób ostre zdjęcia. Do pomiaru z jazdy lepszy jest cały film: tam kąty są średnią z wielu obrotów.' });
           const rs = recs.find(r => r.id === 'saddleH');
