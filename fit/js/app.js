@@ -250,7 +250,7 @@
       }
       tsLast += 1000; // przerwa w znacznikach: następny film to dla modelu nowe ujęcie
       step = 'obroty i pozycje';
-      const res = FM.analyze(frames, { w: wc.width, h: wc.height, grip: cfg.grip });
+      const res = FM.analyze(frames, { w: wc.width, h: wc.height, grip: cfg.grip, clip: cfg.style === 'clip' || cfg.style === 'tt' });
       if (!res.segs.length) return fail(res.found < 0.2 * frames.length ? 'Na filmie nie znalazłam sylwetki — w kadrze musi być cała postać z boku, w dobrym świetle.'
         : `Nie znalazłam pedałowania${res.cycles ? ` (tylko ${res.cycles} obrotów)` : ''} — potrzebuję co najmniej 3 obrotów w jednej pozycji, z całą sylwetką w kadrze, z boku.`);
       // klatki reprezentatywne w pełnej rozdzielczości

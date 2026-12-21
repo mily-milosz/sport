@@ -8,9 +8,11 @@ const near = (a, b, tol, msg) => assert(Math.abs(a - b) <= tol, `${msg || ''}: $
 const PLAN = [['none', 2], ['walk', 5], ['still', 2], ['hoods', 25, 80], ['move', 2, 80], ['tops', 20, 75], ['move', 2, 75], ['drops', 20, 85], ['move', 3, 85], ['clip', 25, 90], ['still', 2], ['walk', 3]];
 
 t('film z czterema pozycjami: dojście do roweru pominięte, pozycje rozpoznane, liczby zgodne z prawdą', () => {
-  const film = synth.film(PLAN, { fps: 15, noise: 2, swap: 0.03, seed: 7 }), r = M.analyze(film.frames, { w: film.w, h: film.h });
+  const film = synth.film(PLAN, { fps: 15, noise: 2, swap: 0.03, seed: 7 }), r = M.analyze(film.frames, { w: film.w, h: film.h, clip: true });
   assert.strictEqual(r.facing, 1);
   assert.deepStrictEqual(r.segs.map(s => s.kind), ['hoods', 'tops', 'drops', 'clip']);
+  // bez lemondki w ustawieniach ta sama sylwetka to „aero na klamkach” — z obrazu nie da się ich odróżnić
+  assert.deepStrictEqual(M.analyze(film.frames, { w: film.w, h: film.h }).segs.map(s => s.kind), ['hoods', 'tops', 'drops', 'aero']);
   assert(r.t0 > 7 && r.t1 < film.dur - 4.5, // chodzenie (do 7. sekundy) i zsiadanie pominięte
     `pedałowanie od ${r.t0} do ${r.t1}`);
   const truth = synth.truth();
@@ -27,7 +29,7 @@ t('film z czterema pozycjami: dojście do roweru pominięte, pozycje rozpoznane,
 });
 
 t('klatki reprezentatywne przechodzą przez silnik: średnie z obrotów zamiast jednej klatki, każda pozycja ze swoim chwytem', () => {
-  const film = synth.film(PLAN, { fps: 15, noise: 2, seed: 3 }), r = M.analyze(film.frames, { w: film.w, h: film.h }), bike = synth.bike();
+  const film = synth.film(PLAN, { fps: 15, noise: 2, seed: 3 }), r = M.analyze(film.frames, { w: film.w, h: film.h, clip: true }), bike = synth.bike();
   r.segs.forEach(s => {
     const photos = ['bottom', 'top', 'front'].map(k => { const f = s.rep[k], body = M.bodyPts(film.frames[f.i].lm, film.w, film.h, r.facing); return { kind: 'side', pts: Object.assign({}, bike, body, { pedal: F.pedalAt(body, bike.bb, F.dist(bike.bb, bike.pedal)) }), phase: f.phase, adj: f.adj, avg: f.avg }; });
     const cfg = s.kind === 'clip' ? { style: 'clip', dynamic: true } : { style: 'race', grip: s.kind, dynamic: true };
@@ -55,7 +57,7 @@ t('rower w lewo, rzadkie klatki, jedna pozycja, film bez pedałowania', () => {
   const short = synth.film([['hoods', 20, 80], ['move', 1, 80], ['drops', 1.4, 80], ['move', 1, 80], ['hoods', 15, 80]], { seed: 9 }), s = M.analyze(short.frames, { w: short.w, h: short.h });
   assert.deepStrictEqual(s.segs.map(x => x.kind), ['hoods']); assert.strictEqual(s.segs[0].spans.length, 2, 'ta sama pozycja w dwóch odcinkach');
   // pozycje trzymane po ok. 5 s (4–6 obrotów) są rozpoznawane wszystkie — tak wygląda film nagrany „na szybko”
-  const quick = synth.film([['hoods', 6, 72], ['move', 1, 72], ['tops', 5, 72], ['move', 1, 72], ['drops', 5, 72], ['move', 1.2, 72], ['clip', 5, 72]], { fps: 20, seed: 4 }), q = M.analyze(quick.frames, { w: quick.w, h: quick.h });
+  const quick = synth.film([['hoods', 6, 72], ['move', 1, 72], ['tops', 5, 72], ['move', 1, 72], ['drops', 5, 72], ['move', 1.2, 72], ['clip', 5, 72]], { fps: 20, seed: 4 }), q = M.analyze(quick.frames, { w: quick.w, h: quick.h, clip: true });
   assert.deepStrictEqual(q.segs.map(x => x.kind), ['hoods', 'tops', 'drops', 'clip']); assert(q.segs.every(x => x.n >= 3 && x.n <= 8), JSON.stringify(q.segs.map(x => x.n)));
   for (const x of q.segs) near(x.stat.kneeBottom.mean, synth.truth().kneeMin, 4, 'kolano z kilku obrotów: ' + x.kind);
 });
