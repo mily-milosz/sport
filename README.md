@@ -244,6 +244,10 @@ resztę — ten sam silnik `fit/js/geom.js` i `motion.js` uruchomiony w Node.
   okrąg korby i okrąg kostki (kostka krąży z pedałem; na klatce — przecięcie tego okręgu z okręgiem goleni wokół kolana,
   `--ankle` wskazuje ją ręcznie), strzałki przy siodle i kierownicy, a pod zdjęciem pomiary z górnego położenia korby,
   kolano nad pedałem i praca kostki.
+- `scripts/editor.py <film> <katalog> [--pos N] [--frame dol|gora|przod]` — edytor punktów: strona z klatką filmu, na
+  której użytkownik przeciąga albo stawia punkty (bark, łokieć, nadgarstek, biodro, kolano, kostka, pięta, palce, oś
+  pedału, suport), z lupą i kątami liczonymi na żywo; „Kopiuj punkty" daje tekst JSON, który `picture.py --points`
+  przyjmuje zamiast punktów modelu.
 - `scripts/simulate.py <katalog>` — symulacja ustawienia: model 2D z długościami uda, goleni, ramienia i przedramienia
   z filmu (`body` w `result.json`), okręgiem kostki i korbą przelicza ok. 5000 ustawień siodła (wysokość, przód–tył) i
   kierownicy (dalej–bliżej, wyżej–niżej) i szuka najmniejszego ruchu, który zeruje ważoną karę (waga × stopnie ponad

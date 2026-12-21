@@ -243,10 +243,12 @@ def main():
     L.append("")
     L.append("Wariant B — łokcie ugięte jak teraz, tułów dopasowuje się do kierownicy:")
     varB = {}
-    for bf, bu in ((10, 0), (20, 0), (20, -10), (30, -20), (0, 20)):
-        dt, dsh = variant_b(bf, bu); varB[f"{bf},{bu}"] = {"torso": round(dt, 1), "shoulder": round(dsh, 1)}
+    for bf, bu in ((10, 0), (20, 0), (20, -10), (30, -20), (0, 10), (0, 20), (0, 30)):
+        dt, dsh = variant_b(bf, bu); varB[f"{bf},{bu}"] = {"torso": round(dt, 1), "shoulder": round(dsh, 1), "hipTop": round(dt, 1)}
         if "torso" in now and "shoulder" in now:
-            L.append(f"  {move(0, 0, bf, bu):36s} tułów {now['torso'] + dt:.0f}°, bark {now['shoulder'] + dsh:.0f}°")
+            # udo u góry obrotu się nie zmienia, więc biodro u góry otwiera się o tyle, o ile podnosi się tułów
+            L.append(f"  {move(0, 0, bf, bu):36s} tułów {now['torso'] + dt:.0f}°, bark {now['shoulder'] + dsh:.0f}°"
+                     + (f", biodro u góry {now['hipTop'] + dt:.0f}°" if "hipTop" in now else ""))
     print("\n".join(L))
     out = {"position": p["name"], "now": now, "weights": {k: wt(k) for k in keys}, "edge": edge, "sensitivity": sens, "best": {"move": dict(zip(("saddleUp", "saddleBack", "barFwd", "barUp"), best[2:6])), "angles": best[6], "allInRange": best[0] == 0, "penaltyNow": round(p_now, 2), "penalty": best[0],
                     "outOfRange": [k for k in keys if bad(k, best[6][k])]},
