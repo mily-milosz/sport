@@ -388,6 +388,16 @@ t('wagi kątów: martwa strefa 2° i kolejność priorytetów od największej ka
   assert(met(r, 'kneeBottom').w === 3 && met(r, 'shoulder').w === 0.5);
   assert(r.focus.length && r.focus[0].id === 'kneeBottom', 'za niskie siodło idzie pierwsze: ' + r.focus.map(f => f.id));
   for (let i = 1; i < r.focus.length; i++) assert(r.focus[i - 1].penalty >= r.focus[i].penalty);
+  assert.strictEqual(met(r, 'kneeBottom').zone, 'out');
+  const ok = side({ saddleH: 690 }, { style: 'endurance' }); assert(['ok', 'edge'].includes(met(ok, 'kneeBottom').zone));
+});
+
+t('suport z osi pedału na kilku zdjęciach: okrąg przez punkty, mediana z trójek', () => {
+  const c = { x: 400, y: 300 }, r = 50, at = d => ({ x: c.x + r * Math.cos(d * Math.PI / 180), y: c.y + r * Math.sin(d * Math.PI / 180) });
+  const q = F.pedalCircle([at(90), at(-5), at(180), at(268)]);
+  near(q.x, 400, 1e-6, 'x'); near(q.y, 300, 1e-6, 'y'); near(q.r, 50, 1e-6, 'r');
+  const n = F.pedalCircle([at(90), { x: at(0).x + 2, y: at(0).y - 1 }, at(180), at(270)]); near(n.x, 400, 2, 'z szumem x'); near(n.y, 300, 2, 'z szumem y');
+  assert.strictEqual(F.pedalCircle([at(0), at(90)]), null, 'dwa punkty to za mało');
 });
 
 console.log(`\n${n} testów OK`);

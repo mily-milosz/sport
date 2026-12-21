@@ -204,6 +204,23 @@
     }
     return todo.length;
   }
+  // Suport z osi pedału: gdy na co najmniej trzech zdjęciach z boku z tego samego miejsca (te same wymiary) oś pedału jest
+  // ustawiona ręcznie (przesunięta albo zatwierdzona), suport to środek okręgu przez te osie — pewniejszy niż środek tarczy.
+  // Zastępuje tylko suport, który jest propozycją; ustawionego ręcznie nie ruszam. Zwraca liczbę zdjęć ze zmienionym suportem.
+  function pedBB() {
+    const G = {}; let n = 0;
+    for (const o of S.photos) if (o.kind === 'side' && !o.demo && !o.busy) (G[o.w + 'x' + o.h] = G[o.w + 'x' + o.h] || []).push(o);
+    for (const g of Object.values(G)) {
+      const c = F.pedalCircle(g.filter(o => o.pts.pedal && !o.pts.pedal.auto).map(o => o.pts.pedal));
+      if (!c) continue;
+      for (const o of g) {
+        const b = o.pts.bb; if (b && !b.auto) continue;
+        if (b && b.ped && Math.hypot(b.x - c.x, b.y - c.y) < 0.5) continue;
+        o.pts.bb = { x: c.x, y: c.y, auto: true, ped: true, rr: c.r }; delete o.skip.bb; n++;
+      }
+    }
+    return n;
+  }
   // propozycje, których nikt jeszcze nie ruszył, idą za poprawkami: innymi punktami, położeniem korby, ustawieniami
   function reguess(ph) {
     if (ph.kind !== 'side' || !BIKE_ALL.some(id => ph.pts[id] && ph.pts[id].guess)) return;
@@ -468,6 +485,11 @@
       $('recs').innerHTML = R.recs.map(r => `<li class="${r.level}"><small>${esc(r.group)}</small><strong>${esc(r.title)}</strong><p>${esc(r.text)}</p>${r.actions ? `<div class="bf-acts">${r.actions.map(a => `<button type="button" class="bf-btn" data-set="${esc(JSON.stringify(a.set))}">${esc(a.label)}</button>`).join('')}</div>` : ''}</li>`).join('') ||
         (R.allOk ? `<li class="ok"><strong>Pozycja mieści się w zakresach dla ${esc(R.style.short)}</strong><p>Nie ma czego poprawiać na podstawie tych zdjęć. Jeśli coś mimo to boli albo drętwieje, zmierz jeszcze raz na zdjęciu z jazdy.</p></li>` : '');
       $('todo').innerHTML = R.todo.map(t => `<li>${esc(t)}</li>`).join('');
+      const fo = (R.focus || []).filter(f => !f.soft), edge = R.metrics.filter(m => m.zone === 'edge' && !m.est);
+      const fmtO = f => `${String(Math.round(f.over * 10) / 10).replace('.', ',')}${f.id === 'kops' ? ' mm' : '°'}`;
+      $('focus').innerHTML = fo.length ? `<b>Priorytety</b> <small>(waga × przekroczenie ponad martwą strefę)</small><ol>${fo.map(f => `<li><span>${esc(f.label)}</span> <em>${fmtO(f)} ponad · ×${String(f.w).replace('.', ',')}</em></li>`).join('')}</ol>`
+        : edge.length ? `<b>Priorytety</b> <small>— nic poza martwą strefą; tuż za granicą (do 2°): ${edge.map(m => esc(m.label.toLowerCase())).join(', ')}</small>` : '';
+      $('focus').hidden = !$('focus').innerHTML;
       // pomiary
       const by = {}; R.metrics.forEach(m => { by[m.id] = m; });
       let html = '', shown = 0, okN = 0;
@@ -476,13 +498,13 @@
         if (!rows.length) continue;
         html += `<tr><th colspan="2">${name}</th></tr>`;
         for (const m of rows) {
-          shown++; if (m.status === 'ok') okN++;
+          shown++; if (stOf(m) === 'ok') okN++;
           let bar = '';
           if (m.range && m.range[0] != null && m.range[1] != null) {
             const w = m.range[1] - m.range[0], lo = m.range[0] - w, pos = clamp((m.value - lo) / (3 * w), 0, 1) * 100;
             bar = `<div class="bf-bar"><i style="left:33.3%;right:33.3%"></i><b style="left:${pos.toFixed(1)}%"></b></div>`;
           }
-          html += `<tr class="${m.soft && m.status !== 'ok' ? 'info' : m.status}"${m.src != null && S.photos.length > 1 ? ` data-src="${m.src}" title="Pokaż zdjęcie, z którego to pochodzi"` : ''}><td>${esc(m.label)}${m.note ? `<small>${esc(m.note)}</small>` : ''}${bar}</td>` +
+          html += `<tr class="${m.soft && stOf(m) !== 'ok' ? 'info' : stOf(m)}"${m.src != null && S.photos.length > 1 ? ` data-src="${m.src}" title="Pokaż zdjęcie, z którego to pochodzi"` : ''}><td>${esc(m.label)}${m.w ? `<em class="bf-w" title="Waga kąta: jak mocne są dowody i co grozi, gdy jest zły">×${String(m.w).replace('.', ',')}</em>` : ''}${m.note ? `<small>${esc(m.note)}</small>` : ''}${bar}</td>` +
             `<td><span class="v"${m.est ? ' title="Oszacowane z innego położenia korby"' : m.approx ? ' title="Przybliżone: z punktów roweru ustawionych automatycznie — sprawdź je na zdjęciu"' : ''}>${m.est || m.approx ? '~' : ''}${esc(m.text)}</span>${m.target ? `<small>${esc(m.target)}${m.ev ? `<em class="${m.ev}" title="${m.ev === 'b' ? 'Zakres potwierdzony w badaniach' : 'Umowne widełki fitterów — bez potwierdzenia w badaniach'}">${m.ev === 'b' ? 'badania' : 'praktyka'}</em>` : ''}</small>` : ''}</td></tr>`;
         }
       }
@@ -547,11 +569,16 @@
     return n;
   }
 
+  // kolor z martwą strefą dla kątów z wagą (do 2° / 10 mm za granicą — żółty, dalej — czerwony); pozostałe jak w silniku
+  const ZONE = { ok: 'ok', edge: 'warn', out: 'bad' }, stOf = m => m.zone ? ZONE[m.zone] : m.status;
   let raf = 0;
+  let pedToast = 0;
   function update(light) {
+    const nb = pedBB();
+    if (nb && Date.now() - pedToast > 4000) { pedToast = Date.now(); toast(`Suport — ze środka okręgu przez osie pedału z ${nb > 1 ? 'kilku zdjęć' : 'zdjęć'} (pewniejszy niż środek tarczy).`); }
     S.res = F.analyze(S.photos.map(p => ({ kind: p.kind, pts: ptsOf(p), phase: p.phase })), cfg);
     S.col = S.photos.map(() => ({}));
-    for (const m of S.res.metrics) if (m.src != null && !m.est && m.value != null && m.range) S.col[m.src][ARC[m.id] || m.id] = m.soft ? 'info' : m.status;
+    for (const m of S.res.metrics) if (m.src != null && !m.est && m.value != null && m.range) S.col[m.src][ARC[m.id] || m.id] = m.soft ? 'info' : stOf(m);
     S.rng = S.photos.map(() => ({})); // zakres do paska normy przy łuku
     for (const m of S.res.metrics) if (m.src != null && !m.est && m.value != null && m.range) S.rng[m.src][ARC[m.id] || m.id] = { range: m.range, value: m.value };
     if (light) { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { renderPanel(); draw(); }); }

@@ -156,7 +156,7 @@ const positions = segs.map((s, k) => {
   const rel = (fx, fy) => c && P.length ? { x: Math.round(FM.median(P.map(fx)) * mmPx), y: Math.round(FM.median(P.map(fy)) * mmPx) } : null, R = all[k];
   return {
     kind: s.kind, name: rows[k].name, style: R.style.name, n: s.n, cadence: s.cadence, noise: s.noise, spans: s.spans,
-    m: Object.fromEntries(R.metrics.filter(x => x.value != null).map(x => [x.id, { v: x.value, unit: x.unit || '', status: x.status, range: x.range || null, w: x.w || null, sd: x.avg ? x.avg.sd : null, n: x.avg ? x.avg.n : null, soft: !!x.soft, note: x.note || null }])),
+    m: Object.fromEntries(R.metrics.filter(x => x.value != null).map(x => [x.id, { v: x.value, unit: x.unit || '', status: x.zone ? { ok: 'ok', edge: 'warn', out: 'bad' }[x.zone] : x.status, zone: x.zone || null, range: x.range || null, w: x.w || null, sd: x.avg ? x.avg.sd : null, n: x.avg ? x.avg.n : null, soft: !!x.soft, note: x.note || null }])),
     recs: R.recs.map(x => ({ id: x.id, level: x.level, title: x.title, text: x.text })),
     focus: (R.focus || []).map(f => ({ id: f.id, w: f.w, over: +f.over.toFixed(1), penalty: +f.penalty.toFixed(1), soft: f.soft })), // poza zakresem i martwą strefą, od największej kary
     hands: rel(p => (p.wrist.x - c.cx) * Fc, p => c.cy - p.wrist.y), hip: rel(p => (c.cx - p.hip.x) * Fc, p => c.cy - p.hip.y),
