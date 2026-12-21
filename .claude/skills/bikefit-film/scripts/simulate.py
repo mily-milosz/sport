@@ -33,6 +33,7 @@ import json, math, os, sys
 
 NAMES = {"kneeBottom": "kolano na dole", "kneeTop": "kolano u góry", "hipTop": "biodro u góry", "kops": "kolano względem osi pedału",
          "torso": "tułów", "shoulder": "bark", "elbow": "łokieć"}
+POS_W = {"hoods": 5, "drops": 3, "tops": 2, "aero": 1, "clip": 5}  # waga pozycji = czas jazdy w niej (jak POS_W w motion.js)
 WD = {"kneeBottom": 3, "hipTop": 2, "kneeTop": 1.5, "torso": 1.5, "elbow": 1, "kops": 1, "shoulder": 0.5}  # jak WEIGHTS w geom.js
 LEG, ARM = ("kneeBottom", "kneeTop", "kops"), ("hipTop", "torso", "shoulder", "elbow")
 MARGIN = {"kneeBottom": 0.3}      # jak głęboko w zakres ciągnę kąt, który dziś jest poza nim (część szerokości zakresu); reszta 0,1
@@ -151,7 +152,7 @@ def main():
 
     # Co oceniam. Noga pracuje w każdym chwycie tak samo, a siodło jest jedno: kolano na dole i u góry to średnia ze wszystkich
     # pozycji (zmiany z modelu pozycji prowadzącej), kolano względem osi pedału — tylko z klamek i tylko przy pewnym torze stopy.
-    # Biodro, tułów, bark i łokieć — osobno w każdej pozycji, z jej zakresami; klamki z wagą 1, pozostałe 0,5.
+    # Biodro, tułów, bark i łokieć — osobno w każdej pozycji, z jej zakresami, z wagą czasu jazdy (klamki 1, dolny 0,6, na kierownicy 0,4, aero 0,2).
     terms = []
     def add(m, k, now, pw):
         q = m["M"].get(k) or {}
@@ -161,16 +162,18 @@ def main():
         if k == "kops":
             if foot_ok and lead["kind"] == "hoods": add(lead, k, (lead["M"].get(k) or {}).get("v"), 1.0)
             continue
-        vs = [q["m"][k]["v"] for q in P if (q["m"].get(k) or {}).get("v") is not None]
-        if vs: add(lead, k, sum(vs) / len(vs), 1.0)
+        vs = [(q["m"][k]["v"], POS_W.get(q["kind"], 5)) for q in P if (q["m"].get(k) or {}).get("v") is not None]
+        if vs: add(lead, k, sum(v * w for v, w in vs) / sum(w for _, w in vs), 1.0)  # średnia ważona czasem jazdy w pozycji
     for m in mods:
-        for k in ARM: add(m, k, (m["M"].get(k) or {}).get("v"), 1.0 if m is lead else 0.5)
+        for k in ARM: add(m, k, (m["M"].get(k) or {}).get("v"), POS_W.get(m["kind"], 5) / 5)  # klamki 1, dolny 0,6, na kierownicy 0,4, aero 0,2
 
     def raw(t, v):
         lo, hi = t["r"]
         return max((lo - v) if lo is not None else 0, (v - hi) if hi is not None else 0, 0)
     for t in terms:
-        db = 10 if t["k"] == "kops" else 2
+        # martwa strefa ważona czasem jazdy w pozycji (jak motion.js): w pozycji rzadkiej kąt musi wyjść dalej za granicę,
+        # żeby ruszać siodło albo kierownicę — aero na klamkach (waga 0,2) dopiero 10° za granicą, dolny chwyt (0,6) 3,3°
+        db = (10 if t["k"] == "kops" else 2) / max(0.2, t["pw"])
         t["over0"] = raw(t, t["now"]); t["db"] = db if t["over0"] > 0 else 0   # martwa strefa tylko dla kąta, który już jest za granicą
         t["out0"] = t["over0"] > db                                             # dziś poza zakresem i martwą strefą
         lo, hi = t["r"]; wd = (hi - lo) if lo is not None and hi is not None else 25
@@ -193,7 +196,7 @@ def main():
                 e += ideal * max(0.0, abs(v - (lo + hi) / 2) - BAND * (hi - lo))
             c += t["w"] * t["pw"] * t["scale"] * e
         return c
-    def penalty(x):  # jak na wydruku analyze.js: waga × przekroczenie ponad martwą strefę (bez marginesu), klamki ×1, reszta ×0,5
+    def penalty(x):  # jak na wydruku analyze.js: waga × przekroczenie ponad martwą strefę (bez marginesu), pozycje z wagą czasu jazdy
         return sum(t["w"] * t["pw"] * t["scale"] * out_of(t, val(t, x)) for t in terms)
 
     el = next((t for t in terms if t["m"] is lead and t["k"] == "elbow"), None)
