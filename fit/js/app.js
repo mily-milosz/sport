@@ -176,7 +176,9 @@
     for (const id of BIKE_ALL) if (ph.pts[id] && ph.pts[id].guess && G[id]) ph.pts[id] = G[id];
   }
   // ── film: sylwetka klatka po klatce, potem obroty, pozycje i klatki reprezentatywne (liczenie w js/motion.js) ──
-  let poseVP = null, tsBase = 0;
+  // Znaczniki czasu dla modelu muszą rosnąć przez całe życie strony — także po przerwanym albo nieudanym filmie
+  // (wcześniej rosły dopiero po udanym, więc drugie podejście kończyło się błędem aż do odświeżenia strony).
+  let poseVP = null, tsLast = 0;
   const poseV = () => poseVP || (poseVP = (async () => {
     const mp = await import('../vendor/mediapipe/vision_bundle.mjs');
     const base = new URL('vendor/mediapipe/', document.baseURI).href;
@@ -184,6 +186,12 @@
     return mp.PoseLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: base + 'pose_landmarker_full.task', delegate: 'CPU' },
       runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: 0.3, minPosePresenceConfidence: 0.3, minTrackingConfidence: 0.3 });
   })().catch(e => { poseVP = null; throw e; }));
+  // Ekran nie może zgasnąć w trakcie liczenia: uśpiona karta przerywa przewijanie filmu. Blokadę trzeba brać od nowa po powrocie na kartę.
+  let wake = null;
+  const wakeOn = async () => { try { if (navigator.wakeLock && !document.hidden) wake = await navigator.wakeLock.request('screen'); } catch (e) { /* bez blokady też liczymy */ } };
+  const wakeOff = () => { try { if (wake) wake.release(); } catch (e) {} wake = null; };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.film && S.film.busy) wakeOn(); });
+  const shown = () => document.hidden ? new Promise(r => { const f = () => { if (!document.hidden) { document.removeEventListener('visibilitychange', f); r(); } }; document.addEventListener('visibilitychange', f); }) : null;
   function dropFilm() {
     const had = cur();
     S.photos = S.photos.filter(p => !p.film); S.segs = []; S.all = []; S.film = null;
@@ -212,32 +220,41 @@
     const fail = (msg, e) => { if (e) console.error(e); S.film = null; S.cur = back; toast(msg, true); update(); };
     const say = () => { const h = $('hint'), sp = h.querySelector('span[data-film]'); h.hidden = false; if (sp) sp.innerHTML = filmText(); else h.innerHTML = filmHint(); }; // sam tekst: przycisk „Przerwij” zostaje tym samym elementem
     const stop = () => { S.film = null; S.cur = back; toast('Analiza filmu przerwana.'); update(); };
+    let step = 'wczytywanie';
     try {
+      wakeOn();
       await new Promise((ok, no) => { v.onloadedmetadata = ok; v.onerror = () => no(new Error('video')); v.src = url; });
       if (!isFinite(v.duration)) { await seek(1e7); } // nagrania z przeglądarki nie mają zapisanej długości
       const dur = isFinite(v.duration) ? v.duration : v.currentTime;
       if (!(dur > 2) || !v.videoWidth) return fail('Ten film jest pusty albo za krótki.');
       try { await v.play(); v.pause(); } catch (e) { /* bez odtwarzania też da się przewijać */ }
-      const fps = clamp(2000 / dur, 10, 20), n = Math.floor(dur * fps), kw = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight));
+      // ok. 900 klatek na film: krótki liczę gęsto (mało obrotów, każda klatka się liczy), długi rzadziej — obrotów jest dużo, a czas liczenia rośnie z każdą klatką
+      const fps = clamp(900 / dur, 10, 20), n = Math.floor(dur * fps), kw = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight));
       const wc = document.createElement('canvas'); wc.width = Math.round(v.videoWidth * kw); wc.height = Math.round(v.videoHeight * kw);
       const wx = wc.getContext('2d', { willReadFrequently: true });
       film.note = poseVP || BF.poseStub ? 'Analizuję film…' : 'Wczytuję model pozy (jednorazowo ok. 23 MB)…'; say();
-      const P = BF.poseStub ? null : await poseV(), frames = [], t0 = performance.now();
+      step = 'model pozy';
+      const P = BF.poseStub ? null : await poseV(), frames = [], t0 = performance.now(), dt = Math.max(1, Math.round(1000 / fps));
+      let waited = 0;
       for (let k = 0; k < n; k++) {
         if (film.cancel) return stop();
+        const hid = shown(); if (hid) { const h0 = performance.now(); film.note = 'Analiza czeka — wróć na tę kartę'; say(); await hid; waited += performance.now() - h0; if (film.cancel) return stop(); }
+        step = `klatka ${k + 1} z ${n}`;
         const t = k / fps; await seek(Math.min(t, dur - 0.02));
         wx.drawImage(v, 0, 0, wc.width, wc.height);
         let lm = null;
         if (BF.poseStub) lm = BF.poseStub(t);
-        else { const r = P.detectForVideo(wc, Math.round(tsBase + t * 1000) + 1); lm = r.landmarks && r.landmarks[0] ? r.landmarks[0].map(q => ({ x: q.x, y: q.y, v: q.visibility })) : null; }
+        else { const r = P.detectForVideo(wc, tsLast += dt); lm = r.landmarks && r.landmarks[0] ? r.landmarks[0].map(q => ({ x: q.x, y: q.y, v: q.visibility })) : null; }
         frames.push({ t, lm });
-        if (k % 4 === 0) { film.note = `Analizuję film: ${Math.round(100 * k / n)}%`; film.left = k > 12 ? (performance.now() - t0) / 1000 * (n - k) / k : 0; say(); preview(wc, lm); }
+        if (k % 4 === 0) { film.note = `Analizuję film: ${Math.round(100 * k / n)}%`; film.left = k > 12 ? (performance.now() - t0 - waited) / 1000 * (n - k) / k : 0; say(); preview(wc, lm); }
       }
-      tsBase += dur * 1000 + 1000;
+      tsLast += 1000; // przerwa w znacznikach: następny film to dla modelu nowe ujęcie
+      step = 'obroty i pozycje';
       const res = FM.analyze(frames, { w: wc.width, h: wc.height, grip: cfg.grip });
       if (!res.segs.length) return fail(res.found < 0.2 * frames.length ? 'Na filmie nie znalazłam sylwetki — w kadrze musi być cała postać z boku, w dobrym świetle.'
-        : `Nie znalazłam pedałowania${res.cycles ? ` (tylko ${res.cycles} obrotów)` : ''} — potrzebuję co najmniej 5 obrotów w jednej pozycji, z całą sylwetką w kadrze, z boku.`);
+        : `Nie znalazłam pedałowania${res.cycles ? ` (tylko ${res.cycles} obrotów)` : ''} — potrzebuję co najmniej 3 obrotów w jednej pozycji, z całą sylwetką w kadrze, z boku.`);
       // klatki reprezentatywne w pełnej rozdzielczości
+      step = 'klatki pozycji';
       film.note = 'Wybieram klatki…'; film.left = 0; say();
       const kf = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight)), made = [];
       for (let g = 0; g < res.segs.length; g++) for (const key of ['bottom', 'top', 'front']) {
@@ -245,21 +262,25 @@
         const f = res.segs[g].rep[key]; await seek(Math.min(f.t, dur - 0.02));
         const c = document.createElement('canvas'); c.width = Math.round(v.videoWidth * kf); c.height = Math.round(v.videoHeight * kf);
         c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
-        made.push(Object.assign(newPhoto(c, `${file.name} ${mmss(f.t)}`), { film: true, seg: g, rep: key, t: f.t, phase: f.phase, adj: f.adj, avg: f.avg, more: Object.assign({}, f.more, res.crank ? { crankFit: { ratio: res.crank.ratio, rms: res.crank.rms } } : {}), pts: FM.bodyPts(frames[f.i].lm, c.width, c.height, res.facing) }));
+        made.push(Object.assign(newPhoto(c, `${file.name} ${mmss(f.t)}`), { film: true, seg: g, rep: key, t: f.t, phase: f.phase, adj: f.adj, avg: f.avg, more: Object.assign({}, f.more, res.crank ? { crankFit: { ratio: res.crank.ratio, rms: res.crank.rms, ok: res.crank.ok } } : {}), pts: FM.bodyPts(frames[f.i].lm, c.width, c.height, res.facing) }));
       }
-      S.segs = res.segs.map(sg => ({ kind: sg.kind, n: sg.n, cadence: sg.cadence, spans: sg.spans, stat: sg.stat }));
+      S.segs = res.segs.map(sg => ({ kind: sg.kind, n: sg.n, cadence: sg.cadence, spans: sg.spans, stat: sg.stat, noise: sg.noise }));
       Object.assign(film, { busy: false, dur, fps, frames: frames.length, cycles: res.cycles, found: res.found, track: res.track });
       S.photos = S.photos.concat(made);
-      // suport i okrąg korby z toru stopy na całym filmie: nie są propozycją do sprawdzenia, tylko pomiarem
+      // suport i okrąg korby z toru stopy na całym filmie: nie są propozycją do sprawdzenia, tylko pomiarem — o ile tor jest okręgiem
       let fitted = false;
-      if (res.crank) { const m = made[0], k0 = m.w / wc.width, bb = { x: res.crank.cx * k0, y: res.crank.cy * k0, auto: true, fit: true }, q = F.pedalAt(m.pts, bb, res.crank.r * k0); if (q) { m.pts.bb = bb; m.pts.pedal = { x: q.x, y: q.y, auto: true, der: true }; fitted = true; } }
+      if (res.crank && res.crank.ok) { const m = made[0], k0 = m.w / wc.width, bb = { x: res.crank.cx * k0, y: res.crank.cy * k0, auto: true, fit: true }, q = F.pedalAt(m.pts, bb, res.crank.r * k0); if (q) { m.pts.bb = bb; m.pts.pedal = { x: q.x, y: q.y, auto: true, der: true }; fitted = true; } }
       const bike = autoBike(made[0]); syncFilm(made[0]);
       select(S.photos.indexOf(made[0]));
       const np = S.segs.length;
       toast(`Film gotowy: ${np} ${np === 1 ? 'pozycja' : np < 5 ? 'pozycje' : 'pozycji'}, ${res.cycles} obrotów. ` + (fitted ? 'Suport i skalę wyznaczyłam z toru stopy. ' : '') + (bike ? `Sprawdź ${fitted ? 'pozostałe ' : ''}punkty roweru (puste kółka) na jednej klatce — obowiązują na wszystkich.` : 'Zaznacz punkty roweru na jednej klatce — obowiązują na wszystkich.'), false, 9000);
     } catch (e) {
-      fail(e && e.message === 'video' ? 'Tego filmu przeglądarka nie umie odtworzyć — nagraj go jako MP4 (H.264) albo WebM.' : 'Analiza filmu się nie udała — spróbuj jeszcze raz albo krótszym nagraniem.', e);
-    } finally { URL.revokeObjectURL(url); v.removeAttribute('src'); try { v.load(); } catch (e) {} }
+      // po błędzie modelu jego stan jest niepewny — następne podejście dostaje świeży
+      if (poseVP && step !== 'wczytywanie') { const old = poseVP; poseVP = null; old.then(m => m.close && m.close()).catch(() => {}); }
+      const why = String(e && e.message || e || '').replace(/\s+/g, ' ').slice(0, 90);
+      fail(e && e.message === 'video' ? 'Tego filmu przeglądarka nie umie odtworzyć — nagraj go jako MP4 (H.264) albo WebM.'
+        : `Analiza filmu się nie udała (${step}${why ? ': ' + why : ''}). Spróbuj jeszcze raz; jeśli to się powtarza, przytnij film do samej jazdy.`, e);
+    } finally { wakeOff(); URL.revokeObjectURL(url); v.removeAttribute('src'); try { v.load(); } catch (e) {} }
   }
   // rower na filmie stoi: punkty roweru z jednej klatki obowiązują na wszystkich; środek pedału — pod stopą, na okręgu korby
   function syncFilm(src) {
@@ -482,7 +503,8 @@
   const segName = k => { const kind = S.segs[k].kind, same = S.segs.filter(x => x.kind === kind), i = same.indexOf(S.segs[k]); return FM.KINDS[kind] + (same.length > 1 ? ' ' + (i + 1) : ''); };
   const CMP = [['kneeBottom', 'Kolano na dole'], ['kneeTop', 'Kolano u góry'], ['hipTop', 'Biodro u góry'], ['foot', 'Stopa na dole'], ['footTop', 'Stopa u góry'], ['ankleRange', 'Praca kostki'], ['torso', 'Tułów'], ['shoulder', 'Bark'], ['elbow', 'Łokieć']];
   // zestawienie pozycji z filmu: pomiary każdej już ocenione według jej chwytu
-  const cmpRows = () => S.segs.map((sg, k) => { const m = {}; for (const x of (S.all[k] || { metrics: [] }).metrics) if (x.value != null) m[x.id] = { value: x.value, status: x.status, range: x.range, sd: x.avg ? x.avg.sd : 0, soft: x.soft }; return { name: segName(k), n: sg.n, cadence: sg.cadence, m }; });
+  const cmpRows = () => S.segs.map((sg, k) => { const m = {}; for (const x of (S.all[k] || { metrics: [] }).metrics) if (x.value != null) m[x.id] = { value: x.value, status: x.status, range: x.range, sd: x.avg ? x.avg.sd : 0, soft: x.soft }; const rc = id => ((S.all[k] || { recs: [] }).recs || []).find(r => r.id === id), sh = rc('saddleH'), ck = rc('cockpit');
+    return { name: segName(k), kind: sg.kind, n: sg.n, cadence: sg.cadence, noise: sg.noise, saddle: sh && sh.mm != null ? sh.mm : null, cockpit: ck ? ck.title : null, m }; });
   function photoLabel(ph, i) {
     if (ph.film) return `${REP[ph.rep]} · ${mmss(ph.t)}`;
     if (ph.kind === 'front') return 'Przód';

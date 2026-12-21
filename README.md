@@ -137,17 +137,23 @@ Wszystko dzieje się w przeglądarce: zdjęcia i film nigdzie nie są wysyłane 
   kąt kolana jest z niego tylko pokazywany, a wyprostu na dole strona z niego nie szacuje.
 - **Film z boku:** jedno nagranie ze statywu, w którym kręcisz po kolei w kilku pozycjach (klamki, górny chwyt, dolny chwyt,
   lemondka — po ok. 30 s). Kamerę można włączyć przed wejściem na rower: dojście, wsiadanie i przerwy są pomijane. Strona
-  przegląda film klatka po klatce (10–20 klatek/s), z kąta kolana wyznacza obroty korby, dzieli je na pozycje według
-  położenia dłoni względem biodra i pochylenia tułowia, a każdy kąt podaje jako średnią z obrotów z rozrzutem (±).
+  przegląda film klatka po klatce (ok. 900 klatek, 10–20 na sekundę), z kąta kolana wyznacza obroty korby, dzieli je na
+  pozycje według położenia dłoni względem biodra i pochylenia tułowia (pozycja to co najmniej 3 obroty z rękami w jednym
+  miejscu), a każdy kąt podaje z rozrzutem (±). Kąty kolana, biodra i stopy bierze z przebiegu uśrednionego po fazie
+  obrotu (szereg Fouriera dopasowany odpornie do klatek wszystkich obrotów pozycji) — minimum z pojedynczych zaszumionych
+  klatek wypada za nisko. Typowy błąd kąta kolana na jednej klatce jest miarą jakości nagrania: powyżej 4° strona ostrzega.
   Pozycje nazywa sama (lemondka — po zgiętym łokciu i poziomym przedramieniu; pozostałe — względem siebie: najniższe dłonie
   to dolny chwyt, najbliższe biodra — górny); nazwę można poprawić. Z każdej pozycji zostają trzy klatki (pedał na dole,
   u góry, korba z przodu) z naniesioną sylwetką; punkty roweru zaznacza się na jednej klatce i obowiązują na wszystkich.
-  Wynik: zalecenia dla każdej pozycji, tabela porównująca pozycje i wnioski z całego filmu. Kolano oceniane jest według
+  Wynik: zalecenia dla każdej pozycji, tabela porównująca pozycje i wnioski z całego filmu (w tym widełki milimetrów
+  dla siodła i jedno zalecenie dla kierownicy — według pozycji na klamkach). Gdy do zakresów brakuje kilkunastu
+  centymetrów, strona podaje kierunek i pierwszy krok (do 30 mm), a nie całą liczbę. Kolano oceniane jest według
   zakresu dla ruchu. Film z przodu nie jest jeszcze obsługiwany.
   **Suport i skala z korby:** przód stopy stoi na pedale, więc krąży po okręgu o promieniu korby wokół suportu. Strona
   dopasowuje ten okrąg do klatek wszystkich obrotów: środek to suport, promień to wpisana długość korby — nie trzeba ich
-  klikać, a milimetry dla siodła liczone są z tej skali (leży w płaszczyźnie nogi). Spłaszczony okrąg oznacza kamerę
-  ustawioną skośnie — strona wtedy ostrzega. Ostrzega też, gdy korba z toru stopy nie zgadza się ze skalą koła albo gdy
+  klikać, a milimetry dla siodła liczone są z tej skali (leży w płaszczyźnie nogi). Spłaszczony albo
+  poszarpany tor oznacza kamerę ustawioną skośnie lub pochyloną — albo stopę rozmytą tak, że model ją gubi; strona
+  wtedy ostrzega, a gdy tor wyraźnie nie jest okręgiem, nie bierze z niego suportu ani skali. Ostrzega też, gdy korba z toru stopy nie zgadza się ze skalą koła albo gdy
   długość nogi na obrazie nie zgadza się z wpisanym przekrokiem.
 - **Punkty:** stawy znajduje model pozy (MediaPipe Pose), koła — wykrywanie okręgów (`fit/js/detect.js`). Resztę roweru strona
   proponuje sama: suport z typowej długości tylnych widełek, środek pedału pod przodem stopy, siodło pod biodrem na linii rury
