@@ -171,7 +171,7 @@ t('stopa i kostka z filmu: średnie z obrotów trafiają do pomiarów i wnioskó
   near(met('kops').value, kf.mean * 172.5, 1e-9, 'kolano nad pedałem w pomiarach'); assert(met('kops').soft && met('kops').avg.n === kf.n && /z filmu/.test(met('kops').note));
   // szczegóły pozycji mówią to samo co wynik z filmu: do 20 mm poza zakresem bez zalecenia, dalej najwyżej 10 mm, a przy złej wysokości — najpierw ona
   const fore = (k, cfg) => { const ph = photos.map(p => Object.assign({}, p, p.more && p.more.kops ? { more: Object.assign({}, p.more, { kops: { mean: k / 172.5, sd: 0.1, n: 40 } }) } : {})); return F.analyze(ph, Object.assign({ style: 'race', dynamic: true, grip: 'hoods' }, cfg)).recs.find(x => x.id === 'setback'); };
-  assert(!fore(5) && !fore(19) && !fore(-65), "w granicach dokładności filmu — bez zalecenia"); assert(/najpierw ustaw wysokość/.test(fore(56).title), 'siodło do zmiany wysokości: przód–tył czeka');
+  assert(!fore(5) && !fore(14) && !fore(-54), "w granicach dokładności filmu — bez zalecenia"); assert(/najpierw ustaw wysokość/.test(fore(56).title), 'siodło do zmiany wysokości: przód–tył czeka');
   assert(/do tyłu o ok\. 10 mm/.test(fore(56, { dynamic: false }).title) && /do tyłu o ok\. 10 mm/.test(fore(24, { dynamic: false }).title) && /do przodu o ok\. 10 mm/.test(fore(-90, { dynamic: false }).title) && /2–3 cm/.test(fore(56, { dynamic: false }).text));
   // poza klamkami tego nie oceniam; a przy spłaszczonym torze stopy (skośna kamera) w ogóle nie liczę
   const lowG = F.analyze(photos, { style: 'race', dynamic: true, grip: 'drops' }).metrics.find(m => m.id === 'kops'); assert(lowG.value == null && /łokieć zasłania kolano/.test(lowG.note), 'niski chwyt: bez pomiaru');

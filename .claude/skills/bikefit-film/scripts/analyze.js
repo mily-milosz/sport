@@ -101,6 +101,41 @@ const verdict = FM.verdict(rows), summary = FM.summary(rows);
 
 // położenie dłoni i biodra względem suportu (z okręgu korby), mm — do porównań między filmami
 const c = res.crank, Fc = res.facing, mmPx = c ? cfg.crank / c.r : null;
+// Do obrazka (nie do historii): tory biodra i kolana w obrocie — położenie uśrednione po fazie ze wszystkich obrotów pozycji —
+// oraz okrąg kostki. Kostka jest sztywno przy pedale, więc krąży po okręgu o promieniu korby, a goleń ma stałą długość:
+// szukam środka tego okręgu i długości goleni, przy których kostka wyliczona z kolana (przecięcie dwóch okręgów) najlepiej
+// zgadza się z modelem pozy; klatki, na których model gubi stopę, liczą się słabo (koszt odporny).
+const Sg = FM.signals(frames, w, h, Fc), phAll = FM.phases(Sg, FM.cycles(Sg)), BP = frames.map(f => f.lm ? FM.bodyPts(f.lm, w, h, Fc) : null);
+const inSpan = s => frames.map(f => s.spans.some(([a, b]) => f.t >= a && f.t <= b));
+const pathsOf = s => {
+  const inS = inSpan(s), ph = Float64Array.from(phAll, (x, i) => inS[i] ? x : NaN), out = {};
+  for (const j of ['hip', 'knee']) {
+    const W = ['x', 'y'].map(a => FM.wave(ph, Float64Array.from(BP, p => p && p[j] ? p[j][a] : NaN)));
+    if (W[0] && W[1]) out[j] = Array.from({ length: 48 }, (_, q) => [+(W[0].at(q / 48) * k0).toFixed(1), +(W[1].at(q / 48) * k0).toFixed(1)]);
+  }
+  return out;
+};
+const ankleOn = (K, cc, L, r, raw) => {
+  const d = Math.hypot(cc.x - K.x, cc.y - K.y);
+  if (d < 1e-6) return { x: cc.x, y: cc.y + r, miss: true };
+  if (d > L + r || d < Math.abs(L - r)) { const s = d > L + r ? 1 : -1; return { x: cc.x + s * (K.x - cc.x) / d * r, y: cc.y + s * (K.y - cc.y) / d * r, miss: true }; }
+  const a = (L * L - r * r + d * d) / (2 * d), hh = Math.sqrt(Math.max(0, L * L - a * a)), mx = K.x + a * (cc.x - K.x) / d, my = K.y + a * (cc.y - K.y) / d;
+  const s1 = { x: mx + hh * (cc.y - K.y) / d, y: my - hh * (cc.x - K.x) / d }, s2 = { x: mx - hh * (cc.y - K.y) / d, y: my + hh * (cc.x - K.x) / d };
+  return Math.hypot(s1.x - raw.x, s1.y - raw.y) < Math.hypot(s2.x - raw.x, s2.y - raw.y) ? s1 : s2;
+};
+const ankleCircleOf = s => {
+  if (!c) return null;
+  const inS = inSpan(s), D = []; for (let i = 0; i < frames.length; i++) if (inS[i] && BP[i]) D.push({ K: BP[i].knee, A: BP[i].ankle });
+  if (D.length < 30) return null;
+  const sc = 0.12 * c.r, cost = (cc, L) => { let v = 0; for (const q of D) { const A = ankleOn(q.K, cc, L, c.r, q.A), e = Math.hypot(A.x - q.A.x, A.y - q.A.y) / sc; v += Math.log(1 + e * e) + (A.miss ? 5 : 0); } return v; };
+  let best = null;
+  for (let dx = -2; dx <= 1.001; dx += 0.1) for (let dy = -3.5; dy <= 0.501; dy += 0.1) for (let Lm = 360; Lm <= 500; Lm += 10) {
+    const cc = { x: c.cx + dx * c.r * Fc, y: c.cy + dy * c.r }, v = cost(cc, Lm / mmPx); if (!best || v < best.v) best = { v, cc, Lm };
+  }
+  for (let it = 0; it < 2; it++) { const b0 = best; for (let dx = -0.1; dx <= 0.101; dx += 0.02) for (let dy = -0.1; dy <= 0.101; dy += 0.02) for (let dL = -10; dL <= 10; dL += 2) {
+    const cc = { x: b0.cc.x + dx * c.r, y: b0.cc.y + dy * c.r }, v = cost(cc, (b0.Lm + dL) / mmPx); if (v < best.v) best = { v, cc, Lm: b0.Lm + dL }; } }
+  return { cx: +(best.cc.x * k0).toFixed(1), cy: +(best.cc.y * k0).toFixed(1), r: +(c.r * k0).toFixed(1), shank: +(best.Lm / mmPx * k0).toFixed(1), shankMm: best.Lm };
+};
 const positions = segs.map((s, k) => {
   const P = []; for (const f of frames) if (f.lm && s.spans.some(([a, b]) => f.t >= a && f.t <= b)) P.push(FM.bodyPts(f.lm, w, h, Fc));
   const rel = (fx, fy) => c && P.length ? { x: Math.round(FM.median(P.map(fx)) * mmPx), y: Math.round(FM.median(P.map(fy)) * mmPx) } : null, R = all[k];
@@ -109,6 +144,7 @@ const positions = segs.map((s, k) => {
     m: Object.fromEntries(R.metrics.filter(x => x.value != null).map(x => [x.id, { v: x.value, unit: x.unit || '', status: x.status, range: x.range || null, sd: x.avg ? x.avg.sd : null, n: x.avg ? x.avg.n : null, soft: !!x.soft, note: x.note || null }])),
     recs: R.recs.map(x => ({ id: x.id, level: x.level, title: x.title, text: x.text })),
     hands: rel(p => (p.wrist.x - c.cx) * Fc, p => c.cy - p.wrist.y), hip: rel(p => (c.cx - p.hip.x) * Fc, p => c.cy - p.hip.y),
+    paths: pathsOf(s), ankleCircle: ankleCircleOf(s),
   };
 });
 

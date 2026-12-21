@@ -44,9 +44,17 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
    0 = zostaw. Podawaj zawsze wszystkie cztery (pominięty parametr wyjdzie jako „nie oceniano"); zakres w rodzaju
    „1–2 mm" podaj jako środek (1.5). `--note "…"` dopisuje pod spodem jedno zdanie, np. „najpierw siodło, potem nowy
    film". Domyślnie klamki z pedałem na dole; `--frame przod|gora` i `--pos N` wybierają inną klatkę. Powstaje
-   `<katalog>/zalecenia.png`: kadr z sylwetką, strzałka przy siodle i przy kierownicy (kierunek zgodny z proporcją
-   zmian, długość nie w skali; zielone „zostaw", gdy bez zmian), kąty kolana, łokcia i tułowia oraz podpis z decyzją.
-   **Obejrzyj go przed wysłaniem:** strzałki mają stać przy siodle i kierownicy i mówić dokładnie to samo co tekst.
+   `<katalog>/zalecenia.png`: przygaszony kadr z sylwetką; wypełnione łuki kątów (kolano, tułów, bark, łokieć) z kartą
+   — wartość i pionowy pasek normy; tory kolana i biodra w obrocie (uśrednione ze wszystkich obrotów) z kołysaniem
+   biodra w mm; okrąg korby i okrąg kostki, a stopa narysowana jako kostka → oś pedału; strzałka przy siodle i przy
+   kierownicy (kierunek zgodny z proporcją zmian, długość nie w skali; zielone „zostaw", gdy bez zmian); pod zdjęciem
+   pomiary spoza tej klatki na paskach normy (kolano i biodro u góry, kolano względem osi pedału, praca kostki) i podpis
+   z decyzją. Kostka na klatce to przecięcie okręgu kostki (kostka krąży z pedałem po okręgu o promieniu korby) z
+   okręgiem goleni wokół kolana — trafia lepiej niż model, ale na rozmytym filmie z przodu i z tyłu obrotu potrafi wyjść
+   1,5–2 cm za wysoko. Gdy użytkownik wskaże, gdzie jest kostka, albo widzisz to na klatce, narysuj od nowa z
+   `--ankle X,Y` (piksele klatek kontrolnych). Kąty na kartach to średnie z obrotów, nie z tej jednej klatki.
+   **Obejrzyj go przed wysłaniem:** strzałki mają stać przy siodle i kierownicy i mówić dokładnie to samo co tekst,
+   karty nie mogą zasłaniać stawów, a kostka ma leżeć na stawie.
 8. **Odpowiedz** w formacie z sekcji „Odpowiedź" i dołącz obrazek — na claude.ai wyślij `zalecenia.png` narzędziem do
    przekazywania plików (SendUserFile), w Claude Code podaj ścieżkę.
 9. **Zapisz liczby:** `node SK/scripts/history.js add <katalog>/result.json --changes "…" --feel "…" --note "…"`
@@ -58,9 +66,17 @@ pomiaru ocenianiem kątów „na oko" z klatek — dokładności 2–3° tak si�
 
 ## Jak czytać liczby
 
-Przy jeździe: kolano przy pedale na dole 33–43°, u góry najwyżej 115°, biodro u góry nie mniej niż minimum dla pozycji
-(wydruk oznacza przekroczenia wykrzyknikiem, a zakres i powód podaje w `result.json` → `recs`). Zakresy i ich źródła są
-w silniku: `geom.js` (`STYLES`, `GRIPS`, `DYNAMIC`, `ELBOW_FULL`).
+Szosa (wyścig i endurance, na klamkach, w ruchu): kolano na dole 32–40°, u góry 104–114°, biodro u góry 60–75°,
+łokieć 145–170°, kolano 5–35 mm za osią pedału, kostka pracuje 20–30°; tułów 30–45° (wyścig) albo 40–55° (endurance),
+bark (biodro–bark–łokieć) 80–95° albo 75–92°. To część wspólna zakresów Retül, MyVeloFit i naszych (ustalone z
+użytkownikiem 21.12.2026); tułów i bark różnią się celem jazdy i definicją, więc zostały osobno dla stylu. W niższych
+chwytach tułów i biodro schodzą o tyle samo (górny +6°, aero −8°, dolny −12°). Lemondka i czasówka mają swoje zakresy
+— do ustalenia później. Wydruk oznacza przekroczenia wykrzyknikiem, a zakres i powód podaje w `result.json` → `recs`.
+Zakresy i ich źródła są w silniku: `geom.js` (`STYLES`, `GRIPS`, `DYNAMIC`, `ELBOW_FULL`).
+
+**Kolano i biodro u góry razem.** Gdy kolano u góry jest zgięte ponad zakres i biodro u góry ciasne, a kolano na dole w
+normie, to obraz za długiej korby, nie za niskiego siodła (siodło niżej zgięłoby też kolano na dole). Zakres pracy
+kolana (góra minus dół) powyżej ok. 75° mówi to samo. To wskazówka do rozmowy o krótszej korbie, nie zmiana na teraz.
 
 **Jeden rower, jedna decyzja.** Siodło i kierownica są jedne dla wszystkich pozycji, a noga pracuje w każdym chwycie
 tak samo. Nie podawaj osobnych zaleceń dla każdej pozycji — prowadzi pozycja na klamkach, pozostałe sprawdzają kierunek.
