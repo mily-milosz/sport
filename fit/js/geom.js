@@ -339,6 +339,24 @@
     const lo = r[0] == null ? -Infinity : r[0], hi = r[1] == null ? Infinity : r[1], db = unit === 'mm' ? DEADBAND.mm : DEADBAND.deg;
     return Math.max(0, lo - val - db, val - hi - db);
   };
+  // Suport z osi pedału zaznaczonych na kilku zdjęciach (albo klatkach) z tego samego miejsca: oś pedału leży na końcu korby,
+  // więc wszystkie leżą na jednym okręgu wokół suportu. Okrąg przez każdą trójkę punktów, wynik — mediana. Pewniejsze niż środek
+  // tarczy (na nagraniu z trenażera tarcza chybiła o 2,4 cm). Zwraca { x, y, r, n } albo null.
+  function pedalCircle(P) {
+    if (!P || P.length < 3) return null;
+    const c3 = (a, b, c) => { const d = 2 * (a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y)); if (Math.abs(d) < 1e-6) return null;
+      const A = a.x * a.x + a.y * a.y, B = b.x * b.x + b.y * b.y, C = c.x * c.x + c.y * c.y;
+      const x = (A * (b.y - c.y) + B * (c.y - a.y) + C * (a.y - b.y)) / d, y = (A * (c.x - b.x) + B * (a.x - c.x) + C * (b.x - a.x)) / d;
+      return { x, y, r: Math.hypot(a.x - x, a.y - y) }; };
+    const cs = [];
+    for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) for (let k = j + 1; k < P.length; k++) {
+      // trójka zbyt blisko siebie (mniej niż ćwierć obrotu rozpiętości) daje niepewny środek
+      const c = c3(P[i], P[j], P[k]); if (c && Math.max(dist(P[i], P[j]), dist(P[j], P[k]), dist(P[i], P[k])) > 1.2 * c.r) cs.push(c);
+    }
+    if (!cs.length) return null;
+    const med = a => a.slice().sort((p, q) => p - q)[a.length >> 1];
+    return { x: med(cs.map(c => c.x)), y: med(cs.map(c => c.y)), r: med(cs.map(c => c.r)), n: P.length };
+  }
   // cel po poprawce: najbliższy brzeg zakresu i jeszcze kawałek (domyślnie 30% szerokości) do środka
   const into = (val, r, k) => { const m = (k == null ? 0.3 : k) * (r[1] - r[0]); return val < r[0] ? r[0] + m : val > r[1] ? r[1] - m : val; };
   const N = (x, d) => (Math.abs(x) < 0.5 * Math.pow(10, -(d || 0)) ? 0 : x).toLocaleString('pl-PL', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }).replace('-', '−');
@@ -415,7 +433,11 @@
     const kneeR = [st.knee[0] + dyn, st.knee[1] + dyn];
     const put = (id, label, val, unit, r, tol, extra) => {
       const m = Object.assign({ id, label, value: val, unit, range: r, status: grade(val, r, tol), text: val == null ? '—' : N(val, unit === '×' ? 2 : 0) + (unit === '×' ? ' ×' : unit === '°' || unit === '%' ? unit : ' ' + unit), target: r ? rng(r, unit === '°' ? '°' : unit === '×' ? ' ×' : ' ' + unit, unit === '×' ? 1 : 0) : '', ev: r ? EV[id] : undefined }, extra);
-      if (WEIGHTS[id] != null) m.w = WEIGHTS[id];
+      if (WEIGHTS[id] != null) {
+        m.w = WEIGHTS[id];
+        // strefa z martwą strefą (do kolorów): ok — w zakresie, edge — za granicą o mniej niż powtarzalność pomiaru, out — dalej
+        if (r && val != null) { const lo = r[0] == null ? -Infinity : r[0], hi = r[1] == null ? Infinity : r[1]; m.zone = val >= lo && val <= hi ? 'ok' : excess(val, r, unit) > 0 ? 'out' : 'edge'; }
+      }
       metrics.push(m); return m;
     };
     // wartość z właściwego zdjęcia, a gdy go nie ma — oszacowanie z innego
@@ -772,6 +794,6 @@
     return { w, h, pts, wheelPx: R * o.scale, headPx: 62 * o.scale };
   }
 
-  const FIT = { footTilt, DYNAMIC, EV, WEIGHTS, DEADBAND, MM_PER_DEG, excess, STYLES, GRIPS, WHEELS, DEFAULTS, SIDE_PTS, FRONT_PTS, PHASES, wheelRadius, fromPose, guessBike, pedalAt, WHEEL_PTS, sideMetrics, frontMetrics, analyze, cockpit, saddleShift, leg, demo, phaseOf, clock, angle, dist, N };
+  const FIT = { footTilt, DYNAMIC, EV, WEIGHTS, DEADBAND, MM_PER_DEG, excess, pedalCircle, STYLES, GRIPS, WHEELS, DEFAULTS, SIDE_PTS, FRONT_PTS, PHASES, wheelRadius, fromPose, guessBike, pedalAt, WHEEL_PTS, sideMetrics, frontMetrics, analyze, cockpit, saddleShift, leg, demo, phaseOf, clock, angle, dist, N };
   if (typeof module !== 'undefined' && module.exports) module.exports = FIT; else root.FIT = FIT;
 })(typeof self !== 'undefined' ? self : this);

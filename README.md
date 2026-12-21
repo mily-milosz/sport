@@ -191,6 +191,11 @@ dole 30–40° (22–32° w bezruchu), u góry 105–115° (jedyna granica z bad
 przez inne punkty ciała), łokieć 150–170°, kolano 5–35 mm za osią pedału, praca kostki 20–30°. W niższych chwytach tułów
 i biodro schodzą o tyle samo (górny +6°, aero −8°, dolny −12°). Lemondka i czasówka — do ustalenia osobno.
 
+**Strona i wagi.** Na stronie każdy kąt z wagą ma przy nazwie znak ×3 … ×0,5, kolor uwzględnia martwą strefę (do 2° /
+10 mm za granicą — żółty, dalej — czerwony), a nad zaleceniami jest lista priorytetów (waga × przekroczenie ponad martwą
+strefę). **Suport z osi pedału:** gdy na co najmniej trzech zdjęciach z boku z tego samego miejsca oś pedału jest ustawiona
+ręcznie, suport to środek okręgu przez te osie (`geom.js` → `pedalCircle`) — zastępuje propozycję ze środka tarczy.
+
 **Wagi kątów** (`geom.js` → `WEIGHTS`, `DEADBAND`): kolano na dole 3 (jedyny kąt z badań — wysokość siodła), biodro u
 góry 2, kolano u góry 1,5, tułów 1,5, łokieć 1, kolano nad osią pedału 1, praca kostki 0,5, bark 0,5. Odchylenie do 2°
 (kolano nad pedałem — do 10 mm) to martwa strefa: mieści się w powtarzalności pomiaru i liczy się jako zero. Przy
