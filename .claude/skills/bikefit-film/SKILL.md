@@ -172,7 +172,7 @@ wyżej–niżej), w milimetrach — tak ustalił użytkownik. O korbie, blokach,
 „informacyjnie": czym ustawić kierownicę, to sprawa roweru. Gdy kąta nie da się wprowadzić w zakres siodłem
 i kierownicą (symulacja mówi wtedy „Dlaczego"), powiedz to wprost jednym zdaniem i zostaw.
 
-**Waga pozycji = czas jazdy w niej** (ustalenie właściciela, 22.12.2026): klamki 5, dolny chwyt 3, na kierownicy 2,
+**Waga pozycji = jak często jeździ się w niej na co dzień, w terenie i na zawodach — nie długość ujęcia na filmie** (ustalenie właściciela, 22.12.2026): klamki 5, dolny chwyt 3, na kierownicy 2,
 aero na klamkach 1. Kolano na dole to średnia ważona, a biodro, tułów, bark i łokieć danej pozycji liczą się z tą wagą —
 w aero na klamkach kąt musi wyjść ok. 10° za granicę, żeby ruszać kierownicę (motion.js `POS_W`, simulate.py `POS_W`).
 
