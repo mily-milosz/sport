@@ -191,6 +191,10 @@ ruchu do przodu — ruch w górę albo w dół zostaje (kierownica 10 cm za nisk
 nie „zostaw"). Sprawdź w historii („dłoń przed suportem" a „tułów"), czy wcześniejsze przesunięcia kierownicy w ogóle
 zmieniły kąt tułowia.
 
+Łokieć ≥165° to też rada sama w sobie, nawet w normie: środek to ok. 160°. Model trzyma ugięcie łokcia
+bez zmian (to wybór zawodnika — z 167° do 160° to tylko ok. 4 mm bliżej bark–dłoń), więc dopisz do kierownicy
+„ugnij łokcie i rozluźnij barki; jeśli się nie da — 10 mm do tyłu" (`elbowTip` w symulacja.json).
+
 **Biodro.** Ciasne biodro w niskich pozycjach to cena niskiej kierownicy. Gdy biodro jest poniżej minimum o więcej niż
 martwą strefę: kierownica nie idzie w dół ani do przodu, a jeśli i tak miała zostać i tułów w każdej pozycji ma zapas
 do górnej granicy — idzie 10 mm w górę (ok. 1° w biodrze i w tułowiu). Gdy zapasu nie ma, zostaw i powiedz dlaczego.

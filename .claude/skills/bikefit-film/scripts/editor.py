@@ -343,7 +343,9 @@ const mv=(a,b,pa,na,pb,nb)=>[a?`${n(a)} mm ${a>0?pa:na}`:'',b?`${n(b)} mm ${b>0?
 let dt='',h='<div class="vb"><h3>Werdykt'+(V.date?' · '+esc(V.date):'')+'</h3>';
 if(V.sim){const m=V.sim.move,A=V.sim.after,N=V.now||{};
  h+=`<div class="mv"><small>Siodło</small>${mv(m.saddleUp,m.saddleBack,'w górę','w dół','do tyłu','do przodu')}</div>`;
- h+=`<div class="mv"><small>Kierownica</small>${mv(m.barUp,m.barFwd,'w górę','w dół','do przodu','do tyłu')}</div>`;
+ const bt=mv(m.barUp,m.barFwd,'w górę','w dół','do przodu','do tyłu');
+ h+=`<div class="mv"><small>Kierownica</small>${bt}${V.sim.elbowTip?(bt==='zostaw'?' — ugnij łokcie albo 10 mm do tyłu':'; łokcie lekko ugnij'):''}</div>`;
+ if(V.sim.elbowTip)dt+='<p>Łokieć prawie prosty (środek normy ok. 160°). Model go nie zmienia — ugięcie to Twój wybór: najpierw ugnij łokcie i rozluźnij barki, a jeśli się nie da, kierownica 10 mm do tyłu.</p>';
  const ch=(o,a)=>Object.keys(a||{}).map(k=>`${NM[k]||k} <b>${Math.round((o||{})[k])}→${Math.round(a[k])}${k==='kops'?' mm':'°'}</b>`).join(', ');
  dt+=`<p>Noga: ${ch(N.leg,A.leg)}</p>`;
  for(const k of Object.keys(A))if(k!=='leg')dt+=`<p>${esc(k)}: ${ch(N[k],A[k])}</p>`;

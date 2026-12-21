@@ -60,6 +60,7 @@
     drops: { name: 'Dolny chwyt', short: 'dolny chwyt', torso: -12, hip: -12, elbow: [110, 168], shoulder: [55, 92] },
     aero: { name: 'Aero na klamkach', short: 'aero na klamkach', torso: -8, hip: -8, elbow: [90, 125], shoulder: [60, 85] }
   };
+  const POSE_ANKLE = 0.045; // przesunięcie kostki z modelu pozy w dół goleni (ułamek długości kolano–kostka)
   const ELBOW_FULL = 165; // łokieć „prawie prosty”: 5° przed górną granicą zakresu 150–170° — dalsza kierownica wyprostowałaby ręce
   // Typowy błąd jednej liczby ze zdjęcia przy punktach postawionych z dokładnością ok. 1 cm (symulacja na silniku); z filmu zastępuje go rozrzut z obrotów.
   const UNCERT = { kneeBottom: 3, kneeTop: 3, hipTop: 2, torso: 2, shoulder: 3, elbow: 5, kops: 12 };
@@ -122,6 +123,9 @@
     const fwd = Math.abs(wx - hx) > 0.02 ? wx - hx : Math.abs(sx - hx) > 0.01 ? sx - hx : lm[0].x - hx;
     const s = fwd >= 0 ? 'r' : 'l';
     for (const k of ['Shoulder', 'Elbow', 'Wrist', 'Hip', 'Knee', 'Ankle', 'Heel', 'Toe']) out[k.toLowerCase()] = p(LM[s + k]);
+    // kalibracja na zdjęciach z poprawionymi ręcznie punktami (3 zdjęcia, 6:00 / 3:00 / 12:00): model stawia kostkę 2–3 cm za wysoko,
+    // wzdłuż goleni — przesuwam ją o 4,5% długości kolano–kostka w dół goleni (ok. 15–20 mm)
+    if (out.knee && out.ankle) { const a = out.ankle, d = sub(a, out.knee); out.ankle = { x: a.x + d.x * POSE_ANKLE, y: a.y + d.y * POSE_ANKLE, auto: true }; }
     return out;
   }
 
@@ -949,7 +953,9 @@
     const mod = model(x), now = {}, after = {};
     for (const t of terms) { now[t.id] = t.m.value; after[t.id] = valOf(t, mod); }
     const ideal = {}; for (const t of terms) if (t.mid != null) ideal[t.id] = t.mid;
-    return { move: { su: x[0], sb: x[1], bf: x[2], bu: x[3] }, now, after, ideal, penaltyNow: penalty(zero), penalty: penalty(x),
+    // łokieć prawie prosty, a model go nie zmienia (ugięcie to wybór zawodnika): rada — ugnij łokcie albo kierownica 10 mm bliżej
+    const elbowTip = !!(arm && after.elbow != null && after.elbow >= ELBOW_FULL && x[2] > -5);
+    return { elbowTip, move: { su: x[0], sb: x[1], bf: x[2], bu: x[3] }, now, after, ideal, penaltyNow: penalty(zero), penalty: penalty(x),
       out: terms.filter(t => Math.max(0, t.raw(after[t.id]) - t.db) > 0.15).map(t => t.id), atLimit: x.map((v, j) => Math.abs(v) >= PLAN.lim[j]),
       locked: { height: lock[0], fore: lock[1], bar: lock[2] }, trace, legFrom: legM ? per.indexOf(legM) : null, armFrom: armM ? per.indexOf(armM) : null, model, cost };
   }
@@ -984,6 +990,6 @@
     return { w, h, pts, wheelPx: R * o.scale, headPx: 62 * o.scale };
   }
 
-  const FIT = { rangesFor, footTilt, DYNAMIC, EV, UNCERT, EST_MAX, ELBOW_FULL, WEIGHTS, DEADBAND, MM_PER_DEG, excess, pedalCircle, STYLES, GRIPS, WHEELS, DEFAULTS, SIDE_PTS, FRONT_PTS, PHASES, wheelRadius, fromPose, guessBike, pedalAt, WHEEL_PTS, sideMetrics, frontMetrics, analyze, cockpit, saddleShift, leg, demo, phaseOf, clock, angle, dist, N };
+  const FIT = { rangesFor, footTilt, DYNAMIC, EV, UNCERT, EST_MAX, ELBOW_FULL, WEIGHTS, DEADBAND, MM_PER_DEG, excess, pedalCircle, POSE_ANKLE, STYLES, GRIPS, WHEELS, DEFAULTS, SIDE_PTS, FRONT_PTS, PHASES, wheelRadius, fromPose, guessBike, pedalAt, WHEEL_PTS, sideMetrics, frontMetrics, analyze, cockpit, saddleShift, leg, demo, phaseOf, clock, angle, dist, N };
   if (typeof module !== 'undefined' && module.exports) module.exports = FIT; else root.FIT = FIT;
 })(typeof self !== 'undefined' ? self : this);
