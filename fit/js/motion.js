@@ -317,6 +317,7 @@
   //  · kierownica: prowadzi pozycja na klamkach (tam jeździ się najdłużej), pozostałe sprawdzają kierunek — gdy któraś ciągnie
   //    w przeciwną stronę, ten kierunek odpada. Krok to najwyżej 30 mm; gdy biodro jest gdzieś poniżej minimum, a ruch je zamyka
   //    (do przodu, w dół) — 15 mm, a przy biodrze dużo poniżej minimum taki ruch odpada w ogóle;
+  //  · gdy łokieć w pozycji prowadzącej jest już prawie prosty, a rachunek chce kierownicy dalej (row.hold) — kierownica zostaje;
   //  · podłokietniki lemondki to osobna regulacja — liczone tak samo, z pozycji na lemondce.
   function decide(rows) {
     const has = k => rows.filter(r => r.m[k] && r.m[k].value != null), D = { saddle: null, bars: [], hip: null };
@@ -342,6 +343,7 @@
       if (!g.some(r => r.cockpit)) b.state = 'ok';
       else if (fix) b.state = 'wait';
       else if (!lead.cockpit) b.state = 'ok';
+      else if (lead.hold) b.state = 'hold'; // łokieć już prawie prosty: z rachunku „do przodu”, ale zapasu w rękach nie ma
       else if (!lead.move) b.state = 'text'; // bez skali zdjęcia jest tylko kierunek — w tytule zalecenia
       else {
         let dx = lead.move.dx, dy = lead.move.dy; b.full = { dx, dy };
@@ -380,6 +382,7 @@
       const label = b.pads ? 'Podłokietniki' : 'Kierownica', key = b.pads ? 'pads' : 'bar', at = b.rows.length > 1 ? ` w pozycji „${b.lead.name}”` : '', hipAt = D.hip ? `biodro w pozycji „${D.hip.t.name}”` : 'biodro';
       if (b.state === 'wait') out.push({ key, label, level: 'info', text: 'na razie zostaw', why: 'najpierw siodło — jego zmiana przesuwa barki, więc kierownicę ocenisz dopiero na nowym filmie' });
       else if (b.state === 'ok') out.push({ key, label, level: 'ok', text: 'zostaw', why: `tułów, bark i łokieć${at} mieszczą się w zakresach` });
+      else if (b.state === 'hold') out.push({ key, label, level: 'ok', text: 'zostaw', why: `łokieć${at} jest już prawie prosty${b.lead.m.elbow ? ` (${N(b.lead.m.elbow.value)}°)` : ''} — dalej oznaczałoby wyprostowane ręce i ciężar na dłoniach; niższą pozycję daje obniżanie kierownicy, nie odsuwanie` });
       else if (b.state === 'text') out.push({ key, label, level: 'warn', text: b.lead.cockpit[0].toLowerCase() + b.lead.cockpit.slice(1), why: '' });
       else if (b.state === 'none') out.push({ key, label, level: 'info', text: 'zostaw', why: b.hip === 'stop' ? `z rachunku wychodzi ${mvText(b.full.dx, b.full.dy)}, ale ${hipAt} jest już za ciasne` : b.split ? 'pozycje ciągną w przeciwne strony — żadna zmiana nie pomoże wszystkim' : 'różnica jest mniejsza niż 5 mm' });
       else {
@@ -388,6 +391,7 @@
         else if (b.hip === 'stop') why.push(`tylko tyle, bo ${hipAt} jest już za ciasne`);
         else if (b.part) why.push(`pierwszy krok — z rachunku wychodzi ${mvText(b.full.dx, b.full.dy)}, ale tyle nie zmienia się naraz`);
         if (b.split) why.push('w drugim kierunku pozycje się nie zgadzają');
+        if (!b.pads && b.sx > 0) why.push('gdyby po zmianie łokcie się prostowały albo ciążyło na dłoniach — cofnij');
         why.push('potem nagraj nowy film');
         out.push({ key, label, level: 'warn', text: mvText(b.sx, b.sy), why: why.join('; ') });
       }
@@ -458,10 +462,11 @@
     for (const b of D.bars) {
       if (!b.rows.some(r => r.cockpit)) continue;
       const lab = b.pads ? 'Podłokietniki' : 'Kierownica', many = b.rows.length > 1, stays = b.pads ? 'podłokietniki zostają' : 'kierownica zostaje';
-      const one = r => !r.cockpit ? 'w zakresach' : r.move ? mvText(r.move.dx, r.move.dy) || 'bez zmian' : r.cockpit[0].toLowerCase() + r.cockpit.slice(1);
+      const one = r => !r.cockpit ? 'w zakresach' : r.hold ? 'nie odsuwać (łokieć prawie prosty)' : r.move ? mvText(r.move.dx, r.move.dy) || 'bez zmian' : r.cockpit[0].toLowerCase() + r.cockpit.slice(1);
       let s = `${lab} — z rachunku: ${b.rows.map(r => many ? `${r.name}: ${one(r)}` : one(r)).join('; ')}. `;
       const lead = many ? `${b.pads ? 'Podłokietniki są jedne' : 'Kierownica jest jedna'}, więc prowadzi pozycja „${b.lead.name}”, a pozostałe sprawdzają kierunek. ` : '';
       if (b.state === 'wait') s += 'Najpierw popraw siodło i nagraj film jeszcze raz: zmiana siodła przesuwa barki względem kierownicy.';
+      else if (b.state === 'hold') s += `${lead}W niej łokieć jest już prawie prosty, więc odsunięcie kierownicy skończyłoby się jazdą na wyprostowanych rękach — ${stays}. Niższą pozycję daje obniżanie kierownicy po 5–10 mm.`;
       else if (b.state === 'ok') s += `${lead}W niej tułów, bark i łokieć mieszczą się w zakresach, więc ${stays}.`;
       else if (b.state === 'none') s += lead + (b.hip === 'stop' ? `Ruch do przodu albo w dół odpada, bo biodro jest już za ciasne — ${stays}.` : b.split ? `Pozycje ciągną w przeciwne strony, więc ${stays}.` : `Różnica jest mniejsza niż 5 mm — ${stays}.`);
       else if (b.state === 'move') s += `${lead}Na początek: ${mvText(b.sx, b.sy)}` + (b.part ? ' — to krok, nie cała liczba: zakresy tułowia i barku są umowne, a kilku centymetrów nie zmienia się naraz' : '') + '.' +

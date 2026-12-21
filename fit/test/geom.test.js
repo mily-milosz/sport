@@ -184,6 +184,13 @@ t('kilkanaście centymetrów do celu to pytanie o zdjęcie, nie zalecenie zmiany
   // na trenażerze nie przeliczam na długość mostka, nawet gdy jego punkty są zaznaczone — regulowana rama nie ma mostka do wymiany
   const trS = rec(F.analyze([{ kind: 'side', pts: F.demo({}).pts, phase: 'auto' }], { style: 'endurance', trainer: true }), 'cockpit');
   assert(/^Przesuń kierownicę: /.test(trS.title) && !/mostek (krótszy|dłuższy)|podkładek/i.test(trS.title), trS.title);
+  // łokieć już prawie prosty, a zakresy tułowia i barku chcą kierownicy dalej: zapasu w rękach nie ma — zalecenie „nie odsuwaj”, bez przesunięcia i bez celu na zdjęciu
+  const lock = o => F.analyze([{ kind: 'side', pts: F.demo(Object.assign({ torso: 47, arm: 340 }, o)).pts, phase: 'auto' }], { style: 'race', trainer: true });
+  const lk = lock({ stem: 40, spacers: 0 }), ch = lk.recs.filter(x => x.id === 'cockpit');
+  assert(lk.metrics.find(m => m.id === 'elbow').value >= 155 && ch.length === 1 && ch[0].hold && !ch[0].move && ch[0].level === 'info', JSON.stringify(ch));
+  assert(/^Kierownicy nie odsuwaj/.test(ch[0].title) && /wyszłoby „kierownica do przodu” \(\d+ mm do przodu/.test(ch[0].text) && /obniżaj kierownicę po 5–10 mm/.test(ch[0].text), ch[0].text);
+  const fr = lock({ stem: 80, spacers: 40 }), cm = rec(fr, 'cockpit'); // ten sam tułów i bark, ale łokieć ugięty — zwykłe zalecenie
+  assert(fr.metrics.find(m => m.id === 'elbow').value < 155 && !cm.hold && cm.move.dx > 10 && /do przodu/.test(cm.title), cm.title);
   // z punktami mostka zostaje przeliczenie na mostek i podkładki
   assert(/podkładek|mostek/i.test(rec(F.analyze([{ kind: 'side', pts: F.demo({}).pts, phase: 'auto' }], { style: 'endurance' }), 'cockpit').title));
 });

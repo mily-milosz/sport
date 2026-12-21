@@ -105,7 +105,7 @@ t('wynik z filmu: jedna decyzja dla siodła i kierownicy ze wszystkich pozycji',
   let v = M.verdict([row('Klamki', 'hoods', 35, 'ok', 63, 'ok', ck(89, 39)), row('Na kierownicy', 'tops', 38, 'ok', 70, 'ok', ck(84, 17)), row('Dolny chwyt', 'drops', 36, 'ok', 39, 'ok', ck(193, 72)), row('Aero na klamkach', 'aero', 38, 'ok', 38, 'warn')]);
   assert.deepStrictEqual(v.map(x => x.key), ['saddle', 'bar', 'hip']);
   assert(by(v, 'saddle').text === 'zostaw' && /35–38°/.test(by(v, 'saddle').why) && by(v, 'saddle').level === 'ok');
-  assert(by(v, 'bar').text === '15 mm do przodu i 5 mm w górę' && /mały krok, bo biodro w pozycji „Aero na klamkach” jest na minimum/.test(by(v, 'bar').why), JSON.stringify(by(v, 'bar')));
+  assert(by(v, 'bar').text === '15 mm do przodu i 5 mm w górę' && /mały krok, bo biodro w pozycji „Aero na klamkach” jest na minimum/.test(by(v, 'bar').why) && /łokcie się prostowały.*cofnij/.test(by(v, 'bar').why), JSON.stringify(by(v, 'bar')));
   assert(/pilnuj w pozycji „Aero na klamkach”/.test(by(v, 'hip').text) && /38° przy minimum 39°/.test(by(v, 'hip').why));
   // bez ciasnego biodra: pełny pierwszy krok, z rachunkiem w uzasadnieniu
   v = M.verdict([row('Klamki', 'hoods', 35, 'ok', 63, 'ok', ck(89, 39)), row('Dolny chwyt', 'drops', 36, 'ok', 45, 'ok', ck(193, 72))]);
@@ -120,6 +120,11 @@ t('wynik z filmu: jedna decyzja dla siodła i kierownicy ze wszystkich pozycji',
   assert(by(v, 'bar').text === '20 mm w górę' && /się nie zgadzają/.test(by(v, 'bar').why), JSON.stringify(by(v, 'bar')));
   v = M.verdict([row('Klamki', 'hoods', 35, 'ok', 63, 'ok'), row('Dolny chwyt', 'drops', 36, 'ok', 50, 'ok', ck(40, 30))]);
   assert(by(v, 'bar').text === 'zostaw' && by(v, 'bar').level === 'ok' && /w pozycji „Klamki”/.test(by(v, 'bar').why));
+  // łokieć na klamkach już prawie prosty (zalecenie pozycji: „nie odsuwaj”): kierownica zostaje, choć inne chwyty chcą jej dalej
+  const hold = [Object.assign(row('Klamki', 'hoods', 35, 'ok', 63, 'ok', { cockpit: 'Kierownicy nie odsuwaj — łokieć jest już prawie prosty', hold: true }), {}), row('Dolny chwyt', 'drops', 36, 'ok', 45, 'ok', ck(193, 72))];
+  hold[0].m.elbow = { value: 159, status: 'ok' }; v = M.verdict(hold);
+  assert(by(v, 'bar').text === 'zostaw' && by(v, 'bar').level === 'ok' && /łokieć w pozycji „Klamki” jest już prawie prosty \(159°\)/.test(by(v, 'bar').why), JSON.stringify(by(v, 'bar')));
+  assert(/Klamki: nie odsuwać \(łokieć prawie prosty\); Dolny chwyt: 193 mm do przodu/.test(M.summary(hold).find(x => /^Kierownica — z rachunku/.test(x.text)).text));
   // siodło do zmiany: krok 5–10 mm, a kierownica czeka; lemondka ma własną linijkę
   v = M.verdict([row('Klamki', 'hoods', 18, 'bad', 63, 'ok', Object.assign({ saddle: -34 }, ck(60, 20))), row('Dolny chwyt', 'drops', 25, 'bad', 50, 'ok', { saddle: -24 }), row('Lemondka', 'clip', 27, 'bad', 45, 'ok', { saddle: -18, cockpit: 'Przesuń podłokietniki: …', move: { dx: -20, dy: 10 } })]);
   assert(by(v, 'saddle').text === '10 mm w dół' && /z rachunku 18–34 mm, ale zmieniaj krokami/.test(by(v, 'saddle').why) && by(v, 'saddle').level === 'bad');
