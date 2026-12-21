@@ -231,8 +231,7 @@
       if (!(dur > 2) || !v.videoWidth) return fail('Ten film jest pusty albo za krótki.');
       try { await v.play(); v.pause(); } catch (e) { /* bez odtwarzania też da się przewijać */ }
       // ok. 900 klatek na film: krótki liczę gęsto (mało obrotów, każda klatka się liczy), długi rzadziej — obrotów jest dużo, a czas liczenia rośnie z każdą klatką
-      const fo = BF.filmOpts || {}; // gęstość i rozmiar klatek można podać z zewnątrz (analiza poza tabletem ma więcej mocy)
-      const fps = fo.fps || clamp(900 / dur, 10, 20), n = Math.floor(dur * fps), kw = Math.min(1, (fo.side || 720) / Math.max(v.videoWidth, v.videoHeight));
+      const fps = clamp(900 / dur, 10, 20), n = Math.floor(dur * fps), kw = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight));
       const wc = document.createElement('canvas'); wc.width = Math.round(v.videoWidth * kw); wc.height = Math.round(v.videoHeight * kw);
       const wx = wc.getContext('2d', { willReadFrequently: true });
       film.note = poseVP || BF.poseStub ? 'Analizuję film…' : 'Wczytuję model pozy (jednorazowo ok. 23 MB)…'; say();
@@ -868,6 +867,6 @@
   document.addEventListener('paste', e => { const f = [...(e.clipboardData ? e.clipboardData.files : [])]; if (f.length) addFiles(f); });
 
   new ResizeObserver(() => { const had = cur(); resize(); if (had && !drag) { fit(); draw(); } }).observe(stage);
-  const BF = window.BF = { S, cfg, update, select, addFiles, addDemo, addFilm, undo, hist, autoBike, poseStub: null, filmOpts: null }; // do testów w przeglądarce
+  const BF = window.BF = { S, cfg, update, select, addFiles, addDemo, addFilm, undo, hist, autoBike, poseStub: null }; // do testów w przeglądarce
   resize(); update();
 })();

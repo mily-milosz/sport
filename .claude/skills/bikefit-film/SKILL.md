@@ -1,46 +1,49 @@
 ---
 name: bikefit-film
-description: Analiza filmu z jazdy na rowerze lub trenażerze do bike fittingu — pomiar kątów modelem pozy w chmurze, porównanie z poprzednimi filmami i jeden wniosek, co zmienić w ustawieniu roweru (siodło wysokość i przód–tył, kierownica, mostek). Użyj zawsze, gdy użytkownik wgrywa film albo nagranie z jazdy z boku (mp4, mov, webm), pisze o bike fittingu, pozycji na rowerze, ustawieniu siodła, kierownicy lub mostka, prosi „sprawdź pozycję", „nagrałem kolejny film", „co zmienić na rowerze", albo wraca po zmianie ustawień i chce wiedzieć, czy pomogła — także wtedy, gdy nie używa słowa „fitting".
+description: Analiza filmu z jazdy na rowerze lub trenażerze do bike fittingu — pomiar kątów modelem pozy, porównanie z poprzednimi filmami i jedna decyzja, co zmienić w ustawieniu roweru (siodło wysokość i przód–tył, kierownica, mostek). Użyj zawsze, gdy użytkownik dołącza film albo nagranie z jazdy z boku (mp4, mov, webm), pisze o bike fittingu, pozycji na rowerze, ustawieniu siodła, kierownicy lub mostka, prosi „sprawdź pozycję", „nagrałem kolejny film", „co zmienić na rowerze", albo wraca po zmianie ustawień i pyta, czy pomogła — także gdy nie pada słowo „fitting". Również do samego wglądu w historię dotychczasowych filmów i zmian na rowerze.
 ---
 
 # Bike fit z filmu
 
-Strona `/fit/` robi ten sam pomiar w przeglądarce, ale tablet nie udźwignie dłuższego filmu, a wnioski zapisane w kodzie
-nie potrafią ocenić, że pomiar jest podejrzany. Tutaj pomiar liczy się w chmurze (ten sam model pozy i te same obliczenia
-z `fit/js/`), a ocenę robisz Ty: sprawdzasz nagranie, patrzysz na klatki, porównujesz z historią i mówisz jedną rzecz
-naraz. Użytkownik chce krótkiej decyzji, nie raportu.
+Pomiar robią skrypty z tego skilla (model pozy MediaPipe i ten sam silnik obliczeń co strona `/fit/`), a ocenę robisz
+Ty: sprawdzasz nagranie, patrzysz na klatki, porównujesz z historią i mówisz jedną rzecz naraz. Użytkownik chce krótkiej
+decyzji, nie raportu — wcześniejsze automatyczne wnioski zawiodły właśnie dlatego, że nie umiały ocenić, kiedy pomiar
+jest podejrzany.
+
+Skrypty leżą w `scripts/` obok tego pliku (`SK` = katalog tego skilla). Potrzebują `python3` i `node`; brakujące
+biblioteki Pythona (`mediapipe`, `opencv-python-headless`) doinstalują się same.
 
 ## Przebieg
 
-1. **Znajdź film.** Wgrane pliki leżą zwykle w `/root/.claude/uploads/<id sesji>/`. Nie blokuj się pytaniami — jeśli nie
-   wiesz, co zmieniono na rowerze od poprzedniego filmu, zapytaj o to w odpowiedzi, razem z wynikiem.
-2. **Przeczytaj historię:** `node .claude/skills/bikefit-film/scripts/history.js table` oraz `profile.json` z katalogu
-   historii (rower, styl, dziennik zmian i odczuć). Katalog historii wskazuje zmienna `BIKEFIT_HISTORY`; gdzie leży,
-   mówi sekcja „Historia" niżej.
-3. **Policz film** (3–5 minut na minutę nagrania, puść w tle):
-   `node .claude/skills/bikefit-film/scripts/analyze.js <film> --out <scratchpad>/bikefit/<nazwa>`
+1. **Znajdź film.** W rozmowie na claude.ai dołączone pliki leżą zwykle w `/mnt/user-data/uploads/`, w Claude Code w
+   `/root/.claude/uploads/<id sesji>/`. Jeśli filmu tam nie ma, poszukaj po rozszerzeniu (`find / -name "*.mp4" -mmin -60`);
+   archiwum zip rozpakuj. Nie blokuj się pytaniami — o to, co zmieniono na rowerze od poprzedniego filmu i jak się
+   jechało, zapytaj razem z wynikiem.
+2. **Przeczytaj historię:** `node SK/scripts/history.js table` — profil roweru, wszystkie dotychczasowe filmy pozycja po
+   pozycji, dziennik zmian i odczuć. Pierwsza linia mówi, z którego pliku pochodzi (patrz „Historia").
+3. **Policz film** (ok. pół minuty na minutę nagrania):
+   `node SK/scripts/analyze.js <film> --out <katalog roboczy>`
    Dodaj `--clipon`, gdy na rowerze jest lemondka (wtedy najniższa pozycja to podłokietniki, nie „aero na klamkach").
-   Styl bierze się z profilu; `--style race|endurance` go zmienia.
-4. **Oceń nagranie, zanim uwierzysz liczbom** — pierwsze dwie linijki wydruku (okrąg korby, liczba obrotów).
-5. **Obejrzyj klatki kontrolne** z katalogu `klatki/` (co najmniej „dol" i „przod" każdej pozycji): czy szkielet leży na
-   ciele, czy kolano, kostka i biodro są tam, gdzie trzeba. Model czasem gubi stopę albo myli kolano z łokciem — wtedy
-   powiedz to wprost i nie opieraj na tej pozycji decyzji.
+   Styl i długość korby biorą się z profilu w historii; `--style race|endurance` i `--crank MM` je zmieniają.
+4. **Oceń nagranie, zanim uwierzysz liczbom** — pierwsze linie wydruku: okrąg korby i liczba obrotów.
+5. **Obejrzyj klatki kontrolne** z `<katalog>/klatki/` (co najmniej `…-dol.png` i `…-przod.png` każdej pozycji): czy
+   szkielet leży na ciele, czy kolano, kostka i biodro są tam, gdzie trzeba. Model czasem gubi stopę albo myli kolano z
+   łokciem — wtedy powiedz to wprost i nie opieraj na tej pozycji decyzji.
 6. **Zinterpretuj** według zasad niżej, zawsze na tle historii: co się zmieniło od ostatniego filmu i czy zmiana na
-   rowerze dała to, czego się spodziewaliśmy.
+   rowerze dała to, czego się spodziewaliśmy. „Wynik z rachunku" na wydruku to podpowiedź silnika, nie gotowa odpowiedź.
 7. **Odpowiedz** w formacie z sekcji „Odpowiedź".
-8. **Zapisz liczby:** `history.js add <out>/result.json --changes "…" --feel "…" --note "…"`, dopisz zmianę roweru albo
-   odczucia do dziennika w `profile.json`. Film, klatki i `landmarks.json` zostają w katalogu tymczasowym — do
-   repozytorium nie trafiają nigdy.
+8. **Zapisz liczby:** `node SK/scripts/history.js add <katalog>/result.json --changes "…" --feel "…" --note "…"`
+   i postępuj z plikiem tak, jak mówi sekcja „Historia". Zmianę na rowerze albo odczucia zgłoszone bez filmu dopisz
+   przez `history.js log --text "…"`.
 
-Jeśli skrypt się wywróci, przeczytaj błąd: brak `ffmpeg` → `apt-get install -y ffmpeg`; Playwright i Chromium są w
-obrazie sesji. Nie zastępuj pomiaru ocenianiem kątów „na oko" z klatek — dokładność 2–3° tak nie wyjdzie. Powiedz, co
-jest zablokowane.
+Jeśli skrypt się wywróci, przeczytaj komunikat i napraw przyczynę (brak pakietu, nieczytelny film). Nie zastępuj
+pomiaru ocenianiem kątów „na oko" z klatek — dokładności 2–3° tak się nie uzyska. Gdy się nie da, powiedz, co blokuje.
 
 ## Jak czytać liczby
 
-Zakresy i ich źródła są w `fit/js/geom.js` (`STYLES`, `GRIPS`, `DYNAMIC`, `ELBOW_FULL`) i w README, sekcja „Bike fit".
-Najważniejsze przy jeździe (film): kolano przy pedale na dole 33–43°, u góry najwyżej 115°, biodro u góry nie mniej niż
-minimum dla pozycji (wydruk oznacza przekroczenia wykrzyknikiem).
+Przy jeździe: kolano przy pedale na dole 33–43°, u góry najwyżej 115°, biodro u góry nie mniej niż minimum dla pozycji
+(wydruk oznacza przekroczenia wykrzyknikiem, a zakres i powód podaje w `result.json` → `recs`). Zakresy i ich źródła są
+w silniku: `geom.js` (`STYLES`, `GRIPS`, `DYNAMIC`, `ELBOW_FULL`).
 
 **Jeden rower, jedna decyzja.** Siodło i kierownica są jedne dla wszystkich pozycji, a noga pracuje w każdym chwycie
 tak samo. Nie podawaj osobnych zaleceń dla każdej pozycji — prowadzi pozycja na klamkach, pozostałe sprawdzają kierunek.
@@ -64,18 +67,18 @@ kolano z przodu obrotu i pomiar jest fałszywy. Odczucie „zsuwam się na ręce
 siodła wydłuża drogę do pedału: na 10 mm do tyłu ok. 3 mm w dół.
 
 **Kierownica.** Gdy łokieć na klamkach ma 155° lub więcej, nie zalecaj kierownicy dalej: tułów się od tego nie pochyla,
-prostują się tylko ręce i ciężar idzie na dłonie (użytkownik to przerobił). Niższą pozycję daje obniżenie kierownicy
-po 5–10 mm albo ugięcie łokci, nie odsuwanie. Sprawdź w historii, czy wcześniejsze przesunięcia kierownicy w ogóle
-zmieniły kąt tułowia.
+prostują się tylko ręce i ciężar idzie na dłonie. Niższą pozycję daje obniżenie kierownicy po 5–10 mm albo ugięcie
+łokci, nie odsuwanie. Sprawdź w historii („dłoń przed suportem" a „tułów"), czy wcześniejsze przesunięcia kierownicy w
+ogóle zmieniły kąt tułowia.
 
 **Biodro.** Ciasne biodro w niskich pozycjach to cena niskiej kierownicy i niskiego siodła. Pomaga kierownica wyżej albo
 krótsza korba. Obniżenie siodła zamyka biodro jeszcze bardziej — nie dawaj dwóch rad, które się znoszą.
 
-**Styl.** Jeśli tułów na klamkach od kilku filmów siedzi w zakresie endurance, a strona liczona stylem wyścigowym wciąż
-chce „kierownicy dalej", to problemem jest wybrany styl, nie rower.
+**Styl.** Jeśli tułów na klamkach od kilku filmów siedzi w zakresie endurance, a rachunek stylem wyścigowym wciąż chce
+„kierownicy dalej", to problemem jest wybrany styl, nie rower.
 
 **Trenażer bez kół.** Skala pochodzi z długości korby (z profilu), poziom z krawędzi kadru — kamera musi stać poziomo,
-prostopadle do roweru, na wysokości bioder.
+prostopadle do roweru, na wysokości bioder, z mocnym światłem na rower.
 
 **Odczucia ważą więcej niż zakresy.** Ból, ucisk na dłonie, drętwienie, zsuwanie się z siodła — to są dane. Jeśli liczby
 mówią „dobrze", a użytkownik czuje „źle", wierz użytkownikowi i szukaj przyczyny.
@@ -100,21 +103,27 @@ Po polsku, krótko. Mów „kierownica", nie „chwyt". Układ:
 **Nagranie** — jedno zdanie: czemu wolno wierzyć i co poprawić przy następnym
 ```
 
-Tabelę liczb dawaj tylko na prośbę albo gdy uzasadnia decyzję. Decyzja to konkret: „zostaw", „5 mm w dół", „najpierw
-X, potem nowy film". Najwyżej jedna–dwie zmiany naraz — inaczej nie da się ocenić, która pomogła.
+Decyzja to konkret: „zostaw", „5 mm w dół", „najpierw X, potem nowy film". Najwyżej jedna–dwie zmiany naraz — inaczej
+nie da się ocenić, która pomogła. Tabelę liczb dawaj tylko na prośbę albo gdy uzasadnia decyzję.
 
 ## Historia
 
-Jeden plik `film-NN.json` na film (kąty z odchyleniami, położenie dłoni i biodra względem suportu, jakość nagrania,
-wynik) i `profile.json` (rower, styl, długość korby, dziennik zmian i odczuć). `history.js table` zestawia wszystkie
-filmy pozycja po pozycji.
+Jeden plik `bikefit-historia.json`: profil roweru (korba, styl), dziennik zmian i odczuć, liczby z każdego filmu.
+`history.js` sam go znajduje — najnowszy plik o tej nazwie wśród plików roboczych, wgranych i projektu; potem
+`fit/history/` w repozytorium; na końcu zalążek dołączony do skilla (`assets/`). `history.js where` pokazuje, który.
 
-Repozytorium jest publiczne i z założenia nie zawiera nic osobistego (README, „Prywatność"). Dlatego historia leży tam,
-gdzie wskazał użytkownik — sprawdź `.claude/skills/bikefit-film/historia.md`; jeśli tego pliku nie ma, zapytaj, zanim
-cokolwiek zapiszesz w repozytorium.
+- **Rozmowa na claude.ai (projekt):** źródłem prawdy jest plik w plikach projektu. Jeśli `where` pokazuje zalążek ze
+  skilla, a projekt ma swój plik, znajdź go (`find / -name "bikefit-historia*.json"`) albo zapisz jego treść do pliku i
+  podaj przez `--history`. Po `add` skrypt zapisuje nową wersję do katalogu plików wyjściowych — udostępnij ją
+  użytkownikowi i poproś jednym zdaniem, żeby podmienił plik w projekcie. Bez tego następna rozmowa nie zobaczy tego
+  filmu.
+- **Claude Code w repozytorium `sport`:** plik leży w `fit/history/` (decyzja właściciela — repozytorium jest publiczne,
+  więc trafiają tam wyłącznie liczby i rzeczowe notatki o rowerze). Po `add` zrób commit na gałęzi roboczej.
+
+Do historii nie wkładaj nazwisk, nagrań, klatek ani punktów ciała klatka po klatce.
 
 ## Granice
 
 - Nie rozpoznawaj osób na nagraniach; opisuj sylwetkę i ustawienie roweru.
-- Zmiany w kodzie strony i pull requesty tylko na wyraźną prośbę.
+- Film, klatki i `landmarks.json` zostają w katalogu roboczym.
 - To nie jest porada medyczna: przy bólu, który nie mija po korekcie, odeślij do fizjoterapeuty albo fittera.

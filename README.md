@@ -25,6 +25,8 @@ Jedno i drugie robisz raz na przeglądarkę (osobno w telefonie i na komputerze)
 
 - Klucz API, stałe i dane z Intervals zostają w `localStorage` przeglądarki. Do repozytorium nie trafia nic osobistego —
   w `js/config.js` leży tylko przykład.
+  Jedyny wyjątek to historia bike fittingu w `fit/history/`: same kąty i notatki o ustawieniu roweru, bez nagrań i zdjęć
+  (świadoma decyzja — patrz „Film przez Claude'a zamiast na tablecie”).
 - Strona łączy się wyłącznie z `intervals.icu` (wymusza to nagłówek Content-Security-Policy w `index.html`);
   nie ma zewnętrznych skryptów, czcionek ani analityki.
 - „Zapisz” na karcie Jedzenie to jedyne miejsce, które coś zapisuje w Intervals (makro dnia w wellness).
@@ -230,17 +232,24 @@ Na prawdziwym nagraniu pedałowania i na tablecie — jeszcze nie; progi podzia�
 | `fit/js/app.js` | zdjęcia i film, model pozy, rysowanie, przeciąganie punktów, panel |
 | `fit/vendor/mediapipe/` | MediaPipe Tasks Vision 1.5.0 (silnik WASM ~14 MB) i model `pose_landmarker_full` (~9 MB), licencja Apache 2.0 (`LICENSE` obok) |
 | `fit/test/` | testy silnika na sylwetce zbudowanej z wymiarów: `node fit/test/geom.test.js`; testy filmu na filmie syntetycznym (`synth.js`): `node fit/test/motion.test.js` |
-| `.claude/skills/bikefit-film/` | skill dla Claude Code: analiza filmu poza tabletem (patrz niżej) |
+| `.claude/skills/bikefit-film/` | skill dla Claude'a: analiza filmu poza tabletem (patrz niżej) |
+| `fit/history/bikefit-historia.json` | historia fittingu: same liczby z filmów i notatki o rowerze |
 
 ### Film przez Claude'a zamiast na tablecie
 
-Dłuższy film potrafi zawiesić tablet, a wnioski zapisane w kodzie nie ocenią, czy pomiar jest wiarygodny. Dlatego w
-repozytorium jest skill `bikefit-film`: w sesji Claude Code wgrywasz film, Claude przepuszcza go przez ten sam model
-pozy i te same obliczenia (`fit/js/`) w chmurze, ogląda klatki kontrolne, porównuje z poprzednimi filmami i odpowiada
-jedną decyzją dla siodła i kierownicy.
+Podział pracy: strona `/fit/` służy do szybkiego podglądu ze zdjęć, a film analizuje Claude — w zwykłej rozmowie na
+claude.ai (np. w projekcie) albo w Claude Code. Dłuższy film potrafi zawiesić tablet, a wnioski zapisane w kodzie nie
+ocenią, czy pomiar jest wiarygodny; Claude ogląda klatki kontrolne, porównuje z poprzednimi filmami i odpowiada jedną
+decyzją dla siodła i kierownicy.
 
-- `scripts/analyze.js <film>` — przekodowuje film (ffmpeg), otwiera `/fit/` w Chromium bez okna, zapisuje liczby
-  (`result.json`), klatki z naniesioną sylwetką i punkty ciała. Wszystko poza repozytorium.
-- `scripts/history.js add|table|list` — historia filmów: same liczby (kąty, położenie dłoni i biodra względem suportu,
-  jakość nagrania, wynik) i zestawienie filmów pozycja po pozycji. Katalog historii wskazuje `BIKEFIT_HISTORY`.
+Skill `bikefit-film` nie potrzebuje przeglądarki: punkty ciała liczy MediaPipe w Pythonie (ten sam model co strona),
+resztę — ten sam silnik `fit/js/geom.js` i `motion.js` uruchomiony w Node.
+
+- `scripts/analyze.js <film>` — punkty ciała (`pose.py`), obroty, pozycje, kąty i wniosek z rachunku; zapisuje liczby
+  (`result.json`) i klatki z naniesioną sylwetką. Minuta filmu liczy się ok. pół minuty.
+- `scripts/history.js table|add|log|where` — historia w jednym pliku `bikefit-historia.json`: profil roweru, dziennik
+  zmian i odczuć, liczby z każdego filmu, zestawienie filmów pozycja po pozycji. W repozytorium plik leży w
+  `fit/history/`; w rozmowie na claude.ai — w plikach projektu (skill ma w sobie zalążek).
+- `scripts/pack.py [katalog]` — buduje paczkę `bikefit-film.skill` do wgrania na claude.ai (Customize → Skills):
+  dokłada silnik, model pozy i bieżącą historię. Po zmianie silnika albo skilla zbuduj i wgraj paczkę od nowa.
 - Nagrania i klatki nigdy nie trafiają do repozytorium.
