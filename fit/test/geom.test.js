@@ -502,6 +502,10 @@ t('estymacja łączna ze zdjęć: siodło i kierownica naraz, krok po kroku na m
   // łokieć prawie prosty: kierownica nie idzie do przodu
   const lk = run({ torso: 35, spacers: -70, arm: 300, stem: 100 }); if (lk.metrics.find(m => m.id === 'elbow').value >= F.ELBOW_FULL) assert(lk.plan.move.bf <= 0, JSON.stringify(lk.plan.move));
   if (lk.plan.after.elbow >= F.ELBOW_FULL && lk.plan.move.bf > -5) assert(lk.plan.elbowTip, 'rada: ugnij łokcie');
+  // rower z kołami: najpierw samo siodło; kierownica tylko gdy siodłem nie da się wprowadzić kątów do normy
+  const sd = run({ saddleH: 650, torso: 47 }); assert(sd.plan.saddleFirst && !sd.plan.barNeeded && !sd.plan.move.bf && !sd.plan.move.bu && sd.plan.move.su > 0, JSON.stringify(sd.plan.move));
+  const up = run({ torso: 64 }); assert(up.plan.saddleFirst && up.plan.barNeeded && (up.plan.move.bu < 0 || up.plan.move.bf > 0), JSON.stringify(up.plan.move));
+  const tr = run({ saddleH: 650, torso: 47 }, { trainer: true }); assert(!tr.plan.saddleFirst, 'trenażer: siodło i kierownica razem');
 })
 
 t('kostka z modelu pozy przesunięta w dół goleni (kalibracja na zdjęciach)', () => {

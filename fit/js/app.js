@@ -500,11 +500,14 @@
     if (md && md.split) rows.push({ label: 'Najpierw wybierz', text: 'Zdjęcie w bezruchu czy z jazdy?', level: 'info', change: false, actions: md.actions });
     if (P) {
       const m = P.move, sTxt = P.locked.height ? null : mvTxt(Math.round(m.su), Math.round(m.sb), 'w górę', 'w dół', 'do tyłu', 'do przodu');
-      const bTxt = P.locked.bar ? null : mvTxt(Math.round(m.bu), Math.round(m.bf), 'w górę', 'w dół', 'do przodu', 'do tyłu');
+      const wh = P.saddleFirst; // rower z kołami: kierownicę zmienia się podkładkami pod mostkiem i długością mostka
+      const bTxt = P.locked.bar ? null : wh ? mvTxt(Math.round(m.bu), Math.round(m.bf), 'w górę (podkładki pod mostek)', 'w dół (podkładki nad mostek)', 'dalej (dłuższy mostek)', 'bliżej (krótszy mostek)') : mvTxt(Math.round(m.bu), Math.round(m.bf), 'w górę', 'w dół', 'do przodu', 'do tyłu');
       rows.push(md && md.split ? { label: 'Siodło', text: 'Policzę po wyborze wyżej', level: 'info', change: false } : sTxt == null ? Object.assign({}, one[0], { label: 'Siodło' }) : { label: 'Siodło', text: sTxt || 'Zostaw', level: sTxt ? 'warn' : 'ok', change: !!sTxt });
-      const tip = P.elbowTip ? (bTxt ? '; łokcie lekko ugnij' : ' — ugnij łokcie albo 10 mm do tyłu') : '';
+      const tip = P.elbowTip ? (bTxt ? '; łokcie lekko ugnij' : wh ? ' — ugnij łokcie' : ' — ugnij łokcie albo 10 mm do tyłu') : '';
       rows.push(bTxt == null ? Object.assign({}, one[2], { label: 'Kierownica' }) : { label: 'Kierownica', text: (bTxt || 'Zostaw') + tip, level: bTxt ? 'warn' : 'ok', change: !!bTxt });
-      if (P.elbowTip) det.push(`Łokieć ${F.N(P.after.elbow)}° — prawie prosty (środek normy ok. 160°). Model go nie zmienia, bo ugięcie to Twój wybór: z 167° do 160° to tylko ok. 4 mm bliżej między barkiem a dłonią. Najpierw rozluźnij barki i lekko ugnij łokcie; jeśli nie da się tak jechać, przesuń kierownicę 10 mm do tyłu (łokieć ok. 155–158° albo tułów 1–2° wyżej).`);
+      if (wh) det.push(P.barNeeded ? 'Rower z kołami: najpierw liczę samo siodło. Nie wystarczyło — coś zostaje poza zakresem — więc dopiero wtedy kierownica, i tylko tyle, ile trzeba do normy.' : 'Rower z kołami: kierownica zostaje, wszystko załatwia siodło. Kierownicę (podkładki, mostek) zaproponuję dopiero, gdy samym siodłem nie da się wprowadzić kątów do normy.');
+      if (P.elbowTip && wh) det.push(`Łokieć ${F.N(P.after.elbow)}° — prawie prosty (środek normy ok. 160°). Ugięcie to Twój wybór: rozluźnij barki i lekko ugnij łokcie. Krótszy mostek o 10 mm pomógłby, ale na rowerze z kołami to ostateczność.`);
+      else if (P.elbowTip) det.push(`Łokieć ${F.N(P.after.elbow)}° — prawie prosty (środek normy ok. 160°). Model go nie zmienia, bo ugięcie to Twój wybór: z 167° do 160° to tylko ok. 4 mm bliżej między barkiem a dłonią. Najpierw rozluźnij barki i lekko ugnij łokcie; jeśli nie da się tak jechać, przesuń kierownicę 10 mm do tyłu (łokieć ok. 155–158° albo tułów 1–2° wyżej).`);
       const ch = Object.keys(P.after).map(k => `${PLN[k] || k} ${F.N(P.now[k])}→${F.N(P.after[k])}${k === 'kops' ? ' mm' : '°'}`);
       if (ch.length) det.push('Po zmianach: ' + ch.join(', ') + '.');
       if (P.out.length) det.push('Zostaje poza zakresem: ' + P.out.map(k => `${PLN[k] || k} ${F.N(P.after[k])}${k === 'kops' ? ' mm' : '°'}`).join(', ') + (P.out.includes('elbow') ? ' — łokieć to ugięcie rąk, kierownica go nie zmienia.' : '.'));
