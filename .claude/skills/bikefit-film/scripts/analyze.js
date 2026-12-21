@@ -83,8 +83,8 @@ const kf = Math.min(1, 1280 / Math.max(V.w, V.h)), cw = Math.round(V.w * kf), ch
 const segs = res.segs.map(sg => ({ kind: sg.kind, n: sg.n, cadence: sg.cadence, spans: sg.spans, stat: sg.stat, noise: sg.noise }));
 const segCfg = seg => seg.kind === 'clip' ? { style: cfg.style === 'tt' ? 'tt' : 'clip', dynamic: true } : { style: F.STYLES[cfg.style].bar ? cfg.style : 'endurance', grip: seg.kind, dynamic: true };
 const photos = [];
-for (let g = 0; g < res.segs.length; g++) for (const key of ['bottom', 'top', 'front']) {
-  const f = res.segs[g].rep[key];
+for (let g = 0; g < res.segs.length; g++) for (const key of ['bottom', 'top', 'front', 'back']) {
+  const f = res.segs[g].rep[key]; if (!f) continue;
   photos.push({ kind: 'side', w: cw, h: ch, seg: g, rep: key, t: f.t, phase: f.phase, adj: f.adj, avg: f.avg, more: Object.assign({}, f.more, res.crank ? { crankFit: { ratio: res.crank.ratio, rms: res.crank.rms, ok: res.crank.ok } } : {}), pts: FM.bodyPts(frames[f.i].lm, cw, ch, res.facing) });
 }
 const WH = F.WHEEL_PTS, BIKE_ALL = ['bb', 'pedal', 'saddleBack', 'saddleNose', 'stemBase', 'bar', 'rearAxle', 'frontAxle', 'tire'], BIKE_FIXED = ['bb', 'saddleBack', 'saddleNose', 'stemBase', 'bar', 'rearAxle', 'frontAxle', 'tire'];
@@ -168,7 +168,7 @@ const positions = segs.map((s, k) => {
 });
 
 // ── 3. klatki kontrolne ──
-const REP = { bottom: 'dol', top: 'gora', front: 'przod' }, REPN = { bottom: 'pedal na dole', top: 'pedal u gory', front: 'korba z przodu' };
+const REP = { bottom: 'dol', top: 'gora', front: 'przod', back: 'tyl' }, REPN = { bottom: 'pedal na dole', top: 'pedal u gory', front: 'korba z przodu', back: 'korba z tylu' };
 const shots = photos.map(p => ({ file: `${p.seg + 1}-${segs[p.seg].kind}-${REP[p.rep]}.png`, t: p.t, w: cw, label: `${p.seg + 1} ${segs[p.seg].kind} / ${REPN[p.rep]} / ${p.t.toFixed(1)} s`,
   pts: Object.fromEntries(Object.entries(p.pts).filter(([, q]) => q && q.x === q.x).map(([id, q]) => [id, { x: q.x, y: q.y }])), crank: c ? { cx: c.cx * k0, cy: c.cy * k0, r: c.r * k0 } : null }));
 fs.writeFileSync(path.join(out, 'keyframes.json'), JSON.stringify(shots)); if (fs.existsSync(film)) py(['frames', film, path.join(out, 'keyframes.json'), path.join(out, 'klatki')], true);
