@@ -51,9 +51,13 @@ t('rower w lewo, rzadkie klatki, jedna pozycja, film bez pedałowania', () => {
   const walk = synth.film([['none', 1], ['walk', 12], ['still', 5]], { seed: 2 }), w = M.analyze(walk.frames, { w: walk.w, h: walk.h });
   assert.strictEqual(w.segs.length, 0); assert.strictEqual(w.cycles, 0); assert(w.found > 100);
   assert.strictEqual(M.analyze([], {}).segs.length, 0);
-  // za krótka pozycja (3 obroty) nie tworzy osobnej
-  const short = synth.film([['hoods', 20, 80], ['move', 1, 80], ['drops', 2.2, 80], ['move', 1, 80], ['hoods', 15, 80]], { seed: 9 }), s = M.analyze(short.frames, { w: short.w, h: short.h });
+  // chwyt złapany na chwilę (niecałe 2 obroty) nie tworzy osobnej pozycji
+  const short = synth.film([['hoods', 20, 80], ['move', 1, 80], ['drops', 1.4, 80], ['move', 1, 80], ['hoods', 15, 80]], { seed: 9 }), s = M.analyze(short.frames, { w: short.w, h: short.h });
   assert.deepStrictEqual(s.segs.map(x => x.kind), ['hoods']); assert.strictEqual(s.segs[0].spans.length, 2, 'ta sama pozycja w dwóch odcinkach');
+  // pozycje trzymane po ok. 5 s (4–6 obrotów) są rozpoznawane wszystkie — tak wygląda film nagrany „na szybko”
+  const quick = synth.film([['hoods', 6, 72], ['move', 1, 72], ['tops', 5, 72], ['move', 1, 72], ['drops', 5, 72], ['move', 1.2, 72], ['clip', 5, 72]], { fps: 20, seed: 4 }), q = M.analyze(quick.frames, { w: quick.w, h: quick.h });
+  assert.deepStrictEqual(q.segs.map(x => x.kind), ['hoods', 'tops', 'drops', 'clip']); assert(q.segs.every(x => x.n >= 3 && x.n <= 8), JSON.stringify(q.segs.map(x => x.n)));
+  for (const x of q.segs) near(x.stat.kneeBottom.mean, synth.truth().kneeMin, 4, 'kolano z kilku obrotów: ' + x.kind);
 });
 
 t('wnioski z zestawienia pozycji', () => {
@@ -64,6 +68,13 @@ t('wnioski z zestawienia pozycji', () => {
   const low = M.summary([row('Klamki', 30, 49, 'bad', 52, 'ok', 42), row('Lemondka', 28, 55, 'bad', 37, 'warn', 22, 6)]);
   assert(/siodło jest za nisko/.test(low[0].text) && low[0].level === 'warn');
   assert(low.some(x => /różni się o 6°/.test(x.text)) && low.some(x => /Nierówny ruch/.test(x.text)) && low.some(x => /poniżej minimum/.test(x.text)));
+  assert(!low.some(x => /Mało obrotów|mało czytelne|Kierownica/.test(x.text)));
+  // film nagrany „na szybko” i rozmyty: mało obrotów, szum punktów zamiast „nierównego ruchu”, milimetry siodła i jedna wskazówka dla kierownicy
+  const hi = M.summary([Object.assign(row('Klamki', 6, 15, 'bad', 85, 'ok', 53, 7), { kind: 'hoods', noise: 5.3, saddle: -34, cockpit: 'Przesuń chwyt: na początek 30 mm dalej od siodła i 25 mm wyżej' }),
+    Object.assign(row('Dolny chwyt', 5, 24, 'bad', 62, 'ok', 38), { kind: 'drops', noise: 3.1, saddle: -24, cockpit: 'Przesuń chwyt: 60 mm wyżej' }), Object.assign(row('Lemondka', 12, 36, 'ok', 50, 'ok', 30), { kind: 'clip', noise: 2 })]);
+  assert(/siodło jest za wysoko\. Z pozycji wychodzi 24–34 mm w dół — zmieniaj po 5–10 mm/.test(hi[0].text), hi[0].text);
+  assert(hi.some(x => /Mało obrotów: Klamki \(6\), Dolny chwyt \(5\)/.test(x.text)) && hi.some(x => x.level === 'warn' && /mało czytelne \(Klamki\).*o ok\. 5°/.test(x.text)) && !hi.some(x => /Nierówny ruch/.test(x.text)));
+  const ck = hi.find(x => /^Kierownica — według pozycji „Klamki”: przesuń chwyt: na początek 30 mm/.test(x.text)); assert(ck && /Najpierw popraw siodło/.test(ck.text) && /pod jedną/.test(ck.text));
 });
 
 t('stopa i kostka z filmu: średnie z obrotów trafiają do pomiarów i wniosków', () => {
@@ -94,16 +105,29 @@ t('stopa i kostka z filmu: średnie z obrotów trafiają do pomiarów i wnioskó
 
 t('okrąg korby z toru stopy: suport, promień, spłaszczenie przy skośnej kamerze', () => {
   for (const o of [{ fps: 15, noise: 2, swap: 0.03, seed: 7 }, { fps: 10, noise: 3, swap: 0.05, seed: 3, facing: -1 }, { fps: 20, noise: 5, seed: 5 }]) {
-    const film = synth.film(PLAN, o), c = M.analyze(film.frames, { w: film.w, h: film.h }).crank, bb = F.demo({ saddleH: 700, facing: o.facing || 1 }).pts.bb;
+    const film = synth.film(PLAN, o), r = M.analyze(film.frames, { w: film.w, h: film.h }), c = r.crank, bb = F.demo({ saddleH: 700, facing: o.facing || 1 }).pts.bb;
     assert(c, 'okrąg znaleziony'); near(c.r, 172.5 * 0.5, 2.2, 'promień korby w pikselach'); near(c.cx, bb.x, 4, 'suport w poziomie');
     // w sylwetce testowej linia pięta–palce przechodzi przez oś pedału, a strona zakłada 28 mm nad nią (jak na bucie) — stąd stałe 14 px w pionie
     near(c.cy - bb.y, 12.5, 4, 'suport w pionie'); assert(c.rms < 0.08 && c.ratio > 0.97 && c.ratio < 1.06 && c.n > 500, JSON.stringify(c));
+    assert(c.ok === true && r.segs.every(x => x.noise > 0 && x.noise < 4), 'czysty film: okrąg do wzięcia, mały szum kolana');
   }
   // kamera obrócona o 25°: obraz ściśnięty w poziomie
   const film = synth.film([['hoods', 30, 80]], { seed: 2 }), k = Math.cos(25 * Math.PI / 180);
   for (const f of film.frames) if (f.lm) for (const q of f.lm) q.x = 0.5 + (q.x - 0.5) * k;
   const sq = M.analyze(film.frames, { w: film.w, h: film.h });
   near(sq.crank.ratio, k, 0.035, 'spłaszczenie toru'); assert(sq.crank.ratio < 0.94);
+  assert(sq.crank.ok === true, 'przy 25° okrąg jeszcze się nadaje (skala myli się o kilka procent) — strona ostrzega, ale go bierze');
+  // rozmyte nagranie: punkty nogi skaczą o kilkanaście pikseli. Szum kolana rośnie, ale przebieg uśredniony po fazie trzyma dołek,
+  // a mediany w przedziałach fazy — okrąg (szum bez stałego przesunięcia go nie psuje)
+  const blur = synth.film([['hoods', 30, 80]], { seed: 6 }), R = (() => { let x = 7; return () => { x = (x * 16807) % 2147483647; return x / 2147483647 - 0.5; }; })();
+  for (const f of blur.frames) if (f.lm) for (const j of [25, 26, 27, 28, 29, 30, 31, 32]) { f.lm[j].x += R() * 0.05; f.lm[j].y += R() * 0.09; }
+  const bz = M.analyze(blur.frames, { w: blur.w, h: blur.h });
+  assert(bz.segs.length === 1 && bz.segs[0].noise > 4, 'szum ' + (bz.segs[0] && bz.segs[0].noise)); assert(bz.crank && bz.crank.ok && bz.crank.rms < 0.1, JSON.stringify(bz.crank));
+  near(bz.segs[0].stat.kneeBottom.mean, synth.truth().kneeMin, 5, 'kolano z uśrednionego przebiegu mimo szumu');
+  // model gubi stopę z przodu i z tyłu obrotu (tylko punkty buta ściągnięte do środka): tor przestaje być okręgiem — nie biorę go
+  const lost = synth.film([['hoods', 30, 80]], { seed: 2 }), cx = M.analyze(lost.frames, { w: lost.w, h: lost.h }).crank.cx / lost.w;
+  for (const f of lost.frames) if (f.lm) for (const j of [29, 30, 31, 32]) f.lm[j].x = cx + (f.lm[j].x - cx) * 0.7;
+  assert(M.analyze(lost.frames, { w: lost.w, h: lost.h }).crank.ok === false);
   // bez pedałowania i bez widocznej stopy okręgu nie ma
   const walk = synth.film([['walk', 12], ['still', 5]], { seed: 2 }); assert.strictEqual(M.analyze(walk.frames, { w: walk.w, h: walk.h }).crank, null);
   const blind = synth.film([['hoods', 30, 80]], { seed: 2 }); for (const f of blind.frames) if (f.lm) for (const j of [29, 30, 31, 32]) f.lm[j].v = 0.05;

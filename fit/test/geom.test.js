@@ -170,6 +170,19 @@ t('trenażer bez kół: propozycja z samej sylwetki, skala z korby, bez próśb 
 t('kilkanaście centymetrów do celu to pytanie o zdjęcie, nie zalecenie zmiany mostka', () => {
   const r = F.analyze([{ kind: 'side', pts: F.demo({ torso: 38, saddleH: 695 }).pts, phase: 'auto' }], { style: 'tt' }), c = rec(r, 'cockpit');
   assert(c && /od celu — najpierw sprawdź zdjęcie/.test(c.title) && !/mostek (krótszy|dłuższy)/i.test(c.title), c && c.title);
+  // To samo z filmu (średnie z obrotów) nie jest przypadkową chwilą: kierunek i pierwszy krok w milimetrach, całość tylko dla orientacji
+  const sd = { mean: 0, sd: 1, n: 12 }, f = F.analyze([{ kind: 'side', pts: F.demo({ torso: 38, saddleH: 695 }).pts, phase: 'auto', avg: { torso: sd, shoulder: sd, elbow: sd } }], { style: 'tt', trainer: true }), cf = rec(f, 'cockpit');
+  assert(cf && /^Przesuń podłokietniki: na początek \d+ mm/.test(cf.title) && !/sprawdź zdjęcie/.test(cf.title), cf && cf.title);
+  const step = cf.title.match(/(\d+) mm/g).map(x => parseInt(x, 10)); assert(Math.max(...step) === 30 && step.every(x => x % 5 === 0), cf.title);
+  assert(/Do zakresów brakuje dużo więcej/.test(cf.text) && /nagraj nowy film/.test(cf.text) && Math.hypot(cf.move.dx, cf.move.dy) > 150);
+  // na trenażerze bez punktów mostka zalecenie mówi, czym to ustawić
+  // bez punktów mostka (trenażer, propozycje): kilka centymetrów to też pierwszy krok do 30 mm, a zalecenie mówi, czym to ustawić
+  const noStem = cfg => rec(F.analyze([{ kind: 'side', pts: Object.assign(F.demo({}).pts, { stemBase: undefined }), phase: 'auto' }], Object.assign({ style: 'endurance' }, cfg)), 'cockpit');
+  const ct = noStem({ trainer: true }), far = Math.hypot(ct.move.dx, ct.move.dy);
+  assert(far > 50 && far < 150 && /^Przesuń chwyt: na początek .*30 mm wyżej$/.test(ct.title) && /wysięgiem i wysokością kierownicy/.test(ct.text) && /Nie zmieniaj tyle naraz/.test(ct.text), ct.title + ' | ' + ct.text);
+  assert(/oba końce mostka/.test(noStem({}).text) && !/wysięgiem/.test(noStem({}).text));
+  // z punktami mostka zostaje przeliczenie na mostek i podkładki
+  assert(/podkładek|mostek/i.test(rec(F.analyze([{ kind: 'side', pts: F.demo({}).pts, phase: 'auto' }], { style: 'endurance' }), 'cockpit').title));
 });
 
 t('pozycja aero przy stylu szosowym: pytanie o styl zamiast zaleceń dla kierownicy i cofania siodła', () => {
@@ -298,6 +311,11 @@ t('film: skala z okręgu korby, kamera skośnie, noga a przekrok', () => {
   assert(!rec(run(true, {}, { crankFit: { ratio: 1.02 } }), 'camera'));
   assert(/skośnie/.test(rec(run(true, {}, { crankFit: { ratio: 0.9 } }), 'camera').title) && /ok\. 26°/.test(rec(run(true, {}, { crankFit: { ratio: 0.9 } }), 'camera').text));
   assert(/z góry albo z dołu/.test(rec(run(true, {}, { crankFit: { ratio: 1.15 } }), 'camera').title));
+  // z samego toru nie wiadomo, czy to kamera, czy rozmyta stopa — zalecenie mówi o obu i nie wyrokuje
+  const cam = rec(run(false, {}, { crankFit: { ratio: 0.76, rms: 0.13, ok: false } }), 'camera');
+  assert(/albo stopa jest rozmyta/.test(cam.title) && /punkty pięty i palców leżą na bucie/.test(cam.text) && /nie biorę wtedy z toru stopy/.test(cam.text));
+  assert(/nieregularny/.test(rec(run(true, {}, { crankFit: { ratio: 1.0, rms: 0.14, ok: false } }), 'camera').title) && !/nie biorę/.test(rec(run(true, {}, { crankFit: { ratio: 0.9, rms: 0.05, ok: true } }), 'camera').text));
+  assert(mmOf(b) === Math.round(Math.abs(rec(b, 'saddleH').mm)), 'milimetry siodła także jako liczba');
   // udo + podudzie (855 mm) a przekrok
   assert(!rec(run(false, { inseam: 85 }), 'legscale') && !rec(run(false, {}), 'legscale'));
   const ls = rec(run(false, { inseam: 70 }), 'legscale'); assert(ls && ls.level === 'info' && /\+2\d%/.test(ls.text) && /rozmiar koła/.test(ls.text), ls && ls.text);

@@ -147,40 +147,75 @@
     const cx = -q[0] / 2, cy = -q[1] / 2, r2 = cx * cx + cy * cy - q[2];
     return r2 > 0 ? { cx: cx + mx, cy: cy + my, r: Math.sqrt(r2) } : null;
   }
-  function crankFit(frames, cyc, w, h, facing) {
-    const ix = SIDE[facing >= 0 ? 'r' : 'l'], raw = []; let c = 0;
-    for (const fr of frames) {
-      if (!fr.lm) continue;
-      while (c < cyc.length && cyc[c].t1 < fr.t) c++;
+  // Faza obrotu dla każdej klatki (0–1): od jednego przejścia kolana w dół przez poziom środkowy do następnego. Zbocze jest tam strome,
+  // więc chwilę przejścia wyznacza się pewniej niż dołek albo szczyt; do samego wykrycia przejść biorę medianę z trzech klatek.
+  function phases(S, cyc) {
+    const n = S.t.length, ph = new Float64Array(n).fill(NaN);
+    if (!cyc.length) return ph;
+    const lvl = median(cyc.map(c => (c.kneeMin + c.kneeMax) / 2));
+    const k = Array.from(S.knee, (x, i) => { const a = [S.knee[i - 1], x, S.knee[i + 1]].filter(v => v === v).sort((p, q) => p - q); return a.length ? a[a.length >> 1] : NaN; });
+    const cr = []; let last = -1;
+    for (let i = 0; i < n; i++) { if (k[i] !== k[i]) continue; if (last >= 0 && S.t[i] - S.t[last] < 0.4 && k[last] > lvl && k[i] <= lvl) cr.push(S.t[last] + (S.t[i] - S.t[last]) * (k[last] - lvl) / (k[last] - k[i])); last = i; }
+    let c = 0, q = 0;
+    for (let e = 0; e + 1 < cr.length; e++) {
+      const T = cr[e + 1] - cr[e]; if (T < 0.33 || T > 3) continue;
+      while (c < cyc.length && cyc[c].t1 < cr[e]) c++;
       if (c >= cyc.length) break;
-      if (fr.t < cyc[c].t0 || Math.min(...[ix.heel, ix.toe, ix.ankle].map(j => fr.lm[j].v == null ? 1 : fr.lm[j].v)) < 0.2) continue;
-      const P = bodyPts(fr.lm, w, h, facing), fx = P.toe.x - P.heel.x, fy = P.toe.y - P.heel.y, L = Math.hypot(fx, fy);
-      if (L < 1) continue;
-      let nx = -fy / L, ny = fx / L; if ((P.ankle.x - P.heel.x) * nx + (P.ankle.y - P.heel.y) * ny > 0) { nx = -nx; ny = -ny; } // w stronę podeszwy
-      raw.push({ x: P.heel.x + 0.7 * fx, y: P.heel.y + 0.7 * fy, nx, ny });
+      if (cyc[c].t0 > cr[e + 1] || Math.abs(T - cyc[c].period) > 0.35 * cyc[c].period) continue; // tylko tam, gdzie obroty przeszły kontrolę (pedałowanie, biodro w miejscu)
+      while (q < n && S.t[q] < cr[e]) q++;
+      for (let i = q; i < n && S.t[i] < cr[e + 1]; i++) if (S.ok[i]) ph[i] = (S.t[i] - cr[e]) / T;
     }
-    if (raw.length < 30) return null;
-    // oś pedału leży ok. 28 mm pod linią pięta–palce; ile to pikseli, wiem dopiero z promienia — stąd kolejne przybliżenia
-    let fit = null, pts = null, off = 0, dev = null;
+    return ph;
+  }
+  // Przebieg kąta w obrocie z wielu obrotów naraz: szereg Fouriera (3 harmoniczne) dopasowany do próbek ułożonych według fazy,
+  // z wagami Tukeya — klatki, na których model przeskoczył na drugą nogę albo zgubił rozmytą stopę, przestają się liczyć.
+  // Najpierw uśrednienie, potem dołek i szczyt: minimum z pojedynczych zaszumionych klatek zawsze wypada za nisko.
+  function wave(ph, y) {
+    const K = 3, m = 2 * K + 1, idx = []; for (let i = 0; i < ph.length; i++) if (ph[i] === ph[i] && y[i] === y[i]) idx.push(i);
+    if (idx.length < 40) return null;
+    const row = p => { const o = [1]; for (let k = 1; k <= K; k++) o.push(Math.cos(2 * Math.PI * k * p), Math.sin(2 * Math.PI * k * p)); return o; };
+    const rows = idx.map(i => row(ph[i])), val = idx.map(i => y[i]); let wt = val.map(() => 1), c = null, s = 0;
+    for (let it = 0; it < 6; it++) {
+      const A = Array.from({ length: m }, () => new Array(m).fill(0)), b = new Array(m).fill(0);
+      rows.forEach((r, i) => { for (let j = 0; j < m; j++) { b[j] += wt[i] * r[j] * val[i]; for (let k = 0; k < m; k++) A[j][k] += wt[i] * r[j] * r[k]; } });
+      const q = solve(A, b); if (!q) break; c = q;
+      const res = rows.map((r, i) => val[i] - r.reduce((a, v, j) => a + v * c[j], 0));
+      s = 1.4826 * median(res.map(Math.abs)) || 1e-6;
+      wt = res.map(e => { const u = e / (4.685 * s); return Math.abs(u) < 1 ? (1 - u * u) * (1 - u * u) : 0; });
+    }
+    if (!c) return null;
+    const at = p => row(p).reduce((a, v, j) => a + v * c[j], 0); let min = Infinity, max = -Infinity, pMin = 0, pMax = 0;
+    for (let g = 0; g < 360; g++) { const v = at(g / 360); if (v < min) { min = v; pMin = g / 360; } if (v > max) { max = v; pMax = g / 360; } }
+    return { at, min, max, pMin, pMax, noise: s, n: idx.length };
+  }
+  // Okrąg korby: przód stopy z każdej klatki, uśredniony (mediana) w 24 przedziałach fazy obrotu — rower stoi, więc tor jest wspólny dla
+  // całego filmu. Zwraca { cx, cy, r, ratio, rms, n, ok }: ok — tor jest okręgiem na tyle, żeby brać z niego suport i skalę.
+  function crankFit(frames, ph, w, h, facing) {
+    const ix = SIDE[facing >= 0 ? 'r' : 'l'], raw = [];
+    frames.forEach((fr, i) => {
+      if (!fr.lm || ph[i] !== ph[i] || Math.min(...[ix.heel, ix.toe, ix.ankle].map(j => fr.lm[j].v == null ? 1 : fr.lm[j].v)) < 0.2) return;
+      const P = bodyPts(fr.lm, w, h, facing), fx = P.toe.x - P.heel.x, fy = P.toe.y - P.heel.y, L = Math.hypot(fx, fy);
+      if (L < 1) return;
+      let nx = -fy / L, ny = fx / L; if ((P.ankle.x - P.heel.x) * nx + (P.ankle.y - P.heel.y) * ny > 0) { nx = -nx; ny = -ny; } // w stronę podeszwy
+      raw.push({ x: P.heel.x + 0.7 * fx, y: P.heel.y + 0.7 * fy, nx, ny, b: Math.min(23, Math.floor(ph[i] * 24)) });
+    });
+    if (raw.length < 60) return null;
+    // oś pedału leży ok. 28 mm pod linią pięta–palce; ile to pikseli, wiem dopiero z promienia — stąd dwa przybliżenia
+    let fit = null, pts = null, off = 0;
     for (let pass = 0; pass < 3; pass++) {
-      pts = raw.map(p => ({ x: p.x + p.nx * off, y: p.y + p.ny * off }));
+      pts = [];
+      for (let b = 0; b < 24; b++) { const g = raw.filter(p => p.b === b); if (g.length >= 3) pts.push({ x: median(g.map(p => p.x + p.nx * off)), y: median(g.map(p => p.y + p.ny * off)) }); }
+      if (pts.length < 20) return null; // stopa musi być widziana na całym obrocie
       fit = circle(pts); if (!fit) return null;
-      for (let k = 0; k < 2; k++) { // bez klatek, na których model zgubił stopę
-        dev = pts.map(p => Math.abs(Math.hypot(p.x - fit.cx, p.y - fit.cy) - fit.r));
-        const lim = Math.max(3 * 1.4826 * median(dev), 0.04 * fit.r);
-        pts = pts.filter((p, i) => dev[i] <= lim); fit = circle(pts); if (!fit) return null;
-      }
       off = fit.r * 28 / 172.5;
     }
-    dev = pts.map(p => Math.hypot(p.x - fit.cx, p.y - fit.cy) - fit.r);
-    const rms = Math.sqrt(mean(dev.map(d => d * d))) / fit.r, bins = new Array(12).fill(0);
-    for (const p of pts) bins[Math.min(11, Math.floor((Math.atan2(p.y - fit.cy, p.x - fit.cx) + Math.PI) / (Math.PI / 6)))]++;
-    if (pts.length < 30 || rms > 0.15 || bins.filter(n => n >= 2).length < 11 || fit.r < 0.02 * Math.max(w, h)) return null; // stopa musi być widziana na całym obrocie
+    const dev = pts.map(p => Math.hypot(p.x - fit.cx, p.y - fit.cy) - fit.r), rms = Math.sqrt(mean(dev.map(d => d * d))) / fit.r;
     // spłaszczenie toru: okrąg oglądany skośnie jest elipsą — stosunek półosi poziomej do pionowej mówi, czy kamera stoi prostopadle
     let ratio = 1;
     const e = lsq(pts.map(p => { const u = (p.x - fit.cx) / fit.r, v = (p.y - fit.cy) / fit.r; return [u * u, v * v, u, v]; }), pts.map(() => 1));
     if (e && e[0] > 0 && e[1] > 0) ratio = Math.sqrt(e[1] / e[0]);
-    return { cx: fit.cx, cy: fit.cy, r: fit.r, rms, ratio, n: pts.length };
+    const ok = rms <= 0.1 && ratio >= 0.9 && ratio <= 1.1 && fit.r >= 0.02 * Math.max(w, h);
+    return { cx: fit.cx, cy: fit.cy, r: fit.r, rms, ratio, n: raw.length, ok };
   }
 
   // ── pozycje: obroty o podobnym ułożeniu rąk i tułowia ──
@@ -217,15 +252,17 @@
   }
 
   // ── całość ──
-  // opts: { w, h (piksele klatki), grip (chwyt z ustawień), minCycles }
+  // opts: { w, h (piksele klatki), grip (chwyt z ustawień), minCycles }. Pozycja to co najmniej 3 obroty z rękami w jednym miejscu:
+  // przy 5 ginęły pozycje trzymane przez kilka sekund, a ręce w drodze między chwytami i tak odpadają wcześniej (moving).
   function analyze(frames, opts) {
-    opts = Object.assign({ w: 1, h: 1, grip: 'hoods', minCycles: 5 }, opts);
+    opts = Object.assign({ w: 1, h: 1, grip: 'hoods', minCycles: 3 }, opts);
     const facing = facingOf(frames), S = signals(frames, opts.w, opts.h, facing), cyc = cycles(S);
     const found = frames.reduce((n, f) => n + (f.lm ? 1 : 0), 0);
     const res = { facing, frames: frames.length, found, cycles: cyc.length, segs: [], t0: cyc.length ? cyc[0].t0 : null, t1: cyc.length ? cyc[cyc.length - 1].t1 : null };
     // przebieg kąta kolana do podglądu na osi czasu (co klatkę, zaokrąglony; null — bez sylwetki)
     res.track = { t: Array.from(S.t, x => Math.round(x * 100) / 100), knee: Array.from(S.knee, x => x === x ? Math.round(x) : null) };
-    res.crank = crankFit(frames, cyc, opts.w, opts.h, facing); // { cx, cy, r (piksele klatki), rms, ratio, n } albo null
+    const ph = phases(S, cyc);
+    res.crank = crankFit(frames, ph, opts.w, opts.h, facing); // { cx, cy, r (piksele klatki), rms, ratio, n, ok } albo null
     const raw = (k, i) => S[k][i];
     for (const x of classify(cluster(cyc, opts.minCycles), opts.grip)) {
       const m = x.g.m, st = {
@@ -233,6 +270,19 @@
         torso: robust(m.map(c => c.torso)), shoulder: robust(m.map(c => c.shoulder)), elbow: robust(m.map(c => c.elbow)),
         footBottom: robust(m.map(c => c.footBottom)), footTop: robust(m.map(c => c.footTop)), ankleRange: robust(m.map(c => c.ankleRange)) // null, gdy stopy nie było widać
       };
+      // Wartości z przebiegu uśrednionego po fazie obrotu (odporne na pojedyncze złe klatki); rozrzut i liczba obrotów zostają z obrotów.
+      const inSeg = new Float64Array(frames.length).fill(NaN); let ci = 0;
+      for (let i = 0; i < frames.length; i++) { while (ci < m.length && m[ci].t1 < S.t[i]) ci++; if (ci >= m.length) break; if (S.t[i] >= m[ci].t0) inSeg[i] = ph[i]; }
+      let noise = null;
+      const wk = wave(inSeg, S.knee), set = (k, v) => { if (st[k] && v === v) st[k] = { mean: v, sd: st[k].sd, n: st[k].n }; };
+      if (wk && wk.max - wk.min > 30) {
+        set('kneeBottom', wk.min); set('kneeTop', wk.max);
+        const wh = wave(inSeg, S.hip), wf = wave(inSeg, S.foot), wa = wave(inSeg, S.ankle);
+        if (wh) set('hip', wh.min);
+        if (wf) { set('footBottom', wf.at(wk.pMin)); set('footTop', wf.at(wk.pMax)); }
+        if (wa) set('ankleRange', wa.max - wa.min);
+        noise = wk.noise; // typowy błąd kąta kolana na jednej klatce — miara jakości nagrania
+      }
       // klatki reprezentatywne: obrót, w którym kolano na dole (u góry) jest najbliżej średniej
       const near = (key, mu) => m.reduce((b, c) => Math.abs(c[key] - mu) < Math.abs(b[key] - mu) ? c : b, m[0]);
       const cb = near('kneeMin', st.kneeBottom.mean), ct = near('kneeMax', st.kneeTop.mean);
@@ -248,13 +298,13 @@
       };
       // odcinki filmu, w których trwała ta pozycja
       const spans = []; for (const c of m) { const l = spans[spans.length - 1]; if (l && c.t0 - l[1] < 2.5 * c.period) l[1] = c.t1; else spans.push([c.t0, c.t1]); }
-      res.segs.push({ kind: x.kind, n: m.length, cadence: 60 / median(m.map(c => c.period)), spans, stat: st, rep, wx: x.wx, wy: x.wy, forearm: x.forearm });
+      res.segs.push({ kind: x.kind, n: m.length, cadence: 60 / median(m.map(c => c.period)), spans, stat: st, rep, wx: x.wx, wy: x.wy, forearm: x.forearm, noise });
     }
     return res;
   }
 
   // ── wnioski z zestawienia pozycji ──
-  // rows: [{ name, n, cadence, m: { kneeBottom, kneeTop, hipTop, torso, … : { value, status, range, sd } } }] — pomiary już ocenione przez silnik (geom.js)
+  // rows: [{ name, kind, n, cadence, noise (szum kąta kolana na klatce, °), saddle (mm z zalecenia, + = w górę), cockpit (tytuł zalecenia dla kierownicy), m: { kneeBottom, kneeTop, hipTop, torso, … : { value, status, range, sd } } }] — pomiary już ocenione przez silnik (geom.js)
   function summary(rows) {
     const out = [], N = x => String(Math.round(x)), has = k => rows.filter(r => r.m[k] && r.m[k].value != null);
     const span = (a, u) => { const lo = Math.min(...a), hi = Math.max(...a); return N(lo) === N(hi) ? N(lo) + u : `${N(lo)}–${N(hi)}${u}`; };
@@ -264,7 +314,11 @@
       const w = kb.reduce((s, x) => s + x.n, 0), mu = kb.reduce((s, x) => s + x.m.kneeBottom.value * x.n, 0) / w;
       let s = `Kolano na dole obrotu: ${span(vals, '°')}${r ? ` (zakres ${N(r[0])}–${N(r[1])}°)` : ''}. `;
       if (!bad.length) s += 'Wysokość siodła pasuje we wszystkich pozycjach.';
-      else if (r) s += mu > r[1] ? `Kolano prostuje się za mało (${bad.map(x => x.name).join(', ')}) — siodło jest za nisko; ile podnieść, jest w zaleceniach pozycji.` : mu < r[0] ? `Noga prostuje się za mocno (${bad.map(x => x.name).join(', ')}) — siodło jest za wysoko; ile opuścić, jest w zaleceniach pozycji.` : `Poza zakresem tylko: ${bad.map(x => x.name).join(', ')}.`;
+      else if (r) {
+        // ile milimetrów: z zaleceń pozycji (row.saddle, + = w górę); pozycje dają różne liczby, więc podaję widełki i mały krok
+        const mm = bad.map(x => x.saddle).filter(v => v === +v && v !== 0).map(Math.abs), how = d => mm.length ? ` Z pozycji wychodzi ${span(mm, ' mm')} ${d} — zmieniaj po 5–10 mm i po każdej zmianie nagraj nowy film.` : '';
+        s += mu > r[1] ? `Kolano prostuje się za mało (${bad.map(x => x.name).join(', ')}) — siodło jest za nisko.${how('w górę')}` : mu < r[0] ? `Noga prostuje się za mocno (${bad.map(x => x.name).join(', ')}) — siodło jest za wysoko.${how('w dół')}` : `Poza zakresem tylko: ${bad.map(x => x.name).join(', ')}.`;
+      }
       out.push({ level: bad.length ? 'warn' : 'ok', text: s });
       if (kb.length > 1 && Math.max(...vals) - Math.min(...vals) >= 5) {
         const lo = kb.reduce((a, b) => a.m.kneeBottom.value <= b.m.kneeBottom.value ? a : b), hi = kb.reduce((a, b) => a.m.kneeBottom.value >= b.m.kneeBottom.value ? a : b);
@@ -275,7 +329,7 @@
           : `stopa pracuje podobnie (różnica ${N(Math.abs(df))}°), więc w pozycji „${hi.name}” siedzisz inaczej na siodle — zwykle bliżej jego nosa.`;
         out.push({ level: 'info', text: `Między pozycjami kolano na dole różni się o ${N(hi.m.kneeBottom.value - lo.m.kneeBottom.value)}° (${lo.name}: ${N(lo.m.kneeBottom.value)}°, ${hi.name}: ${N(hi.m.kneeBottom.value)}°) — ${why}` });
       }
-      const shaky = kb.filter(x => x.m.kneeBottom.sd > 4);
+      const shaky = kb.filter(x => x.m.kneeBottom.sd > 4 && !(x.noise > 4)); // przy rozmytym nagraniu rozrzut to szum punktów, nie ruch — o tym niżej
       if (shaky.length) out.push({ level: 'info', text: `Nierówny ruch: w pozycji ${shaky.map(x => `„${x.name}” ±${N(x.m.kneeBottom.sd)}°`).join(', ')} kolano na dole zmienia się z obrotu na obrót — kołyszesz biodrami albo nagranie jest za ciemne lub rozmyte.` });
     }
     const fo = has('foot');
@@ -287,6 +341,14 @@
         : 'To typowe ułożenie — kąt kolana dobrze opisuje wysokość siodła.';
       out.push({ level: toes.length ? 'warn' : heel.length ? 'info' : 'ok', text: s });
     }
+    // kierownica: pozycje dają różne wyliczenia, a mostek jest jeden — prowadzi pozycja na klamkach (albo pierwsza, która ma zalecenie)
+    const ck = rows.filter(r => r.cockpit);
+    if (ck.length) {
+      const main = ck.find(r => r.kind === 'hoods') || ck[0], sad = kb.some(x => x.m.kneeBottom.status !== 'ok');
+      out.push({ level: 'info', text: `${main.kind === 'clip' ? 'Podłokietniki' : 'Kierownica'} — według pozycji „${main.name}”: ${main.cockpit[0].toLowerCase() + main.cockpit.slice(1)}. ` +
+        (ck.length > 1 ? 'Inne pozycje mają własne wyliczenia, ale kierownicę ustawia się pod jedną — tę, w której jeździsz najdłużej. ' : '') +
+        (sad ? 'Najpierw popraw siodło i nagraj film jeszcze raz: zmiana siodła przesuwa barki względem kierownicy.' : '') });
+    }
     const hp = has('hipTop');
     if (hp.length) {
       const t = hp.reduce((a, b) => a.m.hipTop.value <= b.m.hipTop.value ? a : b), o = hp.reduce((a, b) => a.m.hipTop.value >= b.m.hipTop.value ? a : b), bad = t.m.hipTop.status !== 'ok';
@@ -294,10 +356,14 @@
     }
     const to = has('torso');
     if (to.length > 1) { const lo = to.reduce((a, b) => a.m.torso.value <= b.m.torso.value ? a : b), hi = to.reduce((a, b) => a.m.torso.value >= b.m.torso.value ? a : b); out.push({ level: 'info', text: `Tułów: od ${N(hi.m.torso.value)}° (${hi.name}) do ${N(lo.m.torso.value)}° (${lo.name}).` }); }
+    const few = rows.filter(r => r.n < 8);
+    if (few.length) out.push({ level: 'info', text: `Mało obrotów: ${few.map(x => `${x.name} (${x.n})`).join(', ')} — z kilku obrotów średnie są chwiejne. Kręć w każdej pozycji 20–30 s, wtedy wynik jest pewny.` });
+    const blur = rows.filter(r => r.noise > 4);
+    if (blur.length) out.push({ level: 'warn', text: `Nagranie jest mało czytelne (${blur.map(x => x.name).join(', ')}): kąt kolana skacze z klatki na klatkę o ok. ${span(blur.map(x => x.noise), '°')} — zwykle przez rozmytą stopę i kolano. Kąty biorę ze średniego przebiegu obrotu, ale milimetry traktuj ostrożnie. Pomaga przede wszystkim mocne światło na rower (krótszy czas naświetlania to mniej rozmycia); także 60 klatek/s, jeśli aparat na to pozwala.` });
     const cad = rows.filter(r => r.cadence).map(r => r.cadence);
     if (cad.length) out.push({ level: 'info', text: `Kadencja ${span(cad, ' obr./min')}, razem ${rows.reduce((s, r) => s + r.n, 0)} obrotów w ${rows.length} ${rows.length === 1 ? 'pozycji' : 'pozycjach'}.` });
     return out;
   }
 
-  return { KINDS, SIDE, analyze, summary, crankFit, circle, signals, smooth, vertex, extrema, cycles, cluster, classify, facingOf, bodyPts, robust, median };
+  return { KINDS, SIDE, analyze, summary, crankFit, circle, phases, wave, signals, smooth, vertex, extrema, cycles, cluster, classify, facingOf, bodyPts, robust, median };
 });
