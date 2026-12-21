@@ -71,14 +71,10 @@ if (res.crank && opt.bb !== 'off' && !calib) {
     const m = String(opt.bb).match(/^\s*([\d.]+)\s*[,;x ]\s*([\d.]+)\s*$/);
     if (!m) { console.error('--bb: podaj X,Y w pikselach klatek kontrolnych (np. --bb 464,378) albo off'); process.exit(2); }
     bb = { x: +m[1] / kc, y: +m[2] / kc, src: 'manual' };
-  } else if (SH) {
-    // środek okręgu, po którym krąży oś pedału w bucie. Gdy stopa mało zmienia kąt, położenie osi w bucie w pionie jest słabo
-    // określone i okrąg wychodzi za nisko (film 5: o 2,6 cm pod środkiem osłony tarczy, co widać na filmiku nogi). Tarcza albo
-    // jej osłona jest współśrodkowa z suportem — gdy ją znaleziono blisko okręgu z buta, środek biorę z niej, promień z buta.
-    const R_ = L.ring, near = R_ && R_.ok && Math.hypot(R_.x - SH.bb.x, R_.y - SH.bb.y) < 0.6 * SH.r && opt.bb !== 'but';
-    bb = near ? { x: R_.x, y: R_.y, r: SH.r, src: 'tarcza' } : { x: SH.bb.x, y: SH.bb.y, r: SH.r, src: 'but' };
-    if (near) bbNote = `środek z osłony tarczy (${Math.round(Math.hypot(R_.x - SH.bb.x, R_.y - SH.bb.y) * cfg.crank / SH.r)} mm od okręgu osi pedału z buta)`;
-  }
+  } else if (SH) bb = { x: SH.bb.x, y: SH.bb.y, r: SH.r, src: 'but' }; // środek okręgu, po którym krąży oś pedału w bucie.
+  // Leży ok. 2,5 cm niżej niż środek osłony tarczy — to perspektywa, nie błąd: pedał i stopa są bliżej aparatu niż osłona,
+  // więc na obrazie są trochę powiększone i odsunięte od środka kadru (sprawdzone na filmie 5 i na zdjęciach z 21.12.2026:
+  // osie pedału wskazane przez użytkownika krążą wokół tego samego, niższego punktu). Dla stopy i kostki właściwy jest ten.
   else if (L.ring) { if (L.ring.ok) bb = { x: L.ring.x, y: L.ring.y, src: 'tarcza' }; else bbNote = 'tarczy nie znaleziono'; } // tarcza na tle — policzona razem z punktami ciała
   else if (!opt.landmarks) { // punkty ciała ze starszej wersji pose.py
     const f = path.join(out, 'bb.json');

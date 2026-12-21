@@ -45,10 +45,9 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
    zielony okrąg trafił w coś innego (koło zamachowe trenażera, piasta) albo tarczy nie znaleziono, policz film jeszcze
    raz z `--bb X,Y` — środek suportu w pikselach klatek kontrolnych, odczytany z klatki — albo powiedz, że oś pedału i
    milimetry względem suportu są niepewne.
-   Od 21.12.2026 środek suportu bierze się z osłony tarczy, gdy znaleziono ją blisko okręgu osi pedału z buta (promień
-   korby nadal z buta): sam okrąg z buta wychodził o ok. 2,5 cm za nisko, co użytkownik zauważył na filmiku nogi.
-   `--bb but` przywraca stary sposób. Kąty się nie zmieniają, ale „biodro nad suportem" jest o ok. 2,5 cm mniejsze niż
-   w starszych wpisach historii — przy porównaniu z nimi powiedz to wprost.
+   Środek suportu z buta leży ok. 2,5 cm niżej niż środek czarnej osłony tarczy — to perspektywa (pedał i stopa są bliżej
+   aparatu niż osłona), a nie błąd. Dla stopy, kostki i osi pedału właściwy jest okrąg z buta; tak też krążą osie pedału
+   wskazane ręcznie przez użytkownika. Gdy ktoś pyta, czemu kropka suportu nie leży w środku osłony — to jest powód.
    **Kalibracja punktami użytkownika (zalecana przy każdym filmie, a koniecznie przy rozmytej stopie):** zrób edytor
    (`editor.py`, patrz krok 8) dla pozycji na klamkach i poproś o poprawienie kostki, pięty, palców i osi pedału na
    czterech klatkach (korba na dole, z przodu, u góry, z tyłu; minimum trzy z osią pedału), w razie potrzeby kolana. Wklejony tekst zapisz do pliku i policz
