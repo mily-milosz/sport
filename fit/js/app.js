@@ -282,6 +282,15 @@
     if (hj.length === g.length) { const fx = FITS.periodic(hj.map(q => q[1]), hj.map(q => q[0].x)), fy = FITS.periodic(hj.map(q => q[1]), hj.map(q => q[0].y)); hip = deg => ({ x: fx(deg), y: fy(deg) }); }
     S.shoe = { R, photos: g, facing, L1, L2, hip, ring };
   }
+  // dopasowanie rozsądne: suport blisko osłony tarczy, promień korby jak odległość osłona–stopa, korba w różnych położeniach
+  function shoeSane(R, ring, g) {
+    const feet = g.map(o => shoeSrc(o, 'ankle')), med = a => a.slice().sort((p, q) => p - q)[a.length >> 1];
+    const rr = med(feet.map(p => F.dist(p, ring))); // kostka krąży mniej więcej po okręgu korby wokół suportu
+    const spread = Math.max(...R.per.map(q => q.deg)) - Math.min(...R.per.map(q => q.deg));
+    const ok = F.dist(R.bb, ring) < 0.45 * R.r && R.r > 0.5 * rr && R.r < 1.4 * rr && spread > 60;
+    if (!ok) console.warn('dopasowanie buta odrzucone', { bb: R.bb, r: R.r, rr, spread });
+    return ok;
+  }
   function shoeGroup(now) { // now — zdjęcie właśnie wczytywane (jeszcze „busy”)
     if (!window.FITS) return 0;
     const G = {}; let n = 0;
@@ -290,10 +299,12 @@
     for (const g of Object.values(G)) {
       if (g.length < 3 || !g.every(o => ['heel', 'toe', 'ankle'].every(k => shoeSrc(o, k)))) continue;
       const rb = S.ringAt[g[0].w + 'x' + g[0].h] || g.map(o => o.pts.bb).find(b => b && b.ring); if (!rb) continue;
-      const ring = { x: rb.x, y: rb.y }, h0 = shoeSrc(g[0], 'heel'), t0 = shoeSrc(g[0], 'toe'), facing = t0.x < h0.x ? -1 : 1;
+      // kierunek jazdy: dłonie przed biodrem na wszystkich zdjęciach (pięta i palce z modelu bywają odwrócone, np. przy 12:00)
+      const fs = g.map(o => o.pts.wrist && o.pts.hip ? Math.sign(o.pts.wrist.x - o.pts.hip.x) : Math.sign(shoeSrc(o, 'toe').x - shoeSrc(o, 'heel').x));
+      const ring = { x: rb.x, y: rb.y }, facing = fs.reduce((a, b) => a + b, 0) < 0 ? -1 : 1;
       let R;
       try { R = FITS.fit(shoeShots(g, ring, facing), ring, { w: g[0].w, h: g[0].h }, facing); } catch (e) { console.error(e); R = null; }
-      if (!R) continue;
+      if (!R || !shoeSane(R, ring, g)) continue;
       shoeApply(g, R, facing, ring);
       n += g.length;
     }
@@ -302,15 +313,15 @@
   // poprawka punktu buta na jednym zdjęciu przenosi się na pozostałe: ten sam but, więc kostka, pięta i palce leżą w nim
   // w tym samym miejscu, a oś pedału przesunięta ręcznie ustala oś w bucie i od nowa suport z okręgiem korby
   // punkty, które na zdjęciach z tego samego miejsca stoją w miejscu: rower (siodło, suport, kierownica, mostek, koła),
-  // biodro na siodle i nadgarstek na kierownicy. Poprawka na jednym zdjęciu przechodzi na pozostałe (tam, gdzie punkt nie był
-  // przesunięty ręcznie) — jako poprawiony, więc dopasowanie buta go już nie rusza.
+  // biodro na siodle i nadgarstek na kierownicy. Ostatnia poprawka na którymkolwiek zdjęciu przechodzi na wszystkie pozostałe
+  // (także te zatwierdzone wcześniej) — jako poprawiony punkt, więc dopasowanie buta go już nie rusza. Cofnij cofa każde zdjęcie osobno.
   const SHARED = () => fixedIds().concat(['hip', 'wrist']);
   function sharePoint(ph, id) {
     if (ph.kind !== 'side' || !SHARED().includes(id) || !ph.pts[id] || ph.pts[id].auto) return 0;
     let n = 0; const p = ph.pts[id];
     for (const o of S.photos) {
       if (o === ph || o.kind !== 'side' || o.demo || o.w !== ph.w || o.h !== ph.h) continue;
-      const q = o.pts[id]; if (q && !q.auto && !q.shared) continue; // tam poprawione ręcznie — zostaje
+      const q = o.pts[id]; if (q && q.x === p.x && q.y === p.y) continue; // punkt stały: ostatnia poprawka obowiązuje na wszystkich zdjęciach
       mark(o, id); o.pts[id] = { x: p.x, y: p.y, shared: true }; delete o.skip[id]; reguess(o); n++;
     }
     return n;
