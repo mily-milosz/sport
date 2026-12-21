@@ -75,7 +75,12 @@ def main():
     ac = P[pi].get("ankleCircle")
     data = {"pos": P[pi]["name"], "frames": frames, "names": dict(PTS), "order": [k for k, _ in PTS],
             "crank": R["settings"]["crank"], "ankleCircle": [ac["cx"], ac["cy"], ac["r"]] if ac else None, "norm": norm}
-    html = TEMPLATE.replace("/*DATA*/null", json.dumps(data, ensure_ascii=False))
+    # werdykt nad punktami: estymacja łączna z symulacji (simulate.py → symulacja.json), a bez niej „Wynik z rachunku”
+    sim_p = os.path.join(d, "symulacja.json")
+    sim = json.load(open(sim_p, encoding="utf8")) if os.path.exists(sim_p) else None
+    verd = {"sim": sim["best"] if sim else None, "trace": sim.get("trace") if sim else None, "now": sim.get("now") if sim else None, "rows": R.get("verdict", []),
+            "pos": P[pi]["name"], "date": R.get("analyzed"), "shoe": bool(((R.get("quality") or {}).get("shoe") or {}).get("used")), "calib": bool((R.get("quality") or {}).get("calib"))}
+    html = TEMPLATE.replace("/*DATA*/null", json.dumps(data, ensure_ascii=False)).replace("/*VERD*/null", json.dumps(verd, ensure_ascii=False))
     out = opt.get("out") or os.path.join(d, "edytor.html")
     open(out, "w", encoding="utf8").write(html)
     print(out)
@@ -112,6 +117,13 @@ h1{font-size:17px;line-height:1.2;margin:0}.lead{margin:4px 0 10px;color:var(--m
 .chips button.ed::after{content:" •";color:var(--acc)}
 #hint{margin:0;color:var(--mut);font-size:12px}
 h2{font-size:15px;margin:16px 0 2px}
+#verd{margin:0 0 12px}
+.vb{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--acc);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.vb h3{margin:0;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);font-weight:600}
+.vb .mv{font-size:17px;font-weight:700;line-height:1.25}.vb .mv small{display:block;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.vb p{margin:0;font-size:12.5px;color:var(--mut)}.vb p b{color:var(--ink);font-weight:600}
+.vb details{font-size:12.5px;color:var(--mut)}.vb summary{cursor:pointer;color:var(--ink)}.vb ol{margin:6px 0 0;padding-left:18px}.vb li{margin:2px 0}
+.vr{display:flex;flex-direction:column;gap:1px;padding-top:6px;border-top:1px solid var(--line)}.vr b{font-size:13px}.vr span{font-size:12px;color:var(--mut)}
 .g{padding:8px 0;border-bottom:1px solid var(--line)}
 .gt{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .gn{font-size:14px}.gn small{color:var(--mut);margin-left:5px;font-size:12px}
@@ -148,6 +160,7 @@ textarea{width:100%;height:70px;background:var(--card);color:var(--ink);border:1
 <aside>
   <h1 id="ttl">Punkty na klatce</h1>
   <p class="lead">Wybierz punkt, potem stuknij jego miejsce na zdjęciu albo przeciągnij kółko; strzałki — o pół piksela. Dwa palce lub kółko myszy — powiększenie, przeciąganie pustego miejsca — przesuwanie.</p>
+  <div id="verd"></div>
   <div class="tabs" id="tabs"></div>
   <h2>Kąty i normy</h2>
   <p class="m">Duża liczba: średnia z obrotów poprawiona o różnicę Twoje punkty − model na tej klatce. Biały znacznik — Ty, szary — model. Zielony w normie, żółty do 2° za granicą, czerwony dalej.</p>
@@ -302,6 +315,28 @@ const ro=new ResizeObserver(()=>draw());ro.observe(svg);
 const boot=d=>{if(d&&d.v===2&&d.P)for(const k in d.P)if(P[k])P[k]=d.P[k];if(d&&d.v===2&&d.cur&&P[d.cur])cur=d.cur;if(d&&d.v===2&&d.sel)sel=d.sel;show(cur);};
 hot?.ready?hot.ready(boot):boot(hot?.data??{});
 }
+</script>
+<script>
+(()=>{const V=/*VERD*/null,el=document.getElementById('verd');if(!V||!el)return;
+const esc=t=>String(t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])),n=v=>String(Math.round(Math.abs(v)));
+const NM={kneeBottom:'kolano na dole',kneeTop:'kolano u góry',kops:'kolano wzgl. osi pedału',hipTop:'biodro',torso:'tułów',shoulder:'bark',elbow:'łokieć'};
+const mv=(a,b,pa,na,pb,nb)=>[a?`${n(a)} mm ${a>0?pa:na}`:'',b?`${n(b)} mm ${b>0?pb:nb}`:''].filter(Boolean).join(', ')||'zostaw';
+let h='<div class="vb"><h3>Werdykt'+(V.date?' · '+esc(V.date):'')+'</h3>';
+if(V.sim){const m=V.sim.move,A=V.sim.after,N=V.now||{};
+ h+=`<div class="mv"><small>Siodło</small>${mv(m.saddleUp,m.saddleBack,'w górę','w dół','do tyłu','do przodu')}</div>`;
+ h+=`<div class="mv"><small>Kierownica</small>${mv(m.barUp,m.barFwd,'w górę','w dół','do przodu','do tyłu')}</div>`;
+ const ch=(o,a)=>Object.keys(a||{}).map(k=>`${NM[k]||k} <b>${Math.round((o||{})[k])}→${Math.round(a[k])}${k==='kops'?' mm':'°'}</b>`).join(', ');
+ h+=`<p>Noga: ${ch(N.leg,A.leg)}</p>`;
+ for(const k of Object.keys(A))if(k!=='leg')h+=`<p>${esc(k)}: ${ch(N[k],A[k])}</p>`;
+ if(V.sim.outOfRange&&V.sim.outOfRange.length)h+=`<p>Zostaje poza zakresem: ${V.sim.outOfRange.map(o=>`${NM[o.key]||o.key}${o.position?' ('+esc(o.position)+')':''} ${Math.round(o.value)}`).join('; ')}</p>`;
+ if((V.sim.atLimit||[]).some(Boolean))h+='<p>Któryś ruch doszedł do granicy modelu: to „ile się da”, nie dokładna liczba.</p>';
+ h+='<p>Estymacja łączna na modelu, krok po kroku co 1 mm, ze wszystkich chwytów. Przestaw naraz, nagraj nowy film, potem korekty mniejszymi krokami.</p>';
+ if(V.trace&&V.trace.length){const L=[];let p={saddleUp:0,saddleBack:0,barFwd:0,barUp:0};for(const s of V.trace.slice(0,14)){const t=s.to,d={u:t.saddleUp-p.saddleUp,b:t.saddleBack-p.saddleBack,f:t.barFwd-p.barFwd,h:t.barUp-p.barUp};
+   L.push(`<li>${s.what==='siodło'?'siodło '+mv(d.u,d.b,'w górę','w dół','do tyłu','do przodu'):'kierownica '+mv(d.h,d.f,'w górę','w dół','do przodu','do tyłu')} → kara ${String(s.penalty).replace('.',',')}</li>`);p=t;}
+  h+=`<details><summary>Jak do tego doszedł model (${V.trace.length} etapów)</summary><ol>${L.join('')}</ol></details>`;}
+}else for(const r of V.rows)h+=`<div class="vr"><b>${esc(r.label)}: ${esc(r.text)}</b><span>${esc(r.why||'')}</span></div>`;
+h+=`<p>${V.calib?'Punkty z Twojej kalibracji.':V.shoe?'Stopa z buta śledzonego na całym filmie; poprawki punktów niżej są opcjonalne.':'Stopa z modelu pozy — popraw punkty niżej.'}</p></div>`;
+el.innerHTML=h;})();
 </script>
 </body></html>
 """

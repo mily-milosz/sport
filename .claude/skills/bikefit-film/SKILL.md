@@ -59,18 +59,19 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
 6. **Zinterpretuj** według zasad niżej, zawsze na tle historii: co się zmieniło od ostatniego filmu i czy zmiana na
    rowerze dała to, czego się spodziewaliśmy. „Wynik z rachunku" na wydruku to podpowiedź silnika, nie gotowa odpowiedź.
 7. **Policz, co dadzą siodło i kierownica:** `python3 SK/scripts/simulate.py <katalog>`
-   Symulacja bierze długości uda, goleni, ramienia i przedramienia z filmu, okrąg kostki i korbę. Model najpierw
-   dopasowuje się do zmierzonego kolana na dole (przy korbie w dół, 6:00) i łokcia, a potem podaje zmiany kątów — te są
-   pewne do 1–2°, liczby bezwzględne mają błąd pomiaru z filmu. Tułów idzie za kierownicą (obraca się wokół biodra, łokieć
-   zostaje ugięty jak teraz; gdy łokieć jest dziś poza zakresem, ruch kierownicy najpierw sprowadza go do zakresu) —
-   dlatego kierownica w górę otwiera biodro i prostuje tułów o ok. 1° na 10 mm. Decyzja jest jedna i ta sama co
-   w „Wyniku z rachunku": kroki co 5 mm; albo sama wysokość siodła (5–10 mm, reszta czeka na nowy film), albo siodło
-   przód–tył (10 mm) i kierownica (do 30 mm); ruch kierownicy do przodu odpada, gdy łokieć ma 165° lub więcej; gdy
-   najlepszy ruch nie zmniejsza ważonej kary o więcej niż 0,5 — „zostaw". Wydruk: wpływ pojedynczych ruchów, ważona
-   kara teraz (waga × stopnie ponad zakres i martwą strefę, patrz „Wagi kątów"), decyzja, a pod nią to, co zostaje poza
-   zakresem, z „Dlaczego". Kolano bierze jako średnią ze wszystkich pozycji filmu; kolano nad osią pedału pomija, gdy
-   stopa jest rozmyta. Wynik idzie też do `<katalog>/symulacja.json`. Gdy symulator i „Wynik z rachunku" się różnią,
-   powiedz to wprost i wybierz mniejszy ruch — a odczucia użytkownika ważą więcej niż oba.
+   To jest ESTYMACJA ŁĄCZNA — z niej bierzesz liczby do przestawienia. Symulacja buduje model 2D każdej pozycji z filmu
+   (długości odcinków ciała, okrąg kostki, korba; kolano na dole przy 6:00; tułów idzie za kierownicą) i szuka ustawienia
+   krok po kroku, co 1 mm: w każdym kroku sprawdza na modelu ruch siodła (góra/dół, przód/tył) i kierownicy (góra/dół,
+   dalej/bliżej), bierze ten, który najbardziej poprawia wynik we wszystkich pozycjach naraz (klamki z wagą 1, pozostałe
+   0,5; wagi kątów jak w „Wagi kątów"), i liczy od nowa — aż żaden ruch nie pomaga. Kąt, który dziś jest poza zakresem,
+   ciągnie w głąb zakresu (kolano na dole 30% szerokości, reszta 10%); kąt, który jest w zakresie, nie może z niego wyjść;
+   ruch kierownicy do przodu odpada przy łokciu od 165°. Wydruk: stan teraz, wpływ pojedynczych ruchów o 10 mm, etapy
+   dojścia i wiersz „ESTYMACJA ŁĄCZNA" — suma ruchów do przestawienia naraz, kąty po zmianie w każdej pozycji i to, co
+   zostaje poza zakresem. Gdy któryś ruch dojdzie do granicy modelu (siodło 40/30 mm, kierownica 80 mm), wydruk mówi to
+   wprost: to znaczy „ile się da", a nie dokładna liczba — powiedz to użytkownikowi. Właściciel chce przestawiać od razu
+   całość z estymacji, a potem korygować mniejszymi krokami na nowym filmie; nie dziel zmian na etapy i nie każ czekać
+   z kierownicą na siodło. „Wynik z rachunku" z analyze.js liczy jednym strzałem i bez modelu — gdy się różni, powiedz to
+   jednym zdaniem i podaj estymację. Wynik idzie też do `<katalog>/symulacja.json` (z niego korzysta edytor).
 8. **Narysuj decyzję na obrazku z sylwetką:**
    `python3 SK/scripts/picture.py <film> <katalog> --saddle-h MM --saddle-x MM --bar-h MM --bar-x MM`
    Milimetry to Twoja decyzja z kroków 6–7, nie „wynik z rachunku": plus = w górę / do przodu, minus = w dół / do tyłu,
@@ -88,7 +89,7 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
    1,5–2 cm za wysoko. Gdy użytkownik wskaże, gdzie jest kostka, albo widzisz to na klatce, narysuj od nowa z
    `--ankle X,Y` (piksele klatek kontrolnych). Kąty na kartach to średnie z obrotów, nie z tej jednej klatki.
    **Ręczna poprawka punktów:** `python3 SK/scripts/editor.py <film> <katalog> [--pos N] [--frame dol|gora|przod]`
-   robi `<katalog>/edytor.html` — cztery klatki pozycji (korba na dole, z przodu, u góry, z tyłu) z punktami do przeciągania
+   robi `<katalog>/edytor.html` — na górze werdykt (estymacja łączna z `symulacja.json`, więc najpierw krok 7), niżej cztery klatki pozycji (korba na dole, z przodu, u góry, z tyłu) z punktami do przeciągania
    (działa na telefonie: wybór punktu i stuknięcie w miejsce, lupa, przesuwanie o pół piksela), z łukami kątów w kolorze
    oceny, paskami norm z wagami (średnia z obrotów poprawiona o różnicę Twoje punkty − model) i przyciskiem „Kopiuj
    punkty". Klatki bierze dokładnie te, na których liczył model (czytanie filmu po kolei, klatka round(t·fps)) —
@@ -171,10 +172,10 @@ tak samo. Nie podawaj osobnych zaleceń dla każdej pozycji — prowadzi pozycja
 **Siodło — wysokość.** Z kolana przy korbie pionowo w dół (6:00), średnio ze wszystkich pozycji — tak samo liczy strona
 ze zdjęć. To nie jest największy wyprost w obrocie: ten wypada 10–15° wcześniej i jest o 1–2° prostszy (`result.json`
 podaje oba: `m.kneeBottom` i `kneeMinExt`; `kneeAt` mówi, które wzięto — bez pewnego okręgu korby zostaje wyprost).
-Krok to 5–10 mm. Drugim świadkiem jest kostka: gdy
+Ile przestawić — z estymacji łącznej (krok 7), całość naraz. Drugim świadkiem jest kostka: gdy
 zakres jej pracy przekracza ok. 30° i palce są mocno w dół, stopa „sięga" po pedał (siodło za wysoko), a kolano w
-różnych chwytach różni się wtedy o 10–18°. Przy dobrej wysokości pozycje zgadzają się co do 2–3°. Zmiany krokami
-najwyżej 10 mm, po każdej nowy film.
+różnych chwytach różni się wtedy o 10–18°. Przy dobrej wysokości pozycje zgadzają się co do 2–3°. Po zmianie
+nowy film i korekty mniejszymi krokami.
 
 **Siodło — przód–tył.** Kolano nad osią pedału przy korbie poziomo — tylko z pozycji na klamkach, z dokładnością 2–3 cm,
 a sama reguła jest umowna. Zmianę podpowiadaj dopiero ponad 20 mm poza zakresem. W niskich chwytach łokieć zasłania
@@ -227,8 +228,10 @@ Po polsku, krótko. Mów „kierownica", nie „chwyt". Układ:
 **Nagranie** — jedno zdanie: czemu wolno wierzyć i co poprawić przy następnym
 ```
 
-Decyzja to konkret: „zostaw", „5 mm w dół", „najpierw X, potem nowy film". Najwyżej jedna–dwie zmiany naraz — inaczej
-nie da się ocenić, która pomogła. Tabelę liczb dawaj tylko na prośbę albo gdy uzasadnia decyzję.
+Decyzja to konkret w milimetrach z estymacji łącznej: „siodło 18 mm w górę i 12 mm do przodu, kierownica 40 mm w górę",
+albo „zostaw". Podawaj całość naraz dla siodła i kierownicy — użytkownik woli przestawić od razu tyle, ile wychodzi,
+i korygować mniejszymi krokami po nowym filmie. Gdy ruch doszedł do granicy modelu albo jest większy, niż pozwala
+rower, powiedz to wprost. Tabelę liczb dawaj tylko na prośbę albo gdy uzasadnia decyzję.
 
 Do każdej odpowiedzi z decyzją dołącz obrazek z kroku 8 — użytkownik chce zobaczyć na swojej sylwetce, co i w którą
 stronę przesunąć. Strzałki i podpis na obrazku muszą się zgadzać z punktami „Wynik" co do kierunku i milimetrów; gdy
