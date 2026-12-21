@@ -226,7 +226,7 @@ const positions = segs.map((s, k) => {
       kneeBottom: positions[k].m.kneeBottom ? positions[k].m.kneeBottom.v : null, kneeTop: positions[k].m.kneeTop ? positions[k].m.kneeTop.v : null,
       frames: frames.map((f, i) => ({ f, i })).filter(({ f }) => f.lm && s.spans.some(([a, b]) => f.t >= a && f.t <= b)).map(({ f, i }) => {
         const q = BP[i], o = { t: f.t, ph: phAll[i] === phAll[i] ? +phAll[i].toFixed(4) : null };
-        for (const j of ['shoulder', 'hip', 'knee', 'ankle', 'heel', 'toe']) if (q[j]) o[j] = P2(q[j]);
+        for (const j of ['shoulder', 'elbow', 'wrist', 'hip', 'knee', 'ankle', 'heel', 'toe']) if (q[j]) o[j] = P2(q[j]);
         if (c) { const pd = F.pedalAt({ ankle: q.ankle, heel: q.heel, toe: q.toe }, { x: c.cx, y: c.cy }, c.r); if (pd) o.pedal = P2(pd); }
         o.knee_deg = +(180 - F.angle(q.hip, q.knee, q.ankle)).toFixed(1);
         return o;
