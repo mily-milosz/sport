@@ -59,13 +59,22 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
    film". Domyślnie klamki z pedałem na dole; `--frame przod|gora` i `--pos N` wybierają inną klatkę. Powstaje
    `<katalog>/zalecenia.png`: przygaszony kadr z sylwetką; wypełnione łuki kątów (kolano, tułów, bark, łokieć) z kartą
    — wartość i pionowy pasek normy; tory kolana i biodra w obrocie (uśrednione ze wszystkich obrotów) z kołysaniem
-   biodra w mm; okrąg korby i okrąg kostki, a stopa narysowana jako kostka → oś pedału; strzałka przy siodle i przy
+   biodra w mm; okrąg korby i okrąg kostki; stopa jako trójkąt kostka–pięta–palce (but), a oś pedału osobno, na końcu
+   ramienia korby, pod przodem stopy — kostka nie leży na osi pedału, tylko nad piętą; strzałka przy siodle i przy
    kierownicy (kierunek zgodny z proporcją zmian, długość nie w skali; zielone „zostaw", gdy bez zmian); pod zdjęciem
    pomiary spoza tej klatki na paskach normy (kolano i biodro u góry, kolano względem osi pedału, praca kostki) i podpis
    z decyzją. Kostka na klatce to przecięcie okręgu kostki (kostka krąży z pedałem po okręgu o promieniu korby) z
    okręgiem goleni wokół kolana — trafia lepiej niż model, ale na rozmytym filmie z przodu i z tyłu obrotu potrafi wyjść
    1,5–2 cm za wysoko. Gdy użytkownik wskaże, gdzie jest kostka, albo widzisz to na klatce, narysuj od nowa z
    `--ankle X,Y` (piksele klatek kontrolnych). Kąty na kartach to średnie z obrotów, nie z tej jednej klatki.
+   **Ręczna poprawka punktów:** `python3 SK/scripts/editor.py <film> <katalog> [--pos N] [--frame dol|gora|przod]`
+   robi `<katalog>/edytor.html` — klatkę z punktami do przeciągania (działa na telefonie: wybór punktu i stuknięcie w
+   miejsce, lupa, przesuwanie o pół piksela), z kątami liczonymi na żywo i przyciskiem „Kopiuj punkty". Na claude.ai
+   utwórz z niego artefakt (stronę) i podaj link; gdzie się nie da — wyślij plik. Gdy stopa jest rozmyta albo
+   użytkownik mówi, że punkt jest nie tam, zaproponuj edytor od razu. Wklejony tekst zapisz do pliku i narysuj od nowa z
+   `--points <plik>`: poprawione punkty (także suport i oś pedału) zastępują model na tej klatce. Tabela w edytorze
+   pokazuje, o ile kąty z punktów użytkownika różnią się od modelu na tej samej klatce — taka różnica przy rozmytej
+   stopie jest błędem modelu na całym nagraniu, więc uwzględnij ją w ocenie średnich (np. kolano na dole).
    **Obejrzyj go przed wysłaniem:** strzałki mają stać przy siodle i kierownicy i mówić dokładnie to samo co tekst,
    karty nie mogą zasłaniać stawów, a kostka ma leżeć na stawie.
 9. **Odpowiedz** w formacie z sekcji „Odpowiedź" i dołącz obrazek — na claude.ai wyślij `zalecenia.png` narzędziem do

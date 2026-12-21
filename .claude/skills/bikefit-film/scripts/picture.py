@@ -4,11 +4,13 @@ normy, tory kolana i biodra w obrocie, kostka na okręgu korby, decyzja przy sio
 z górnego położenia korby (kolano, biodro), kolano nad pedałem i praca kostki.
 
   picture.py <film> <katalog> --saddle-h MM --saddle-x MM --bar-h MM --bar-x MM
-             [--note TEKST] [--pos N] [--frame dol|przod|gora] [--ankle X,Y] [--out PLIK]
+             [--note TEKST] [--pos N] [--frame dol|przod|gora] [--ankle X,Y] [--points PLIK|JSON] [--out PLIK]
 
 <katalog> to wynik analyze.js (result.json, keyframes.json). Wartości w milimetrach — decyzja Claude'a, nie rachunek silnika:
   plus = w górę / do przodu, minus = w dół / do tyłu, 0 = zostaw; parametr pominięty = nie oceniano.
 --ankle X,Y — kostka na tej klatce w pikselach klatek kontrolnych, gdy model i okrąg kostki chybiają (użytkownik pokazuje, gdzie jest).
+--points — punkty poprawione przez użytkownika w edytorze (editor.py, przycisk „Kopiuj punkty”): plik albo sam tekst JSON.
+  Zastępują punkty modelu na tej klatce (także suport i oś pedału); stopa bez poprawionej pięty i palców idzie razem z kostką.
 Kierunek strzałki odpowiada proporcji zmian, długość nie jest w skali. Domyślny plik: <katalog>/zalecenia.png.
 """
 import json, math, os, sys
@@ -19,6 +21,7 @@ from pose import need, open_video  # noqa: E402
 OUT_W = 1080
 GREEN, AMBER, RED, WHITE, DARK = (52, 211, 153), (251, 191, 36), (248, 113, 113), (255, 255, 255), (14, 16, 20)
 CY, VI, OR, MUT, CARD, CRANK = (96, 205, 255), (196, 165, 255), (255, 170, 80), (150, 156, 166), (12, 14, 18), (210, 210, 210)
+PEDAL = (81, 207, 102)
 ST = {"ok": GREEN, "warn": AMBER, "bad": RED}
 BOLD = ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
         "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
@@ -153,7 +156,24 @@ def main():
     AC = pos_r.get("ankleCircle")
     CA = (AC["cx"] * k, AC["cy"] * k) if AC else None
     raw_ankle = pts["ankle"]
-    if opt.get("ankle"):
+    manual = set()
+    if opt.get("points"):
+        src_ = opt["points"]
+        try:
+            U = json.loads(open(src_, encoding="utf8").read() if os.path.exists(src_) else src_)
+        except (ValueError, OSError):
+            sys.exit("--points: podaj plik albo tekst JSON z edytora punktów.")
+        if U.get("frame") and U["frame"] != job["file"]:
+            print(f"Uwaga: punkty są z klatki {U['frame']}, a rysuję {job['file']} — wybierz tę klatkę przez --pos/--frame.", file=sys.stderr)
+        ku = W / (U.get("w") or job["w"])
+        for n_, xy in (U.get("points") or {}).items():
+            if n_ in (U.get("changed") or U.get("points")):
+                pts[n_] = (xy[0] * ku, xy[1] * ku); manual.add(n_)
+        if "bb" in manual and cr:
+            BB = pts["bb"]
+    if "ankle" in manual:
+        ank_src = "wskazana ręcznie"
+    elif opt.get("ankle"):
         try:
             ax_, ay_ = (float(v) for v in opt["ankle"].replace(";", ",").split(","))
         except ValueError:
@@ -164,7 +184,14 @@ def main():
     else:
         ank_src = "z modelu pozy"
     ank = pts["ankle"]
-    if BB and CA:
+    # stopa (pięta, palce) z modelu idzie razem z kostką, jeśli kostkę przesunięto, a pięty i palców nie
+    da = (ank[0] - raw_ankle[0], ank[1] - raw_ankle[1])
+    for n_ in ("heel", "toe"):
+        if n_ in pts and n_ not in manual:
+            pts[n_] = (pts[n_][0] + da[0], pts[n_][1] + da[1])
+    if "pedal" in manual:
+        pedal = pts["pedal"]
+    elif BB and CA:
         u = (ank[0] - CA[0], ank[1] - CA[1]); n_ = math.hypot(*u) or 1
         pedal = (BB[0] + u[0] / n_ * RR, BB[1] + u[1] / n_ * RR)
     else:
@@ -255,23 +282,29 @@ def main():
         b1, b2 = sweep(a1, a2)
         cv2.ellipse(im, c_, (r_, r_), 0, b1, b2, BGR(col_of(key)), 4, cv2.LINE_AA)
 
-    # 3) sylwetka; stopa = kostka → oś pedału
+    # 3) sylwetka; stopa = kostka, pięta i palce (but), oś pedału osobno — pod przodem stopy, na końcu korby
     bones = [("shoulder", "elbow"), ("elbow", "wrist"), ("shoulder", "hip"), ("hip", "knee"), ("knee", "ankle")]
     PD = T(pedal) if pedal else None
+    foot = [n for n in ("ankle", "heel", "toe") if n in Q]
+    if BB and PD:  # ramię korby
+        cv2.line(im, T(BB), PD, (12, 12, 12), 8, cv2.LINE_AA)
+        cv2.line(im, T(BB), PD, BGR(PEDAL), 3, cv2.LINE_AA)
     for a_, b_ in bones:
         cv2.line(im, Q[a_], Q[b_], (12, 12, 12), 11, cv2.LINE_AA)
-    if PD:
-        cv2.line(im, an, PD, (12, 12, 12), 11, cv2.LINE_AA)
+    if len(foot) == 3:
+        cv2.polylines(im, [np.array([Q["ankle"], Q["heel"], Q["toe"]], np.int32)], True, (12, 12, 12), 10, cv2.LINE_AA)
     for a_, b_ in bones:
         cv2.line(im, Q[a_], Q[b_], (255, 255, 255), 5, cv2.LINE_AA)
-    if PD:
-        cv2.line(im, an, PD, BGR(OR), 5, cv2.LINE_AA)
-    for n in ("shoulder", "elbow", "wrist", "hip", "knee", "ankle"):
-        cv2.circle(im, Q[n], 10, (12, 12, 12), -1, cv2.LINE_AA)
-        cv2.circle(im, Q[n], 7, BGR(OR) if n == "ankle" else (255, 255, 255), -1, cv2.LINE_AA)
+    if len(foot) == 3:
+        cv2.polylines(im, [np.array([Q["ankle"], Q["heel"], Q["toe"]], np.int32)], True, BGR(CY), 4, cv2.LINE_AA)
+    for n in ("shoulder", "elbow", "wrist", "hip", "knee", "ankle", "heel", "toe"):
+        if n not in Q:
+            continue
+        cv2.circle(im, Q[n], 10 if n not in ("heel", "toe") else 8, (12, 12, 12), -1, cv2.LINE_AA)
+        cv2.circle(im, Q[n], 7 if n not in ("heel", "toe") else 5, BGR(OR) if n == "ankle" else BGR(CY) if n in ("heel", "toe") else (255, 255, 255), -1, cv2.LINE_AA)
     if PD:
         cv2.circle(im, PD, 10, (12, 12, 12), -1, cv2.LINE_AA)
-        cv2.circle(im, PD, 7, BGR(OR), -1, cv2.LINE_AA)
+        cv2.circle(im, PD, 7, BGR(PEDAL), -1, cv2.LINE_AA)
     S0, S1, B = T(s0), T(s1), T(bar)
     cv2.line(im, S0, S1, (12, 12, 12), 14, cv2.LINE_AA)
     cv2.line(im, S0, S1, (235, 235, 235), 9, cv2.LINE_AA)
@@ -446,7 +479,8 @@ def main():
             dc.text((p, y), ln, font=nf, fill=OR); y += 38
         y += 6
     y += 8
-    leg = [(CY, "tor kolana w obrocie"), (VI, "tor biodra — kołysanie na siodle"), (OR, f"kostka {ank_src}; stopa = kostka → oś pedału"),
+    leg = [(CY, "tor kolana w obrocie"), (VI, "tor biodra — kołysanie na siodle"), (OR, f"kostka {ank_src}, krąży z pedałem po okręgu"), (CY, "stopa: kostka, pięta i palce" + (" (poprawione ręcznie)" if {"heel", "toe"} & manual else " (z modelu — przy rozmytej stopie orientacyjnie)")),
+           (PEDAL, "oś pedału na końcu korby" + (" (wskazana ręcznie)" if "pedal" in manual else "")),
            (CRANK, "okrąg korby (suport ze środka tarczy)" if (R.get("quality", {}).get("crank") or {}).get("bb") else "okrąg korby")]
     for col, t in leg:
         dc.rounded_rectangle((p, y + 8, p + 44, y + 18), radius=5, fill=col); dc.text((p + 60, y), txt(t), font=font(22), fill=(205, 208, 214)); y += 36
