@@ -148,7 +148,11 @@ Wszystko dzieje się w przeglądarce: zdjęcia i film nigdzie nie są wysyłane 
   u góry, korba z przodu) z naniesioną sylwetką; punkty roweru zaznacza się na jednej klatce i obowiązują na wszystkich.
   Wynik: na górze kilka linijek „co zrobić” — jedna decyzja dla siodła i jedna dla kierownicy ze wszystkich pozycji
   (siodło i kierownica są na rowerze jedne, a noga pracuje w każdym chwycie tak samo), osobno podłokietniki lemondki,
-  do tego biodro, gdy jest poniżej minimum, i ocena nagrania. Kierownicę prowadzi pozycja na klamkach, pozostałe
+  do tego biodro, gdy jest poniżej minimum, i ocena nagrania. Siodło ma dwie linijki: wysokość (z kolana przy pedale na
+  dole) i przód–tył (kolano nad osią pedału przy korbie poziomo — oś pedału z okręgu korby, kolano z prostej dopasowanej
+  do klatek ±35° wokół tego położenia; tylko z pozycji na klamkach i tylko gdy tor stopy nie jest spłaszczony). Pomiar
+  przód–tył z filmu ma dokładność ok. 2–3 cm, a sama reguła jest umowna, więc zmiana pojawia się dopiero ponad 20 mm
+  poza zakresem i wynosi najwyżej 10 mm. Kierownicę prowadzi pozycja na klamkach, pozostałe
   sprawdzają kierunek: gdy któraś ciągnie w przeciwną stronę, ten kierunek odpada. Krok to najwyżej 30 mm; gdy biodro
   jest gdzieś na minimum, a ruch je zamyka — 15 mm, a przy biodrze dużo poniżej minimum taki ruch odpada. Rachunek
   kierownicy zakłada, że po jej odsunięciu tułów się pochyli, a łokieć zostanie ugięty; gdy łokieć jest już prawie

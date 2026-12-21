@@ -503,7 +503,7 @@
   const ARC = { kneeBottom: 'knee', kneeTop: 'knee', hipTop: 'hip' }; // pomiar → łuk na zdjęciu
   const REP = { bottom: 'Pedał na dole', top: 'Pedał u góry', front: 'Korba z przodu' };
   const segName = k => { const kind = S.segs[k].kind, same = S.segs.filter(x => x.kind === kind), i = same.indexOf(S.segs[k]); return FM.KINDS[kind] + (same.length > 1 ? ' ' + (i + 1) : ''); };
-  const CMP = [['kneeBottom', 'Kolano na dole'], ['kneeTop', 'Kolano u góry'], ['hipTop', 'Biodro u góry'], ['foot', 'Stopa na dole'], ['footTop', 'Stopa u góry'], ['ankleRange', 'Praca kostki'], ['torso', 'Tułów'], ['shoulder', 'Bark'], ['elbow', 'Łokieć']];
+  const CMP = [['kneeBottom', 'Kolano na dole'], ['kneeTop', 'Kolano u góry'], ['hipTop', 'Biodro u góry'], ['foot', 'Stopa na dole'], ['footTop', 'Stopa u góry'], ['ankleRange', 'Praca kostki'], ['kops', 'Kolano nad pedałem', ' mm'], ['torso', 'Tułów'], ['shoulder', 'Bark'], ['elbow', 'Łokieć']];
   // zestawienie pozycji z filmu: pomiary każdej już ocenione według jej chwytu
   const cmpRows = () => S.segs.map((sg, k) => { const m = {}; for (const x of (S.all[k] || { metrics: [] }).metrics) if (x.value != null) m[x.id] = { value: x.value, status: x.status, range: x.range, sd: x.avg ? x.avg.sd : 0, soft: x.soft }; const rc = id => ((S.all[k] || { recs: [] }).recs || []).find(r => r.id === id), sh = rc('saddleH'), ck = rc('cockpit');
     return { name: segName(k), kind: sg.kind, n: sg.n, cadence: sg.cadence, noise: sg.noise, saddle: sh && sh.mm != null ? sh.mm : null, soft: !!(sh && sh.soft), camera: rc('camera') ? rc('camera').kind || 'noisy' : null, cockpit: ck ? ck.title : null, hold: !!(ck && ck.hold), move: ck && ck.move && ck.move.scaled ? { dx: ck.move.dx, dy: ck.move.dy } : null, m }; });
@@ -590,13 +590,13 @@
     // film: wnioski i zestawienie pozycji
     $('s-cmp').hidden = !S.segs.length;
     if (S.segs.length) {
-      const rows = cmpRows(), cell = (r, id) => { const m = r.m[id]; return m ? `<td class="${m.range ? (m.soft && m.status !== 'ok' ? 'info' : m.status) : ''}">${F.N(m.value)}°</td>` : '<td>—</td>'; };
-      const vd = FM.verdict(rows), chg = vd.filter(x => (x.key === 'saddle' || x.key === 'bar' || x.key === 'pads') && x.level !== 'ok' && !/zostaw/.test(x.text)).length;
+      const rows = cmpRows(), cell = (r, id, unit) => { const m = r.m[id]; return m ? `<td class="${m.range ? (m.soft && m.status !== 'ok' ? 'info' : m.status) : ''}">${F.N(m.value)}${unit || '°'}</td>` : '<td>—</td>'; };
+      const vd = FM.verdict(rows), chg = vd.filter(x => (x.key === 'saddle' || x.key === 'fore' || x.key === 'bar' || x.key === 'pads') && x.level !== 'ok' && !/zostaw/.test(x.text)).length;
       $('verdict').innerHTML = vd.map(x => `<li class="${x.level}"><b>${esc(x.label)}</b><strong>${esc(x.text)}</strong>${x.why ? `<small>${esc(x.why)}</small>` : ''}</li>`).join('');
       $('vd-sum').textContent = `${rows.length} ${rows.length === 1 ? 'pozycja' : rows.length < 5 ? 'pozycje' : 'pozycji'} · ${chg ? (chg === 1 ? '1 zmiana' : chg + ' zmiany') : 'bez zmian'}`;
       $('sum').innerHTML = FM.summary(rows).map(x => `<li class="${x.level}">${esc(x.text)}</li>`).join('');
       $('cmp').innerHTML = `<tr><th></th>${rows.map((r, k) => `<th data-seg="${k}" class="${k === g ? 'on' : ''}">${esc(r.name)}</th>`).join('')}</tr>` +
-        CMP.map(([id, name]) => `<tr><td>${name}</td>${rows.map(r => cell(r, id)).join('')}</tr>`).join('') +
+        CMP.map(([id, name, unit]) => `<tr><td>${name}</td>${rows.map(r => cell(r, id, unit)).join('')}</tr>`).join('') +
         `<tr><td>Kadencja</td>${rows.map(r => `<td>${F.N(r.cadence)}</td>`).join('')}</tr><tr><td>Obroty</td>${rows.map(r => `<td>${r.n}</td>`).join('')}</tr>`;
     }
 
