@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Filmik z pracą nogi: wycinek filmu z narysowaną nogą (biodro–kolano–kostka–stopa), korbą i kątem kolana na żywo.
 
-  anim.py <film> <katalog> [--pos N] [--revs 2] [--slow 2] [--width 480] [--out PLIK.gif]
+  anim.py <film> <katalog> [--pos N] [--revs 4] [--slow 2] [--width 480] [--out PLIK.gif]
 
 <katalog> to wynik analyze.js (ruch.json, result.json) — po kalibracji punktami użytkownika (--calib) albo bez niej.
-Domyślnie pozycja na klamkach, dwa pełne obroty od korby u góry, zwolnione 2×. Powstają <katalog>/noga.gif i noga.mp4
+Domyślnie pozycja na klamkach, cztery pełne obroty od korby u góry, zwolnione 2×. Powstają <katalog>/noga.gif i noga.mp4
 (MP4 jest ostrzejsze i lżejsze; GIF działa wszędzie). Na górze kąt kolana w tej klatce, pod nim średnia z całej pozycji
 przy 6:00 (ta z wyniku — pojedynczy obrót może się różnić o kilka stopni). Punkty pochodzą z analizy (próbkowanej rzadziej niż film), więc
 między próbkami są wygładzone krzywą — to obraz ruchu, a pomiarem zostają liczby z result.json.
@@ -47,7 +47,7 @@ def main():
     P = R["positions"]
     pi = int(opt["pos"]) - 1 if "pos" in opt else next((k for k, p in enumerate(P) if p["kind"] == "hoods"), 0)
     Pp, Rp = P[pi], res["positions"][pi]
-    revs, slow, W = float(opt.get("revs", 2)), float(opt.get("slow", 2)), int(opt.get("width", 480))
+    revs, slow, W = float(opt.get("revs", 4)), float(opt.get("slow", 2)), int(opt.get("width", 480))
     J = ["hip", "knee", "ankle", "heel", "toe", "pedal"]
     S = [f for f in Pp["frames"] if all(j in f for j in J)]
     if len(S) < 8:
@@ -219,7 +219,7 @@ def main():
     gif = opt.get("out") or os.path.join(d, "noga.gif")
     mp4 = os.path.splitext(gif)[0] + ".mp4"
     src = ["-framerate", str(FPS), "-i", os.path.join(tmp, "%04d.png")]
-    subprocess.run(["ffmpeg", "-v", "error", "-y", *src, "-vf", "split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4",
+    subprocess.run(["ffmpeg", "-v", "error", "-y", *src, "-vf", "split[a][b];[a]palettegen=max_colors=64:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4",
                     "-loop", "0", gif], check=True)
     subprocess.run(["ffmpeg", "-v", "error", "-y", *src, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
                     "-movflags", "+faststart", mp4], check=True)
