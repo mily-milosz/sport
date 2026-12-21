@@ -156,6 +156,7 @@ def main():
     AC = pos_r.get("ankleCircle")
     CA = (AC["cx"] * k, AC["cy"] * k) if AC else None
     raw_ankle = pts["ankle"]
+    calibrated = bool((R.get("quality") or {}).get("calib"))  # film policzony z kalibracją punktami użytkownika (analyze.js --calib)
     pts0 = dict(pts)  # punkty modelu na tej klatce — do porównania z poprawionymi ręcznie
     manual = set()
     bb_src = None
@@ -256,6 +257,8 @@ def main():
         except ValueError:
             sys.exit("--ankle: podaj X,Y w pikselach klatek kontrolnych (np. --ankle 455,400).")
         pts["ankle"], ank_src = (ax_ * k, ay_ * k), "wskazana ręcznie"
+    elif calibrated:
+        ank_src = "z kalibracji Twoimi punktami"
     elif AC:
         pts["ankle"], ank_src = ankle_on(knee, CA, AC["shank"] * k, AC["r"] * k, raw_ankle), "na okręgu korby"
     else:
@@ -266,7 +269,7 @@ def main():
     for n_ in ("heel", "toe"):
         if n_ in pts and n_ not in manual:
             pts[n_] = (pts[n_][0] + da[0], pts[n_][1] + da[1])
-    if "pedal" in manual:
+    if "pedal" in manual or (calibrated and pts.get("pedal")):
         pedal = pts["pedal"]
     elif BB and CA:
         u = (ank[0] - CA[0], ank[1] - CA[1]); n_ = math.hypot(*u) or 1
@@ -326,7 +329,7 @@ def main():
     if BB:
         dashed_circle(T(BB), int(RR * s), CRANK, 2)
         cv2.drawMarker(im, T(BB), BGR(CRANK), cv2.MARKER_CROSS, 18, 2)
-    if CA and "ankle" not in manual:  # okrąg kostki z modelu — przy kostce wskazanej ręcznie tylko by mylił
+    if CA and "ankle" not in manual and not calibrated:  # okrąg kostki z modelu — przy kostce wskazanej ręcznie tylko by mylił
         cv2.circle(im, T(CA), int(RR * s), (10, 10, 10), 7, cv2.LINE_AA)
         cv2.circle(im, T(CA), int(RR * s), BGR(OR), 3, cv2.LINE_AA)
     if "knee" in paths:
@@ -563,9 +566,9 @@ def main():
     LBL = dict(NAMES, hipTop="BIODRO U GÓRY", kops="KOLANO NAD OSIĄ PEDAŁU")
     big_ = [(k_, v_) for k_, v_ in fixed.items() if k_ != "kops" and abs(v_) >= 1]
     leg = ([(WHITE, "✎ poprawione Twoimi punktami" + (": " + ", ".join(f"{LBL[k_].lower()} {'+' if v_ > 0 else '−'}{abs(v_):.0f}{' mm' if k_ == 'kops' else '°'}" for k_, v_ in big_[:2]) if big_ else ""))]
-           if fixed else []) + [(CY, "tor kolana w obrocie"), (VI, "tor biodra — kołysanie na siodle"), (OR, f"kostka {ank_src}, krąży z pedałem po okręgu"), (CY, "stopa: kostka, pięta i palce" + (" (poprawione ręcznie)" if {"heel", "toe"} & manual else " (z modelu — przy rozmytej stopie orientacyjnie)")),
+           if fixed else []) + [(CY, "tor kolana w obrocie"), (VI, "tor biodra — kołysanie na siodle"), (OR, f"kostka {ank_src}" + ("" if calibrated else ", krąży z pedałem po okręgu")), (CY, "stopa: kostka, pięta i palce" + (" (poprawione ręcznie)" if {"heel", "toe"} & manual else " (z kalibracji)" if calibrated else " (z modelu — przy rozmytej stopie orientacyjnie)")),
            (PEDAL, "oś pedału na końcu korby" + (" (wskazana ręcznie)" if "pedal" in manual else "")),
-           (CRANK, f"okrąg korby (suport {bb_src})" if bb_src else "okrąg korby (suport ze środka tarczy)" if (R.get("quality", {}).get("crank") or {}).get("bb") else "okrąg korby")]
+           (CRANK, f"okrąg korby (suport {bb_src})" if bb_src else "okrąg korby (suport z Twoich osi pedału)" if calibrated else "okrąg korby (suport ze środka tarczy)" if (R.get("quality", {}).get("crank") or {}).get("bb") else "okrąg korby")]
     for col, t in leg:
         dc.rounded_rectangle((p, y + 8, p + 44, y + 18), radius=5, fill=col); dc.text((p + 60, y), txt(t), font=font(22), fill=(205, 208, 214)); y += 36
     y += 6

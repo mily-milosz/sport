@@ -244,6 +244,10 @@ resztę — ten sam silnik `fit/js/geom.js` i `motion.js` uruchomiony w Node.
   okrąg korby i okrąg kostki (kostka krąży z pedałem; na klatce — przecięcie tego okręgu z okręgiem goleni wokół kolana,
   `--ankle` wskazuje ją ręcznie), strzałki przy siodle i kierownicy, a pod zdjęciem pomiary z górnego położenia korby,
   kolano nad pedałem i praca kostki.
+- `scripts/analyze.js <film> --landmarks <katalog>/landmarks.json --calib <punkty.json> --out <nowy katalog>` — kalibracja
+  całego filmu punktami użytkownika z edytora: suport i promień korby z okręgu przez osie pedału z trzech klatek, kostka,
+  pięta i palce w każdej klatce względem osi pedału (jak je wskazał, interpolowane po kącie korby), kolano o poprawkę z
+  klatek, na których je przesunął; potem wszystkie średnie liczą się od nowa.
 - `scripts/editor.py <film> <katalog> [--pos N] [--frame dol|gora|przod]` — edytor punktów: strona z klatką filmu, na
   której użytkownik przeciąga albo stawia punkty (bark, łokieć, nadgarstek, biodro, kolano, kostka, pięta, palce, oś
   pedału, suport), z lupą i kątami liczonymi na żywo; „Kopiuj punkty" daje tekst JSON, który `picture.py --points`

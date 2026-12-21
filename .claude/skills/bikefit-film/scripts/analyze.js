@@ -3,6 +3,13 @@
 // obroty korby, pozycje, kąty i wnioski — ten sam silnik co strona (geom.js, motion.js).
 //
 //   node analyze.js <film> [--out KATALOG] [--style endurance|race] [--clipon] [--crank MM] [--history PLIK] [--bb X,Y|off]
+//                   [--calib PUNKTY.json] [--landmarks KATALOG/landmarks.json]
+//
+// --calib: punkty poprawione przez użytkownika w edytorze (editor.py, „Kopiuj punkty”) kalibrują cały film. Suport i promień
+// korby — z okręgu przez osie pedału z trzech klatek; kostka, pięta i palce — położone względem osi pedału tak, jak je wskazał,
+// w każdej klatce (przesunięcie zależy od kąta korby, między klatkami interpolowane); kolano — o poprawkę z klatek, na których
+// je przesunął. Potem cały film liczy się od nowa: średnie z obrotów, kolano nad osią pedału, praca kostki.
+// --landmarks: punkty ciała z poprzedniego przebiegu (bez ponownego MediaPipe).
 //
 // Suport: domyślnie środek tarczy (albo osłony tarczy) z tła filmu — tor stopy bywa przesunięty o kilka cm do tyłu.
 // --bb X,Y podaje go ręcznie w pikselach klatek kontrolnych, --bb off zostawia środek toru stopy.
@@ -43,9 +50,17 @@ const frames = L.frames.map(f => ({ t: f.t, lm: f.lm && f.lm.map(q => ({ x: q[0]
 // ── 2. obroty, pozycje, klatki reprezentatywne (motion.js) i pomiary każdej pozycji (geom.js) — tak samo jak app.js na stronie ──
 const aOpts = { w, h, grip: cfg.grip, clip: cfg.style === 'clip' || cfg.style === 'tt' };
 let res = FM.analyze(frames, aOpts);
+// ── 1b. kalibracja punktami użytkownika ──
+let calib = null;
+if (opt.calib && res.facing != null) {
+  const C = JSON.parse(fs.readFileSync(opt.calib, 'utf8')), CF = C.frames || [C];
+  const kf_ = Math.min(1, 1280 / Math.max(V.w, V.h)), cw_ = Math.round(V.w * kf_), ch_ = Math.round(V.h * kf_);
+  calib = calibrate(frames, CF, res.facing, cw_, ch_, res.segs.flatMap(sg => sg.spans));
+  if (calib) { calib.bb = { x: calib.BB.x * w / cw_, y: calib.BB.y * h / ch_, src: 'punkty' }; res = FM.analyze(frames, Object.assign({}, aOpts, { bb: calib.bb })); }
+}
 // suport z tarczy na tle filmu (albo podany ręcznie) — drugi przebieg z poprawionym środkiem okręgu korby
 let bbNote = null;
-if (res.crank && opt.bb !== 'off') {
+if (res.crank && opt.bb !== 'off' && !calib) {
   let bb = null;
   const kc = Math.min(1, 1280 / Math.max(V.w, V.h)) * V.w / w; // piksele klatek kontrolnych na piksel analizy
   if (opt.bb) {
@@ -156,7 +171,7 @@ const positions = segs.map((s, k) => {
 const REP = { bottom: 'dol', top: 'gora', front: 'przod' }, REPN = { bottom: 'pedal na dole', top: 'pedal u gory', front: 'korba z przodu' };
 const shots = photos.map(p => ({ file: `${p.seg + 1}-${segs[p.seg].kind}-${REP[p.rep]}.png`, t: p.t, w: cw, label: `${p.seg + 1} ${segs[p.seg].kind} / ${REPN[p.rep]} / ${p.t.toFixed(1)} s`,
   pts: Object.fromEntries(Object.entries(p.pts).filter(([, q]) => q && q.x === q.x).map(([id, q]) => [id, { x: q.x, y: q.y }])), crank: c ? { cx: c.cx * k0, cy: c.cy * k0, r: c.r * k0 } : null }));
-if (!opt.landmarks) { fs.writeFileSync(path.join(out, 'keyframes.json'), JSON.stringify(shots)); py(['frames', film, path.join(out, 'keyframes.json'), path.join(out, 'klatki')], true); }
+fs.writeFileSync(path.join(out, 'keyframes.json'), JSON.stringify(shots)); if (fs.existsSync(film)) py(['frames', film, path.join(out, 'keyframes.json'), path.join(out, 'klatki')], true);
 
 // ── 4. wynik ──
 const engine = (() => { try { return fs.readFileSync(path.join(ENG, 'VERSION'), 'utf8').trim(); } catch (e) {} try { return (fs.readFileSync(path.join(ENG, '../index.html'), 'utf8').match(/\?v=([0-9a-z-]+)/) || [])[1]; } catch (e) { return null; } })();
@@ -165,7 +180,8 @@ const result = {
   source: { file: V.file || path.basename(film), dur: V.dur, fps: Math.round(V.fps), w: V.w, h: V.h },
   settings: { style, clipon: !!opt.clipon, crank: cfg.crank, sampleFps: L.sampleFps || null },
   quality: { frames: frames.length, found: res.found, cycles: res.cycles, crank: c && { ratio: +c.ratio.toFixed(3), rms: +c.rms.toFixed(3), ok: c.ok,
-    bb: c.bb ? { src: c.bb, fwd: Math.round(c.sx * mmPx * Fc), up: Math.round(-c.sy * mmPx) } : null } },
+    bb: c.bb ? { src: c.bb, fwd: Math.round(c.sx * mmPx * Fc), up: Math.round(-c.sy * mmPx) } : null },
+    calib: calib ? { frames: calib.n, fixed: calib.frames, points: calib.points, bb: { x: +calib.BB.x.toFixed(1), y: +calib.BB.y.toFixed(1) }, r: +calib.r.toFixed(1), ankleMm: calib.ankleMm } : null },
   positions, verdict: verdict.map(v => ({ key: v.key, level: v.level, label: v.label, text: v.text, why: v.why || '' })), summary,
 };
 fs.writeFileSync(path.join(out, 'result.json'), JSON.stringify(result, null, 1));
@@ -173,9 +189,10 @@ fs.writeFileSync(path.join(out, 'result.json'), JSON.stringify(result, null, 1))
 const N = (x, d = 0) => x == null || x !== x ? '—' : (+x).toFixed(d), q = result.quality.crank;
 const T = [`Film ${result.source.file}: ${N(V.dur)} s, ${V.w}×${V.h}, ${N(V.fps)} kl./s; policzone ${frames.length} klatek, sylwetka na ${res.found}, obrotów ${res.cycles}`,
   q ? `Okrąg korby: spłaszczenie ${N(q.ratio, 2)} (dobre 0,90–1,10), rozrzut ${N(q.rms, 3)} (dobre ≤ 0,100) → ${q.ratio < 0.9 || q.ratio > 1.1 ? 'KAMERA SKOŚNIE: milimetry i kolano nad pedałem niewiarygodne' : q.rms > 0.1 ? 'stopa rozmyta: milimetry orientacyjne' : 'pomiar pewny'}` : 'Okrąg korby: nie udało się dopasować (stopa niewidoczna?)',
-  c ? (c.bb ? `Suport: ${c.bb === 'tarcza' ? 'środek tarczy z tła filmu' : 'podany ręcznie'} — względem toru stopy ${N(Math.abs(c.sx * mmPx))} mm ${c.sx * Fc >= 0 ? 'do przodu' : 'do tyłu'}, ${N(Math.abs(c.sy * mmPx))} mm ${c.sy <= 0 ? 'w górę' : 'w dół'}; w klatkach kontrolnych ${N(c.cx * k0)},${N(c.cy * k0)} px (sprawdź klatki/suport.png)`
+  c ? (c.bb ? `Suport: ${c.bb === 'tarcza' ? 'środek tarczy z tła filmu' : c.bb === 'punkty' ? 'z osi pedału wskazanych przez użytkownika' : 'podany ręcznie'} —względem toru stopy ${N(Math.abs(c.sx * mmPx))} mm ${c.sx * Fc >= 0 ? 'do przodu' : 'do tyłu'}, ${N(Math.abs(c.sy * mmPx))} mm ${c.sy <= 0 ? 'w górę' : 'w dół'}; w klatkach kontrolnych ${N(c.cx * k0)},${N(c.cy * k0)} px (sprawdź klatki/suport.png)`
     : `Suport: środek toru stopy${bbNote ? ' — ' + bbNote : ''}; bywa przesunięty o kilka cm do tyłu${opt.bb === 'off' ? '' : ' (sprawdź klatki/suport.png, popraw przez --bb X,Y)'}`) : 'Suport: brak',
   `Ustawienia: styl ${style}${opt.clipon ? ', lemondka' : ''}, korba ${cfg.crank} mm; historia: ${hist.file || 'brak'}`,
+  ...(calib ? [`Kalibracja z punktów użytkownika (${calib.n} klatki): suport ${N(calib.BB.x)},${N(calib.BB.y)} px, korba ${N(calib.r, 1)} px; poprawione w ${calib.frames} klatkach: ${calib.points.join(', ')}; kostka ${calib.ankleMm} mm od osi pedału`] : []),
   '', 'WYNIK Z RACHUNKU (do oceny, nie do przepisania):', ...result.verdict.map(v => `  [${v.level}] ${v.label}: ${v.text} — ${v.why}`), '', 'POZYCJE (średnia ± odchylenie z obrotów; ! = poza zakresem i martwą strefą 2° / 10 mm, ~ = tuż za granicą, w martwej strefie; ×N = waga):'];
 const ROWS = [['kneeBottom', 'kolano dół'], ['kneeTop', 'kolano góra'], ['hipTop', 'biodro góra'], ['torso', 'tułów'], ['shoulder', 'bark'], ['elbow', 'łokieć'], ['foot', 'stopa dół'], ['ankleRange', 'kostka zakres'], ['kops', 'kolano nad pedałem mm']];
 const col = s => String(s).padStart(18);
@@ -189,3 +206,63 @@ T.push('  ' + 'dłoń przed/nad suportem'.padEnd(24) + positions.map(p => col(p.
 T.push('  ' + 'biodro za/nad suportem'.padEnd(24) + positions.map(p => col(p.hip ? `${p.hip.x} / ${p.hip.y}` : '—')).join(''));
 T.push('', `Liczby: ${path.join(out, 'result.json')}`, `Klatki kontrolne (obejrzyj je przed oceną): ${path.join(out, 'klatki')}/`);
 console.log(T.join('\n'));
+
+// Kalibracja filmu punktami z edytora. Wszystko w pikselach klatek kontrolnych (cw × ch); punkty ciała w landmarks są
+// znormalizowane (0–1), więc wracają przez podzielenie przez cw, ch. Zwraca suport, promień i opis — albo null.
+function calibrate(frames, CF, facing, cw, ch, spans) {
+  const ix = FM.SIDE[facing >= 0 ? 'r' : 'l'], P2 = q => ({ x: q[0], y: q[1] });
+  const at = t => frames.findIndex(f => f.lm && Math.abs(f.t - t) < 0.002);
+  const ok = CF.filter(f => f.points && f.changed && f.changed.length && at(f.t) >= 0);
+  if (!ok.length) { console.error('Kalibracja: w punktach nie ma klatek z tego filmu (inny film albo inna próbka?).'); return null; }
+  // 1) suport i promień korby z osi pedału (okrąg przez trzy punkty, przy większej liczbie — średnia z trójek)
+  const peds = ok.filter(f => f.changed.includes('pedal')).map(f => P2(f.points.pedal));
+  if (peds.length < 3) { console.error('Kalibracja: potrzebne osie pedału z trzech klatek (na dole, u góry, z przodu).'); return null; }
+  const circ3 = (a, b, c) => { const d = 2 * (a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y)); if (Math.abs(d) < 1e-9) return null;
+    const A = a.x * a.x + a.y * a.y, B = b.x * b.x + b.y * b.y, Cc = c.x * c.x + c.y * c.y;
+    const x = (A * (b.y - c.y) + B * (c.y - a.y) + Cc * (a.y - b.y)) / d, y = (A * (c.x - b.x) + B * (a.x - c.x) + Cc * (b.x - a.x)) / d; return { x, y, r: Math.hypot(a.x - x, a.y - y) }; };
+  const cs = []; for (let i = 0; i < peds.length; i++) for (let j = i + 1; j < peds.length; j++) for (let k = j + 1; k < peds.length; k++) { const c = circ3(peds[i], peds[j], peds[k]); if (c) cs.push(c); }
+  if (!cs.length) return null;
+  const BB = { x: FM.median(cs.map(c => c.x)), y: FM.median(cs.map(c => c.y)) }, r = FM.median(cs.map(c => c.r));
+  // 2) faza obrotu w każdej klatce: kąt kostki modelu wokół środka jej toru, przesunięty tak, by w klatkach z punktami
+  //    trafiał w kąt osi pedału wskazanej przez użytkownika
+  const body = frames.map(f => f.lm ? FM.bodyPts(f.lm, cw, ch, facing) : null);
+  const inRide = i => !spans.length || spans.some(([a, b]) => frames[i].t >= a && frames[i].t <= b);
+  const A = body.map((p, i) => p && inRide(i) ? p.ankle : null).filter(Boolean);
+  let circ = FM.circle(A);
+  if (circ) { const near = A.filter(p => Math.abs(Math.hypot(p.x - circ.cx, p.y - circ.cy) - circ.r) < 0.25 * circ.r); circ = FM.circle(near) || circ; } // bez klatek z wsiadania i zgubionej stopy
+  if (!circ) { console.error('Kalibracja: nie wyznaczę toru kostki.'); return null; }
+  const Ca = { x: circ.cx, y: circ.cy };
+  const ang = (p, c) => Math.atan2(p.y - c.y, p.x - c.x), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+  const S = ok.filter(f => f.changed.includes('pedal')).map(f => { const M = body[at(f.t)], p = ang(M.ankle, Ca); return { f, a: ang(P2(f.points.pedal), BB), p, d: wrap(ang(P2(f.points.pedal), BB) - p), M }; });
+  // przesunięcie fazy interpolowane między klatkami z punktami (po kącie modelu) — w nich odtwarza dokładnie oś pedału użytkownika
+  const DS = S.map(q => ({ a: q.p, x: q.d, y: 0 })).sort((p, q) => p.a - q.a);
+  // 3) przesunięcia względem osi pedału (kostka, pięta, palce) i poprawka kolana w funkcji kąta korby
+  // punkt niezmieniony na klatce z osią pedału użytkownik zaakceptował — też jest próbką (inaczej stopa u góry składałaby się
+  // z palców wskazanych ręcznie i pięty interpolowanej z innych klatek)
+  const samples = n => S.filter(q => q.f.points[n]).map(q => {
+    const u = q.f.points[n] ? P2(q.f.points[n]) : null, ped = { x: BB.x + r * Math.cos(q.a), y: BB.y + r * Math.sin(q.a) };
+    if (n === 'knee') return { a: q.a, x: q.f.changed.includes('knee') ? u.x - q.M.knee.x : 0, y: q.f.changed.includes('knee') ? u.y - q.M.knee.y : 0 };
+    return { a: q.a, x: u.x - ped.x, y: u.y - ped.y };
+  }).sort((p, q) => p.a - q.a);
+  const interp = (sm, a) => { // liniowo po okręgu między sąsiednimi próbkami
+    if (sm.length === 1) return sm[0];
+    for (let i = 0; i < sm.length; i++) { const p = sm[i], q = sm[(i + 1) % sm.length]; let span = wrap(q.a - p.a); if (span <= 0) span += 2 * Math.PI;
+      let t = wrap(a - p.a); if (t < 0) t += 2 * Math.PI; if (t <= span) { const u = t / span; return { x: p.x + (q.x - p.x) * u, y: p.y + (q.y - p.y) * u }; } }
+    return sm[0];
+  };
+  // przesunięcia fazy to kąty: interpoluję je po okręgu (bez skoku przy ±180°)
+  const interpA = (sm, a) => { const u = interp(sm.map(q => ({ a: q.a, x: Math.cos(q.x), y: Math.sin(q.x) })), a); return Math.atan2(u.y, u.x); };
+  const SM = {}; for (const n of ['ankle', 'heel', 'toe', 'knee']) { const sm = samples(n); if (sm.length && (n !== 'knee' || sm.some(q => q.x || q.y))) SM[n] = sm; }
+  if (!SM.ankle) { console.error('Kalibracja: brak kostki wskazanej razem z osią pedału — poprawiam tylko suport.'); }
+  let nFix = 0;
+  frames.forEach((f, i) => {
+    const M = body[i]; if (!M) return;
+    const p0 = ang(M.ankle, Ca), a = p0 + interpA(DS, p0), ped = { x: BB.x + r * Math.cos(a), y: BB.y + r * Math.sin(a) };
+    const set = (n, p) => { const q = f.lm[ix[n]]; q.x = p.x / cw; q.y = p.y / ch; };
+    for (const n of ['ankle', 'heel', 'toe']) if (SM[n]) { const o = interp(SM[n], a); set(n, { x: ped.x + o.x, y: ped.y + o.y }); }
+    if (SM.knee) { const o = interp(SM.knee, a); set('knee', { x: M.knee.x + o.x, y: M.knee.y + o.y }); }
+    nFix++;
+  });
+  const off = SM.ankle ? SM.ankle.map(q => Math.hypot(q.x, q.y)) : [];
+  return { BB, r, n: ok.length, frames: nFix, points: Object.keys(SM), ankleMm: off.length ? Math.round(FM.median(off) * cfg.crank / r) : null };
+}

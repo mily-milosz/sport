@@ -36,6 +36,16 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
    zielony okrąg trafił w coś innego (koło zamachowe trenażera, piasta) albo tarczy nie znaleziono, policz film jeszcze
    raz z `--bb X,Y` — środek suportu w pikselach klatek kontrolnych, odczytany z klatki — albo powiedz, że oś pedału i
    milimetry względem suportu są niepewne.
+   **Kalibracja punktami użytkownika (zalecana przy każdym filmie, a koniecznie przy rozmytej stopie):** zrób edytor
+   (`editor.py`, patrz krok 8) dla pozycji na klamkach i poproś o poprawienie kostki, pięty, palców i osi pedału na
+   trzech klatkach (korba na dole, u góry, z przodu), w razie potrzeby kolana. Wklejony tekst zapisz do pliku i policz
+   film jeszcze raz: `node SK/scripts/analyze.js <film> --out <nowy katalog> --landmarks <katalog>/landmarks.json --calib <plik>`
+   (bez ponownego MediaPipe). Suport i promień korby biorą się z okręgu przez trzy osie pedału (na filmie 5 środek
+   tarczy był o 2,4 cm za wysoko), a kostka, pięta i palce w każdej klatce — z położenia względem osi pedału, jakie
+   wskazał użytkownik (między klatkami interpolowane po kącie korby; punkt niezmieniony = zaakceptowany). Wszystkie
+   średnie, kolano nad osią pedału i praca kostki liczą się wtedy od nowa — to wynik do decyzji, nie poprawka z jednej
+   klatki. Na filmie 5 kalibracja zmieniła kolano na dole z 33° na 41° (średnio z chwytów 42°), a kolano nad pedałem z
+   −41 ± 16 mm na −9 ± 10 mm.
 6. **Zinterpretuj** według zasad niżej, zawsze na tle historii: co się zmieniło od ostatniego filmu i czy zmiana na
    rowerze dała to, czego się spodziewaliśmy. „Wynik z rachunku" na wydruku to podpowiedź silnika, nie gotowa odpowiedź.
 7. **Policz, co dadzą siodło i kierownica:** `python3 SK/scripts/simulate.py <katalog>`
