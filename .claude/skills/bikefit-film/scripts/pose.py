@@ -2,7 +2,7 @@
 """Film → punkty ciała (MediaPipe Pose) z butem śledzonym sztywnym szablonem (shoe.py), tło filmu i tarcza na tle
 oraz klatki kontrolne z naniesioną sylwetką.
 
-  pose.py track  <film> <landmarks.json> [--fps N] [--side PIKSELE] [--model auto|full|heavy]  (auto = full, dołączony; heavy pobiera duży model do pamięci podręcznej) [--shoe on|off]
+  pose.py track  <film> <landmarks.json> [--fps N] [--side PIKSELE] [--model auto|full|heavy]  (auto = heavy, gdy da się go pobrać do pamięci podręcznej, inaczej full — dołączony) [--shoe on|off]
                  [--control suport.png] [--jobs N]
   pose.py frames <film> <keyframes.json> <katalog>
   pose.py bb     <film> <cx> <cy> <r> <w> <h> <bb.json> [<suport.png>]   środek suportu z tarczy na tle filmu
@@ -260,15 +260,16 @@ def track(film, out, fps_arg=0.0, side=1280, model="auto", shoe_mode="on", contr
     n = int(math.floor(dur * fps))
     used, note = "full", None
     path = model_path()
-    # Domyślnie (auto) dołączony model: na filmie 5 z butem śledzonym szablonem daje kolano na dole 43° przy 43–44° z ręcznej
-    # kalibracji, a duży model z kolanem z długości odcinków 47–49° i przesuwa łokieć o 4–15° względem wcześniejszych filmów
-    # i strony. Duży model zostaje do prób: --model heavy.
-    if model == "heavy":
+    # Domyślnie (auto) duży model z kolanem z długości uda i podudzia (od 21.12.2026). Na filmie 5 stosunek uda do podudzia
+    # wychodzi z niego taki sam we wszystkich czterech chwytach (0,96), a z dołączonego modelu pływa od 0,78 do 0,96 — kolano
+    # z małego modelu gubi się w niskich chwytach. Kolano liczone z długości odcinków na filmiku nogi użytkownik ocenił jako
+    # trafione. Kolano na dole: duży 47–49°, dołączony 42–46°. Gdy dużego modelu nie da się pobrać — dołączony, z notką.
+    if model in ("heavy", "auto"):
         hp = heavy_model()
         if hp:
             path, used = hp, "heavy"
         else:
-            note = "dużego modelu nie udało się pobrać"
+            note = "dużego modelu nie udało się pobrać — dołączony model, kolano mniej pewne"
     W = max(1, min(jobs or (os.cpu_count() or 1), 4, n // 100 or 1))
     base = dict(film=film, fps=fps, src_fps=src_fps, side=side, model=path, bg_step=max(1, n // 110))
     parts = _run(_pose_part, [dict(base, k0=c[0], k1=c[-1] + 1) for c in _split(list(range(n)), W)])
