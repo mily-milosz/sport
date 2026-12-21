@@ -121,8 +121,9 @@
         if (fresh) ph.kind = looksFront(lm, ph.w, ph.h) ? 'front' : 'side';
         Object.assign(ph.pts, F.fromPose(lm, ph.w, ph.h, ph.kind));
       }
-      const bike = autoBike(ph);
-      if (!lm) toast(bike === 'wheels' ? 'Nie widzę sylwetki — zaznacz punkty ciała ręcznie; koła znalazłam.' : 'Nie widzę sylwetki — zaznacz punkty ręcznie.', true);
+      const bike = autoBike(ph), ring = bike ? ringBB(ph) : 0;
+      if (lm && ring) toast(`Sylwetka i rower znalezione, suport — ze środka tarczy${ring > 1 ? ` (z ${S.photos.filter(o => o.kind === 'side' && o.w === ph.w && o.h === ph.h).length} zdjęć naraz)` : ''}. Puste kółka to propozycje — sprawdź zwłaszcza środek pedału.`);
+      else if (!lm) toast(bike === 'wheels' ? 'Nie widzę sylwetki — zaznacz punkty ciała ręcznie; koła znalazłam.' : 'Nie widzę sylwetki — zaznacz punkty ręcznie.', true);
       else if (ph.kind === 'front') toast('Zdjęcie z przodu — sprawdź punkty.');
       else if (bike === 'wheels') toast('Sylwetka i rower znalezione. Puste kółka to propozycje — przeciągnij te, które nie trafiły.');
       else if (bike && cfg.trainer) toast('Sylwetka znaleziona, a punkty roweru zaproponowałam z niej (bez kół). Sprawdź zwłaszcza suport i środek pedału.');
@@ -161,6 +162,47 @@
     const G = guessFor(ph); let n = 0;
     for (const id of bikeIds()) if (G[id] && !ph.pts[id]) { ph.pts[id] = G[id]; delete ph.skip[id]; n++; }
     return wheelsOf(ph) ? 'wheels' : n ? 'body' : false;
+  }
+  // Suport ze środka tarczy albo osłony tarczy (detect.js) zamiast z typowej geometrii czy spod stopy — te chybiają o kilka
+  // centymetrów. Przy co najmniej trzech zdjęciach z boku o tych samych wymiarach (statyw) szukam na medianie zdjęć, na której
+  // nóg już nie ma; przy jednym–dwóch — na każdym zdjęciu osobno, z ostrzejszym progiem. Poprawiam tylko suport, który jest
+  // jeszcze propozycją (także wcześniejszy z tarczy); przesuniętego albo zatwierdzonego nie ruszam. Zwraca liczbę poprawionych zdjęć.
+  function ringBB(ph) {
+    if (!window.FITD || !window.FITD.chainring || ph.kind !== 'side' || ph.demo) return 0;
+    const group = S.photos.filter(o => o.kind === 'side' && !o.demo && !o.busy && o.w === ph.w && o.h === ph.h).concat(ph.busy ? [ph] : []);
+    const todo = group.filter(o => o.pts.bb && o.pts.bb.auto && (o.pts.bb.guess || o.pts.bb.ring) && o.pts.pedal);
+    if (!todo.length) return 0;
+    const med = a => a.slice().sort((p, q) => p - q)[a.length >> 1];
+    const hx = med(todo.map(o => o.pts.bb.x)), hy = med(todo.map(o => o.pts.bb.y)), r = med(todo.map(o => F.dist(o.pts.bb, o.pts.pedal)));
+    if (!(r > 6)) return 0;
+    const R = 2.2 * r, x0 = Math.max(0, Math.floor(hx - R)), y0 = Math.max(0, Math.floor(hy - R));
+    const cw = Math.min(ph.w, Math.ceil(hx + R)) - x0, chh = Math.min(ph.h, Math.ceil(hy + R)) - y0;
+    if (cw < 10 || chh < 10) return 0;
+    const crop = o => o.img.getContext('2d').getImageData(x0, y0, cw, chh), hint = { x: hx - x0, y: hy - y0, r };
+    let found = null;
+    try {
+      if (group.length >= 3) { const q = window.FITD.chainring(group.map(crop), hint); if (q && q.score >= 0.8) found = q; }
+      else {
+        const qs = group.map(o => window.FITD.chainring([crop(o)], hint)).filter(q => q && q.score >= 0.7);
+        if (qs.length === 1) found = qs[0];
+        else if (qs.length === 2 && Math.hypot(qs[0].x - qs[1].x, qs[0].y - qs[1].y) <= 0.15 * r) found = { x: (qs[0].x + qs[1].x) / 2, y: (qs[0].y + qs[1].y) / 2, r: (qs[0].r + qs[1].r) / 2 };
+      }
+    } catch (e) { console.error(e); return 0; }
+    if (!found) return 0;
+    const bb = { x: found.x + x0, y: found.y + y0, auto: true, ring: true, rr: found.r };
+    for (const o of todo) { o.pts.bb = Object.assign({}, bb); delete o.skip.bb; reguess(o); }
+    // Środek pedału spod stopy wypada za blisko pięty, raz bliżej, raz dalej od suportu (zależnie od położenia korby), a na
+    // trenażerze bez kół odległość suport–pedał to skala zdjęcia. Pedał stawiam więc na okręgu wokół suportu z tarczy, w kierunku
+    // stopy. Promień: przy trzech i więcej ujęciach mediana tych odległości (na nagraniach z trenażera ±5 %), przy jednym–dwóch —
+    // korba w skali typowej nogi, jak w propozycji bez tarczy (odległość z jednego ujęcia myli się nawet o 25 %).
+    const feet = todo.filter(o => o.pts.pedal && o.pts.pedal.guess);
+    const Rc = group.length >= 3 && feet.length >= 3 ? med(feet.map(o => F.dist(bb, o.pts.pedal))) : null;
+    const legC = P => P.hip && P.knee && P.ankle && cfg.crank ? (F.dist(P.hip, P.knee) + F.dist(P.knee, P.ankle)) / (cfg.inseam ? cfg.inseam * 10 + 10 : 850) * cfg.crank : null;
+    for (const o of feet) {
+      const c = Rc || legC(o.pts), d = F.dist(bb, o.pts.pedal);
+      if (c && d > 1) o.pts.pedal = { x: bb.x + (o.pts.pedal.x - bb.x) * c / d, y: bb.y + (o.pts.pedal.y - bb.y) * c / d, auto: true, ring: true };
+    }
+    return todo.length;
   }
   // propozycje, których nikt jeszcze nie ruszył, idą za poprawkami: innymi punktami, położeniem korby, ustawieniami
   function reguess(ph) {
@@ -268,6 +310,7 @@
         // rower
         if (has('rearAxle', 'frontAxle')) line(P.rearAxle, P.frontAxle, COL.bike, 1.4, [6, 6]);
         if (has('frontAxle', 'tire')) { const r = F.dist(P.frontAxle, P.tire); c.setLineDash([4 * u, 6 * u]); c.strokeStyle = COL.bike; c.lineWidth = 1.4 * u; for (const a of [P.frontAxle, P.rearAxle]) if (a) { c.beginPath(); c.arc(a.x, a.y, r, 0, 7); c.stroke(); } c.setLineDash([]); }
+        if (has('bb') && P.bb.rr) { c.setLineDash([4 * u, 5 * u]); c.strokeStyle = COL.bike; c.lineWidth = 1.4 * u; c.beginPath(); c.arc(P.bb.x, P.bb.y, P.bb.rr, 0, 7); c.stroke(); c.setLineDash([]); } // tarcza, z której jest suport
         if (has('bb', 'pedal')) line(P.bb, P.pedal, COL.bike, 2.6);
         if (has('saddleBack', 'saddleNose')) line(P.saddleBack, P.saddleNose, COL.bike, 2.6);
         if (has('stemBase', 'bar')) line(P.stemBase, P.bar, COL.bike, 2.6);

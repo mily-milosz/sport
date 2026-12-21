@@ -11,7 +11,8 @@ decyzji, nie raportu — wcześniejsze automatyczne wnioski zawiodły właśnie 
 jest podejrzany.
 
 Skrypty leżą w `scripts/` obok tego pliku (`SK` = katalog tego skilla). Potrzebują `python3` i `node`; brakujące
-biblioteki Pythona (`mediapipe`, `opencv-python-headless`) doinstalują się same.
+biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstalują się same. Obrazek z zaleceniami
+(`picture.py`) pisze polskie znaki czcionką systemową (DejaVu, Liberation, Arial); bez niej wychodzi bez ogonków.
 
 ## Przebieg
 
@@ -25,14 +26,30 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`) doinstalują się sam
    `node SK/scripts/analyze.js <film> --out <katalog roboczy>`
    Dodaj `--clipon`, gdy na rowerze jest lemondka (wtedy najniższa pozycja to podłokietniki, nie „aero na klamkach").
    Styl i długość korby biorą się z profilu w historii; `--style race|endurance` i `--crank MM` je zmieniają.
-4. **Oceń nagranie, zanim uwierzysz liczbom** — pierwsze linie wydruku: okrąg korby i liczba obrotów.
+4. **Oceń nagranie, zanim uwierzysz liczbom** — pierwsze linie wydruku: okrąg korby, liczba obrotów i skąd jest suport.
 5. **Obejrzyj klatki kontrolne** z `<katalog>/klatki/` (co najmniej `…-dol.png` i `…-przod.png` każdej pozycji): czy
    szkielet leży na ciele, czy kolano, kostka i biodro są tam, gdzie trzeba. Model czasem gubi stopę albo myli kolano z
    łokciem — wtedy powiedz to wprost i nie opieraj na tej pozycji decyzji.
+   Obejrzyj też `suport.png` (tło filmu bez nóg): zielony okrąg ma leżeć na tarczy albo osłonie tarczy, a zielony krzyż
+   w jej środku; niebieski to środek toru stopy. Suport ze środka tarczy jest domyślny, bo tor stopy wypada zwykle
+   kilka centymetrów za daleko do tyłu (model stawia punkty stopy za blisko pięty, najmocniej z tyłu obrotu). Gdy
+   zielony okrąg trafił w coś innego (koło zamachowe trenażera, piasta) albo tarczy nie znaleziono, policz film jeszcze
+   raz z `--bb X,Y` — środek suportu w pikselach klatek kontrolnych, odczytany z klatki — albo powiedz, że oś pedału i
+   milimetry względem suportu są niepewne.
 6. **Zinterpretuj** według zasad niżej, zawsze na tle historii: co się zmieniło od ostatniego filmu i czy zmiana na
    rowerze dała to, czego się spodziewaliśmy. „Wynik z rachunku" na wydruku to podpowiedź silnika, nie gotowa odpowiedź.
-7. **Odpowiedz** w formacie z sekcji „Odpowiedź".
-8. **Zapisz liczby:** `node SK/scripts/history.js add <katalog>/result.json --changes "…" --feel "…" --note "…"`
+7. **Narysuj decyzję na obrazku z sylwetką:**
+   `python3 SK/scripts/picture.py <film> <katalog> --saddle-h MM --saddle-x MM --bar-h MM --bar-x MM`
+   Milimetry to Twoja decyzja z kroku 6, nie „wynik z rachunku": plus = w górę / do przodu, minus = w dół / do tyłu,
+   0 = zostaw. Podawaj zawsze wszystkie cztery (pominięty parametr wyjdzie jako „nie oceniano"); zakres w rodzaju
+   „1–2 mm" podaj jako środek (1.5). `--note "…"` dopisuje pod spodem jedno zdanie, np. „najpierw siodło, potem nowy
+   film". Domyślnie klamki z pedałem na dole; `--frame przod|gora` i `--pos N` wybierają inną klatkę. Powstaje
+   `<katalog>/zalecenia.png`: kadr z sylwetką, strzałka przy siodle i przy kierownicy (kierunek zgodny z proporcją
+   zmian, długość nie w skali; zielone „zostaw", gdy bez zmian), kąty kolana, łokcia i tułowia oraz podpis z decyzją.
+   **Obejrzyj go przed wysłaniem:** strzałki mają stać przy siodle i kierownicy i mówić dokładnie to samo co tekst.
+8. **Odpowiedz** w formacie z sekcji „Odpowiedź" i dołącz obrazek — na claude.ai wyślij `zalecenia.png` narzędziem do
+   przekazywania plików (SendUserFile), w Claude Code podaj ścieżkę.
+9. **Zapisz liczby:** `node SK/scripts/history.js add <katalog>/result.json --changes "…" --feel "…" --note "…"`
    i postępuj z plikiem tak, jak mówi sekcja „Historia". Zmianę na rowerze albo odczucia zgłoszone bez filmu dopisz
    przez `history.js log --text "…"`.
 
@@ -53,6 +70,12 @@ tak samo. Nie podawaj osobnych zaleceń dla każdej pozycji — prowadzi pozycja
   bez wartości; kąty ucierpią mniej. Ten sam film potrafi dać 1,08 w jednym przebiegu i 1,13 w drugim — wynik blisko
   progu traktuj jako niepewny, zamiast powtarzać przebieg, aż przejdzie.
 - Rozrzut stopy powyżej 0,10 = rozmyty but (słabe światło, okno w tle): kierunek pewny, milimetry orientacyjne.
+  Model pozy stawia wtedy całą stopę (piętę, palce, kostkę) obok buta — na nagraniu 854×480 z ciemnym butem na tle
+  ciemnej osłony tarczy wypadała o kilka centymetrów za wysoko i za bardzo z tyłu, w obu modelach (full i heavy).
+  Kolano nad pedałem wyszło na tym samym filmie od −41 do +48 mm zależnie od modelu i metody, więc przy takim rozrzucie
+  **nie opieraj na nim decyzji przód–tył** — decyduje odczucie, a ruch siodła najwyżej 5 mm na próbę. Kąt kolana na dole
+  różnił się między modelami o 3–5°: ocenę wysokości dawaj tylko wtedy, gdy wszystkie pozycje wypadają po tej samej
+  stronie zakresu. Na klatkach kontrolnych sprawdzaj, czy kostka leży na stawie (kostka boczna), a palce na czubku buta.
 - Mniej niż 4 obroty w pozycji = za mało na średnią.
 - Powtarzalność kątów między przebiegami i filmami to 2–3°. Mniejsza różnica nie jest zmianą.
 
@@ -64,7 +87,10 @@ najwyżej 10 mm, po każdej nowy film.
 **Siodło — przód–tył.** Kolano nad osią pedału przy korbie poziomo — tylko z pozycji na klamkach, z dokładnością 2–3 cm,
 a sama reguła jest umowna. Zmianę podpowiadaj dopiero ponad 20 mm poza zakresem. W niskich chwytach łokieć zasłania
 kolano z przodu obrotu i pomiar jest fałszywy. Odczucie „zsuwam się na ręce" waży tu więcej niż milimetry. Cofnięcie
-siodła wydłuża drogę do pedału: na 10 mm do tyłu ok. 3 mm w dół.
+siodła wydłuża drogę do pedału: na 10 mm do tyłu ok. 3 mm w dół. Oś pedału liczy się od suportu: suport przesunięty o
+4 cm do tyłu daje kolano o 4 cm „za bardzo z przodu". Dlatego tę liczbę i milimetry względem suportu porównuj tylko
+między filmami z tym samym źródłem suportu (wiersz „suport z" w historii); kąty porównuj zawsze. Zsuwanie się na ręce
+przy kolanie daleko za osią pedału nie jest powodem do cofania siodła — sprawdź najpierw, czy nos siodła nie opada.
 
 **Kierownica.** Gdy łokieć na klamkach ma 155° lub więcej, nie zalecaj kierownicy dalej: tułów się od tego nie pochyla,
 prostują się tylko ręce i ciężar idzie na dłonie. Niższą pozycję daje obniżenie kierownicy po 5–10 mm albo ugięcie
@@ -78,7 +104,10 @@ krótsza korba. Obniżenie siodła zamyka biodro jeszcze bardziej — nie dawaj 
 „kierownicy dalej", to problemem jest wybrany styl, nie rower.
 
 **Trenażer bez kół.** Skala pochodzi z długości korby (z profilu), poziom z krawędzi kadru — kamera musi stać poziomo,
-prostopadle do roweru, na wysokości bioder, z mocnym światłem na rower.
+prostopadle do roweru, na wysokości bioder, z mocnym światłem na rower. Środek suportu — z osłony tarczy (na Zwift Ride
+to czarne kółko przy korbie). Żeby model trafiał w stopę: nagrywaj w 1080p albo 4K (film 854×480 to za mało na stopę),
+z mocnym światłem skierowanym na buty (krótszy czas naświetlania = mniej rozmycia), najlepiej z jasnym tłem za korbą;
+pomaga też jasna naklejka na kostce bocznej i na bucie przy pięcie i palcach.
 
 **Odczucia ważą więcej niż zakresy.** Ból, ucisk na dłonie, drętwienie, zsuwanie się z siodła — to są dane. Jeśli liczby
 mówią „dobrze", a użytkownik czuje „źle", wierz użytkownikowi i szukaj przyczyny.
@@ -106,6 +135,11 @@ Po polsku, krótko. Mów „kierownica", nie „chwyt". Układ:
 Decyzja to konkret: „zostaw", „5 mm w dół", „najpierw X, potem nowy film". Najwyżej jedna–dwie zmiany naraz — inaczej
 nie da się ocenić, która pomogła. Tabelę liczb dawaj tylko na prośbę albo gdy uzasadnia decyzję.
 
+Do każdej odpowiedzi z decyzją dołącz obrazek z kroku 7 — użytkownik chce zobaczyć na swojej sylwetce, co i w którą
+stronę przesunąć. Strzałki i podpis na obrazku muszą się zgadzać z punktami „Wynik" co do kierunku i milimetrów; gdy
+coś poprawisz w tekście, narysuj obrazek od nowa. Obrazka nie rób, gdy nie ma decyzji (nagranie do powtórki, ten sam
+film co już jest w historii).
+
 ## Historia
 
 Jeden plik `bikefit-historia.json`: profil roweru (korba, styl), dziennik zmian i odczuć, liczby z każdego filmu.
@@ -125,5 +159,6 @@ Do historii nie wkładaj nazwisk, nagrań, klatek ani punktów ciała klatka po 
 ## Granice
 
 - Nie rozpoznawaj osób na nagraniach; opisuj sylwetkę i ustawienie roweru.
-- Film, klatki i `landmarks.json` zostają w katalogu roboczym.
+- Film, klatki i `landmarks.json` zostają w katalogu roboczym. Obrazek z zaleceniami idzie tylko do użytkownika — nie do
+  historii ani do repozytorium.
 - To nie jest porada medyczna: przy bólu, który nie mija po korekcie, odeślij do fizjoterapeuty albo fittera.

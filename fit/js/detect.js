@@ -130,5 +130,59 @@
     return { a: { x: a.x, y: a.y, r: a.r }, b: { x: b.x, y: b.y, r: b.r }, r: (a.r + b.r) / 2, score: best.sc };
   }
 
-  return { wheels, gray, edges, fitCircle };
+  // Tarcza albo osłona tarczy: okrąg współśrodkowy z suportem, szukany w pobliżu suportu z propozycji. Suport z typowej
+  // geometrii albo spod stopy potrafi chybić o kilka centymetrów, a środek tarczy daje go co do kilku milimetrów.
+  // crops: wycinki { data (RGBA), width, height } tego samego miejsca z kilku zdjęć ze statywu albo z jednego zdjęcia —
+  // przy trzech i więcej mediana pikseli zostawia sam rower (nogi w każdym ujęciu są gdzie indziej);
+  // hint: { x, y, r } — suport z propozycji i długość korby w pikselach wycinka.
+  // → { x, y, r (promień tarczy), score, n } w pikselach wycinka albo null
+  function chainring(crops, hint) {
+    if (!crops.length || !(hint && hint.r > 4)) return null;
+    const W0 = crops[0].width, H0 = crops[0].height, side = Math.max(W0, H0) * Math.min(1, 48 / hint.r); // promień korby ok. 48 px
+    const Gs = crops.filter(c => c.width === W0 && c.height === H0).map(c => gray(c, side)), C = Gs[0], w = C.w, h = C.h, n = w * h;
+    if (Gs.length >= 3) { // mediana po zdjęciach
+      const v = new Float32Array(Gs.length), g = new Float32Array(n);
+      for (let i = 0; i < n; i++) { for (let j = 0; j < Gs.length; j++) v[j] = Gs[j].g[i]; v.sort(); g[i] = v[v.length >> 1]; }
+      C.g = g;
+    }
+    const E = edges(C, 0.2), k = C.k, r = hint.r / k, hx = hint.x / k, hy = hint.y / k;
+    if (E.length < 80) return null;
+    const rMin = Math.max(4, 0.3 * r), rMax = 1.0 * r, near = 0.8 * r;
+    // głosowanie na środki jak przy kołach, ale tylko w otoczeniu suportu z propozycji
+    const acc = new Float32Array(n);
+    for (let i = 0; i < E.length; i += 4) for (let s = -1; s <= 1; s += 2) for (let q = rMin; q <= rMax; q += 0.5) {
+      const x = Math.round(E[i] + s * E[i + 2] * q), y = Math.round(E[i + 1] + s * E[i + 3] * q);
+      if (x < 0 || y < 0 || x >= w || y >= h) break;
+      if ((x - hx) * (x - hx) + (y - hy) * (y - hy) <= near * near) acc[y * w + x] += 1 / q;
+    }
+    const A = blur(acc, w, h); let best = null;
+    for (let t = 0; t < 5; t++) { // kilka najmocniejszych środków; wygrywa najpełniejszy okrąg
+      let bv = 0, bi = -1;
+      for (let i = 0; i < n; i++) if (A[i] > bv) { bv = A[i]; bi = i; }
+      if (bi < 0) break;
+      const cx = bi % w, cy = (bi - cx) / w, fr = radial(E, cx, cy, rMin, rMax);
+      let pk = -1, pv = 0; for (let q = Math.ceil(rMin); q <= rMax; q++) if (fr[q] > pv) { pv = fr[q]; pk = q; }
+      const sc = pv * Math.sqrt(pk / r); // większa tarcza jest pewniejsza niż małe kółko (pięta, kostka)
+      if (pk > 0 && (!best || sc > best.sc)) best = { x: cx, y: cy, r: pk, score: pv, sc };
+      const m = Math.round(0.25 * r);
+      for (let y = Math.max(0, cy - m); y <= Math.min(h - 1, cy + m); y++) for (let x = Math.max(0, cx - m); x <= Math.min(w - 1, cx + m); x++) A[y * w + x] = 0;
+    }
+    if (!best) return null;
+    // dokładniej: krawędzie z pierścienia wokół okręgu → dopasowanie okręgu
+    let c = best;
+    for (let it = 0; it < 3; it++) {
+      const pts = [];
+      for (let i = 0; i < E.length; i += 4) {
+        const dx = E[i] - c.x, dy = E[i + 1] - c.y, d = Math.hypot(dx, dy);
+        if (Math.abs(d - c.r) > 1.5 || Math.abs(dx * E[i + 2] + dy * E[i + 3]) < 0.93 * d) continue;
+        pts.push(E[i], E[i + 1]);
+      }
+      const f = fitCircle(pts);
+      if (!f || Math.hypot(f.x - c.x, f.y - c.y) > 0.15 * c.r || Math.abs(f.r - c.r) > 0.15 * c.r) break;
+      c = { x: f.x, y: f.y, r: f.r, score: best.score };
+    }
+    return { x: (c.x + 0.5) * k, y: (c.y + 0.5) * k, r: c.r * k, score: best.score, n: Gs.length };
+  }
+
+  return { wheels, chainring, gray, edges, fitCircle };
 });
