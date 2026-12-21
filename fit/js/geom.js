@@ -51,6 +51,7 @@
     drops: { name: 'Dolny chwyt', short: 'dolny chwyt', torso: -12, hip: -4 },
     aero: { name: 'Aero na klamkach', short: 'aero na klamkach', torso: -8, hip: -4, elbow: [90, 125], shoulder: [60, 85] }
   };
+  const ELBOW_FULL = 155; // łokieć od tylu stopni jest „prawie prosty”: kierownicy nie da się już odsunąć bez prostowania rąk albo pochylenia tułowia
   const FOOT = [-2, 28]; // pochylenie stopy (pięta → palce) przy pedale na dole, + = palce niżej; widełki umowne
   const DYNAMIC = 8; // o tyle stopni kolano jest bardziej zgięte w ruchu niż w bezruchu (dolne położenie korby)
   const EV = { kneeBottom: 'b', elbow: 'b', kneeTop: 'p', hipTop: 'p', kops: 'p', foot: 'p', torso: 'p', shoulder: 'p', tilt: 'p', drop: 'p', lKnee: 'p', rKnee: 'p', pelvis: 'p', shoulders: 'p', hands: 'p' };
@@ -579,7 +580,14 @@
         let title, text = `Powód: ${why.join(', ')}. `;
         const far = c.scaled ? Math.hypot(c.dx, c.dy) : 0;
         const how = st.aero ? 'Ustaw to wspornikami podłokietników i długością nakładki. ' : cfg.trainer ? 'Na trenażerze z regulowaną ramą ustaw to wysięgiem i wysokością kierownicy; na rowerze w trenażerze — mostkiem i podkładkami (o ile milimetrów — jak wyżej). ' : c.stem == null ? 'Ustaw dokładnie oba końce mostka, a przeliczę to na długość mostka i podkładki. ' : '';
-        if (!c.scaled) {
+        // Rachunek zakłada, że po odsunięciu kierownicy pochylisz tułów, a łokieć zostanie ugięty. Gdy łokieć jest już prawie prosty,
+        // zapasu nie ma: dalsza kierownica kończy się jazdą na wyprostowanych rękach i ciężarem na dłoniach. Wtedy nie zalecam ruchu do przodu.
+        const fwd = c.scaled ? c.dx > 10 : c.to.x - up.Q[c.at].x > 2, hold = !st.aero && el.val != null && el.val >= ELBOW_FULL && fwd;
+        if (hold) {
+          recs.push({ id: 'cockpit', level: 'info', group: 'Kierownica', hold: true, src: to.src, title: 'Kierownicy nie odsuwaj — łokieć jest już prawie prosty',
+            text: text + `Z samych zakresów wyszłoby „kierownica do przodu”${c.scaled ? ` (${mv(c.dx, c.dy)})` : ''}, ale łokieć ma już ${N(el.val)}°. Dalsza kierownica oznacza wtedy jazdę na wyprostowanych rękach i ciężar na dłoniach — chyba że pochylisz tułów niżej. ` +
+              `Zakresy tułowia i barku są umowne: siedzisz bardziej wyprostowany, niż zakładają zakresy dla ${st.short}. Jeśli tak jest Ci wygodnie — zostaw. Jeśli chcesz niższej pozycji — obniżaj kierownicę po 5–10 mm i sprawdzaj, czy łokcie zostają ugięte.` });
+        } else if (!c.scaled) {
           const now = up.Q[c.at];
           title = `Przesuń ${what} ${[Math.abs(c.to.x - now.x) > 2 ? (c.to.x < now.x ? 'do tyłu' : 'do przodu') : '', Math.abs(c.to.y - now.y) > 2 ? (c.to.y > now.y ? 'w górę' : 'w dół') : ''].filter(Boolean).join(' i ')}`;
         } else if (far > 150 ? up.avg : (c.stem == null || cfg.trainer) && far > 50) {
@@ -610,7 +618,7 @@
           text += how;
         }
         text += `Żółty cel na ${up.avg ? 'klatce' : 'zdjęciu'} pokazuje, dokąd trafią ${st.aero ? 'łokcie' : 'dłonie'} — to wynik obliczeń, nie punkt do przesuwania. Liczone przy biodrze w obecnym miejscu — po zmianie siodła ${up.avg ? 'nagraj film' : 'zrób zdjęcie'} jeszcze raz.`;
-        if (title) recs.push({ id: 'cockpit', level: lvl, group: 'Kierownica', title, text, move: c, src: to.src });
+        if (title && !hold) recs.push({ id: 'cockpit', level: lvl, group: 'Kierownica', title, text, move: c, src: to.src });
       }
       if (el.val != null && el.val > 172 && !st.aero) recs.push({ id: 'elbowLock', level: 'warn', group: 'Kierownica', title: 'Łokcie są zablokowane',
         text: `Kąt w łokciu ${N(el.val)}° — wyprostowane ręce przenoszą drgania na barki i kark. Jeśli po ugięciu łokci tułów schodzi za nisko, kierownica jest za daleko albo za nisko.` });

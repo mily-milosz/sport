@@ -150,7 +150,9 @@ Wszystko dzieje się w przeglądarce: zdjęcia i film nigdzie nie są wysyłane 
   (siodło i kierownica są na rowerze jedne, a noga pracuje w każdym chwycie tak samo), osobno podłokietniki lemondki,
   do tego biodro, gdy jest poniżej minimum, i ocena nagrania. Kierownicę prowadzi pozycja na klamkach, pozostałe
   sprawdzają kierunek: gdy któraś ciągnie w przeciwną stronę, ten kierunek odpada. Krok to najwyżej 30 mm; gdy biodro
-  jest gdzieś na minimum, a ruch je zamyka — 15 mm, a przy biodrze dużo poniżej minimum taki ruch odpada. Reszta jest
+  jest gdzieś na minimum, a ruch je zamyka — 15 mm, a przy biodrze dużo poniżej minimum taki ruch odpada. Rachunek
+  kierownicy zakłada, że po jej odsunięciu tułów się pochyli, a łokieć zostanie ugięty; gdy łokieć jest już prawie
+  prosty (od 155°), tego zapasu nie ma — strona nie zaleca wtedy kierownicy dalej (także na zdjęciach). Reszta jest
   zwinięta: uzasadnienie z rachunkiem każdej pozycji, tabela porównująca pozycje i wyliczenia wybranej pozycji.
   Gdy do zakresów brakuje kilkunastu
   centymetrów, strona podaje kierunek i pierwszy krok, a nie całą liczbę. Uzasadnienie zaczyna się od tego, na ile

@@ -504,7 +504,7 @@
   const CMP = [['kneeBottom', 'Kolano na dole'], ['kneeTop', 'Kolano u góry'], ['hipTop', 'Biodro u góry'], ['foot', 'Stopa na dole'], ['footTop', 'Stopa u góry'], ['ankleRange', 'Praca kostki'], ['torso', 'Tułów'], ['shoulder', 'Bark'], ['elbow', 'Łokieć']];
   // zestawienie pozycji z filmu: pomiary każdej już ocenione według jej chwytu
   const cmpRows = () => S.segs.map((sg, k) => { const m = {}; for (const x of (S.all[k] || { metrics: [] }).metrics) if (x.value != null) m[x.id] = { value: x.value, status: x.status, range: x.range, sd: x.avg ? x.avg.sd : 0, soft: x.soft }; const rc = id => ((S.all[k] || { recs: [] }).recs || []).find(r => r.id === id), sh = rc('saddleH'), ck = rc('cockpit');
-    return { name: segName(k), kind: sg.kind, n: sg.n, cadence: sg.cadence, noise: sg.noise, saddle: sh && sh.mm != null ? sh.mm : null, soft: !!(sh && sh.soft), camera: rc('camera') ? rc('camera').kind || 'noisy' : null, cockpit: ck ? ck.title : null, move: ck && ck.move && ck.move.scaled ? { dx: ck.move.dx, dy: ck.move.dy } : null, m }; });
+    return { name: segName(k), kind: sg.kind, n: sg.n, cadence: sg.cadence, noise: sg.noise, saddle: sh && sh.mm != null ? sh.mm : null, soft: !!(sh && sh.soft), camera: rc('camera') ? rc('camera').kind || 'noisy' : null, cockpit: ck ? ck.title : null, hold: !!(ck && ck.hold), move: ck && ck.move && ck.move.scaled ? { dx: ck.move.dx, dy: ck.move.dy } : null, m }; });
   function photoLabel(ph, i) {
     if (ph.film) return `${REP[ph.rep]} · ${mmss(ph.t)}`;
     if (ph.kind === 'front') return 'Przód';
