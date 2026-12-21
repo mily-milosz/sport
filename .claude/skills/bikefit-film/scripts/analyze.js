@@ -1,0 +1,125 @@
+#!/usr/bin/env node
+// Analiza filmu do bike fittingu bez przeglądarki: punkty ciała liczy pose.py (MediaPipe Pose, ten sam model co strona /fit/),
+// obroty korby, pozycje, kąty i wnioski — ten sam silnik co strona (geom.js, motion.js).
+//
+//   node analyze.js <film> [--out KATALOG] [--style endurance|race] [--clipon] [--crank MM] [--history PLIK]
+//
+// Wynik: <out>/result.json (liczby), <out>/klatki/*.png (klatki kontrolne z sylwetką), <out>/landmarks.json (punkty ciała).
+// Film i te pliki zostają w katalogu roboczym — do historii trafiają tylko liczby (history.js add).
+'use strict';
+const fs = require('fs'), path = require('path'), os = require('os'), { spawnSync } = require('child_process');
+const H = require('./history.js');
+
+const SKILL = path.resolve(__dirname, '..'), ENG = [path.join(SKILL, 'engine'), path.resolve(SKILL, '../../../fit/js')].find(d => fs.existsSync(path.join(d, 'geom.js')));
+if (!ENG) { console.error('Brak silnika (engine/ w skillu albo fit/js/ w repozytorium).'); process.exit(1); }
+const F = require(path.join(ENG, 'geom.js')), FM = require(path.join(ENG, 'motion.js'));
+
+const args = process.argv.slice(2), opt = {}, pos = [];
+for (let i = 0; i < args.length; i++) { const a = args[i]; if (a === '--clipon') opt.clipon = true; else if (a.startsWith('--')) opt[a.slice(2)] = args[++i]; else pos.push(a); }
+if (!pos[0]) { console.error('Użycie: node analyze.js <film> [--out KATALOG] [--style endurance|race] [--clipon] [--crank MM] [--history PLIK]'); process.exit(2); }
+const film = path.resolve(pos[0]);
+if (!opt.landmarks && !fs.existsSync(film)) { console.error('Nie ma pliku: ' + film); process.exit(2); }
+const out = path.resolve(opt.out || path.join(os.tmpdir(), 'bikefit-' + path.basename(film).replace(/\.[^.]+$/, '')));
+fs.mkdirSync(path.join(out, 'klatki'), { recursive: true });
+const hist = H.read(opt.history), profile = hist.data.profile || {};
+const style = opt.style || profile.style || 'endurance';
+const cfg = Object.assign({}, F.DEFAULTS, { style: opt.clipon ? 'clip' : style, trainer: true, crank: +opt.crank || profile.crank || 172.5 });
+
+// ── 1. punkty ciała ──
+const py = (a, quiet) => {
+  const r = spawnSync('python3', [path.join(__dirname, 'pose.py'), ...a], { encoding: 'utf8', maxBuffer: 1 << 28 });
+  const lines = (r.stderr || '').split('\n');
+  if (!quiet) for (const l of lines) if (/^(Punkty|Instaluję)/.test(l)) console.error(l);
+  if (r.status !== 0) { console.error(lines.filter(l => l && !/^(INFO|WARNING|W0000|I0000)/.test(l)).slice(-8).join('\n') || 'pose.py nie zadziałał (jest python3?)'); process.exit(1); }
+};
+const lmFile = opt.landmarks || path.join(out, 'landmarks.json');
+if (!opt.landmarks) py(['track', film, lmFile].concat(opt.fps ? ['--fps', opt.fps] : []));
+const L = JSON.parse(fs.readFileSync(lmFile, 'utf8')), w = L.op.w, h = L.op.h, V = L.video || { w: +opt.vw, h: +opt.vh, fps: 0, dur: 0, file: path.basename(film) };
+const frames = L.frames.map(f => ({ t: f.t, lm: f.lm && f.lm.map(q => ({ x: q[0], y: q[1], v: q[2] })) }));
+
+// ── 2. obroty, pozycje, klatki reprezentatywne (motion.js) i pomiary każdej pozycji (geom.js) — tak samo jak app.js na stronie ──
+const res = FM.analyze(frames, { w, h, grip: cfg.grip, clip: cfg.style === 'clip' || cfg.style === 'tt' });
+if (!res.segs.length) {
+  console.error(res.found < 0.2 * frames.length ? 'Na filmie nie ma sylwetki — w kadrze musi być cała postać z boku, w dobrym świetle.'
+    : `Nie ma pedałowania${res.cycles ? ` (tylko ${res.cycles} obrotów)` : ''} — potrzeba co najmniej 3 obrotów w jednej pozycji, z całą sylwetką w kadrze, z boku.`);
+  process.exit(1);
+}
+const kf = Math.min(1, 1280 / Math.max(V.w, V.h)), cw = Math.round(V.w * kf), ch = Math.round(V.h * kf);
+const segs = res.segs.map(sg => ({ kind: sg.kind, n: sg.n, cadence: sg.cadence, spans: sg.spans, stat: sg.stat, noise: sg.noise }));
+const segCfg = seg => seg.kind === 'clip' ? { style: cfg.style === 'tt' ? 'tt' : 'clip', dynamic: true } : { style: F.STYLES[cfg.style].bar ? cfg.style : 'endurance', grip: seg.kind, dynamic: true };
+const photos = [];
+for (let g = 0; g < res.segs.length; g++) for (const key of ['bottom', 'top', 'front']) {
+  const f = res.segs[g].rep[key];
+  photos.push({ kind: 'side', w: cw, h: ch, seg: g, rep: key, t: f.t, phase: f.phase, adj: f.adj, avg: f.avg, more: Object.assign({}, f.more, res.crank ? { crankFit: { ratio: res.crank.ratio, rms: res.crank.rms, ok: res.crank.ok } } : {}), pts: FM.bodyPts(frames[f.i].lm, cw, ch, res.facing) });
+}
+const WH = F.WHEEL_PTS, BIKE_ALL = ['bb', 'pedal', 'saddleBack', 'saddleNose', 'stemBase', 'bar', 'rearAxle', 'frontAxle', 'tire'], BIKE_FIXED = ['bb', 'saddleBack', 'saddleNose', 'stemBase', 'bar', 'rearAxle', 'frontAxle', 'tire'];
+const bikeIds = BIKE_ALL.filter(id => !WH.includes(id)), m0 = photos[0], k0 = m0.w / w;
+// suport i okrąg korby z toru stopy na całym filmie — o ile tor jest okręgiem
+if (res.crank && res.crank.ok) { const bb = { x: res.crank.cx * k0, y: res.crank.cy * k0, auto: true, fit: true }, q = F.pedalAt(m0.pts, bb, res.crank.r * k0); if (q) { m0.pts.bb = bb; m0.pts.pedal = { x: q.x, y: q.y, auto: true, der: true }; } }
+// reszta punktów roweru: propozycja z sylwetki (rower na filmie stoi, więc jedna klatka wystarcza na wszystkie)
+if (!bikeIds.every(id => m0.pts[id])) {
+  const K = {}; for (const id of ['bb', 'pedal']) if (m0.pts[id] && !m0.pts[id].guess) K[id] = m0.pts[id];
+  const G = F.guessBike(m0.pts, Object.assign({}, cfg, segCfg(segs[0])), null, m0.phase, K);
+  for (const id of bikeIds) if (G[id] && !m0.pts[id]) m0.pts[id] = G[id];
+}
+{
+  const c = m0.pts.bb && m0.pts.pedal ? F.dist(m0.pts.bb, m0.pts.pedal) : null, sure = m0.pts.pedal && !m0.pts.pedal.guess;
+  for (const o of photos) if (o !== m0) {
+    for (const id of BIKE_FIXED) { if (m0.pts[id]) o.pts[id] = Object.assign({}, m0.pts[id]); else delete o.pts[id]; }
+    if (o.pts.bb && c && (!o.pts.pedal || o.pts.pedal.der || o.pts.pedal.guess)) { const q = F.pedalAt(o.pts, o.pts.bb, c); if (q) o.pts.pedal = Object.assign({ x: q.x, y: q.y, auto: true, der: true }, sure ? {} : { guess: true }); }
+  }
+}
+const ptsOf = ph => { const o = {}; for (const id in ph.pts) if (!WH.includes(id)) o[id] = ph.pts[id]; return o; };
+const all = segs.map((sg, k) => { const R = F.analyze(photos.map(p => p.seg === k ? { kind: p.kind, pts: ptsOf(p), phase: p.phase, adj: p.adj, avg: p.avg, more: p.more } : { kind: 'skip' }), Object.assign({}, cfg, segCfg(sg))); R.recs = R.recs.filter(r => r.id !== 'style'); return R; });
+const segName = k => { const same = segs.filter(x => x.kind === segs[k].kind); return FM.KINDS[segs[k].kind] + (same.length > 1 ? ' ' + (same.indexOf(segs[k]) + 1) : ''); };
+const rows = segs.map((sg, k) => {
+  const mm = {}; for (const x of all[k].metrics) if (x.value != null) mm[x.id] = { value: x.value, status: x.status, range: x.range, sd: x.avg ? x.avg.sd : 0, soft: x.soft };
+  const rc = id => all[k].recs.find(r => r.id === id), sh = rc('saddleH'), ck = rc('cockpit');
+  return { name: segName(k), kind: sg.kind, n: sg.n, cadence: sg.cadence, noise: sg.noise, saddle: sh && sh.mm != null ? sh.mm : null, soft: !!(sh && sh.soft), camera: rc('camera') ? rc('camera').kind || 'noisy' : null, cockpit: ck ? ck.title : null, hold: !!(ck && ck.hold), move: ck && ck.move && ck.move.scaled ? { dx: ck.move.dx, dy: ck.move.dy } : null, m: mm };
+});
+const verdict = FM.verdict(rows), summary = FM.summary(rows);
+
+// położenie dłoni i biodra względem suportu (z okręgu korby), mm — do porównań między filmami
+const c = res.crank, Fc = res.facing, mmPx = c ? cfg.crank / c.r : null;
+const positions = segs.map((s, k) => {
+  const P = []; for (const f of frames) if (f.lm && s.spans.some(([a, b]) => f.t >= a && f.t <= b)) P.push(FM.bodyPts(f.lm, w, h, Fc));
+  const rel = (fx, fy) => c && P.length ? { x: Math.round(FM.median(P.map(fx)) * mmPx), y: Math.round(FM.median(P.map(fy)) * mmPx) } : null, R = all[k];
+  return {
+    kind: s.kind, name: rows[k].name, style: R.style.name, n: s.n, cadence: s.cadence, noise: s.noise, spans: s.spans,
+    m: Object.fromEntries(R.metrics.filter(x => x.value != null).map(x => [x.id, { v: x.value, unit: x.unit || '', status: x.status, range: x.range || null, sd: x.avg ? x.avg.sd : null, n: x.avg ? x.avg.n : null, soft: !!x.soft, note: x.note || null }])),
+    recs: R.recs.map(x => ({ id: x.id, level: x.level, title: x.title, text: x.text })),
+    hands: rel(p => (p.wrist.x - c.cx) * Fc, p => c.cy - p.wrist.y), hip: rel(p => (c.cx - p.hip.x) * Fc, p => c.cy - p.hip.y),
+  };
+});
+
+// ── 3. klatki kontrolne ──
+const REP = { bottom: 'dol', top: 'gora', front: 'przod' }, REPN = { bottom: 'pedal na dole', top: 'pedal u gory', front: 'korba z przodu' };
+const shots = photos.map(p => ({ file: `${p.seg + 1}-${segs[p.seg].kind}-${REP[p.rep]}.png`, t: p.t, w: cw, label: `${p.seg + 1} ${segs[p.seg].kind} / ${REPN[p.rep]} / ${p.t.toFixed(1)} s`,
+  pts: Object.fromEntries(Object.entries(p.pts).filter(([, q]) => q && q.x === q.x).map(([id, q]) => [id, { x: q.x, y: q.y }])), crank: c ? { cx: c.cx * k0, cy: c.cy * k0, r: c.r * k0 } : null }));
+if (!opt.landmarks) { fs.writeFileSync(path.join(out, 'keyframes.json'), JSON.stringify(shots)); py(['frames', film, path.join(out, 'keyframes.json'), path.join(out, 'klatki')], true); }
+
+// ── 4. wynik ──
+const engine = (() => { try { return fs.readFileSync(path.join(ENG, 'VERSION'), 'utf8').trim(); } catch (e) {} try { return (fs.readFileSync(path.join(ENG, '../index.html'), 'utf8').match(/\?v=([0-9a-z-]+)/) || [])[1]; } catch (e) { return null; } })();
+const result = {
+  engine, analyzed: new Date().toISOString().slice(0, 10),
+  source: { file: V.file || path.basename(film), dur: V.dur, fps: Math.round(V.fps), w: V.w, h: V.h },
+  settings: { style, clipon: !!opt.clipon, crank: cfg.crank, sampleFps: L.sampleFps || null },
+  quality: { frames: frames.length, found: res.found, cycles: res.cycles, crank: c && { ratio: +c.ratio.toFixed(3), rms: +c.rms.toFixed(3), ok: c.ok } },
+  positions, verdict: verdict.map(v => ({ key: v.key, level: v.level, label: v.label, text: v.text, why: v.why || '' })), summary,
+};
+fs.writeFileSync(path.join(out, 'result.json'), JSON.stringify(result, null, 1));
+
+const N = (x, d = 0) => x == null || x !== x ? '—' : (+x).toFixed(d), q = result.quality.crank;
+const T = [`Film ${result.source.file}: ${N(V.dur)} s, ${V.w}×${V.h}, ${N(V.fps)} kl./s; policzone ${frames.length} klatek, sylwetka na ${res.found}, obrotów ${res.cycles}`,
+  q ? `Okrąg korby: spłaszczenie ${N(q.ratio, 2)} (dobre 0,90–1,10), rozrzut ${N(q.rms, 3)} (dobre ≤ 0,100) → ${q.ratio < 0.9 || q.ratio > 1.1 ? 'KAMERA SKOŚNIE: milimetry i kolano nad pedałem niewiarygodne' : q.rms > 0.1 ? 'stopa rozmyta: milimetry orientacyjne' : 'pomiar pewny'}` : 'Okrąg korby: nie udało się dopasować (stopa niewidoczna?)',
+  `Ustawienia: styl ${style}${opt.clipon ? ', lemondka' : ''}, korba ${cfg.crank} mm; historia: ${hist.file || 'brak'}`,
+  '', 'WYNIK Z RACHUNKU (do oceny, nie do przepisania):', ...result.verdict.map(v => `  [${v.level}] ${v.label}: ${v.text} — ${v.why}`), '', 'POZYCJE (średnia ± odchylenie z obrotów; ! = poza zakresem):'];
+const ROWS = [['kneeBottom', 'kolano dół'], ['kneeTop', 'kolano góra'], ['hipTop', 'biodro góra'], ['torso', 'tułów'], ['shoulder', 'bark'], ['elbow', 'łokieć'], ['foot', 'stopa dół'], ['ankleRange', 'kostka zakres'], ['kops', 'kolano nad pedałem mm']];
+const col = s => String(s).padStart(18);
+T.push('  ' + 'pozycja'.padEnd(24) + positions.map(p => col(p.name.slice(0, 17))).join(''));
+T.push('  ' + 'obroty / kadencja'.padEnd(24) + positions.map(p => col(`${p.n} / ${N(p.cadence)}`)).join(''));
+for (const [id, name] of ROWS) T.push('  ' + name.padEnd(24) + positions.map(p => { const x = p.m[id]; return col(x ? `${N(x.v)}${x.sd != null ? '±' + N(x.sd) : ''}${x.range && x.status !== 'ok' ? ' !' : ''}` : '—'); }).join(''));
+T.push('  ' + 'dłoń przed/nad suportem'.padEnd(24) + positions.map(p => col(p.hands ? `${p.hands.x} / ${p.hands.y}` : '—')).join(''));
+T.push('  ' + 'biodro za/nad suportem'.padEnd(24) + positions.map(p => col(p.hip ? `${p.hip.x} / ${p.hip.y}` : '—')).join(''));
+T.push('', `Liczby: ${path.join(out, 'result.json')}`, `Klatki kontrolne (obejrzyj je przed oceną): ${path.join(out, 'klatki')}/`);
+console.log(T.join('\n'));

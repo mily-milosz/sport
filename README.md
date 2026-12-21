@@ -25,6 +25,8 @@ Jedno i drugie robisz raz na przeglądarkę (osobno w telefonie i na komputerze)
 
 - Klucz API, stałe i dane z Intervals zostają w `localStorage` przeglądarki. Do repozytorium nie trafia nic osobistego —
   w `js/config.js` leży tylko przykład.
+  Jedyny wyjątek to historia bike fittingu w `fit/history/`: same kąty i notatki o ustawieniu roweru, bez nagrań i zdjęć
+  (świadoma decyzja — patrz „Film przez Claude'a zamiast na tablecie”).
 - Strona łączy się wyłącznie z `intervals.icu` (wymusza to nagłówek Content-Security-Policy w `index.html`);
   nie ma zewnętrznych skryptów, czcionek ani analityki.
 - „Zapisz” na karcie Jedzenie to jedyne miejsce, które coś zapisuje w Intervals (makro dnia w wellness).
@@ -124,57 +126,25 @@ Aktywności, które Intervals ma tylko ze Stravy, nie są dostępne przez API �
 | `trasy/vendor/leaflet/` | Leaflet 1.9.4 (licencja BSD-2, `LICENSE` obok) |
 | `trasy/test/` | testy silnika na sztucznej siatce ulic: `node trasy/test/core.test.js` |
 
-## Bike fit — pozycja na rowerze ze zdjęć albo z filmu (`/fit/`)
+## Bike fit — pozycja na rowerze ze zdjęć (`/fit/`)
 
-Trzecia strona w tym samym repo. Wrzucasz zdjęcia z boku i z przodu (kilka naraz) albo jeden film z boku, strona nanosi punkty i linie,
+Trzecia strona w tym samym repo. Wrzucasz zdjęcia z boku i z przodu (kilka naraz), strona nanosi punkty i linie,
 liczy kąty i długości i podpowiada, co zmienić w siodle, mostku, korbach i blokach — zależnie od stylu jazdy.
-Wszystko dzieje się w przeglądarce: zdjęcia i film nigdzie nie są wysyłane (CSP pozwala łączyć się tylko z własnym adresem strony).
+Wszystko dzieje się w przeglądarce: zdjęcia nigdzie nie są wysyłane (CSP pozwala łączyć się tylko z własnym adresem strony).
+Strona to szybki podgląd ze zdjęć; film z jazdy analizuje Claude (skill `bikefit-film`, niżej) — strona filmów nie przyjmuje.
 
 - **Zdjęcia:** z boku z pedałem na dole, korbą poziomo i pedałem u góry oraz z przodu. Strona sama rozpoznaje bok / przód,
   a z suportu i środka pedału — położenie korby; każdy pomiar bierze z właściwego ujęcia. Gdy jest jedno ujęcie
   z boku, kolano w sąsiednich położeniach korby szacuje (oznaczone `~`) — tylko ze sprawdzonego suportu i pedału, najwyżej
   o 1/3 obrotu; wynik bez sensu nie jest pokazywany wcale. Ujęcie z pedałem z tyłu (ok. 9:00) jest rozpoznawane osobno:
   kąt kolana jest z niego tylko pokazywany, a wyprostu na dole strona z niego nie szacuje.
-- **Film z boku:** jedno nagranie ze statywu, w którym kręcisz po kolei w kilku pozycjach (klamki, górny chwyt, dolny chwyt,
-  lemondka — po ok. 30 s). Kamerę można włączyć przed wejściem na rower: dojście, wsiadanie i przerwy są pomijane. Strona
-  przegląda film klatka po klatce (ok. 900 klatek, 10–20 na sekundę), z kąta kolana wyznacza obroty korby, dzieli je na
-  pozycje według położenia dłoni względem biodra i pochylenia tułowia (pozycja to co najmniej 3 obroty z rękami w jednym
-  miejscu), a każdy kąt podaje z rozrzutem (±). Kąty kolana, biodra i stopy bierze z przebiegu uśrednionego po fazie
-  obrotu (szereg Fouriera dopasowany odpornie do klatek wszystkich obrotów pozycji) — minimum z pojedynczych zaszumionych
-  klatek wypada za nisko. Typowy błąd kąta kolana na jednej klatce jest miarą jakości nagrania: powyżej 4° strona ostrzega.
-  Pozycje nazywa sama (zgięty łokieć i poziome przedramię to „aero na klamkach”, a lemondka — tylko przy stylu z lemondką
-  albo czasówce, bo z samej sylwetki nie da się ich odróżnić; pozostałe — względem siebie: najniższe dłonie
-  to dolny chwyt, najbliższe biodra — górny); nazwę można poprawić. Z każdej pozycji zostają trzy klatki (pedał na dole,
-  u góry, korba z przodu) z naniesioną sylwetką; punkty roweru zaznacza się na jednej klatce i obowiązują na wszystkich.
-  Wynik: na górze kilka linijek „co zrobić” — jedna decyzja dla siodła i jedna dla kierownicy ze wszystkich pozycji
-  (siodło i kierownica są na rowerze jedne, a noga pracuje w każdym chwycie tak samo), osobno podłokietniki lemondki,
-  do tego biodro, gdy jest poniżej minimum, i ocena nagrania. Siodło ma dwie linijki: wysokość (z kolana przy pedale na
-  dole) i przód–tył (kolano nad osią pedału przy korbie poziomo — oś pedału z okręgu korby, kolano z prostej dopasowanej
-  do klatek ±35° wokół tego położenia; tylko z pozycji na klamkach i tylko gdy tor stopy nie jest spłaszczony). Pomiar
-  przód–tył z filmu ma dokładność ok. 2–3 cm, a sama reguła jest umowna, więc zmiana pojawia się dopiero ponad 20 mm
-  poza zakresem i zawsze krokiem 10 mm; w niskich chwytach łokieć zasłania kolano, więc tam pomiaru nie ma. Kierownicę prowadzi pozycja na klamkach, pozostałe
-  sprawdzają kierunek: gdy któraś ciągnie w przeciwną stronę, ten kierunek odpada. Krok to najwyżej 30 mm; gdy biodro
-  jest gdzieś na minimum, a ruch je zamyka — 15 mm, a przy biodrze dużo poniżej minimum taki ruch odpada. Rachunek
-  kierownicy zakłada, że po jej odsunięciu tułów się pochyli, a łokieć zostanie ugięty; gdy łokieć jest już prawie
-  prosty (od 155°), tego zapasu nie ma — strona nie zaleca wtedy kierownicy dalej (także na zdjęciach). Reszta jest
-  zwinięta: uzasadnienie z rachunkiem każdej pozycji, tabela porównująca pozycje i wyliczenia wybranej pozycji.
   Zdjęcia w jednym zestawie są sprawdzane między sobą: między pedałem u góry a na dole noga wydłuża się o ok. dwie
   długości korby — gdy z kątów kolana wychodzi wyraźnie co innego (częste na rozmytych klatkach z filmu), strona
   nie zaleca zmiany siodła, tylko prosi o sprawdzenie zdjęć; zdjęcie, na którym model pozy zwinął sylwetkę, nie trafia
-  do pomiarów. W dolnym chwycie ugięty łokieć nie jest błędem kierownicy (zakres łokcia 110–168°, barku 55–92°).
-  Gdy do zakresów brakuje kilkunastu
-  centymetrów, strona podaje kierunek i pierwszy krok, a nie całą liczbę. Uzasadnienie zaczyna się od tego, na ile
-  filmowi można ufać (tor stopy, szum punktów), i nie mogą się wykluczać: kolano do 2,5° poza zakresem to „granica”,
-  a nie zalecenie zmiany siodła; gdy biodro jest za ciasne, a inne zalecenia (siodło w dół, kierownica dalej albo niżej)
-  zamykają je jeszcze bardziej, strona mówi o tym wprost. W trybie „Trenażer bez kół” przesunięcie kierownicy nie jest
-  przeliczane na długość mostka. Kolano oceniane jest według
-  zakresu dla ruchu. Film z przodu nie jest jeszcze obsługiwany.
-  **Suport i skala z korby:** przód stopy stoi na pedale, więc krąży po okręgu o promieniu korby wokół suportu. Strona
-  dopasowuje ten okrąg do klatek wszystkich obrotów: środek to suport, promień to wpisana długość korby — nie trzeba ich
-  klikać, a milimetry dla siodła liczone są z tej skali (leży w płaszczyźnie nogi). Spłaszczony albo
-  poszarpany tor oznacza kamerę ustawioną skośnie lub pochyloną — albo stopę rozmytą tak, że model ją gubi; strona
-  wtedy ostrzega, a gdy tor wyraźnie nie jest okręgiem, nie bierze z niego suportu ani skali. Ostrzega też, gdy korba z toru stopy nie zgadza się ze skalą koła albo gdy
-  długość nogi na obrazie nie zgadza się z wpisanym przekrokiem.
+  do pomiarów. Gdy łokieć jest już prawie prosty (od 155°), strona nie zaleca kierownicy dalej; w dolnym chwycie ugięty
+  łokieć nie jest błędem kierownicy (zakres łokcia 110–168°, barku 55–92°). Gdy do zakresów brakuje kilkunastu
+  centymetrów, podaje kierunek i pierwszy krok, a nie całą liczbę. W trybie „Trenażer bez kół” przesunięcie kierownicy
+  nie jest przeliczane na długość mostka.
 - **Punkty:** stawy znajduje model pozy (MediaPipe Pose), koła — wykrywanie okręgów (`fit/js/detect.js`). Resztę roweru strona
   proponuje sama: suport z typowej długości tylnych widełek, środek pedału pod przodem stopy, siodło pod biodrem na linii rury
   podsiodłowej, mostek przy dłoniach. Propozycje to puste kółka z dokładnością kilku centymetrów: dobre się zatwierdza
@@ -190,8 +160,7 @@ Wszystko dzieje się w przeglądarce: zdjęcia i film nigdzie nie są wysyłane 
   (tabela `GRIPS`) — przesuwa on zakresy tułowia, barku i łokcia.
   Gdy na zdjęciu przedramiona leżą poziomo (pozycja aero), a wybrany jest styl szosowy, strona pyta o styl i daje
   przyciski zmiany — zamiast zalecać przebudowę kierownicy według złych zakresów.
-- **Stopa i bloki:** strona mierzy pochylenie stopy (pięta → palce) na dole i u góry obrotu, a z filmu także zakres pracy
-  kostki — jako średnie z obrotów. Wysokość siodła ocenia z kolana i stopy razem: gdy stopa na dole jest poza typowym
+- **Stopa i bloki:** strona mierzy pochylenie stopy (pięta → palce) na dole i u góry obrotu. Wysokość siodła ocenia z kolana i stopy razem: gdy stopa na dole jest poza typowym
   zakresem, przelicza kolano na typowe ułożenie stopy (uniesiona pięta zgina kolano, opuszczona prostuje) i dopiero to
   ocenia — potrafi więc wskazać za wysokie siodło przy kolanie „w normie” albo odradzić zmianę, gdy kolano wynika ze stopy.
   Położenie bloku jest tylko pokazywane (oś pedału w % długości buta, z pedału wskazanego na zdjęciu), bez zaleceń.
@@ -216,8 +185,9 @@ poprawki chwytu są umowne. Na tych samych zdjęciach sprawdzone jest wykrywanie
 z prawdziwego trenażera bez kół — jeszcze nie.
 
 **Film — co jest sprawdzone.** Podział na pozycje i średnie są przetestowane na filmie syntetycznym (sylwetka zbudowana
-z wymiarów, z szumem, dojściem do roweru i zmianami chwytu) oraz w przeglądarce na nagraniu testowym z podstawionymi punktami.
-Na prawdziwym nagraniu pedałowania i na tablecie — jeszcze nie; progi podziału (`fit/js/motion.js`) mogą wymagać strojenia.
+z wymiarów, z szumem, dojściem do roweru i zmianami chwytu) i na pięciu prawdziwych nagraniach z trenażera przeliczonych
+skillem; na trzech z nich kamera stała skośnie i silnik to wykrył (tor stopy nie był okręgiem). Progi podziału
+(`fit/js/motion.js`) są dobrane na tych nagraniach — inne ustawienie kamery może wymagać strojenia.
 
 **Wersja plików.** Po zmianie czegokolwiek w `fit/` podbij `?v=` w `fit/index.html`.
 
@@ -226,7 +196,52 @@ Na prawdziwym nagraniu pedałowania i na tablecie — jeszcze nie; progi podzia�
 | `fit/index.html`, `fit/css/fit.css` | strona i style (kolory i motyw z `css/ironroad.css`) |
 | `fit/js/geom.js` | silnik: punkty → kąty i wymiary, zakresy stylów, zalecenia — czyste funkcje |
 | `fit/js/detect.js` | wykrywanie kół na zdjęciu (głosowanie Hougha po krawędziach + dopasowanie okręgu) — czysta funkcja |
-| `fit/js/motion.js` | film: klatki z modelu pozy → obroty korby, podział na pozycje, średnie, klatki reprezentatywne, wnioski — czyste funkcje |
-| `fit/js/app.js` | zdjęcia i film, model pozy, rysowanie, przeciąganie punktów, panel |
+| `fit/js/motion.js` | film: klatki z modelu pozy → obroty korby, podział na pozycje, średnie, klatki reprezentatywne, wnioski — czyste funkcje; używa go skill, strona go nie ładuje |
+| `fit/js/app.js` | zdjęcia, model pozy, rysowanie, przeciąganie punktów, panel |
 | `fit/vendor/mediapipe/` | MediaPipe Tasks Vision 1.5.0 (silnik WASM ~14 MB) i model `pose_landmarker_full` (~9 MB), licencja Apache 2.0 (`LICENSE` obok) |
 | `fit/test/` | testy silnika na sylwetce zbudowanej z wymiarów: `node fit/test/geom.test.js`; testy filmu na filmie syntetycznym (`synth.js`): `node fit/test/motion.test.js` |
+| `.claude/skills/bikefit-film/` | skill dla Claude'a: analiza filmu poza tabletem (patrz niżej) |
+| `fit/history/bikefit-historia.json` | historia fittingu: same liczby z filmów i notatki o rowerze |
+
+### Film przez Claude'a zamiast na tablecie
+
+Podział pracy: strona `/fit/` służy do szybkiego podglądu ze zdjęć, a film analizuje Claude — w zwykłej rozmowie na
+claude.ai (np. w projekcie) albo w Claude Code. Analiza filmu była wcześniej na stronie i została z niej zdjęta: dłuższy
+film potrafił zawiesić tablet, a wnioski zapisane w kodzie nie ocenią, czy pomiar jest wiarygodny; Claude ogląda klatki kontrolne, porównuje z poprzednimi filmami i odpowiada jedną
+decyzją dla siodła i kierownicy.
+
+Skill `bikefit-film` nie potrzebuje przeglądarki: punkty ciała liczy MediaPipe w Pythonie (ten sam model co strona),
+resztę — ten sam silnik `fit/js/geom.js` i `motion.js` uruchomiony w Node.
+
+- `scripts/analyze.js <film>` — punkty ciała (`pose.py`), obroty, pozycje, kąty i wniosek z rachunku; zapisuje liczby
+  (`result.json`) i klatki z naniesioną sylwetką. Minuta filmu liczy się ok. pół minuty.
+- `scripts/history.js table|add|log|where` — historia w jednym pliku `bikefit-historia.json`: profil roweru, dziennik
+  zmian i odczuć, liczby z każdego filmu, zestawienie filmów pozycja po pozycji. W repozytorium plik leży w
+  `fit/history/`; w rozmowie na claude.ai — w plikach projektu (skill ma w sobie zalążek).
+- `scripts/pack.py [katalog]` — buduje paczkę `bikefit-film.skill` do wgrania na claude.ai (Customize → Skills):
+  dokłada silnik, model pozy i bieżącą historię. Po zmianie silnika albo skilla zbuduj i wgraj paczkę od nowa.
+- Nagrania i klatki nigdy nie trafiają do repozytorium.
+
+**Jak liczony jest film** (`fit/js/motion.js` i `geom.js`). Jedno nagranie z boku ze statywu, po ok. 30 s w każdym
+chwycie; dojście do roweru, wsiadanie i przerwy są pomijane. Z ok. 900 klatek (10–20 na sekundę) silnik wyznacza z kąta
+kolana obroty korby i dzieli je na pozycje według położenia dłoni względem biodra i pochylenia tułowia (pozycja to co
+najmniej 3 obroty z rękami w jednym miejscu). Kąty kolana, biodra i stopy bierze z przebiegu uśrednionego po fazie
+obrotu (szereg Fouriera dopasowany odpornie do klatek wszystkich obrotów pozycji) i podaje z rozrzutem (±); typowy błąd
+kąta kolana na jednej klatce powyżej 4° oznacza słabe nagranie. Pozycje nazywa sam: zgięty łokieć i poziome
+przedramię to „aero na klamkach” (lemondka tylko przy stylu z lemondką albo czasówce), najniższe dłonie to dolny chwyt,
+najbliższe biodra — górny.
+
+- **Suport i skala z korby:** przód stopy stoi na pedale, więc krąży po okręgu o promieniu korby wokół suportu. Okrąg
+  dopasowany do klatek wszystkich obrotów daje suport i skalę w milimetrach. Spłaszczony albo poszarpany tor oznacza
+  kamerę ustawioną skośnie lub rozmytą stopę — gdy tor wyraźnie nie jest okręgiem (stosunek osi poza 0,9–1,1), suport,
+  skala i pomiar przód–tył z niego nie są brane.
+- **Jedna decyzja dla roweru:** siodło i kierownica są jedne dla wszystkich chwytów, a noga pracuje w każdym tak samo.
+  Siodło ma dwie linijki: wysokość (kolano przy pedale na dole, razem ze stopą) i przód–tył (kolano nad osią pedału przy
+  korbie poziomo — kolano z prostej dopasowanej do klatek ±35° wokół tego położenia). Przód–tył oceniany jest tylko
+  z pozycji na klamkach (w niskich chwytach łokieć zasłania kolano), ma dokładność ok. 2–3 cm i regułę umowną, więc
+  zmiana pojawia się dopiero ponad 20 mm poza zakresem i zawsze krokiem 10 mm.
+- **Kierownica:** prowadzi pozycja na klamkach, pozostałe sprawdzają kierunek — gdy któraś ciągnie w przeciwną stronę,
+  ten kierunek odpada. Krok to najwyżej 30 mm; gdy biodro jest gdzieś na minimum, a ruch je zamyka — 15 mm, a przy
+  biodrze dużo poniżej minimum taki ruch odpada. Gdy łokieć jest już prawie prosty (od 155°), kierownica nie idzie dalej.
+- **Spójność:** kolano do 2,5° poza zakresem to „granica”, a nie zalecenie zmiany siodła; gdy biodro jest za ciasne,
+  a inne zalecenia zamykają je jeszcze bardziej, wniosek mówi o tym wprost. Film z przodu nie jest obsługiwany.
