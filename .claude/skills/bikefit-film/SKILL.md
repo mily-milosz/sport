@@ -122,9 +122,21 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
    stopie jest błędem modelu na całym nagraniu, więc uwzględnij ją w ocenie średnich (np. kolano na dole).
    **Obejrzyj go przed wysłaniem:** strzałki mają stać przy siodle i kierownicy i mówić dokładnie to samo co tekst,
    karty nie mogą zasłaniać stawów, a kostka ma leżeć na stawie.
-9. **Odpowiedz** w formacie z sekcji „Odpowiedź" i dołącz obrazek — na claude.ai wyślij `zalecenia.png` narzędziem do
-   przekazywania plików (SendUserFile), w Claude Code podaj ścieżkę.
-10. **Zapisz liczby:** `node SK/scripts/history.js add <katalog>/result.json --changes "…" --feel "…" --note "…"`
+9. **Zrób wynik jako dwa filmiki (to jest główny wynik analizy — ustalenie właściciela, 22.12.2026):**
+   `python3 SK/scripts/wynik.py <film> <katalog> --saddle-h MM --saddle-x MM --bar-h MM --bar-x MM` (te same milimetry co
+   w kroku 8; po kalibracji punktami — na katalogu po kalibracji). Powstają:
+   - `wynik.gif` — film z narysowaną sylwetką (noga, tułów, ręka, stopa, korba), kąty kolana, biodra, tułowia i łokcia
+     przy stawach zmieniają się na żywo (kolano przy dole obrotu w kolorze oceny); pod animacją decyzja dla siodła
+     i kierownicy oraz paski najważniejszych kątów od największej wagi: biały znacznik — teraz, przerywana — po zmianach;
+   - `po-zmianach.gif` — model po przestawieniu siodła i kierownicy kręcący na zdjęciu z filmu, obecna pozycja szarą
+     przerywaną linią, te same paski pod spodem.
+   Wydruk podaje kolano, tułów i łokieć przy 6:00 teraz → po zmianach: muszą się zgadzać z estymacją łączną co do 1–2°.
+   Obejrzyj po 2 klatki z każdego (`ffmpeg -ss 0.5 -i wynik.mp4 -frames:v 1 x.png`): kreski na ciele, napisy nie
+   nachodzą na siebie. Obok GIF-ów powstają MP4 (aplikacja na telefonie nie zawsze odtwarza większy GIF).
+10. **Odpowiedz** w formacie z sekcji „Odpowiedź" i dołącz `wynik.gif` i `po-zmianach.gif` (na claude.ai narzędziem do
+   przekazywania plików, SendUserFile; w Claude Code podaj ścieżki). `zalecenia.png` i `noga.gif` — gdy użytkownik o nie
+   prosi.
+11. **Zapisz liczby:** `node SK/scripts/history.js add <katalog>/result.json --changes "…" --feel "…" --note "…"`
     i postępuj z plikiem tak, jak mówi sekcja „Historia". Zmianę na rowerze albo odczucia zgłoszone bez filmu dopisz
     przez `history.js log --text "…"`.
 
@@ -268,10 +280,9 @@ albo „zostaw". Podawaj całość naraz dla siodła i kierownicy — użytkowni
 i korygować mniejszymi krokami po nowym filmie. Gdy ruch doszedł do granicy modelu albo jest większy, niż pozwala
 rower, powiedz to wprost. Tabelę liczb dawaj tylko na prośbę albo gdy uzasadnia decyzję.
 
-Do każdej odpowiedzi z decyzją dołącz obrazek z kroku 8 — użytkownik chce zobaczyć na swojej sylwetce, co i w którą
-stronę przesunąć. Strzałki i podpis na obrazku muszą się zgadzać z punktami „Wynik" co do kierunku i milimetrów; gdy
-coś poprawisz w tekście, narysuj obrazek od nowa. Obrazka nie rób, gdy nie ma decyzji (nagranie do powtórki, ten sam
-film co już jest w historii).
+Do każdej odpowiedzi z decyzją dołącz dwa filmiki z kroku 9 — użytkownik chce zobaczyć na swojej sylwetce w ruchu, jak
+pracują kąty i gdzie będą po zmianach. Decyzja pod animacją musi się zgadzać z punktami „Wynik" co do kierunku
+i milimetrów; gdy coś poprawisz w tekście, zrób filmiki od nowa. Gdy nie ma decyzji (nagranie do powtórki), filmików nie rób.
 
 ## Historia
 
