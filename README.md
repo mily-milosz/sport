@@ -181,15 +181,22 @@ pogarsza sprawność (Cannon i in. 2007); dla położenia bloku przód–tył ba
 Paton 2009; przegląd Husband i in. 2024), a dla luzu bloku, klinów i rozstawu pedałów dowody są słabe — stąd brak zaleceń. Strona oznacza każdy zakres jako *badania* albo *praktyka*; czerwoną ocenę w zaleceniach
 dają tylko te pierwsze. Jedno płaskie zdjęcie ma dokładność rzędu 3–5° i ok. 1 cm — to punkt wyjścia, nie diagnoza.
 
-**Szosa (wyścig i endurance) — część wspólna z Retül i MyVeloFit (21.12.2026).** Zakresy porównane z Retül (kolano
-37° ±3 na dole i 110° ±3 u góry — BikeRadar; reszta z tabeli zakresów dla zmiennych Retül w pracy o kamerze 3D,
-Sensors 2021) i z przykładowym raportem MyVeloFit (szosa): kolano na dole 32–40° w ruchu (24–32° w bezruchu), u góry
-104–114°, biodro u góry 60–75°, łokieć 145–170°, kolano 5–35 mm za osią pedału, praca kostki 20–30°. Tułów i bark nie
-mają części wspólnej, bo zależą od celu jazdy (MyVeloFit 35–43° dla pozycji sportowej, tabela Retül 50–65°) i od
-definicji barku (Retül: biodro–bark–łokieć 60–70°, przy czym zmierzeni w tej samej pracy mieli kąt do nadgarstka ok.
-112°; fitterzy podają ok. 90° między tułowiem a ramieniem) — zostały więc osobno dla stylu: tułów 30–45° (wyścig, Burt
-i Pruitt dla szybkiej jazdy) albo 40–55° (endurance), bark 80–95° albo 75–92°. W niższych chwytach tułów i biodro
-schodzą o tyle samo (górny +6°, aero −8°, dolny −12°). Lemondka i czasówka — do ustalenia osobno.
+**Szosa (wyścig i endurance) — normy ustalone 21.12.2026 po porównaniu 3 aplikacji i 2 badań.** Źródła: Retül (zakresy
+systemu z badania Scoz i in. 2021, BMJ Open Sport Exerc Med — 160 kolarzy MTB, 3D; kolano też 37° ±3 i 110° ±3 według
+BikeRadar), MyVeloFit (przykładowy raport, rower szosowy), AiFitting (przewodnik aplikacji), Ferrer-Roca i in. 2012
+(J Strength Cond Res — 23 kolarzy elity, wideo 2D w ruchu) oraz Holliday i Swart 2021 (Sports Med Health Sci — 50
+wytrenowanych kolarzy szosowych, pomiar statyczny i tabela zaleceń z literatury). Normy w ruchu, na klamkach: kolano na
+dole 30–40° (22–32° w bezruchu), u góry 105–115° (jedyna granica z badań: najwyżej 115°), biodro u góry 55–75°, tułów
+30–45° (wyścig) albo 40–55° (endurance), bark 60–93° (badania nie mają zaleceń dla barku, źródła różnią się o ponad 20°
+przez inne punkty ciała), łokieć 150–170°, kolano 5–35 mm za osią pedału, praca kostki 20–30°. W niższych chwytach tułów
+i biodro schodzą o tyle samo (górny +6°, aero −8°, dolny −12°). Lemondka i czasówka — do ustalenia osobno.
+
+**Wagi kątów** (`geom.js` → `WEIGHTS`, `DEADBAND`): kolano na dole 3 (jedyny kąt z badań — wysokość siodła), biodro u
+góry 2, kolano u góry 1,5, tułów 1,5, łokieć 1, kolano nad osią pedału 1, praca kostki 0,5, bark 0,5. Odchylenie do 2°
+(kolano nad pedałem — do 10 mm) to martwa strefa: mieści się w powtarzalności pomiaru i liczy się jako zero. Przy
+rozmytej stopie kolano nad pedałem i kostka mają wagę 0. Wagi nie zmieniają zakresów — porządkują decyzje: silnik
+podaje `focus` (kąty poza zakresem i martwą strefą, od największej kary waga × przekroczenie), skill wypisuje
+priorytety, a symulator siodła i kierownicy szuka najmniejszej ważonej kary.
 
 Na zdjęciu każdy kąt ma wypełniony łuk w kolorze oceny i kartę z wartością i pionowym paskiem normy (zielone — w
 zakresie, żółte — granica, czerwone — poza; biały znacznik — wynik), a wokół suportu — przerywany okrąg korby.
@@ -239,8 +246,9 @@ resztę — ten sam silnik `fit/js/geom.js` i `motion.js` uruchomiony w Node.
   kolano nad pedałem i praca kostki.
 - `scripts/simulate.py <katalog>` — symulacja ustawienia: model 2D z długościami uda, goleni, ramienia i przedramienia
   z filmu (`body` w `result.json`), okręgiem kostki i korbą przelicza ok. 5000 ustawień siodła (wysokość, przód–tył) i
-  kierownicy (dalej–bliżej, wyżej–niżej) i szuka najmniejszego ruchu, który wprowadza kąty w zakresy. Siodło rusza
-  tylko wtedy, gdy kierownica nie wystarczy. Gdy czegoś nie da się poprawić siodłem i kierownicą, mówi dlaczego (np.
+  kierownicy (dalej–bliżej, wyżej–niżej) i szuka najmniejszego ruchu, który zeruje ważoną karę (waga × stopnie ponad
+  zakres i martwą strefę). Kolano bierze jako średnią ze wszystkich pozycji filmu. Siodło rusza tylko wtedy, gdy
+  kierownica nie wystarczy. Gdy czegoś nie da się poprawić siodłem i kierownicą, mówi dlaczego (np.
   kolano u góry: siodło 10 mm w górę zmienia je o ok. 1,5°, a dół o 5°). Model jest dopasowany do zmierzonego kolana na
   dole i łokcia, więc pewne są zmiany kątów, nie liczby bezwzględne. Korby nie zaleca — tylko siodło i kierownica.
 - `scripts/history.js table|add|log|where` — historia w jednym pliku `bikefit-historia.json`: profil roweru, dziennik
