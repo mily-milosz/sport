@@ -75,7 +75,8 @@ if (cmd === 'where') {
   const W = 9, cell = s => String(s).padStart(W), N = (m) => m ? Math.round(m.v) + (m.status ? '!' : '') : '—';
   const head = ' '.repeat(26) + all.map(f => cell(f.id.replace('film-', 'f') + (skew(f) ? '*' : ''))).join('');
   const p = H.data.profile || {}, out = [`Historia: ${H.file}`, `Profil: ${p.rower || '—'}; korba ${p.crank || '—'} mm; styl ${p.style || '—'}${p.styleNote ? ' (' + p.styleNote + ')' : ''}`, '',
-    'Porównanie filmów (* = kamera skośnie albo brak okręgu korby: kąty mniej pewne, milimetry niewiarygodne; ! = poza zakresem)', ''];
+    'Porównanie filmów (* = kamera skośnie albo brak okręgu korby: kąty mniej pewne, milimetry niewiarygodne; ! = poza zakresem)',
+    'Suport „z toru stopy” wypada zwykle kilka cm za daleko do tyłu: kolana nad pedałem i mm względem suportu nie porównuj wprost z filmami, gdzie suport jest „z tarczy”.', ''];
   for (const [g, title] of GROUPS) {
     const pick = f => f.positions.find(q => g === 'low' ? q.kind === 'clip' || q.kind === 'aero' : q.kind === g);
     if (!all.some(pick)) continue;
@@ -91,6 +92,7 @@ if (cmd === 'where') {
   out.push('NAGRANIA', head);
   out.push('  ' + 'spłaszczenie okręgu'.padEnd(24) + all.map(f => cell(f.quality.crank ? f.quality.crank.ratio.toFixed(2) : '—')).join(''));
   out.push('  ' + 'rozrzut stopy'.padEnd(24) + all.map(f => cell(f.quality.crank ? f.quality.crank.rms.toFixed(3) : '—')).join(''));
+  out.push('  ' + 'suport z'.padEnd(24) + all.map(f => cell(!f.quality.crank ? '—' : !f.quality.crank.bb ? 'stopy' : f.quality.crank.bb.src === 'tarcza' ? 'tarczy' : 'ręcznie')).join(''));
   out.push('  ' + 'kl./s nagrania'.padEnd(24) + all.map(f => cell(f.source.fps || '—')).join(''), '', 'FILMY');
   for (const f of all) {
     out.push(`${f.id} (${f.date}, styl ${f.settings.style}${f.settings.clipon ? ', lemondka' : ''})`);

@@ -265,6 +265,12 @@
     res.track = { t: Array.from(S.t, x => Math.round(x * 100) / 100), knee: Array.from(S.knee, x => x === x ? Math.round(x) : null) };
     const ph = phases(S, cyc);
     res.crank = crankFit(frames, ph, opts.w, opts.h, facing); // { cx, cy, r (piksele klatki), rms, ratio, n, ok } albo null
+    // Suport podany z zewnątrz (tarcza na tle filmu albo ręcznie): środek okręgu stąd, promień i jakość toru z punktów stopy.
+    // sx, sy — o ile tor stopy był przesunięty; o tyle samo poprawiam oś pedału liczoną ze stopy (kolano nad pedałem).
+    if (res.crank && opts.bb && opts.bb.x === opts.bb.x && opts.bb.y === opts.bb.y) {
+      const ck = res.crank;
+      Object.assign(ck, { fitCx: ck.cx, fitCy: ck.cy, sx: opts.bb.x - ck.cx, sy: opts.bb.y - ck.cy, cx: opts.bb.x, cy: opts.bb.y, bb: opts.bb.src || 'manual' });
+    }
     const raw = (k, i) => S[k][i];
     for (const x of classify(cluster(cyc, opts.minCycles), opts.grip, opts.clip)) {
       const m = x.g.m, st = {
@@ -309,7 +315,7 @@
           if (inSeg[i] !== inSeg[i] || !frames[i].lm || Math.min(...[ix.heel, ix.toe, ix.knee].map(j => frames[i].lm[j].v == null ? 1 : frames[i].lm[j].v)) < 0.2) continue;
           const P = bodyPts(frames[i].lm, opts.w, opts.h, facing), fx = P.toe.x - P.heel.x, fy = P.toe.y - P.heel.y, L = Math.hypot(fx, fy); if (L < 1) continue;
           let nx = -fy / L, ny = fx / L; if ((P.ankle.x - P.heel.x) * nx + (P.ankle.y - P.heel.y) * ny > 0) { nx = -nx; ny = -ny; } // oś pedału: 28 mm pod linią pięta–palce, jak w crankFit
-          const bx = P.heel.x + 0.7 * fx + nx * ck.r * 28 / 172.5, by = P.heel.y + 0.7 * fy + ny * ck.r * 28 / 172.5;
+          const bx = P.heel.x + 0.7 * fx + nx * ck.r * 28 / 172.5 + (ck.sx || 0), by = P.heel.y + 0.7 * fy + ny * ck.r * 28 / 172.5 + (ck.sy || 0);
           const a = Math.atan2((bx - ck.cx) * facing, ck.cy - by) * 180 / Math.PI - 90;
           if (Math.abs(a) <= 35) { xs.push(a); ys.push((P.knee.x - (ck.cx + facing * ck.r)) * facing / ck.r); }
         }

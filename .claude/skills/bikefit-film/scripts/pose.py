@@ -3,6 +3,7 @@
 
   pose.py track  <film> <landmarks.json> [--fps N] [--side PIKSELE]
   pose.py frames <film> <keyframes.json> <katalog>
+  pose.py bb     <film> <cx> <cy> <r> <w> <h> <bb.json> [<suport.png>]   środek suportu z tarczy na tle filmu
 
 Próbkowanie jak na stronie: ok. 900 klatek na film (10–20 kl./s), dłuższy bok klatki 720 px.
 """
@@ -169,6 +170,56 @@ def draw_frames(film, spec, outdir):
     cap.release()
 
 
+def find_bb(film, cx, cy, r, w, h, out, control=None):
+    """Środek suportu z tła filmu. Rower stoi, nogi się ruszają: mediana wielu klatek zostawia sam rower, a na nim okrągłą
+    tarczę albo osłonę tarczy, współśrodkową z suportem. Szukam okręgu (transformata Hougha) w pobliżu środka toru stopy.
+    Tor stopy bywa przesunięty o kilka centymetrów do tyłu: model stawia punkty stopy za blisko pięty, najmocniej z tyłu obrotu.
+    cx, cy, r — okrąg z toru stopy w pikselach klatki analizy (w × h). Wynik w tych samych pikselach."""
+    cv2, cap, fps, n = open_video(film)
+    np = need("numpy", "numpy")
+    R = 2.2 * r
+    x0, y0, x1, y1 = int(max(0, cx - R)), int(max(0, cy - R)), int(min(w, cx + R)), int(min(h, cy + R))
+    crops = []
+    for i in np.linspace(min(n - 1, int(fps)), max(0, n - int(fps) - 1), 120).astype(int):
+        cap.set(cv2.CAP_PROP_POS_FRAMES, int(i))
+        ok, f = cap.read()
+        if ok:
+            crops.append(cv2.resize(f, (w, h), interpolation=cv2.INTER_AREA)[y0:y1, x0:x1])
+    cap.release()
+    res = {"ok": False, "fit": {"x": cx, "y": cy, "r": r}}
+    if len(crops) >= 30 and x1 - x0 > 10 and y1 - y0 > 10:
+        med = np.median(np.stack(crops), axis=0).astype(np.uint8)
+        S = 2
+        g = cv2.GaussianBlur(cv2.cvtColor(cv2.resize(med, None, fx=S, fy=S, interpolation=cv2.INTER_CUBIC), cv2.COLOR_BGR2GRAY), (5, 5), 1.5)
+        for p2 in (40, 32, 25, 20):  # od najpewniejszych okręgów do słabszych
+            C = cv2.HoughCircles(g, cv2.HOUGH_GRADIENT, dp=1, minDist=2, param1=60, param2=p2,
+                                 minRadius=int(0.3 * r * S), maxRadius=int(1.3 * r * S))
+            if C is None:
+                continue
+            near = [(float(a) / S + x0, float(b) / S + y0, float(c) / S) for a, b, c in C[0]
+                    if math.hypot(a / S + x0 - cx, b / S + y0 - cy) <= 0.8 * r]
+            if near:
+                x, y, rd = near[0]  # najwięcej głosów
+                res.update(ok=True, x=x, y=y, disc=rd, votes=p2, shift={"x": x - cx, "y": y - cy})
+                break
+        if control:
+            K = 3
+            im = cv2.resize(med, None, fx=K, fy=K, interpolation=cv2.INTER_CUBIC)
+            T = lambda px, py: (int(round((px - x0) * K)), int(round((py - y0) * K)))
+            cv2.circle(im, T(cx, cy), int(round(r * K)), (255, 200, 60), 2, cv2.LINE_AA)
+            cv2.drawMarker(im, T(cx, cy), (255, 200, 60), cv2.MARKER_CROSS, 26, 2)
+            if res["ok"]:
+                cv2.circle(im, T(res["x"], res["y"]), int(round(res["disc"] * K)), (80, 220, 80), 2, cv2.LINE_AA)
+                cv2.circle(im, T(res["x"], res["y"]), int(round(r * K)), (80, 220, 80), 2, cv2.LINE_AA)
+                cv2.drawMarker(im, T(res["x"], res["y"]), (80, 220, 80), cv2.MARKER_CROSS, 26, 2)
+            lines = ["niebieski: okrag z toru stopy", "zielony: tarcza i suport z tla" if res["ok"] else "tarczy nie znaleziono"]
+            for k, t in enumerate(lines):
+                cv2.putText(im, t, (10, 28 + 28 * k), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (0, 0, 0), 4, cv2.LINE_AA)
+                cv2.putText(im, t, (10, 28 + 28 * k), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (255, 255, 255), 1, cv2.LINE_AA)
+            cv2.imwrite(control, im)
+    json.dump(res, open(out, "w"))
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]
     if len(a) >= 3 and a[0] == "track":
@@ -176,5 +227,7 @@ if __name__ == "__main__":
         track(a[1], a[2], float(o.get("fps", 0)), int(o.get("side", 720)))
     elif len(a) == 4 and a[0] == "frames":
         draw_frames(a[1], a[2], a[3])
+    elif len(a) in (8, 9) and a[0] == "bb":
+        find_bb(a[1], float(a[2]), float(a[3]), float(a[4]), int(a[5]), int(a[6]), a[7], a[8] if len(a) == 9 else None)
     else:
         sys.exit(__doc__)

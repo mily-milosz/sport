@@ -147,13 +147,17 @@ Strona to szybki podgląd ze zdjęć; film z jazdy analizuje Claude (skill `bike
   nie jest przeliczane na długość mostka.
 - **Punkty:** stawy znajduje model pozy (MediaPipe Pose), koła — wykrywanie okręgów (`fit/js/detect.js`). Resztę roweru strona
   proponuje sama: suport z typowej długości tylnych widełek, środek pedału pod przodem stopy, siodło pod biodrem na linii rury
-  podsiodłowej, mostek przy dłoniach. Propozycje to puste kółka z dokładnością kilku centymetrów: dobre się zatwierdza
+  podsiodłowej, mostek przy dłoniach. Suport poprawia potem według tarczy albo osłony tarczy: szuka okręgu w pobliżu
+  propozycji i bierze jego środek (przerywane kółko wokół suportu). Przy co najmniej trzech zdjęciach z boku o tych samych
+  wymiarach (statyw) szuka na medianie zdjęć — nogi są na każdym gdzie indziej, więc znikają; wtedy też promień korby to
+  mediana odległości suport–stopa, a pedał leży na tym okręgu w kierunku stopy. Propozycje to puste kółka z dokładnością kilku centymetrów: dobre się zatwierdza
   („Dobrze", „Wszystkie dobrze"), złe przeciąga; niesprawdzone idą za poprawkami innych punktów, a wymiary z nich mają `~`.
   Sprawdzone punkty roweru przenoszą się na pozostałe zdjęcia z boku o tych samych wymiarach (aparat na statywie).
 - **Poziom i skala:** poziom to linia osi kół, skala — promień koła z oponą (w zapasie długość korby), więc wyniki są
   w milimetrach i nie zależą od przechyłu aparatu ani od tego, w którą stronę stoi rower.
 - **Trenażer bez kół / rower stacjonarny:** osobne ustawienie. Punktów kół wtedy nie ma, poziom to krawędź zdjęcia (aparat
-  musi stać poziomo), skala — długość korby, a suport i pedał strona stawia pod stopą według położenia korby.
+  musi stać poziomo), skala — długość korby, a suport i pedał strona stawia pod stopą według położenia korby — suport,
+  gdy widać tarczę albo jej osłonę, ze środka tarczy (spod stopy chybiał o ok. 4 cm do tyłu).
 - **Style:** szosa wyścigowa, endurance, czasówka / triathlon, szosa z lemondką, MTB XC.
   Zakresy leżą w jednej tabeli `STYLES` na początku `fit/js/geom.js`.
   Na kierownicy szosowej wybiera się też **chwyt** ze zdjęcia: klamkomanetki, górny chwyt, dolny chwyt albo aero na klamkach
@@ -195,11 +199,11 @@ skillem; na trzech z nich kamera stała skośnie i silnik to wykrył (tor stopy 
 |---|---|
 | `fit/index.html`, `fit/css/fit.css` | strona i style (kolory i motyw z `css/ironroad.css`) |
 | `fit/js/geom.js` | silnik: punkty → kąty i wymiary, zakresy stylów, zalecenia — czyste funkcje |
-| `fit/js/detect.js` | wykrywanie kół na zdjęciu (głosowanie Hougha po krawędziach + dopasowanie okręgu) — czysta funkcja |
+| `fit/js/detect.js` | wykrywanie kół i tarczy (suportu) na zdjęciu (głosowanie Hougha po krawędziach + dopasowanie okręgu; tarcza także na medianie kilku zdjęć) — czyste funkcje |
 | `fit/js/motion.js` | film: klatki z modelu pozy → obroty korby, podział na pozycje, średnie, klatki reprezentatywne, wnioski — czyste funkcje; używa go skill, strona go nie ładuje |
 | `fit/js/app.js` | zdjęcia, model pozy, rysowanie, przeciąganie punktów, panel |
 | `fit/vendor/mediapipe/` | MediaPipe Tasks Vision 1.5.0 (silnik WASM ~14 MB) i model `pose_landmarker_full` (~9 MB), licencja Apache 2.0 (`LICENSE` obok) |
-| `fit/test/` | testy silnika na sylwetce zbudowanej z wymiarów: `node fit/test/geom.test.js`; testy filmu na filmie syntetycznym (`synth.js`): `node fit/test/motion.test.js` |
+| `fit/test/` | testy silnika na sylwetce zbudowanej z wymiarów: `node fit/test/geom.test.js`; testy filmu na filmie syntetycznym (`synth.js`): `node fit/test/motion.test.js`; wykrywanie tarczy na sztucznych zdjęciach: `node fit/test/detect.test.js` |
 | `.claude/skills/bikefit-film/` | skill dla Claude'a: analiza filmu poza tabletem (patrz niżej) |
 | `fit/history/bikefit-historia.json` | historia fittingu: same liczby z filmów i notatki o rowerze |
 
@@ -215,6 +219,8 @@ resztę — ten sam silnik `fit/js/geom.js` i `motion.js` uruchomiony w Node.
 
 - `scripts/analyze.js <film>` — punkty ciała (`pose.py`), obroty, pozycje, kąty i wniosek z rachunku; zapisuje liczby
   (`result.json`) i klatki z naniesioną sylwetką. Minuta filmu liczy się ok. pół minuty.
+- `scripts/picture.py <film> <katalog> --saddle-h … --saddle-x … --bar-h … --bar-x …` — obrazek z decyzją dla
+  użytkownika: sylwetka z filmu, strzałki przy siodle i kierownicy (albo „zostaw”), kąty i podpis.
 - `scripts/history.js table|add|log|where` — historia w jednym pliku `bikefit-historia.json`: profil roweru, dziennik
   zmian i odczuć, liczby z każdego filmu, zestawienie filmów pozycja po pozycji. W repozytorium plik leży w
   `fit/history/`; w rozmowie na claude.ai — w plikach projektu (skill ma w sobie zalążek).
@@ -232,7 +238,11 @@ przedramię to „aero na klamkach” (lemondka tylko przy stylu z lemondką alb
 najbliższe biodra — górny.
 
 - **Suport i skala z korby:** przód stopy stoi na pedale, więc krąży po okręgu o promieniu korby wokół suportu. Okrąg
-  dopasowany do klatek wszystkich obrotów daje suport i skalę w milimetrach. Spłaszczony albo poszarpany tor oznacza
+  dopasowany do klatek wszystkich obrotów daje skalę w milimetrach. Środek tego okręgu wypadał jednak ok. 4 cm za daleko
+  do tyłu (model pozy stawia punkty stopy za blisko pięty, najmocniej z tyłu obrotu), więc suport skill bierze ze środka
+  tarczy albo osłony tarczy: mediana ok. 120 klatek zostawia sam rower, a na nim okrąg Hougha przy środku toru stopy
+  (klatka kontrolna `suport.png`; ręcznie `--bb X,Y`, bez tego `--bb off`). Na rozmytym nagraniu (rozrzut stopy > 0,1)
+  stopa bywa wykryta o kilka centymetrów obok buta — kolano nad pedałem jest wtedy niewiarygodne. Spłaszczony albo poszarpany tor oznacza
   kamerę ustawioną skośnie lub rozmytą stopę — gdy tor wyraźnie nie jest okręgiem (stosunek osi poza 0,9–1,1), suport,
   skala i pomiar przód–tył z niego nie są brane.
 - **Jedna decyzja dla roweru:** siodło i kierownica są jedne dla wszystkich chwytów, a noga pracuje w każdym tak samo.
