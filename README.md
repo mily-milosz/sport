@@ -230,3 +230,17 @@ Na prawdziwym nagraniu pedałowania i na tablecie — jeszcze nie; progi podzia�
 | `fit/js/app.js` | zdjęcia i film, model pozy, rysowanie, przeciąganie punktów, panel |
 | `fit/vendor/mediapipe/` | MediaPipe Tasks Vision 1.5.0 (silnik WASM ~14 MB) i model `pose_landmarker_full` (~9 MB), licencja Apache 2.0 (`LICENSE` obok) |
 | `fit/test/` | testy silnika na sylwetce zbudowanej z wymiarów: `node fit/test/geom.test.js`; testy filmu na filmie syntetycznym (`synth.js`): `node fit/test/motion.test.js` |
+| `.claude/skills/bikefit-film/` | skill dla Claude Code: analiza filmu poza tabletem (patrz niżej) |
+
+### Film przez Claude'a zamiast na tablecie
+
+Dłuższy film potrafi zawiesić tablet, a wnioski zapisane w kodzie nie ocenią, czy pomiar jest wiarygodny. Dlatego w
+repozytorium jest skill `bikefit-film`: w sesji Claude Code wgrywasz film, Claude przepuszcza go przez ten sam model
+pozy i te same obliczenia (`fit/js/`) w chmurze, ogląda klatki kontrolne, porównuje z poprzednimi filmami i odpowiada
+jedną decyzją dla siodła i kierownicy.
+
+- `scripts/analyze.js <film>` — przekodowuje film (ffmpeg), otwiera `/fit/` w Chromium bez okna, zapisuje liczby
+  (`result.json`), klatki z naniesioną sylwetką i punkty ciała. Wszystko poza repozytorium.
+- `scripts/history.js add|table|list` — historia filmów: same liczby (kąty, położenie dłoni i biodra względem suportu,
+  jakość nagrania, wynik) i zestawienie filmów pozycja po pozycji. Katalog historii wskazuje `BIKEFIT_HISTORY`.
+- Nagrania i klatki nigdy nie trafiają do repozytorium.
