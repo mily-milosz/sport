@@ -160,3 +160,25 @@ select.bf-in{appearance:auto}
 .bf-met td .to{display:block;font-size:.76rem;font-weight:600;color:var(--muted)}
 .bf-lg{display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--muted);font-size:.78rem;margin:0 0 6px}.bf-lg i{display:inline-block;width:0;height:12px;vertical-align:-2px;margin-right:5px}
 .bf-lg .now{border-left:4px solid var(--fg)}.bf-lg .aft{border-left:1.5px dashed var(--fg)}
+
+/* kąty i normy — jak w edytorze klatek filmu */
+.bf-gg h3{margin:14px 0 2px;font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.bf-gg h3:first-child{margin-top:4px}
+.bf-gg .g{padding:9px 0 8px;border-bottom:1px solid var(--line)}
+.bf-gg .gt{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.bf-gg .gn{font-size:.9rem}.bf-gg .gn small{color:var(--muted);margin-left:6px;font-size:.74rem}
+.bf-gg .gv{font-size:1.25rem;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bf-gg .g.ok .gv{color:var(--ok)}.bf-gg .g.warn .gv{color:var(--warn)}.bf-gg .g.bad .gv{color:var(--bad)}.bf-gg .g.info .gv{color:var(--muted)}
+.bf-gg .gv .to{font-size:.9rem;font-weight:600;color:var(--muted)}.bf-gg .gv .to b.ok{color:var(--ok)}.bf-gg .gv .to b.warn{color:var(--warn)}.bf-gg .gv .to b.bad{color:var(--bad)}
+.bf-gg .gs{color:var(--muted);font-size:.76rem;margin:1px 0 7px}
+.bf-gg .gs em{font-style:normal;margin-left:6px;padding:0 5px;border-radius:4px;background:var(--grid);font-size:.66rem}.bf-gg .gs em.b{background:var(--okBg);color:var(--ok)}
+.bf-gg .gb{position:relative;height:10px;display:flex;border-radius:3px}
+.bf-gg .gb i{display:block;height:100%}.bf-gg .gb i:first-child{border-radius:3px 0 0 3px}.bf-gg .gb i:nth-child(5){border-radius:0 3px 3px 0}
+.bf-gg .gb i.ok{background:var(--ok);opacity:.8}.bf-gg .gb i.warn{background:var(--warn);opacity:.8}.bf-gg .gb i.bad{background:var(--bad);opacity:.8}
+.bf-gg .gb b{position:absolute;top:-6px;width:5px;height:22px;margin-left:-2.5px;background:var(--fg);box-shadow:0 0 0 1.5px var(--panel);border-radius:1px}
+.bf-gg .gb s{position:absolute;top:-6px;height:22px;margin-left:-1px;border-left:2px dashed var(--fg)}
+.bf-gg .gr{color:var(--muted);font-size:.72rem;margin-top:5px;text-align:center}
+.bf-gg .r{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:.84rem}
+.bf-gg .r b{white-space:nowrap;font-weight:650}.bf-gg .r small{display:block;font-size:.72rem;color:var(--muted)}
+.bf-gg [data-src]{cursor:pointer}
+.bf-lg .now{border-left:5px solid var(--fg)}.bf-lg .aft{border-left:2px dashed var(--fg)}
