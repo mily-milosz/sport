@@ -502,6 +502,13 @@
             text: `Zgięcie kolana w dolnym położeniu: ${N(kb.val)}°${kb.est ? ' (oszacowane z innego położenia korby)' : ''}, zakres dla ${st.short}: ${rng(kneeR, '°')}. Z rachunku wychodzi ${mmS != null ? `ok. ${N(Math.abs(mmS))} mm` : 'kilka centymetrów'} — tak duży błąd ustawienia zdarza się rzadko. ` +
               'Częstsze przyczyny: korba nie jest w najniższym punkcie, jazda bez nacisku na pedały (zjazd, luz), przesunięcie na nos siodła albo uniesienie się z niego, źle postawione biodro, kolano lub kostka. ' +
               `Jeśli zdjęcie jest dobre i punkty się zgadzają, ${low ? 'podnoś' : 'opuszczaj'} siodło po 5–10 mm i po każdej zmianie zrób nowe zdjęcie.` });
+        } else if (!kb.est && (low ? kb.val - kneeR[1] : kneeR[0] - kb.val) <= 2.5 && !(ft.val != null && (ft.val > FOOT[1] || ft.val < FOOT[0]))) { // stopa poza typowym zakresem to osobny dowód — wtedy niżej, razem ze stopą
+          // Do 2,5° poza zakresem to mniej niż dokładność pomiaru ze zdjęcia czy filmu — z tego nie wynika zmiana siodła.
+          // Bez pola mm: wnioski z filmu nie liczą tego jako „siodło za wysoko / za nisko”.
+          const off = low ? kb.val - kneeR[1] : kneeR[0] - kb.val;
+          recs.push({ id: 'saddleH', level: 'info', group: 'Siodło', up: low, soft: true, title: 'Wysokość siodła na granicy zakresu — nie musisz zmieniać',
+            text: `Zgięcie kolana w dolnym położeniu: ${N(kb.val)}°, zakres dla ${st.short}: ${rng(kneeR, '°')} — ${low ? 'ponad' : 'poniżej'} zakresu o ${N(Math.max(1, off))}°, a to mieści się w dokładności pomiaru (kilka stopni). ` +
+              (low ? 'Jeśli czujesz ucisk z przodu kolana albo brak mocy, podnieś siodło o 3–5 mm i porównaj.' : 'Jeśli czujesz kołysanie bioder albo sięganie palcami do pedału, opuść siodło o 3–5 mm i porównaj.') });
         } else {
           const how = mmS != null ? `o ok. ${N(Math.max(2, Math.abs(mmS)))} mm` : `o ok. ${N(Math.abs(goal - kb.val) * 2.5)} mm (szacunek: 2–3 mm na każdy stopień)`;
           const big = mmS != null && Math.abs(mmS) > 6;
@@ -571,11 +578,11 @@
         const mv = (dx, dy) => [Math.abs(dx) >= 3 ? `${N(Math.abs(dx))} mm ${dx < 0 ? 'bliżej siodła' : 'dalej od siodła'}` : '', Math.abs(dy) >= 3 ? `${N(Math.abs(dy))} mm ${dy > 0 ? 'wyżej' : 'niżej'}` : ''].filter(Boolean).join(' i ');
         let title, text = `Powód: ${why.join(', ')}. `;
         const far = c.scaled ? Math.hypot(c.dx, c.dy) : 0;
-        const how = st.aero ? 'Ustaw to wspornikami podłokietników i długością nakładki. ' : cfg.trainer ? 'Na trenażerze z regulowaną ramą ustaw to wysięgiem i wysokością kierownicy; na rowerze w trenażerze — mostkiem i podkładkami (ustaw dokładnie oba końce mostka, a przeliczę to na jego długość). ' : c.stem == null ? 'Ustaw dokładnie oba końce mostka, a przeliczę to na długość mostka i podkładki. ' : '';
+        const how = st.aero ? 'Ustaw to wspornikami podłokietników i długością nakładki. ' : cfg.trainer ? 'Na trenażerze z regulowaną ramą ustaw to wysięgiem i wysokością kierownicy; na rowerze w trenażerze — mostkiem i podkładkami (o ile milimetrów — jak wyżej). ' : c.stem == null ? 'Ustaw dokładnie oba końce mostka, a przeliczę to na długość mostka i podkładki. ' : '';
         if (!c.scaled) {
           const now = up.Q[c.at];
           title = `Przesuń ${what} ${[Math.abs(c.to.x - now.x) > 2 ? (c.to.x < now.x ? 'bliżej' : 'dalej') : '', Math.abs(c.to.y - now.y) > 2 ? (c.to.y > now.y ? 'wyżej' : 'niżej') : ''].filter(Boolean).join(' i ')}`;
-        } else if (far > 150 ? up.avg : c.stem == null && far > 50) {
+        } else if (far > 150 ? up.avg : (c.stem == null || cfg.trainer) && far > 50) {
           // Kilka–kilkanaście centymetrów nie ustawia się naraz, a zakresy tułowia i barku są umowne — podaję kierunek i pierwszy krok
           // (do 30 mm), całość tylko dla orientacji. Powyżej 15 cm tylko z filmu: tam kąty są średnią z wielu obrotów, a nie przypadkową chwilą.
           const k = 30 / Math.max(Math.abs(c.dx), Math.abs(c.dy)), big = far > 150;
@@ -586,7 +593,7 @@
           // kilkanaście centymetrów to nie regulacja, tylko znak, że coś nie gra ze zdjęciem albo ustawieniami
           title = `${what[0].toUpperCase() + what.slice(1)} ${N(Math.hypot(c.dx, c.dy) / 10)} cm od celu — najpierw sprawdź zdjęcie`;
           text += `Z rachunku wychodzi przesunięcie: ${mv(c.dx, c.dy)}. Tyle nie zmienia się mostkiem. Sprawdź punkty barku, biodra, łokcia i nadgarstka, ustawienia „Styl” i „Chwyt” oraz to, czy zdjęcie jest zrobione prostopadle z boku. `;
-        } else if (c.stem != null) {
+        } else if (c.stem != null && !cfg.trainer) {
           // jedna zmiana to najwyżej 30 mm mostka i 30 mm podkładek — większą korektę skaluję do tego, co da się zrobić.
           // Mostek zmieniam dopiero od 15 mm: mniejsza różnica mieści się w dokładności pomiaru ze zdjęcia.
           const k = Math.min(1, 30 / Math.max(1e-6, Math.abs(c.stem)), 30 / Math.max(1e-6, Math.abs(c.spacers)));
@@ -597,12 +604,12 @@
           title = parts.length ? parts.join(', ') : ''; // zmiana poniżej dokładności pomiaru — nie ma czego zalecać
           if (title) title = title[0].toUpperCase() + title.slice(1);
           text += `Żeby tułów, bark i łokieć trafiły w zakresy, ${what} powinien być ${mv(c.dx, c.dy) || 'prawie tam, gdzie jest'}. ` +
-            (k < 1 ? `Tyle nie da się zrobić samym mostkiem — zacznij od zmiany powyżej i zrób nowe zdjęcie. Jeśli różnica zostanie duża, ${c.dy > 0 ? 'pomoże mostek o dodatnim kącie albo kierownica z podniesieniem; możliwe też, że rama jest za niska z przodu' : 'pomoże mostek o ujemnym kącie; możliwe też, że rama jest za wysoka z przodu'} — albo wybrany styl nie pasuje do tego, jak faktycznie chcesz jeździć. ` : '');
+            (k < 1 ? `Tyle nie da się zrobić samym mostkiem — zacznij od zmiany powyżej i ${up.avg ? 'nagraj nowy film' : 'zrób nowe zdjęcie'}. Jeśli różnica zostanie duża, ${c.dy > 0 ? 'pomoże mostek o dodatnim kącie albo kierownica z podniesieniem; możliwe też, że rama jest za niska z przodu' : 'pomoże mostek o ujemnym kącie; możliwe też, że rama jest za wysoka z przodu'} — albo wybrany styl nie pasuje do tego, jak faktycznie chcesz jeździć. ` : '');
         } else {
           const m = mv(c.dx, c.dy); title = m ? `Przesuń ${what}: ${m}` : ''; // poniżej 3 mm nie ma czego zalecać
           text += how;
         }
-        text += `Żółty cel na zdjęciu pokazuje, dokąd trafią ${st.aero ? 'łokcie' : 'dłonie'} — to wynik obliczeń, nie punkt do przesuwania. Liczone przy biodrze w obecnym miejscu — po zmianie siodła zrób zdjęcie jeszcze raz.`;
+        text += `Żółty cel na ${up.avg ? 'klatce' : 'zdjęciu'} pokazuje, dokąd trafią ${st.aero ? 'łokcie' : 'dłonie'} — to wynik obliczeń, nie punkt do przesuwania. Liczone przy biodrze w obecnym miejscu — po zmianie siodła ${up.avg ? 'nagraj film' : 'zrób zdjęcie'} jeszcze raz.`;
         if (title) recs.push({ id: 'cockpit', level: lvl, group: 'Kierownica', title, text, move: c, src: to.src });
       }
       if (el.val != null && el.val > 172 && !st.aero) recs.push({ id: 'elbowLock', level: 'warn', group: 'Kierownica', title: 'Łokcie są zablokowane',

@@ -72,9 +72,25 @@ t('wnioski z zestawienia pozycji', () => {
   // film nagrany „na szybko” i rozmyty: mało obrotów, szum punktów zamiast „nierównego ruchu”, milimetry siodła i jedna wskazówka dla kierownicy
   const hi = M.summary([Object.assign(row('Klamki', 6, 15, 'bad', 85, 'ok', 53, 7), { kind: 'hoods', noise: 5.3, saddle: -34, cockpit: 'Przesuń chwyt: na początek 30 mm dalej od siodła i 25 mm wyżej' }),
     Object.assign(row('Dolny chwyt', 5, 24, 'bad', 62, 'ok', 38), { kind: 'drops', noise: 3.1, saddle: -24, cockpit: 'Przesuń chwyt: 60 mm wyżej' }), Object.assign(row('Lemondka', 12, 36, 'ok', 50, 'ok', 30), { kind: 'clip', noise: 2 })]);
-  assert(/siodło jest za wysoko\. Z pozycji wychodzi 24–34 mm w dół — zmieniaj po 5–10 mm/.test(hi[0].text), hi[0].text);
+  const hk = hi.find(x => /^Kolano na dole/.test(x.text));
+  assert(/siodło jest za wysoko\. Z pozycji wychodzi 24–34 mm w dół — zmieniaj po 5–10 mm/.test(hk.text), hk.text);
+  assert(/mało czytelne/.test(hi[0].text), 'to, na ile filmowi można ufać, stoi na początku wniosków');
+  const cam = M.summary([Object.assign(row('Klamki', 30, 38, 'ok', 52, 'ok', 42), { camera: true })]);
+  assert(cam[0].level === 'warn' && /tylko orientacyjne wyniki/.test(cam[0].text) && /^Kolano na dole/.test(cam[1].text));
   assert(hi.some(x => /Mało obrotów: Klamki \(6\), Dolny chwyt \(5\)/.test(x.text)) && hi.some(x => x.level === 'warn' && /mało czytelne \(Klamki\).*o ok\. 5°/.test(x.text)) && !hi.some(x => /Nierówny ruch/.test(x.text)));
   const ck = hi.find(x => /^Kierownica — według pozycji „Klamki”: przesuń chwyt: na początek 30 mm/.test(x.text)); assert(ck && /Najpierw popraw siodło/.test(ck.text) && /pod jedną/.test(ck.text));
+  // Wnioski nie mogą się wykluczać. Kolano o 1–2° pod zakresem to granica, nie „siodło za wysoko” — i wtedy kierownica nie czeka na siodło.
+  const kn = (name, kind, kb, hip, hs, extra) => Object.assign(row(name, 8, kb, kb < 33 ? 'warn' : 'ok', hip, hs, 40), { kind }, extra);
+  const eg = M.summary([kn('Klamki', 'hoods', 35, 64, 'ok', { cockpit: 'Przesuń chwyt: na początek 30 mm dalej od siodła', move: { dx: 60, dy: 0 } }), kn('Na kierownicy', 'tops', 31, 66, 'ok', { soft: true }), kn('Lemondka', 'clip', 32, 34, 'bad', { soft: true })]);
+  assert(eg[0].level === 'info' && /granica zakresu \(Na kierownicy, Lemondka\)/.test(eg[0].text) && /siodła nie trzeba zmieniać/.test(eg[0].text) && !/za wysoko|mm w dół/.test(eg[0].text), eg[0].text);
+  assert(!eg.some(x => /Najpierw popraw siodło/.test(x.text)));
+  // ciasne biodro a kierownica dalej: sprzeczność nazwana wprost, a rada dotyczy sprzętu tej pozycji
+  const hipL = eg.find(x => /Najciaśniejsze biodro: Lemondka, 34°/.test(x.text));
+  assert(/wyżej ustawiona lemondka/.test(hipL.text) && /kłóci z innymi wnioskami: przesunięcie kierownicy dalej zamyka biodro/.test(hipL.text), hipL.text);
+  // siodło faktycznie za wysoko i ciasne biodro: opuszczenie siodła też je zamyka
+  const hc = M.summary([kn('Klamki', 'hoods', 22, 46, 'bad', { saddle: -25, cockpit: 'Przesuń chwyt: 20 mm niżej', move: { dx: 0, dy: -20 } })].map(x => { x.m.kneeBottom.status = 'bad'; return x; }));
+  assert(/kłóci z innymi wnioskami: opuszczenie siodła i przesunięcie kierownicy niżej zamykają/.test(hc.find(x => /biodro/.test(x.text)).text) && /wyżej ustawiona kierownica/.test(hc.find(x => /biodro/.test(x.text)).text));
+  assert(!/kłóci/.test(low.find(x => /poniżej minimum/.test(x.text)).text), 'siodło za nisko nie zamyka biodra — bez uwagi o sprzeczności');
 });
 
 t('stopa i kostka z filmu: średnie z obrotów trafiają do pomiarów i wniosków', () => {

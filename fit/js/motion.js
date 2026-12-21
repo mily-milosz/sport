@@ -304,22 +304,34 @@
   }
 
   // ── wnioski z zestawienia pozycji ──
-  // rows: [{ name, kind, n, cadence, noise (szum kąta kolana na klatce, °), saddle (mm z zalecenia, + = w górę), cockpit (tytuł zalecenia dla kierownicy), m: { kneeBottom, kneeTop, hipTop, torso, … : { value, status, range, sd } } }] — pomiary już ocenione przez silnik (geom.js)
+  // rows: [{ name, kind, n, cadence, noise (szum kąta kolana na klatce, °), saddle (mm z zalecenia, + = w górę), soft (zalecenie siodła tylko informacyjne), camera (film z ostrzeżeniem o torze stopy), cockpit (tytuł zalecenia dla kierownicy), move ({ dx, dy } mm, + = dalej / wyżej), m: { kneeBottom, kneeTop, hipTop, torso, … : { value, status, range, sd } } }] — pomiary już ocenione przez silnik (geom.js)
   function summary(rows) {
     const out = [], N = x => String(Math.round(x)), has = k => rows.filter(r => r.m[k] && r.m[k].value != null);
     const span = (a, u) => { const lo = Math.min(...a), hi = Math.max(...a); return N(lo) === N(hi) ? N(lo) + u : `${N(lo)}–${N(hi)}${u}`; };
-    const kb = has('kneeBottom');
+    // Najpierw to, na ile temu filmowi można ufać — reszta wniosków ma sens dopiero w tym świetle.
+    const pre = [];
+    if (rows.some(r => r.camera)) pre.push({ level: 'warn', text: 'Ten film daje tylko orientacyjne wyniki: tor stopy nie jest okręgiem — kamera stała skośnie albo model gubił stopę (szczegóły w pierwszym zaleceniu pozycji). Kąty mogą być przekłamane o kilka stopni, więc wnioski poniżej czytaj jako kierunek zmian, a nie liczby do ustawienia.' });
+    const blur = rows.filter(r => r.noise > 4);
+    if (blur.length) pre.push({ level: 'warn', text: `Nagranie jest mało czytelne (${blur.map(x => x.name).join(', ')}): kąt kolana skacze z klatki na klatkę o ok. ${span(blur.map(x => x.noise), '°')} — zwykle przez rozmytą stopę i kolano. Kąty biorę ze średniego przebiegu obrotu, ale milimetry traktuj ostrożnie. Pomaga przede wszystkim mocne światło na rower (krótszy czas naświetlania to mniej rozmycia); także 60 klatek/s, jeśli aparat na to pozwala.` });
+    const kb = has('kneeBottom'); let high = false, fix = false; // high: siodło za wysoko (zalecenie: w dół); fix: siodło do zmiany
     if (kb.length) {
       const r = kb[0].m.kneeBottom.range, bad = kb.filter(x => x.m.kneeBottom.status !== 'ok'), vals = kb.map(x => x.m.kneeBottom.value);
       const w = kb.reduce((s, x) => s + x.n, 0), mu = kb.reduce((s, x) => s + x.m.kneeBottom.value * x.n, 0) / w;
-      let s = `Kolano na dole obrotu: ${span(vals, '°')}${r ? ` (zakres ${N(r[0])}–${N(r[1])}°)` : ''}. `;
+      let s = `Kolano na dole obrotu: ${span(vals, '°')}${r ? ` (zakres ${N(r[0])}–${N(r[1])}°)` : ''}. `, lvl = bad.length ? 'warn' : 'ok';
+      // „na granicy”: poza zakresem najwyżej o 2,5° (zalecenie pozycji jest wtedy tylko informacją, row.soft) — to mniej niż dokładność pomiaru
+      const edge = bad.length && bad.every(x => x.soft || (r && Math.max(r[0] - x.m.kneeBottom.value, x.m.kneeBottom.value - r[1]) <= 2.5));
       if (!bad.length) s += 'Wysokość siodła pasuje we wszystkich pozycjach.';
-      else if (r) {
+      else if (edge && r) {
+        lvl = 'info'; high = false;
+        s += `To granica zakresu (${bad.map(x => x.name).join(', ')}): różnica mieści się w dokładności pomiaru z filmu, więc siodła nie trzeba zmieniać. ` +
+          (mu < (r[0] + r[1]) / 2 ? 'Jeśli czujesz kołysanie bioder albo sięganie palcami do pedału, opuść je o 3–5 mm i porównaj.' : 'Jeśli czujesz ucisk z przodu kolana, podnieś je o 3–5 mm i porównaj.');
+      } else if (r) {
         // ile milimetrów: z zaleceń pozycji (row.saddle, + = w górę); pozycje dają różne liczby, więc podaję widełki i mały krok
         const mm = bad.map(x => x.saddle).filter(v => v === +v && v !== 0).map(Math.abs), how = d => mm.length ? ` Z pozycji wychodzi ${span(mm, ' mm')} ${d} — zmieniaj po 5–10 mm i po każdej zmianie nagraj nowy film.` : '';
+        high = mu < r[0]; fix = mu > r[1] || mu < r[0];
         s += mu > r[1] ? `Kolano prostuje się za mało (${bad.map(x => x.name).join(', ')}) — siodło jest za nisko.${how('w górę')}` : mu < r[0] ? `Noga prostuje się za mocno (${bad.map(x => x.name).join(', ')}) — siodło jest za wysoko.${how('w dół')}` : `Poza zakresem tylko: ${bad.map(x => x.name).join(', ')}.`;
       }
-      out.push({ level: bad.length ? 'warn' : 'ok', text: s });
+      out.push({ level: lvl, text: s });
       if (kb.length > 1 && Math.max(...vals) - Math.min(...vals) >= 5) {
         const lo = kb.reduce((a, b) => a.m.kneeBottom.value <= b.m.kneeBottom.value ? a : b), hi = kb.reduce((a, b) => a.m.kneeBottom.value >= b.m.kneeBottom.value ? a : b);
         // skąd różnica: stopa (uniesiona pięta zgina kolano) albo miejsce na siodle
@@ -344,7 +356,7 @@
     // kierownica: pozycje dają różne wyliczenia, a mostek jest jeden — prowadzi pozycja na klamkach (albo pierwsza, która ma zalecenie)
     const ck = rows.filter(r => r.cockpit);
     if (ck.length) {
-      const main = ck.find(r => r.kind === 'hoods') || ck[0], sad = kb.some(x => x.m.kneeBottom.status !== 'ok');
+      const main = ck.find(r => r.kind === 'hoods') || ck[0], sad = fix;
       out.push({ level: 'info', text: `${main.kind === 'clip' ? 'Podłokietniki' : 'Kierownica'} — według pozycji „${main.name}”: ${main.cockpit[0].toLowerCase() + main.cockpit.slice(1)}. ` +
         (ck.length > 1 ? 'Inne pozycje mają własne wyliczenia, ale kierownicę ustawia się pod jedną — tę, w której jeździsz najdłużej. ' : '') +
         (sad ? 'Najpierw popraw siodło i nagraj film jeszcze raz: zmiana siodła przesuwa barki względem kierownicy.' : '') });
@@ -352,17 +364,21 @@
     const hp = has('hipTop');
     if (hp.length) {
       const t = hp.reduce((a, b) => a.m.hipTop.value <= b.m.hipTop.value ? a : b), o = hp.reduce((a, b) => a.m.hipTop.value >= b.m.hipTop.value ? a : b), bad = t.m.hipTop.status !== 'ok';
-      out.push({ level: bad ? 'warn' : 'ok', text: `Najciaśniejsze biodro: ${t.name}, ${N(t.m.hipTop.value)}°` + (hp.length > 1 ? ` (najluźniej ${o.name}: ${N(o.m.hipTop.value)}°)` : '') + (bad ? ' — poniżej minimum dla tej pozycji; pomaga krótsza korba albo wyższy przód.' : ' — mieści się w minimum.') });
+      // Zalecenia potrafią ciągnąć w przeciwne strony: opuszczenie siodła i kierownica dalej albo niżej zamykają biodro. Mówię o tym wprost.
+      const mainC = rows.filter(r => r.cockpit).find(r => r.kind === 'hoods') || rows.filter(r => r.cockpit)[0], mv = mainC && mainC.move;
+      const closes = [high ? 'opuszczenie siodła' : '', mv && (mv.dx > 10 || mv.dy < -10) ? `przesunięcie kierownicy ${[mv.dx > 10 ? 'dalej' : '', mv.dy < -10 ? 'niżej' : ''].filter(Boolean).join(' i ')}` : ''].filter(Boolean);
+      out.push({ level: bad ? 'warn' : 'ok', text: `Najciaśniejsze biodro: ${t.name}, ${N(t.m.hipTop.value)}°` + (hp.length > 1 ? ` (najluźniej ${o.name}: ${N(o.m.hipTop.value)}°)` : '') +
+        (bad ? ` — poniżej minimum dla tej pozycji. Pomaga ${t.kind === 'clip' ? 'wyżej ustawiona lemondka (podłokietniki)' : 'wyżej ustawiona kierownica'} albo krótsza korba.` +
+          (closes.length ? ` To się kłóci z innymi wnioskami: ${closes.join(' i ')} ${closes.length > 1 ? 'zamykają' : 'zamyka'} biodro jeszcze bardziej. Jeśli w pozycji „${t.name}” jeździsz rzadko, ustaw rower pod pozycję główną i tę traktuj ulgowo; jeśli często — zmieniaj małymi krokami i pilnuj tego kąta.` : '')
+          : ' — mieści się w minimum.') });
     }
     const to = has('torso');
     if (to.length > 1) { const lo = to.reduce((a, b) => a.m.torso.value <= b.m.torso.value ? a : b), hi = to.reduce((a, b) => a.m.torso.value >= b.m.torso.value ? a : b); out.push({ level: 'info', text: `Tułów: od ${N(hi.m.torso.value)}° (${hi.name}) do ${N(lo.m.torso.value)}° (${lo.name}).` }); }
     const few = rows.filter(r => r.n < 8);
     if (few.length) out.push({ level: 'info', text: `Mało obrotów: ${few.map(x => `${x.name} (${x.n})`).join(', ')} — z kilku obrotów średnie są chwiejne. Kręć w każdej pozycji 20–30 s, wtedy wynik jest pewny.` });
-    const blur = rows.filter(r => r.noise > 4);
-    if (blur.length) out.push({ level: 'warn', text: `Nagranie jest mało czytelne (${blur.map(x => x.name).join(', ')}): kąt kolana skacze z klatki na klatkę o ok. ${span(blur.map(x => x.noise), '°')} — zwykle przez rozmytą stopę i kolano. Kąty biorę ze średniego przebiegu obrotu, ale milimetry traktuj ostrożnie. Pomaga przede wszystkim mocne światło na rower (krótszy czas naświetlania to mniej rozmycia); także 60 klatek/s, jeśli aparat na to pozwala.` });
     const cad = rows.filter(r => r.cadence).map(r => r.cadence);
     if (cad.length) out.push({ level: 'info', text: `Kadencja ${span(cad, ' obr./min')}, razem ${rows.reduce((s, r) => s + r.n, 0)} obrotów w ${rows.length} ${rows.length === 1 ? 'pozycji' : 'pozycjach'}.` });
-    return out;
+    return pre.concat(out);
   }
 
   return { KINDS, SIDE, analyze, summary, crankFit, circle, phases, wave, signals, smooth, vertex, extrema, cycles, cluster, classify, facingOf, bodyPts, robust, median };
