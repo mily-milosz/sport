@@ -90,53 +90,74 @@ TEMPLATE = r"""<!DOCTYPE html>
 <style>
 :root{color-scheme:dark;--bg:#111317;--card:#1b1e24;--ink:#eceef1;--mut:#9aa0a8;--line:#2c3038;--ok:#2ec27e;--warn:#e0a800;--bad:#e5534b;--acc:#ff9f43;--sel:#4dabf7}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow-x:clip}
-button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 Inter,system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:9px;min-height:38px;padding:0 12px;cursor:pointer}
 button:focus-visible{outline:2px solid var(--sel);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
 <style>
-header{padding:14px 16px 6px}h1{font-size:22px;line-height:1.1;margin:0}header p{margin:4px 0 0;color:var(--mut);font-size:14px}
-.tabs{display:flex;gap:6px;padding:8px 16px}.tabs button{flex:1;padding:0 6px}.tabs button.on{background:var(--ink);color:#111;font-weight:700;border-color:var(--ink)}
+.wrap{display:flex;flex-direction:column}
+aside{padding:12px 14px 20px}
+h1{font-size:17px;line-height:1.2;margin:0}.lead{margin:4px 0 10px;color:var(--mut);font-size:13px}
+.tabs{display:flex;gap:6px}.tabs button{flex:1;padding:0 6px}.tabs button.on{background:var(--ink);color:#111;font-weight:700;border-color:var(--ink)}
 .tabs button.ed::after{content:" •";color:var(--acc)}
+.edit{display:flex;flex-direction:column;background:#000}
 #stage{position:relative;background:#000;touch-action:none;user-select:none;-webkit-user-select:none}
-#svg{display:block;width:100%;height:auto;max-height:70vh;touch-action:none}
+#svg{display:block;width:100%;height:auto;max-height:62vh;touch-action:none}
 #loupe{position:absolute;left:8px;top:8px;width:132px;height:132px;border-radius:12px;border:2px solid #fff;display:none;background:#000;box-shadow:0 4px 18px #0008}
-.bar{display:flex;flex-wrap:wrap;gap:8px;padding:10px 16px}
-.chips button{min-height:40px;padding:0 12px;border-radius:999px}
+.tools{background:var(--bg);padding:8px 10px;display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line)}
+.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chips button{min-height:34px;padding:0 10px;border-radius:999px;font-size:13px}
 .chips button.on{background:var(--sel);border-color:var(--sel);color:#06121d;font-weight:700}
 .chips button.ed::after{content:" •";color:var(--acc)}
-#hint{padding:0 16px;margin:0;color:var(--mut);font-size:14px}
-</style>
-<header><h1 id="ttl">Punkty na klatce</h1><p>Wybierz punkt, potem stuknij jego miejsce na zdjęciu albo przeciągnij kółko. Dwa palce — powiększenie, jeden palec na pustym miejscu — przesuwanie.</p></header>
-<div class="tabs" id="tabs"></div>
-<div id="stage"><svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg><canvas id="loupe" width="264" height="264"></canvas></div>
-<div class="bar"><button id="zin" aria-label="Powiększ">＋</button><button id="zout" aria-label="Pomniejsz">－</button><button id="zfoot">Stopa</button><button id="zall">Całość</button><button id="undo">Cofnij</button><button id="reset">Model</button></div>
-<div class="bar chips" id="chips"></div>
-<p id="hint"></p>
-<div class="bar"><button id="nl" aria-label="W lewo">←</button><button id="nu" aria-label="W górę">↑</button><button id="nd" aria-label="W dół">↓</button><button id="nr" aria-label="W prawo">→</button><span style="align-self:center;color:var(--mut);font-size:13px">o ½ piksela</span></div>
-
-<style>
-section{padding:6px 16px 18px}h2{font-size:17px;margin:10px 0 4px}
-.g{padding:12px 0;border-bottom:1px solid var(--line)}
-.gt{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
-.gn{font-size:15px}.gn small{color:var(--mut);margin-left:6px}
-.gv{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
-.gs{color:var(--mut);font-size:13px;margin:2px 0 8px}
-.gb{position:relative;height:14px;display:flex;border-radius:3px;overflow:visible}
+#hint{margin:0;color:var(--mut);font-size:12px}
+h2{font-size:15px;margin:16px 0 2px}
+.g{padding:8px 0;border-bottom:1px solid var(--line)}
+.gt{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.gn{font-size:14px}.gn small{color:var(--mut);margin-left:5px;font-size:12px}
+.gv{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
+.gs{color:var(--mut);font-size:12px;margin:1px 0 6px}
+.gb{position:relative;height:10px;display:flex;border-radius:3px}
 .gb i{display:block;height:100%}
-.gb b{position:absolute;top:-6px;width:6px;height:26px;margin-left:-3px;background:#fff;border:2px solid #111;border-radius:2px}
-.gb u{position:absolute;top:-3px;width:2px;height:20px;margin-left:-1px;background:#9aa0a8}
-.gr{display:flex;justify-content:space-between;color:var(--mut);font-size:12px;margin-top:6px}
-.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.m{color:var(--mut);font-size:13px}
-.info{display:grid;grid-template-columns:1fr auto;gap:4px 12px;margin-top:10px;font-size:14px}.info span:nth-child(even){text-align:right;font-variant-numeric:tabular-nums}
-textarea{width:100%;height:96px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px;font:13px/1.4 ui-monospace,Menlo,monospace}
+.gb b{position:absolute;top:-5px;width:6px;height:20px;margin-left:-3px;background:#fff;border:2px solid #111;border-radius:2px}
+.gb u{position:absolute;top:-3px;width:2px;height:16px;margin-left:-1px;background:#9aa0a8}
+.gr{color:var(--mut);font-size:11px;margin-top:4px;text-align:center}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.m{color:var(--mut);font-size:12px}
+.info{display:grid;grid-template-columns:1fr auto;gap:3px 10px;margin-top:8px;font-size:13px}.info span:nth-child(even){text-align:right;font-variant-numeric:tabular-nums}
+textarea{width:100%;height:70px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:8px;font:12px/1.4 ui-monospace,Menlo,monospace}
 #copy{background:var(--acc);border-color:var(--acc);color:#1a0f00;font-weight:700}
+/* szeroki ekran (tablet poziomo, komputer): po lewej opisy i kąty, po prawej edycja obrazu na całą wysokość */
+@media (min-width:860px){
+  .wrap{display:grid;grid-template-columns:minmax(300px,360px) minmax(0,1fr);height:100vh;height:100dvh}
+  aside{overflow-y:auto;border-right:1px solid var(--line)}
+  .edit{order:2;min-height:0}
+  #stage{flex:1;min-height:0}
+  #svg{width:100%;height:100%;max-height:none}
+}
 </style>
-<section><h2>Kąty i normy</h2><p class="m">Duża liczba to średnia z obrotów poprawiona o to, o ile Twoje punkty różnią się od modelu na tej klatce. Biały znacznik — Ty, szary — model. Kolor: zielony w normie, żółty do 2° za granicą (martwa strefa), czerwony dalej.</p>
-<div id="gauges"></div><div class="info" id="info"></div></section>
-<section><h2>Wyślij poprawki</h2><button id="copy">Kopiuj punkty</button> <span id="cmsg" class="m"></span>
-<p class="m">Kopiuje punkty ze wszystkich trzech klatek. Wklej je w rozmowie. Jeśli kopiowanie nie działa, zaznacz tekst poniżej.</p><textarea id="out" readonly></textarea></section>
+<div class="wrap">
+<div class="edit">
+  <div id="stage"><svg id="svg" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"></svg><canvas id="loupe" width="264" height="264"></canvas></div>
+  <div class="tools">
+    <div class="bar"><button id="zin" aria-label="Powiększ">＋</button><button id="zout" aria-label="Pomniejsz">－</button><button id="zfoot">Stopa</button><button id="zall">Całość</button><button id="undo">Cofnij</button><button id="reset">Model</button>
+      <span style="flex:1"></span><button id="nl" aria-label="W lewo o pół piksela">←</button><button id="nu" aria-label="W górę o pół piksela">↑</button><button id="nd" aria-label="W dół o pół piksela">↓</button><button id="nr" aria-label="W prawo o pół piksela">→</button></div>
+    <div class="bar chips" id="chips"></div>
+    <p id="hint"></p>
+  </div>
+</div>
+<aside>
+  <h1 id="ttl">Punkty na klatce</h1>
+  <p class="lead">Wybierz punkt, potem stuknij jego miejsce na zdjęciu albo przeciągnij kółko; strzałki — o pół piksela. Dwa palce lub kółko myszy — powiększenie, przeciąganie pustego miejsca — przesuwanie.</p>
+  <div class="tabs" id="tabs"></div>
+  <h2>Kąty i normy</h2>
+  <p class="m">Duża liczba: średnia z obrotów poprawiona o różnicę Twoje punkty − model na tej klatce. Biały znacznik — Ty, szary — model. Zielony w normie, żółty do 2° za granicą, czerwony dalej.</p>
+  <div id="gauges"></div><div class="info" id="info"></div>
+  <h2>Wyślij poprawki</h2>
+  <div class="bar"><button id="copy">Kopiuj punkty</button><span id="cmsg" class="m"></span></div>
+  <p class="m">Punkty ze wszystkich trzech klatek. Wklej je w rozmowie; jeśli kopiowanie nie działa, zaznacz tekst niżej.</p>
+  <textarea id="out" readonly></textarea>
+</aside>
+</div>
 
 <script>
 {
@@ -151,6 +172,7 @@ for(const f of D.frames){MODEL[f.key]=JSON.parse(JSON.stringify(f.pts));P[f.key]
 const hot=window.claude?.hot;
 let cur=D.frames[0].key,sel='ankle',hist=[],vb=[0,0,1,1];
 const F=()=>D.frames.find(f=>f.key===cur);
+const sc=()=>Math.max(vb[2]/(svg.clientWidth||1),vb[3]/(svg.clientHeight||1))||1; // pikseli obrazu na piksel ekranu
 const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);(p||svg).appendChild(e);return e;};
 const BG=el('image',{x:0,y:0}),G=el('g',{});
 const COL={ankle:'#ff9f43',heel:'#74c0fc',toe:'#74c0fc',pedal:'#51cf66',bb:'#dee2e6'},STC={ok:'#2ec27e',warn:'#e0a800',bad:'#e5534b'};
@@ -178,14 +200,14 @@ const COMMON=[['torso','Tułów','torso'],['shoulder','Bark','shoulder'],['elbow
 function status(v,r,mm){if(!r||v==null||isNaN(v))return'';const lo=r[0]??-1e9,hi=r[1]??1e9,db=mm?10:2;return v>=lo&&v<=hi?'ok':(v>=lo-db&&v<=hi+db?'warn':'bad');}
 function corrected(f){const a=angles(P[f.key],f),a0=angles(MODEL[f.key],f),o={};
   for(const[nk,,k]of[...ROWS[f.key],...COMMON]){const nm=D.norm[nk];if(a[k]==null||isNaN(a[k]))continue;
-    o[nk]={v:a[k],v0:a0[k],d:a[k]-a0[k],avg:nm?nm.avg+(a[k]-a0[k]):null,nm};}
+    o[nk]={v:a[k],v0:a0[k],d:a[k]-a0[k],avg:nm&&nk!=='kops'?nm.avg+(a[k]-a0[k]):null,nm};}
   return o;}
 function wedge(c,p1,p2,r,col){const a1=A2(c,p1),a2=A2(c,p2),d=((a2-a1+540)%360)-180,P1=[c[0]+r*Math.cos(a1*deg),c[1]+r*Math.sin(a1*deg)],P2=[c[0]+r*Math.cos(a2*deg),c[1]+r*Math.sin(a2*deg)];
-  el('path',{d:`M${c[0]} ${c[1]}L${P1[0]} ${P1[1]}A${r} ${r} 0 0 ${d>0?1:0} ${P2[0]} ${P2[1]}Z`,fill:col,'fill-opacity':.3,stroke:col,'stroke-width':vb[2]/svg.clientWidth*2.5},G);
-  const m=(a1+d/2)*deg;return[c[0]+(r+16*vb[2]/svg.clientWidth)*Math.cos(m),c[1]+(r+16*vb[2]/svg.clientWidth)*Math.sin(m)];}
+  el('path',{d:`M${c[0]} ${c[1]}L${P1[0]} ${P1[1]}A${r} ${r} 0 0 ${d>0?1:0} ${P2[0]} ${P2[1]}Z`,fill:col,'fill-opacity':.3,stroke:col,'stroke-width':sc()*2.5},G);
+  const m=(a1+d/2)*deg;return[c[0]+(r+16*sc())*Math.cos(m),c[1]+(r+16*sc())*Math.sin(m)];}
 function label(x,y,t,col,k){const e=el('text',{x,y,fill:col,'font-size':15*k,'font-weight':700,'text-anchor':'middle','dominant-baseline':'middle',stroke:'#000','stroke-width':3.5*k,'paint-order':'stroke'},G);e.textContent=t;}
 function draw(){
-  const f=F(),Q=P[cur],k=vb[2]/svg.clientWidth||1,r=9*k,sw=2.4*k,s=side(Q),C=corrected(f);G.innerHTML='';
+  const f=F(),Q=P[cur],k=sc(),r=9*k,sw=2.4*k,s=side(Q),C=corrected(f);G.innerHTML='';
   if(f.crankR&&Q.bb)el('circle',{cx:Q.bb[0],cy:Q.bb[1],r:f.crankR,fill:'none',stroke:'#fff','stroke-opacity':.55,'stroke-dasharray':`${6*k} ${5*k}`,'stroke-width':1.6*k},G);
   if(D.ankleCircle)el('circle',{cx:D.ankleCircle[0],cy:D.ankleCircle[1],r:D.ankleCircle[2],fill:'none',stroke:'#ff9f43','stroke-opacity':.3,'stroke-width':1.4*k},G);
   // łuki kątów w kolorze oceny (jak na obrazku z zaleceniami)
@@ -212,13 +234,13 @@ function draw(){
 const fmt=(v,mm)=>v==null||isNaN(v)?'—':(mm?(v>0?'+':v<0?'−':'')+Math.abs(Math.round(v))+' mm':Math.round(v)+'°');
 function bar(v,v0,r,mm){const lo=r[0],hi=r[1],tol=Math.max(mm?10:3,0.3*(hi-lo));let a=Math.min(lo-2*tol,v-3,v0-3),b=Math.max(hi+2*tol,v+3,v0+3);const X=t=>(t-a)/(b-a)*100,db=mm?10:2;
   const z=[[a,lo-db,'#b5473f'],[lo-db,lo,'#b58a12'],[lo,hi,'#22955f'],[hi,hi+db,'#b58a12'],[hi+db,b,'#b5473f']];
-  return`<div class="gb">${z.map(([p,q,c])=>`<i style="width:${Math.max(0,X(q)-X(p))}%;background:${c}"></i>`).join('')}<u style="left:${X(v0)}%"></u><b style="left:${X(v)}%"></b></div><div class="gr"><span>${fmt(lo,mm)}</span><span>norma ${fmt(lo,mm)}…${fmt(hi,mm)}</span><span>${fmt(hi,mm)}</span></div>`;}
+  return`<div class="gb">${z.map(([p,q,c])=>`<i style="width:${Math.max(0,X(q)-X(p))}%;background:${c}"></i>`).join('')}<u style="left:${X(v0)}%"></u><b style="left:${X(v)}%"></b></div><div class="gr">norma ${fmt(lo,mm)} … ${fmt(hi,mm)}</div>`;}
 function gauges(C){
   const f=F(),rows=[...ROWS[cur],...COMMON];
   by('gauges').innerHTML=rows.map(([nk,name])=>{const x=C[nk];if(!x)return'';const nm=x.nm||{},mm=nk==='kops',st=status(x.avg??x.v,nm.range,mm),dd=x.d;
     return`<div class="g"><div class="gt"><span class="gn">${name}${nm.w!=null?`<small>waga ×${nm.w}</small>`:''}</span><span class="gv ${st}">${fmt(x.avg??x.v,mm)}</span></div>
-      <div class="gs">na tej klatce: model ${fmt(x.v0,mm)} → Twoje punkty ${fmt(x.v,mm)}${Math.abs(dd)>=0.5?` (${dd>0?'+':'−'}${Math.abs(dd).toFixed(1)}${mm?' mm':'°'})`:''}${nm.avg!=null?` · średnia z obrotów ${fmt(nm.avg,mm)}`:''}</div>
-      ${nm.range?bar(x.avg??x.v,nm.avg??x.v0,nm.range,mm):''}</div>`;}).join('');
+      <div class="gs">na tej klatce: model ${fmt(x.v0,mm)} → Twoje punkty ${fmt(x.v,mm)}${Math.abs(dd)>=0.5?` (${dd>0?'+':'−'}${Math.abs(dd).toFixed(1)}${mm?' mm':'°'})`:''}${nm.avg!=null?` · średnia z obrotów ${fmt(nm.avg,mm)}${mm?' (inną metodą)':''}`:''}</div>
+      ${nm.range?bar(x.avg??x.v,mm?x.v0:(nm.avg??x.v0),nm.range,mm):''}</div>`;}).join('');
   const a=angles(P[cur],f),I=[];
   if(a.ankle!=null)I.push(['Kostka (goleń–stopa)',Math.round(a.ankle)+'°']);
   if(a.foot!=null)I.push(['Stopa, palce w dół +',Math.round(a.foot)+'°']);
@@ -261,7 +283,7 @@ svg.addEventListener('pointermove',e=>{if(!touches.has(e.pointerId))return;touch
   if(Math.hypot(e.clientX-start[0],e.clientY-start[1])>6)moved=true;
   const f=F();
   if(mode==='drag'){const p=pt(e);P[cur][sel]=[Math.max(0,Math.min(f.w,p[0]-grab[0])),Math.max(0,Math.min(f.h,p[1]-grab[1]))];draw();loupe(P[cur][sel]);}
-  else if(mode==='pan'&&moved){const kk=grab.vb[2]/svg.clientWidth;setVB(grab.vb[0]-(e.clientX-grab.p[0])*kk,grab.vb[1]-(e.clientY-grab.p[1])*kk,grab.vb[2]);}});
+  else if(mode==='pan'&&moved){const kk=Math.max(grab.vb[2]/svg.clientWidth,grab.vb[3]/svg.clientHeight);setVB(grab.vb[0]-(e.clientX-grab.p[0])*kk,grab.vb[1]-(e.clientY-grab.p[1])*kk,grab.vb[2]);}});
 const up=e=>{touches.delete(e.pointerId);if(mode==='pinch'){if(touches.size===0)mode=null;return;}
   if(mode==='pan'&&!moved&&sel&&P[cur][sel]){hist.push(JSON.stringify(P[cur]));P[cur][sel]=pt(e);draw();loupe(P[cur][sel]);hideL(900);}
   else if(mode==='drag')hideL(600);mode=null;};
