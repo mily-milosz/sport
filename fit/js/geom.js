@@ -144,7 +144,10 @@
     const mmWheel = has('frontAxle', 'tire') ? wheelRadius(cfg) / dist(P.frontAxle, P.tire) : null;
     const mmCrank = has('bb', 'pedal') && cfg.crank ? cfg.crank / dist(P.bb, P.pedal) : null;
     const mm = mmWheel || mmCrank, v = {}, est = {};
-    const M = { f, up, o, Q, back, level, mm, scaleFrom: mmWheel ? 'wheel' : mmCrank ? 'crank' : null, v, est, facing: f.x >= 0 ? 1 : -1 };
+    // Suport i okrąg korby dopasowane do toru stopy na filmie (bb.fit): skala z korby jest wtedy pewna i leży w płaszczyźnie nogi,
+    // więc milimetry dla siodła liczę z niej, a nie z koła, które jest kilkanaście centymetrów dalej od kamery.
+    const fitCrank = !!(mmCrank && P.bb.fit && !P.bb.guess && !P.pedal.guess);
+    const M = { f, up, o, Q, back, level, mm, fitCrank, mmLeg: fitCrank ? mmCrank : mm, scaleFrom: mmWheel ? 'wheel' : mmCrank ? 'crank' : null, v, est, facing: f.x >= 0 ? 1 : -1 };
 
     if (has('hip', 'knee', 'ankle')) { v.kneeFlex = 180 - angle(Q.hip, Q.knee, Q.ankle); M.L1 = dist(Q.hip, Q.knee); M.L2 = dist(Q.knee, Q.ankle); }
     if (has('shoulder', 'hip', 'knee')) v.hip = angle(Q.shoulder, Q.hip, Q.knee);
@@ -244,7 +247,7 @@
       if (P.hip.y > P.ankle.y - 0.5 * dist(P.knee, P.ankle) || P.hip.y > P.knee.y + 0.3 * dist(P.hip, P.knee)) return out;
       f = { x: s, y: 0 }; up = { x: 0, y: -1 };
       const legPx = dist(P.hip, P.knee) + dist(P.knee, P.ankle), legMm = cfg.inseam ? cfg.inseam * 10 + 10 : 850; // udo + podudzie
-      px = v => v * legPx / legMm;
+      px = K.bb && K.pedal && dist(K.bb, K.pedal) > 5 ? v => v * dist(K.bb, K.pedal) / cfg.crank : v => v * legPx / legMm; // sprawdzona korba to lepsza miara niż typowa noga
       const flex = 180 - angle(P.hip, P.knee, P.ankle), mid = ((P.heel.x + P.toe.x) / 2 - P.hip.x) * s; // stopa przed biodrem: daleko — pedał z przodu, prawie pod nim — z tyłu
       const ph = phase && phase !== 'auto' && phase !== 'other' ? phase : flex < 55 ? 'bottom' : flex > 100 ? 'top' : mid < px(200) ? 'back' : 'front';
       const t = { bottom: 175, top: 5, front: 90, back: 270 }[ph] / DEG, c = px(cfg.crank);
@@ -321,11 +324,11 @@
 
   // o ile przesunąć siodło wzdłuż rury podsiodłowej, żeby zgięcie kolana w dolnym położeniu zmieniło się z now na goal (mm; + = w górę)
   function saddleShift(M, now, goal) {
-    if (!M.L1 || !M.mm) return null;
+    const mm = M.mmLeg || M.mm; if (!M.L1 || !mm) return null;
     const d = t => Math.sqrt(M.L1 * M.L1 + M.L2 * M.L2 - 2 * M.L1 * M.L2 * Math.cos((180 - t) / DEG));
     let cos = 1;
     if (M.saddle && M.Q.hip && M.Q.bb) cos = clamp(dot(unit(M.saddle), unit(M.Q.hip)), 0.85, 1); // rura podsiodłowa a linia suport–biodro
-    return (d(goal) - d(now)) / cos * M.mm;
+    return (d(goal) - d(now)) / cos * mm;
   }
 
   // ręce: o ile przesunąć chwyt, żeby tułów, bark i łokieć trafiły w zakresy stylu. Biodro zostaje, długości odcinków ciała też.
@@ -448,18 +451,36 @@
       put('cockpit', 'Nos siodła → kierownica', ck.val, 'mm', null, 0, ap(ck, 'saddle', 'bar'));
       put('stem', 'Mostek', sl.val, 'mm', null, 0, Object.assign(tag(sl), sl.val == null ? {} : { text: `${N(sl.val)} mm · ${N(sa.val)}° do poziomu` }));
       const crankOff = cs.val != null && cfg.crank ? Math.abs(cs.val / cfg.crank - 1) : 0;
-      put('crank', 'Korba zmierzona na zdjęciu', cs.val, 'mm', cfg.crank ? [cfg.crank * 0.94, cfg.crank * 1.06] : null, cfg.crank * 0.04, Object.assign(tag(cs), { target: cfg.crank ? `wpisana: ${N(cfg.crank, 1)} mm` : '' }));
+      const fitC = !!(cs.M && cs.M.fitCrank);
+      put('crank', fitC ? 'Korba z toru stopy (w skali koła)' : 'Korba zmierzona na zdjęciu', cs.val, 'mm', cfg.crank ? [cfg.crank * 0.94, cfg.crank * 1.06] : null, cfg.crank * 0.04, Object.assign(tag(cs), { target: cfg.crank ? `wpisana: ${N(cfg.crank, 1)} mm` : '' }));
 
       // ── zalecenia: jakość pomiaru ──
       const main = (kb.M || to.M || sides[0].m);
-      if (crankOff > 0.06) recs.push({ id: 'scale', level: 'warn', group: 'Pomiar', title: 'Sprawdź skalę zdjęcia',
+      // tor stopy jest bliżej kamery niż koło, więc na filmie wychodzi o kilka procent dłuższy — dopiero większa różnica to błąd
+      if (fitC) { if (crankOff > 0.1) recs.push({ id: 'scale', level: 'warn', group: 'Pomiar', title: 'Długość korby nie zgadza się ze skalą koła',
+        text: `Stopa na filmie zatacza okrąg o promieniu ${N(cs.val)} mm (w skali z koła), a wpisana korba ma ${N(cfg.crank, 1)} mm. Sprawdź w ustawieniach długość korby, rozmiar koła i szerokość opony oraz punkty kół na klatce. Do tego czasu milimetry są niepewne.` }); }
+      else if (crankOff > 0.06) recs.push({ id: 'scale', level: 'warn', group: 'Pomiar', title: 'Sprawdź skalę zdjęcia',
         text: `Korba na zdjęciu wychodzi ${N(cs.val)} mm, a wpisana ma ${N(cfg.crank, 1)} mm. Popraw punkty: suport, środek pedału, oś przedniego koła i krawędź opony — albo rozmiar koła i szerokość opony. Do tego czasu milimetry są niepewne.` });
       if (cfg.trainer) recs.push({ id: 'level', level: 'info', group: 'Pomiar', title: 'Bez kół: poziom z krawędzi zdjęcia, skala z korby',
-        text: `Ustaw aparat poziomo (poziomica w telefonie) — przechył aparatu wprost przekłamuje kąt tułowia i pochylenie siodła. Milimetry liczę z długości korby (${N(cfg.crank, 1)} mm): wpisz ją dokładnie i starannie ustaw suport oraz środek pedału.` });
+        text: `Ustaw aparat poziomo (poziomica w telefonie) — przechył aparatu wprost przekłamuje kąt tułowia i pochylenie siodła. Milimetry liczę z długości korby (${N(cfg.crank, 1)} mm): wpisz ją dokładnie` + (main.fitCrank ? ' — suport i okrąg korby wyznaczyłam z toru stopy na całym filmie.' : ' i starannie ustaw suport oraz środek pedału.') });
       else if (!main.level) recs.push({ id: 'level', level: 'info', group: 'Pomiar', title: 'Zaznacz osie kół',
         text: 'Bez osi obu kół za poziom biorę krawędź zdjęcia — kąt tułowia i pochylenie siodła mogą być przekłamane o przechył aparatu. Jeśli rower stoi na trenażerze bez kół, wybierz to w ustawieniach.' });
       if (!main.mm) recs.push({ id: 'noscale', level: 'info', group: 'Pomiar', title: 'Brak skali',
         text: cfg.trainer ? 'Ustaw suport i środek pedału — z długości korby policzę zmiany w milimetrach, a nie tylko kierunek.' : 'Zaznacz oś przedniego koła i krawędź opony (albo suport i środek pedału) — wtedy podam zmiany w milimetrach, a nie tylko kierunek.' });
+
+      // kamera skośnie: tor stopy na filmie jest wtedy elipsą
+      const cf = sides.map(s => s.m.more && s.m.more.crankFit).find(Boolean);
+      if (cf && cf.ratio < 0.94) recs.push({ id: 'camera', level: 'warn', group: 'Pomiar', title: 'Kamera stoi skośnie do roweru',
+        text: `Okrąg, po którym krąży stopa, jest na filmie węższy niż wyższy (${N(cf.ratio * 100)}%) — tak wygląda oglądany pod kątem ok. ${N(Math.acos(clamp(cf.ratio, 0, 1)) * DEG)}°. Kąty kolana i tułowia są wtedy przekłamane o kilka stopni, a wymiary poziome skrócone. Ustaw kamerę prostopadle do roweru i nagraj jeszcze raz.` });
+      else if (cf && cf.ratio > 1.08) recs.push({ id: 'camera', level: 'warn', group: 'Pomiar', title: 'Kamera patrzy z góry albo z dołu',
+        text: `Okrąg, po którym krąży stopa, jest na filmie niższy niż szerszy (${N(100 / cf.ratio)}%) — kamera jest pochylona albo stoi dużo wyżej lub niżej niż rower. Wysokości wychodzą wtedy za małe. Ustaw kamerę poziomo, mniej więcej na wysokości siodła.` });
+      // wymiary z obrazu a zmierzone: udo i podudzie razem to mniej więcej przekrok
+      if (cfg.inseam && main.L1 && (main.mmLeg || main.mm)) {
+        const legMm = (main.L1 + main.L2) * (main.mmLeg || main.mm), exp = cfg.inseam * 10 + 10, off = legMm / exp - 1;
+        if (Math.abs(off) > 0.12) recs.push({ id: 'legscale', level: 'info', group: 'Pomiar', title: 'Skala nie zgadza się z przekrokiem',
+          text: `Udo i podudzie mają na ${main.avg ? 'filmie' : 'zdjęciu'} razem ${N(legMm)} mm, a z przekroku ${N(cfg.inseam, 1)} cm wychodzi ok. ${N(exp)} mm (${off > 0 ? '+' : '−'}${N(Math.abs(off) * 100)}%). ` +
+            `Sprawdź ${main.scaleFrom === 'wheel' && !main.fitCrank ? 'rozmiar koła, szerokość opony i punkty kół' : 'wpisaną długość korby' + (main.fitCrank ? '' : ' oraz suport i środek pedału')}, punkty biodra i kostki oraz przekrok. Do tego czasu milimetry są niepewne.` });
+      }
 
       // ── siodło: wysokość ──
       if (kbFail) {
@@ -480,7 +501,8 @@
           recs.push({ id: 'saddleH', level: kb.est ? 'warn' : mKb.status, group: 'Siodło', up: low, title: `${low ? 'Podnieś' : 'Opuść'} siodło ${how}`,
             text: `Zgięcie kolana w dolnym położeniu: ${N(kb.val)}°${kb.est ? ' (oszacowane z innego położenia korby)' : ''}, zakres dla ${st.short}: ${rng(kneeR, '°')}. ` +
               (low ? 'Za niskie siodło obciąża przód kolana i zabiera moc.' : 'Za wysokie siodło to kołysanie bioder, sięganie palcami i ból z tyłu kolana.') +
-              (big ? ' Zmieniaj po 3–5 mm i po każdej zmianie zrób nowe zdjęcie.' : '') +
+              (big ? ` Zmieniaj po 3–5 mm i po każdej zmianie ${kb.M.avg ? 'nagraj nowy film' : 'zrób nowe zdjęcie'}.` : '') +
+              (kb.M.fitCrank ? ` Milimetry liczę z długości korby (${N(cfg.crank, 1)} mm) i okręgu, po którym krąży stopa na filmie.` : '') +
               (kb.est ? ' Dla pewności zrób zdjęcie z pedałem na dole (korba w osi rury podsiodłowej).' : '') });
         }
       } else if (kb.val == null && lemond && sH.val != null && Math.abs(sH.val - lemond) > 0.03 * lemond) {

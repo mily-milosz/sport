@@ -121,6 +121,68 @@
     return out;
   }
 
+  // ── okrąg korby z toru stopy ──
+  // Przód stopy stoi na pedale, a oś pedału krąży wokół suportu po okręgu o promieniu korby. Z klatek wszystkich obrotów dopasowuję
+  // ten okrąg: środek to suport, promień to długość korby w pikselach, czyli skala w płaszczyźnie nogi — bez klikania punktów.
+  function solve(A, y) { // układ równań liniowych, eliminacja Gaussa z wyborem elementu głównego
+    const n = y.length, M = A.map((r, i) => r.concat(y[i]));
+    for (let c = 0; c < n; c++) {
+      let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+      if (Math.abs(M[p][c]) < 1e-12) return null;
+      [M[c], M[p]] = [M[p], M[c]];
+      for (let r = 0; r < n; r++) if (r !== c) { const f = M[r][c] / M[c][c]; for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k]; }
+    }
+    return M.map((r, i) => r[n] / r[i]);
+  }
+  const lsq = (rows, y) => { // najmniejsze kwadraty: rows · p ≈ y
+    const n = rows[0].length, A = Array.from({ length: n }, () => new Array(n).fill(0)), b = new Array(n).fill(0);
+    rows.forEach((r, i) => { for (let j = 0; j < n; j++) { b[j] += r[j] * y[i]; for (let k = 0; k < n; k++) A[j][k] += r[j] * r[k]; } });
+    return solve(A, b);
+  };
+  function circle(pts) {
+    if (pts.length < 6) return null;
+    const mx = mean(pts.map(p => p.x)), my = mean(pts.map(p => p.y));
+    const q = lsq(pts.map(p => [p.x - mx, p.y - my, 1]), pts.map(p => -((p.x - mx) * (p.x - mx) + (p.y - my) * (p.y - my))));
+    if (!q) return null;
+    const cx = -q[0] / 2, cy = -q[1] / 2, r2 = cx * cx + cy * cy - q[2];
+    return r2 > 0 ? { cx: cx + mx, cy: cy + my, r: Math.sqrt(r2) } : null;
+  }
+  function crankFit(frames, cyc, w, h, facing) {
+    const ix = SIDE[facing >= 0 ? 'r' : 'l'], raw = []; let c = 0;
+    for (const fr of frames) {
+      if (!fr.lm) continue;
+      while (c < cyc.length && cyc[c].t1 < fr.t) c++;
+      if (c >= cyc.length) break;
+      if (fr.t < cyc[c].t0 || Math.min(...[ix.heel, ix.toe, ix.ankle].map(j => fr.lm[j].v == null ? 1 : fr.lm[j].v)) < 0.2) continue;
+      const P = bodyPts(fr.lm, w, h, facing), fx = P.toe.x - P.heel.x, fy = P.toe.y - P.heel.y, L = Math.hypot(fx, fy);
+      if (L < 1) continue;
+      let nx = -fy / L, ny = fx / L; if ((P.ankle.x - P.heel.x) * nx + (P.ankle.y - P.heel.y) * ny > 0) { nx = -nx; ny = -ny; } // w stronę podeszwy
+      raw.push({ x: P.heel.x + 0.7 * fx, y: P.heel.y + 0.7 * fy, nx, ny });
+    }
+    if (raw.length < 30) return null;
+    // oś pedału leży ok. 28 mm pod linią pięta–palce; ile to pikseli, wiem dopiero z promienia — stąd kolejne przybliżenia
+    let fit = null, pts = null, off = 0, dev = null;
+    for (let pass = 0; pass < 3; pass++) {
+      pts = raw.map(p => ({ x: p.x + p.nx * off, y: p.y + p.ny * off }));
+      fit = circle(pts); if (!fit) return null;
+      for (let k = 0; k < 2; k++) { // bez klatek, na których model zgubił stopę
+        dev = pts.map(p => Math.abs(Math.hypot(p.x - fit.cx, p.y - fit.cy) - fit.r));
+        const lim = Math.max(3 * 1.4826 * median(dev), 0.04 * fit.r);
+        pts = pts.filter((p, i) => dev[i] <= lim); fit = circle(pts); if (!fit) return null;
+      }
+      off = fit.r * 28 / 172.5;
+    }
+    dev = pts.map(p => Math.hypot(p.x - fit.cx, p.y - fit.cy) - fit.r);
+    const rms = Math.sqrt(mean(dev.map(d => d * d))) / fit.r, bins = new Array(12).fill(0);
+    for (const p of pts) bins[Math.min(11, Math.floor((Math.atan2(p.y - fit.cy, p.x - fit.cx) + Math.PI) / (Math.PI / 6)))]++;
+    if (pts.length < 30 || rms > 0.15 || bins.filter(n => n >= 2).length < 11 || fit.r < 0.02 * Math.max(w, h)) return null; // stopa musi być widziana na całym obrocie
+    // spłaszczenie toru: okrąg oglądany skośnie jest elipsą — stosunek półosi poziomej do pionowej mówi, czy kamera stoi prostopadle
+    let ratio = 1;
+    const e = lsq(pts.map(p => { const u = (p.x - fit.cx) / fit.r, v = (p.y - fit.cy) / fit.r; return [u * u, v * v, u, v]; }), pts.map(() => 1));
+    if (e && e[0] > 0 && e[1] > 0) ratio = Math.sqrt(e[1] / e[0]);
+    return { cx: fit.cx, cy: fit.cy, r: fit.r, rms, ratio, n: pts.length };
+  }
+
   // ── pozycje: obroty o podobnym ułożeniu rąk i tułowia ──
   const far = (a, b) => Math.hypot(a.wx - b.wx, a.wy - b.wy) + Math.abs(a.torso - b.torso) / 60; // 6° tułowia waży tyle, co dłoń przesunięta o 1/10 tułowia
   function cluster(cyc, minN) {
@@ -163,6 +225,7 @@
     const res = { facing, frames: frames.length, found, cycles: cyc.length, segs: [], t0: cyc.length ? cyc[0].t0 : null, t1: cyc.length ? cyc[cyc.length - 1].t1 : null };
     // przebieg kąta kolana do podglądu na osi czasu (co klatkę, zaokrąglony; null — bez sylwetki)
     res.track = { t: Array.from(S.t, x => Math.round(x * 100) / 100), knee: Array.from(S.knee, x => x === x ? Math.round(x) : null) };
+    res.crank = crankFit(frames, cyc, opts.w, opts.h, facing); // { cx, cy, r (piksele klatki), rms, ratio, n } albo null
     const raw = (k, i) => S[k][i];
     for (const x of classify(cluster(cyc, opts.minCycles), opts.grip)) {
       const m = x.g.m, st = {
@@ -236,5 +299,5 @@
     return out;
   }
 
-  return { KINDS, SIDE, analyze, summary, signals, smooth, vertex, extrema, cycles, cluster, classify, facingOf, bodyPts, robust, median };
+  return { KINDS, SIDE, analyze, summary, crankFit, circle, signals, smooth, vertex, extrema, cycles, cluster, classify, facingOf, bodyPts, robust, median };
 });

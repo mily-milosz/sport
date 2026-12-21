@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#f3f4f6">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../css/ironroad.css">
-<link rel="stylesheet" href="css/fit.css?v=2026-12-20i">
+<link rel="stylesheet" href="css/fit.css?v=2026-12-21a">
 <script src="../js/boot.js"></script>
 </head>
 <body class="bf-body">
@@ -108,7 +108,7 @@
           <button class="bf-btn" id="redetect" type="button" title="Ustaw od nowa punkty ciała i te punkty roweru, których jeszcze nie poprawiono">Wykryj od nowa</button>
           <button class="bf-btn" id="copybike" type="button" hidden title="Aparat i rower stały w tym samym miejscu? Przenieś punkty roweru z innego zdjęcia.">Rower jak na innym zdjęciu</button>
         </div>
-        <p class="bf-note" id="film-note" hidden>Punkty ciała na klatkach z filmu pochodzą z całego nagrania i nie da się ich przesuwać. Punkty roweru (puste kółka) sprawdź na jednej klatce — przenoszą się na pozostałe.</p>
+        <p class="bf-note" id="film-note" hidden>Punkty ciała na klatkach z filmu pochodzą z całego nagrania i nie da się ich przesuwać. Suport i okrąg korby wyznaczam z toru stopy na całym filmie. Pozostałe punkty roweru (puste kółka) sprawdź na jednej klatce — przenoszą się na pozostałe.</p>
         <p class="bf-note" id="pts-note">Puste kółka to propozycje strony: przeciągnij te, które nie trafiły, a dobre zatwierdź („Dobrze” albo „Wszystkie dobrze” u góry). Brakujący punkt: kliknij go na liście, potem miejsce na zdjęciu. Pomyłkę cofa „↶ Cofnij” pod zdjęciem, a zaznaczony punkt zdejmuje „Usuń punkt” u góry; punktu, którego nie widać, nie musisz stawiać — „Pomiń”. Z klawiatury: strzałki przesuwają o 1 piksel, Delete usuwa, Ctrl+Z cofa. Kółko myszy albo dwa palce — powiększenie.</p>
       </section>
 
@@ -138,7 +138,7 @@
           <li><b>Ustawienie:</b> tablet albo telefon nieruchomo (statyw), poziomo, prostopadle do roweru, z 3–4 m. W kadrze cała sylwetka i rower przez cały czas.</li>
           <li><b>Jeden film:</b> włącz nagrywanie, wsiądź i kręć normalnym rytmem — dojście do roweru i wsiadanie strona pominie.</li>
           <li><b>Pozycje:</b> w każdej kręć co najmniej 20–30 s: klamki, na kierownicy, dolny chwyt, lemondka. Strona sama podzieli film po ułożeniu rąk i tułowia; chwyt każdej pozycji można poprawić.</li>
-          <li><b>Jakość:</b> jasno i co najmniej 30 klatek/s — rozmyta stopa psuje wynik. Obcisły strój; naklejka na biodrze, kolanie i kostce pomaga modelowi.</li>
+          <li><b>Jakość:</b> jasno i co najmniej 30 klatek/s — rozmyta stopa psuje wynik. Obcisły strój. Naklejki na biodrze, kolanie i kostce nie pomagają modelowi — pozwalają tylko sprawdzić na klatkach, czy jego punkty trafiają w stawy.</li>
           <li><b>Czas:</b> strona liczy 10–20 klatek na sekundę filmu, więc 2 minuty nagrania to kilka minut liczenia na tablecie.</li>
         </ul>
       </details>
@@ -158,6 +158,7 @@
           <li><b>Zdjęcie z wyścigu to nie zdjęcie do fittingu:</b> na zjeździe, w luzie albo na nosie siodła kolano bywa zgięte o kilkanaście stopni bardziej. Gdy z rachunku wychodzi kilka centymetrów zmiany siodła, strona każe najpierw sprawdzić zdjęcie.</li>
           <li><b>Stopa i kostka:</b> mierzę pochylenie stopy (pięta → palce) na dole i u góry obrotu, a z filmu także zakres pracy kostki. Uniesiona pięta zgina kolano, opuszczona je prostuje — dlatego wysokość siodła oceniam z kolana i stopy razem (Millour i in. 2020). Zakresy dla stopy są umowne; narzucanie sobie innej pracy kostki pogarsza sprawność (Cannon i in. 2007), więc nie każę jej zmieniać.</li>
           <li><b>Bloki:</b> pokazuję tylko, gdzie pod stopą wypada oś pedału (z dokładnością 1–2 cm, a blok przesuwa się o milimetry). Badania nie znajdują lepszego położenia bloku przód–tył (Van Sickle, Hull 2007; Paton 2009; przegląd Husband i in. 2024), a skrętu bloku i rozstawu stóp z boku nie widać — dlatego nie zalecam tu zmian.</li>
+          <li><b>Skala z korby (film):</b> przód stopy stoi na pedale, więc na filmie krąży po okręgu o promieniu korby wokół suportu. Dopasowuję ten okrąg do wszystkich klatek: środek to suport, promień to wpisana długość korby — z tego biorę milimetry dla siodła. Gdy okrąg wychodzi spłaszczony, kamera stoi skośnie i strona o tym ostrzega; gdy wpisany jest przekrok, porównuję z nim długość nogi na obrazie.</li>
           <li><b>Film:</b> zgięcie kolana na dole i u góry to średnia z najmniejszego i największego kąta w każdym obrocie, biodro — z najciaśniejszego. Uśrednianie usuwa drgania modelu, ale nie stałe przesunięcie punktu (np. biodra o 2–3 cm). Widać tylko nogę od strony kamery.</li>
           <li>Jedno płaskie zdjęcie ma dokładność rzędu 3–5° i ok. 1 cm. Zmieniaj po jednej rzeczy, małymi krokami, i sprawdzaj kolejnym zdjęciem.</li>
           <li>To punkt wyjścia, nie diagnoza. Ból, drętwienie albo duża asymetria — do fittera lub fizjoterapeuty.</li>
@@ -167,9 +168,9 @@
     </div>
   </aside>
 </div>
-<script src="js/geom.js?v=2026-12-20i"></script>
-<script src="js/detect.js?v=2026-12-20i"></script>
-<script src="js/motion.js?v=2026-12-20i"></script>
-<script src="js/app.js?v=2026-12-20i"></script>
+<script src="js/geom.js?v=2026-12-21a"></script>
+<script src="js/detect.js?v=2026-12-21a"></script>
+<script src="js/motion.js?v=2026-12-21a"></script>
+<script src="js/app.js?v=2026-12-21a"></script>
 </body>
 </html>

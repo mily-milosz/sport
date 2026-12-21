@@ -144,6 +144,11 @@ Wszystko dzieje się w przeglądarce: zdjęcia i film nigdzie nie są wysyłane 
   u góry, korba z przodu) z naniesioną sylwetką; punkty roweru zaznacza się na jednej klatce i obowiązują na wszystkich.
   Wynik: zalecenia dla każdej pozycji, tabela porównująca pozycje i wnioski z całego filmu. Kolano oceniane jest według
   zakresu dla ruchu. Film z przodu nie jest jeszcze obsługiwany.
+  **Suport i skala z korby:** przód stopy stoi na pedale, więc krąży po okręgu o promieniu korby wokół suportu. Strona
+  dopasowuje ten okrąg do klatek wszystkich obrotów: środek to suport, promień to wpisana długość korby — nie trzeba ich
+  klikać, a milimetry dla siodła liczone są z tej skali (leży w płaszczyźnie nogi). Spłaszczony okrąg oznacza kamerę
+  ustawioną skośnie — strona wtedy ostrzega. Ostrzega też, gdy korba z toru stopy nie zgadza się ze skalą koła albo gdy
+  długość nogi na obrazie nie zgadza się z wpisanym przekrokiem.
 - **Punkty:** stawy znajduje model pozy (MediaPipe Pose), koła — wykrywanie okręgów (`fit/js/detect.js`). Resztę roweru strona
   proponuje sama: suport z typowej długości tylnych widełek, środek pedału pod przodem stopy, siodło pod biodrem na linii rury
   podsiodłowej, mostek przy dłoniach. Propozycje to puste kółka z dokładnością kilku centymetrów: dobre się zatwierdza
