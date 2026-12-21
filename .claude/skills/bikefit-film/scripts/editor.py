@@ -132,7 +132,7 @@ h2{font-size:15px;margin:16px 0 2px}
 .vb h3{margin:0;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);font-weight:600}
 .vb .mv{font-size:17px;font-weight:700;line-height:1.25}.vb .mv small{display:block;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
 .vb p{margin:0;font-size:12.5px;color:var(--mut)}.vb p b{color:var(--ink);font-weight:600}
-.vb details{font-size:12.5px;color:var(--mut)}.vb summary{cursor:pointer;color:var(--ink)}.vb ol{margin:6px 0 0;padding-left:18px}.vb li{margin:2px 0}
+.vb details{font-size:12.5px;color:var(--mut)}.vb details p{margin:6px 0 0}.vb summary{cursor:pointer;color:var(--ink)}.vb ol{margin:6px 0 0;padding-left:18px}.vb li{margin:2px 0}
 .vr{display:flex;flex-direction:column;gap:1px;padding-top:6px;border-top:1px solid var(--line)}.vr b{font-size:13px}.vr span{font-size:12px;color:var(--mut)}
 .g{padding:8px 0;border-bottom:1px solid var(--line)}
 .gt{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
@@ -144,6 +144,7 @@ h2{font-size:15px;margin:16px 0 2px}
 .gb b{position:absolute;top:-6px;width:5px;height:22px;margin-left:-2.5px;background:#fff;box-shadow:0 0 0 1.5px #111;border-radius:1px}
 .gb s{position:absolute;top:-6px;height:22px;margin-left:-1px;border-left:2px dashed #fff;filter:drop-shadow(0 0 1px #000)}
 .gv .to{font-weight:600;font-size:15px;color:var(--mut)}.gv .to b{color:var(--ink)}
+.dsc{margin:2px 0}.dsc summary{cursor:pointer}
 .lg{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;color:var(--mut);font-size:12px;margin:4px 0 2px}
 .lg i{display:inline-block;width:0;height:14px;vertical-align:-3px;margin-right:5px}.lg .now{border-left:5px solid #fff}.lg .aft{border-left:2px dashed #fff}
 .gr{color:var(--mut);font-size:11px;margin-top:4px;text-align:center}
@@ -176,7 +177,7 @@ textarea{width:100%;height:70px;background:var(--card);color:var(--ink);border:1
   <div id="verd"></div>
   <div class="tabs" id="tabs"></div>
   <h2>Kąty i normy</h2>
-  <p class="m">Duża liczba: średnia z obrotów poprawiona o różnicę Twoje punkty − model na tej klatce; po strzałce — po zmianach z werdyktu. Zielony w normie, żółty do 2° za granicą, czerwony dalej.</p>
+  <details class="m dsc"><summary>Szczegóły</summary>Duża liczba: średnia z obrotów poprawiona o różnicę Twoje punkty − model na tej klatce; po strzałce — po zmianach z werdyktu. Zielony w normie, żółty do 2° za granicą, czerwony dalej.</details>
   <div class="lg"><span><i class="now"></i>teraz</span><span><i class="aft"></i>po zmianach z werdyktu</span></div>
   <div id="gauges"></div><div class="info" id="info"></div>
   <h2>Wyślij poprawki</h2>
@@ -339,21 +340,22 @@ hot?.ready?hot.ready(boot):boot(hot?.data??{});
 const esc=t=>String(t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])),n=v=>String(Math.round(Math.abs(v)));
 const NM={kneeBottom:'kolano na dole',kneeTop:'kolano u góry',kops:'kolano wzgl. osi pedału',hipTop:'biodro',torso:'tułów',shoulder:'bark',elbow:'łokieć'};
 const mv=(a,b,pa,na,pb,nb)=>[a?`${n(a)} mm ${a>0?pa:na}`:'',b?`${n(b)} mm ${b>0?pb:nb}`:''].filter(Boolean).join(', ')||'zostaw';
-let h='<div class="vb"><h3>Werdykt'+(V.date?' · '+esc(V.date):'')+'</h3>';
+let dt='',h='<div class="vb"><h3>Werdykt'+(V.date?' · '+esc(V.date):'')+'</h3>';
 if(V.sim){const m=V.sim.move,A=V.sim.after,N=V.now||{};
  h+=`<div class="mv"><small>Siodło</small>${mv(m.saddleUp,m.saddleBack,'w górę','w dół','do tyłu','do przodu')}</div>`;
  h+=`<div class="mv"><small>Kierownica</small>${mv(m.barUp,m.barFwd,'w górę','w dół','do przodu','do tyłu')}</div>`;
  const ch=(o,a)=>Object.keys(a||{}).map(k=>`${NM[k]||k} <b>${Math.round((o||{})[k])}→${Math.round(a[k])}${k==='kops'?' mm':'°'}</b>`).join(', ');
- h+=`<p>Noga: ${ch(N.leg,A.leg)}</p>`;
- for(const k of Object.keys(A))if(k!=='leg')h+=`<p>${esc(k)}: ${ch(N[k],A[k])}</p>`;
- if(V.sim.outOfRange&&V.sim.outOfRange.length)h+=`<p>Zostaje poza zakresem: ${V.sim.outOfRange.map(o=>`${NM[o.key]||o.key}${o.position?' ('+esc(o.position)+')':''} ${Math.round(o.value)}`).join('; ')}</p>`;
- if((V.sim.atLimit||[]).some(Boolean))h+='<p>Któryś ruch doszedł do granicy modelu: to „ile się da”, nie dokładna liczba.</p>';
- h+='<p>Estymacja łączna na modelu, krok po kroku co 1 mm, ze wszystkich chwytów. Przestaw naraz, nagraj nowy film, potem korekty mniejszymi krokami.</p>';
+ dt+=`<p>Noga: ${ch(N.leg,A.leg)}</p>`;
+ for(const k of Object.keys(A))if(k!=='leg')dt+=`<p>${esc(k)}: ${ch(N[k],A[k])}</p>`;
+ if(V.sim.outOfRange&&V.sim.outOfRange.length)dt+=`<p>Zostaje poza zakresem: ${V.sim.outOfRange.map(o=>`${NM[o.key]||o.key}${o.position?' ('+esc(o.position)+')':''} ${Math.round(o.value)}`).join('; ')}</p>`;
+ if((V.sim.atLimit||[]).some(Boolean))dt+='<p>Któryś ruch doszedł do granicy modelu: to „ile się da”, nie dokładna liczba.</p>';
+ dt+='<p>Estymacja łączna na modelu, krok po kroku co 1 mm, ze wszystkich chwytów. Przestaw naraz, nagraj nowy film, potem korekty mniejszymi krokami.</p>';
  if(V.trace&&V.trace.length){const L=[];let p={saddleUp:0,saddleBack:0,barFwd:0,barUp:0};for(const s of V.trace.slice(0,14)){const t=s.to,d={u:t.saddleUp-p.saddleUp,b:t.saddleBack-p.saddleBack,f:t.barFwd-p.barFwd,h:t.barUp-p.barUp};
    L.push(`<li>${s.what==='siodło'?'siodło '+mv(d.u,d.b,'w górę','w dół','do tyłu','do przodu'):'kierownica '+mv(d.h,d.f,'w górę','w dół','do przodu','do tyłu')} → kara ${String(s.penalty).replace('.',',')}</li>`);p=t;}
-  h+=`<details><summary>Jak do tego doszedł model (${V.trace.length} etapów)</summary><ol>${L.join('')}</ol></details>`;}
+  dt+=`<p>Jak do tego doszedł model (${V.trace.length} etapów):</p><ol>${L.join('')}</ol>`;}
 }else for(const r of V.rows)h+=`<div class="vr"><b>${esc(r.label)}: ${esc(r.text)}</b><span>${esc(r.why||'')}</span></div>`;
-h+=`<p>${V.calib?'Punkty z Twojej kalibracji.':V.shoe?'Stopa z buta śledzonego na całym filmie; poprawki punktów niżej są opcjonalne.':'Stopa z modelu pozy — popraw punkty niżej.'}</p></div>`;
+dt+=`<p>${V.calib?'Punkty z Twojej kalibracji.':V.shoe?'Stopa z buta śledzonego na całym filmie; poprawki punktów niżej są opcjonalne.':'Stopa z modelu pozy — popraw punkty niżej.'}</p>`;
+if(V.sim)h+=`<details><summary>Szczegóły</summary>${dt}</details>`;else h+=dt;h+='</div>';
 el.innerHTML=h;})();
 </script>
 </body></html>
