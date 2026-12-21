@@ -18,7 +18,8 @@ Wynik to suma ważona (wagi kątów z silnika; klamki liczą się w pełni, pozo
   · kąt poza zakresem i martwą strefą — kara twarda;
   · kąt, który dziś jest poza zakresem, ciągnę dalej, w głąb zakresu (kolano na dole 30% szerokości, reszta 10%), żeby po
     zmianie nie siedział na samej granicy;
-  · kąt, który dziś jest w zakresie, nie może przez ruch z niego wyjść ani bez potrzeby zbliżać się do granicy;
+  · każdy kąt — także w normie — słabiej ciągnę ku środkowi zakresu (±10% szerokości): ideał, nie tylko „w normie”;
+  · kąt, który dziś jest w zakresie, nie może przez ruch z niego wyjść;
   · każdy milimetr ruchu kosztuje odrobinę, więc model nie rusza niczego bez zysku.
 Ruch kierownicy do przodu odpada, gdy łokieć na klamkach ma już 165°.
 Wynik podaję jako sumę ruchów — do przestawienia naraz; potem nowy film i korekty mniejszymi krokami. Zmiany kątów są
@@ -33,7 +34,7 @@ WD = {"kneeBottom": 3, "hipTop": 2, "kneeTop": 1.5, "torso": 1.5, "elbow": 1, "k
 LEG, ARM = ("kneeBottom", "kneeTop", "kops"), ("hipTop", "torso", "shoulder", "elbow")
 MARGIN = {"kneeBottom": 0.3}      # jak głęboko w zakres ciągnę kąt, który dziś jest poza nim (część szerokości zakresu); reszta 0,1
 ELBOW_FULL = 165                  # jak w geom.js: od tylu stopni kierownicy nie odsuwamy
-HARD, REG, DRIFT = 4.0, 0.01, 0.3  # kara twarda za wyjście z zakresu; koszt 1 mm ruchu; kara za zbliżanie się do granicy kąta, który jest w zakresie
+HARD, REG, IDEAL, BAND = 4.0, 0.01, 0.3, 0.1  # kara twarda za wyjście z zakresu; koszt 1 mm ruchu; ciągnięcie każdego kąta ku środkowi zakresu (±10% szerokości)
 LIM = {"su": 40, "sb": 30, "bf": 80, "bu": 80}
 
 
@@ -184,8 +185,9 @@ def main():
             v = val(t, x); e = out_of(t, v) * HARD
             lo, hi = t["r"]
             inner = max((lo + t["mg"] - v) if lo is not None else 0, (v - hi + t["mg"]) if hi is not None else 0, 0)
-            if t["out0"]: e += inner  # ciągnę w głąb zakresu
-            else: e += DRIFT * max(0.0, inner - t["in0"])  # kąt w zakresie: bez dryfu ku granicy
+            if t["out0"]: e += inner  # poza zakresem — mocno w głąb
+            if lo is not None and hi is not None:  # każdy kąt — słabiej ku środkowi zakresu (ideał, nie tylko „w normie”)
+                e += IDEAL * max(0.0, abs(v - (lo + hi) / 2) - BAND * (hi - lo))
             c += t["w"] * t["pw"] * t["scale"] * e
         return c
     def penalty(x):  # jak na wydruku analyze.js: waga × przekroczenie ponad martwą strefę (bez marginesu), klamki ×1, reszta ×0,5
@@ -197,7 +199,7 @@ def main():
             (1, 1, 0, 0), (1, -1, 0, 0), (-1, 1, 0, 0), (-1, -1, 0, 0), (0, 0, 1, 1), (0, 0, 1, -1), (0, 0, -1, 1), (0, 0, -1, -1)]
     lim = (LIM["su"], LIM["sb"], LIM["bf"], LIM["bu"])
     x = (0.0, 0.0, 0.0, 0.0); c = cost(x); trace = []; any_out = any(t["out0"] for t in terms)
-    for _ in range(2000 if any_out else 0):
+    for _ in range(2000):
         best = None
         for dv in DIRS:
             if hold_f and dv[2] > 0: continue
@@ -240,7 +242,7 @@ def main():
         L.append(f"  {lab:27s} " + ", ".join(f"{NAMES[k]} {v:+.1f}" for k, v in dlt.items() if abs(v) >= 0.3))
     L.append("")
     p0, p1 = penalty(zero), penalty(best_x)
-    if not any_out:
+    if best_x == zero and not any_out:
         L.append("Wszystko w zakresach (z martwą strefą) — siodło i kierownica zostają.")
     elif best_x == zero:
         L.append(f"Ważona kara {p0:.1f}, ale żaden ruch siodła i kierownicy jej nie zmniejsza bez wyprowadzenia z zakresu czegoś ważniejszego — zostaw.")
