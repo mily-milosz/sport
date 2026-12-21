@@ -146,9 +146,14 @@ Wszystko dzieje się w przeglądarce: zdjęcia i film nigdzie nie są wysyłane 
   albo czasówce, bo z samej sylwetki nie da się ich odróżnić; pozostałe — względem siebie: najniższe dłonie
   to dolny chwyt, najbliższe biodra — górny); nazwę można poprawić. Z każdej pozycji zostają trzy klatki (pedał na dole,
   u góry, korba z przodu) z naniesioną sylwetką; punkty roweru zaznacza się na jednej klatce i obowiązują na wszystkich.
-  Wynik: zalecenia dla każdej pozycji, tabela porównująca pozycje i wnioski z całego filmu (w tym widełki milimetrów
-  dla siodła i jedno zalecenie dla kierownicy — według pozycji na klamkach). Gdy do zakresów brakuje kilkunastu
-  centymetrów, strona podaje kierunek i pierwszy krok (do 30 mm), a nie całą liczbę. Wnioski zaczynają się od tego, na ile
+  Wynik: na górze kilka linijek „co zrobić” — jedna decyzja dla siodła i jedna dla kierownicy ze wszystkich pozycji
+  (siodło i kierownica są na rowerze jedne, a noga pracuje w każdym chwycie tak samo), osobno podłokietniki lemondki,
+  do tego biodro, gdy jest poniżej minimum, i ocena nagrania. Kierownicę prowadzi pozycja na klamkach, pozostałe
+  sprawdzają kierunek: gdy któraś ciągnie w przeciwną stronę, ten kierunek odpada. Krok to najwyżej 30 mm; gdy biodro
+  jest gdzieś na minimum, a ruch je zamyka — 15 mm, a przy biodrze dużo poniżej minimum taki ruch odpada. Reszta jest
+  zwinięta: uzasadnienie z rachunkiem każdej pozycji, tabela porównująca pozycje i wyliczenia wybranej pozycji.
+  Gdy do zakresów brakuje kilkunastu
+  centymetrów, strona podaje kierunek i pierwszy krok, a nie całą liczbę. Uzasadnienie zaczyna się od tego, na ile
   filmowi można ufać (tor stopy, szum punktów), i nie mogą się wykluczać: kolano do 2,5° poza zakresem to „granica”,
   a nie zalecenie zmiany siodła; gdy biodro jest za ciasne, a inne zalecenia (siodło w dół, kierownica dalej albo niżej)
   zamykają je jeszcze bardziej, strona mówi o tym wprost. W trybie „Trenażer bez kół” przesunięcie kierownicy nie jest
