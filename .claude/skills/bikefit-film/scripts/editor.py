@@ -80,6 +80,16 @@ def main():
     sim = json.load(open(sim_p, encoding="utf8")) if os.path.exists(sim_p) else None
     verd = {"sim": sim["best"] if sim else None, "trace": sim.get("trace") if sim else None, "now": sim.get("now") if sim else None, "rows": R.get("verdict", []),
             "pos": P[pi]["name"], "date": R.get("analyzed"), "shoe": bool(((R.get("quality") or {}).get("shoe") or {}).get("used")), "calib": bool((R.get("quality") or {}).get("calib"))}
+    # na paskach norm: o ile zmieni się każdy kąt tej pozycji po zmianach z estymacji (po − teraz z modelu); strona dodaje to do
+    # bieżącej wartości, więc znacznik planu idzie za poprawionymi punktami
+    if sim and sim.get("best") and sim.get("now"):
+        A, N0, pn = sim["best"].get("after") or {}, sim["now"], P[pi]["name"]
+        plan = {}
+        for grp in ("leg", pn):
+            for k, v in (A.get(grp) or {}).items():
+                if isinstance(v, (int, float)) and isinstance((N0.get(grp) or {}).get(k), (int, float)):
+                    plan[k] = round(v - N0[grp][k], 1)
+        data["plan"] = plan
     html = TEMPLATE.replace("/*DATA*/null", json.dumps(data, ensure_ascii=False)).replace("/*VERD*/null", json.dumps(verd, ensure_ascii=False))
     out = opt.get("out") or os.path.join(d, "edytor.html")
     open(out, "w", encoding="utf8").write(html)
@@ -131,8 +141,11 @@ h2{font-size:15px;margin:16px 0 2px}
 .gs{color:var(--mut);font-size:12px;margin:1px 0 6px}
 .gb{position:relative;height:10px;display:flex;border-radius:3px}
 .gb i{display:block;height:100%}
-.gb b{position:absolute;top:-5px;width:6px;height:20px;margin-left:-3px;background:#fff;border:2px solid #111;border-radius:2px}
-.gb u{position:absolute;top:-3px;width:2px;height:16px;margin-left:-1px;background:#9aa0a8}
+.gb b{position:absolute;top:-6px;width:5px;height:22px;margin-left:-2.5px;background:#fff;box-shadow:0 0 0 1.5px #111;border-radius:1px}
+.gb s{position:absolute;top:-6px;height:22px;margin-left:-1px;border-left:2px dashed #fff;filter:drop-shadow(0 0 1px #000)}
+.gv .to{font-weight:600;font-size:15px;color:var(--mut)}.gv .to b{color:var(--ink)}
+.lg{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;color:var(--mut);font-size:12px;margin:4px 0 2px}
+.lg i{display:inline-block;width:0;height:14px;vertical-align:-3px;margin-right:5px}.lg .now{border-left:5px solid #fff}.lg .aft{border-left:2px dashed #fff}
 .gr{color:var(--mut);font-size:11px;margin-top:4px;text-align:center}
 .ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.m{color:var(--mut);font-size:12px}
 .info{display:grid;grid-template-columns:1fr auto;gap:3px 10px;margin-top:8px;font-size:13px}.info span:nth-child(even){text-align:right;font-variant-numeric:tabular-nums}
@@ -163,7 +176,8 @@ textarea{width:100%;height:70px;background:var(--card);color:var(--ink);border:1
   <div id="verd"></div>
   <div class="tabs" id="tabs"></div>
   <h2>Kąty i normy</h2>
-  <p class="m">Duża liczba: średnia z obrotów poprawiona o różnicę Twoje punkty − model na tej klatce. Biały znacznik — Ty, szary — model. Zielony w normie, żółty do 2° za granicą, czerwony dalej.</p>
+  <p class="m">Duża liczba: średnia z obrotów poprawiona o różnicę Twoje punkty − model na tej klatce; po strzałce — po zmianach z werdyktu. Zielony w normie, żółty do 2° za granicą, czerwony dalej.</p>
+  <div class="lg"><span><i class="now"></i>teraz</span><span><i class="aft"></i>po zmianach z werdyktu</span></div>
   <div id="gauges"></div><div class="info" id="info"></div>
   <h2>Wyślij poprawki</h2>
   <div class="bar"><button id="copy">Kopiuj punkty</button><span id="cmsg" class="m"></span></div>
@@ -245,15 +259,17 @@ function draw(){
   gauges(C);out();
 }
 const fmt=(v,mm)=>v==null||isNaN(v)?'—':(mm?(v>0?'+':v<0?'−':'')+Math.abs(Math.round(v))+' mm':Math.round(v)+'°');
-function bar(v,v0,r,mm){const lo=r[0],hi=r[1],tol=Math.max(mm?10:3,0.3*(hi-lo));let a=Math.min(lo-2*tol,v-3,v0-3),b=Math.max(hi+2*tol,v+3,v0+3);const X=t=>(t-a)/(b-a)*100,db=mm?10:2;
+function bar(v,pl,r,mm){const lo=r[0],hi=r[1],tol=Math.max(mm?10:3,0.3*(hi-lo)),q=pl==null?v:pl;let a=Math.min(lo-2*tol,v-3,q-3),b=Math.max(hi+2*tol,v+3,q+3);const X=t=>(t-a)/(b-a)*100,db=mm?10:2;
   const z=[[a,lo-db,'#b5473f'],[lo-db,lo,'#b58a12'],[lo,hi,'#22955f'],[hi,hi+db,'#b58a12'],[hi+db,b,'#b5473f']];
-  return`<div class="gb">${z.map(([p,q,c])=>`<i style="width:${Math.max(0,X(q)-X(p))}%;background:${c}"></i>`).join('')}<u style="left:${X(v0)}%"></u><b style="left:${X(v)}%"></b></div><div class="gr">norma ${fmt(lo,mm)} … ${fmt(hi,mm)}</div>`;}
+  return`<div class="gb">${z.map(([p,q,c])=>`<i style="width:${Math.max(0,X(q)-X(p))}%;background:${c}"></i>`).join('')}${pl!=null&&Math.abs(pl-v)>=0.5?`<s style="left:${X(pl)}%"></s>`:''}<b style="left:${X(v)}%"></b></div><div class="gr">norma ${fmt(lo,mm)} … ${fmt(hi,mm)}</div>`;}
+// wartość po zmianach z werdyktu: bieżąca (z Twoimi punktami) + zmiana z estymacji łącznej dla tego kąta
+const pl=(k,x)=>D.plan&&D.plan[k]!=null?(x.avg??x.v)+D.plan[k]:null;
 function gauges(C){
   const f=F(),rows=[...ROWS[cur],...COMMON];
   by('gauges').innerHTML=rows.map(([nk,name])=>{const x=C[nk];if(!x)return'';const nm=x.nm||{},mm=nk==='kops',st=status(x.avg??x.v,nm.range,mm),dd=x.d;
-    return`<div class="g"><div class="gt"><span class="gn">${name}${nm.w!=null?`<small>waga ×${nm.w}</small>`:''}</span><span class="gv ${st}">${fmt(x.avg??x.v,mm)}</span></div>
+    return`<div class="g"><div class="gt"><span class="gn">${name}${nm.w!=null?`<small>waga ×${nm.w}</small>`:''}</span><span class="gv ${st}">${fmt(x.avg??x.v,mm)}${pl(nk,x)!=null&&Math.abs(pl(nk,x)-(x.avg??x.v))>=0.5?` <span class="to">→ <b class="${status(pl(nk,x),nm.range,mm)}">${fmt(pl(nk,x),mm)}</b></span>`:''}</span></div>
       <div class="gs">na tej klatce: model ${fmt(x.v0,mm)} → Twoje punkty ${fmt(x.v,mm)}${Math.abs(dd)>=0.5?` (${dd>0?'+':'−'}${Math.abs(dd).toFixed(1)}${mm?' mm':'°'})`:''}${nm.avg!=null?` · średnia z obrotów ${fmt(nm.avg,mm)}${mm?' (inną metodą)':''}`:''}</div>
-      ${nm.range?bar(x.avg??x.v,mm?x.v0:(nm.avg??x.v0),nm.range,mm):''}</div>`;}).join('');
+      ${nm.range?bar(x.avg??x.v,pl(nk,x),nm.range,mm):''}</div>`;}).join('');
   const a=angles(P[cur],f),I=[];
   if(a.ankle!=null)I.push(['Kostka (goleń–stopa)',Math.round(a.ankle)+'°']);
   if(a.foot!=null)I.push(['Stopa, palce w dół +',Math.round(a.foot)+'°']);
