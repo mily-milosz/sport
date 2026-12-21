@@ -92,4 +92,23 @@ t('stopa i kostka z filmu: średnie z obrotów trafiają do pomiarów i wnioskó
   assert(s.some(x => /stopa pracuje podobnie.*siedzisz inaczej na siodle/.test(x.text)), s.map(x => x.text).join(' | '));
 });
 
+t('okrąg korby z toru stopy: suport, promień, spłaszczenie przy skośnej kamerze', () => {
+  for (const o of [{ fps: 15, noise: 2, swap: 0.03, seed: 7 }, { fps: 10, noise: 3, swap: 0.05, seed: 3, facing: -1 }, { fps: 20, noise: 5, seed: 5 }]) {
+    const film = synth.film(PLAN, o), c = M.analyze(film.frames, { w: film.w, h: film.h }).crank, bb = F.demo({ saddleH: 700, facing: o.facing || 1 }).pts.bb;
+    assert(c, 'okrąg znaleziony'); near(c.r, 172.5 * 0.5, 2.2, 'promień korby w pikselach'); near(c.cx, bb.x, 4, 'suport w poziomie');
+    // w sylwetce testowej linia pięta–palce przechodzi przez oś pedału, a strona zakłada 28 mm nad nią (jak na bucie) — stąd stałe 14 px w pionie
+    near(c.cy - bb.y, 12.5, 4, 'suport w pionie'); assert(c.rms < 0.08 && c.ratio > 0.97 && c.ratio < 1.06 && c.n > 500, JSON.stringify(c));
+  }
+  // kamera obrócona o 25°: obraz ściśnięty w poziomie
+  const film = synth.film([['hoods', 30, 80]], { seed: 2 }), k = Math.cos(25 * Math.PI / 180);
+  for (const f of film.frames) if (f.lm) for (const q of f.lm) q.x = 0.5 + (q.x - 0.5) * k;
+  const sq = M.analyze(film.frames, { w: film.w, h: film.h });
+  near(sq.crank.ratio, k, 0.035, 'spłaszczenie toru'); assert(sq.crank.ratio < 0.94);
+  // bez pedałowania i bez widocznej stopy okręgu nie ma
+  const walk = synth.film([['walk', 12], ['still', 5]], { seed: 2 }); assert.strictEqual(M.analyze(walk.frames, { w: walk.w, h: walk.h }).crank, null);
+  const blind = synth.film([['hoods', 30, 80]], { seed: 2 }); for (const f of blind.frames) if (f.lm) for (const j of [29, 30, 31, 32]) f.lm[j].v = 0.05;
+  const bl = M.analyze(blind.frames, { w: blind.w, h: blind.h }); assert(bl.segs.length === 1 && bl.crank === null);
+  near(M.circle([0, 1, 2, 3, 4, 5, 6, 7].map(i => ({ x: 10 + 5 * Math.cos(i), y: -3 + 5 * Math.sin(i) }))).r, 5, 1e-9, 'okrąg przez punkty');
+});
+
 console.log(`\n${n} testów OK`);

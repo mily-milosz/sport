@@ -280,4 +280,32 @@ t('oś pedału pod stopą: tylko z pedału wskazanego na zdjęciu, bez oceny', (
   assert(met(r, 'footTop').value != null && met(r, 'ankleRange').value === 24 && met(r, 'ankleRange').avg.n === 20);
 });
 
+t('film: skala z okręgu korby, kamera skośnie, noga a przekrok', () => {
+  const pts = fit => { const P = F.demo({}).pts; if (fit) P.bb = Object.assign({}, P.bb, { fit: true }); return P; };
+  const run = (fit, cfg, more) => F.analyze([{ kind: 'side', pts: pts(fit), phase: 'auto', more }], Object.assign({ style: 'race' }, cfg));
+  const mmOf = r => +rec(r, 'saddleH').title.match(/(\d+) mm/)[1];
+  // wpisana korba dłuższa niż na obrazie: bez dopasowania milimetry idą ze skali koła, z dopasowaniem — ze skali korby (o 10% większej)
+  const a = run(false, { crank: 190 }), b = run(true, { crank: 190 });
+  assert(!a.per[0].fitCrank && b.per[0].fitCrank); near(b.per[0].mmLeg / a.per[0].mmLeg, 190 / 172.5, 0.01, 'skala z korby');
+  near(mmOf(b) / mmOf(a), 190 / 172.5, 0.08, 'milimetry siodła ze skali korby'); assert(/okręgu, po którym krąży stopa/.test(rec(b, 'saddleH').text) && !/okręgu/.test(rec(a, 'saddleH').text));
+  // różnica 8% między korbą a skalą koła: na zdjęciu to błąd punktów, na filmie — jeszcze nie (stopa jest bliżej kamery niż koło)
+  assert(rec(run(false, { crank: 160 }), 'scale') && !rec(run(true, { crank: 160 }), 'scale'));
+  assert(/nie zgadza się ze skalą koła/.test(rec(run(true, { crank: 150 }), 'scale').title));
+  assert(met(b, 'crank').label.indexOf('toru stopy') > 0);
+  // propozycja suportu nie liczy się jako dopasowanie
+  const P = pts(true); P.bb.guess = true; assert(!F.sideMetrics(P, {}).fitCrank);
+  // tor stopy spłaszczony: kamera skośnie albo pochylona
+  assert(!rec(run(true, {}, { crankFit: { ratio: 1.02 } }), 'camera'));
+  assert(/skośnie/.test(rec(run(true, {}, { crankFit: { ratio: 0.9 } }), 'camera').title) && /ok\. 26°/.test(rec(run(true, {}, { crankFit: { ratio: 0.9 } }), 'camera').text));
+  assert(/z góry albo z dołu/.test(rec(run(true, {}, { crankFit: { ratio: 1.15 } }), 'camera').title));
+  // udo + podudzie (855 mm) a przekrok
+  assert(!rec(run(false, { inseam: 85 }), 'legscale') && !rec(run(false, {}), 'legscale'));
+  const ls = rec(run(false, { inseam: 70 }), 'legscale'); assert(ls && ls.level === 'info' && /\+2\d%/.test(ls.text) && /rozmiar koła/.test(ls.text), ls && ls.text);
+  assert(/wpisaną długość korby/.test(rec(run(true, { inseam: 70 }), 'legscale').text));
+  // bez kół: sprawdzona korba daje skalę propozycjom siodła
+  const B = F.demo({}).pts, body = {}; for (const k of ['shoulder', 'elbow', 'wrist', 'hip', 'knee', 'ankle', 'heel', 'toe']) body[k] = B[k];
+  const G = F.guessBike(body, { style: 'race', trainer: true }, null, 'bottom', { bb: B.bb, pedal: B.pedal });
+  assert(G.saddleBack && G.saddleNose); near((G.saddleBack.y + G.saddleNose.y) / 2, (B.saddleBack.y + B.saddleNose.y) / 2, 25, 'siodło z korby');
+});
+
 console.log(`\n${n} testów OK`);

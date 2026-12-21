@@ -197,7 +197,8 @@
     ctx.fillStyle = COL.body; ctx.strokeStyle = '#fff'; ctx.lineWidth = dpr;
     for (const side of ['l', 'r']) for (const id in FM.SIDE[side]) { const q = lm[FM.SIDE[side][id]]; ctx.beginPath(); ctx.arc(x + q.x * wc.width * k, y + q.y * wc.height * k, 4 * dpr, 0, 7); ctx.fill(); ctx.stroke(); }
   }
-  const filmHint = () => { const f = S.film; return `<span><b>${esc(f.note)}</b>${f.left ? ` <small>· zostało ok. ${mmss(f.left)}</small>` : ''}</span><button type="button" data-act="cancel" title="Przerwij analizę filmu">Przerwij</button>`; };
+  const filmText = () => { const f = S.film; return `<b>${esc(f.note)}</b>${f.left ? ` <small>· zostało ok. ${mmss(f.left)}</small>` : ''}`; };
+  const filmHint = () => `<span data-film>${filmText()}</span><button type="button" data-act="cancel" title="Przerwij analizę filmu">Przerwij</button>`;
   async function addFilm(file) {
     if (S.film && S.film.busy) { toast('Poprzedni film jeszcze się liczy.', true); return; }
     if (!FM) { toast('Analiza filmu się nie wczytała — odśwież stronę.', true); return; }
@@ -209,7 +210,8 @@
     v.muted = true; v.playsInline = true; v.preload = 'auto';
     const seek = t => new Promise(r => { let done = false; const fin = () => { if (done) return; done = true; v.removeEventListener('seeked', fin); r(); }; v.addEventListener('seeked', fin); v.currentTime = t; setTimeout(fin, 4000); });
     const fail = (msg, e) => { if (e) console.error(e); S.film = null; S.cur = back; toast(msg, true); update(); };
-    const say = () => { $('hint').hidden = false; $('hint').innerHTML = filmHint(); };
+    const say = () => { const h = $('hint'), sp = h.querySelector('span[data-film]'); h.hidden = false; if (sp) sp.innerHTML = filmText(); else h.innerHTML = filmHint(); }; // sam tekst: przycisk „Przerwij” zostaje tym samym elementem
+    const stop = () => { S.film = null; S.cur = back; toast('Analiza filmu przerwana.'); update(); };
     try {
       await new Promise((ok, no) => { v.onloadedmetadata = ok; v.onerror = () => no(new Error('video')); v.src = url; });
       if (!isFinite(v.duration)) { await seek(1e7); } // nagrania z przeglądarki nie mają zapisanej długości
@@ -222,7 +224,7 @@
       film.note = poseVP || BF.poseStub ? 'Analizuję film…' : 'Wczytuję model pozy (jednorazowo ok. 23 MB)…'; say();
       const P = BF.poseStub ? null : await poseV(), frames = [], t0 = performance.now();
       for (let k = 0; k < n; k++) {
-        if (film.cancel) { S.film = null; S.cur = back; toast('Analiza filmu przerwana.'); update(); return; }
+        if (film.cancel) return stop();
         const t = k / fps; await seek(Math.min(t, dur - 0.02));
         wx.drawImage(v, 0, 0, wc.width, wc.height);
         let lm = null;
@@ -239,18 +241,22 @@
       film.note = 'Wybieram klatki…'; film.left = 0; say();
       const kf = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight)), made = [];
       for (let g = 0; g < res.segs.length; g++) for (const key of ['bottom', 'top', 'front']) {
+        if (film.cancel) return stop();
         const f = res.segs[g].rep[key]; await seek(Math.min(f.t, dur - 0.02));
         const c = document.createElement('canvas'); c.width = Math.round(v.videoWidth * kf); c.height = Math.round(v.videoHeight * kf);
         c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
-        made.push(Object.assign(newPhoto(c, `${file.name} ${mmss(f.t)}`), { film: true, seg: g, rep: key, t: f.t, phase: f.phase, adj: f.adj, avg: f.avg, more: f.more, pts: FM.bodyPts(frames[f.i].lm, c.width, c.height, res.facing) }));
+        made.push(Object.assign(newPhoto(c, `${file.name} ${mmss(f.t)}`), { film: true, seg: g, rep: key, t: f.t, phase: f.phase, adj: f.adj, avg: f.avg, more: Object.assign({}, f.more, res.crank ? { crankFit: { ratio: res.crank.ratio, rms: res.crank.rms } } : {}), pts: FM.bodyPts(frames[f.i].lm, c.width, c.height, res.facing) }));
       }
       S.segs = res.segs.map(sg => ({ kind: sg.kind, n: sg.n, cadence: sg.cadence, spans: sg.spans, stat: sg.stat }));
       Object.assign(film, { busy: false, dur, fps, frames: frames.length, cycles: res.cycles, found: res.found, track: res.track });
       S.photos = S.photos.concat(made);
+      // suport i okrąg korby z toru stopy na całym filmie: nie są propozycją do sprawdzenia, tylko pomiarem
+      let fitted = false;
+      if (res.crank) { const m = made[0], k0 = m.w / wc.width, bb = { x: res.crank.cx * k0, y: res.crank.cy * k0, auto: true, fit: true }, q = F.pedalAt(m.pts, bb, res.crank.r * k0); if (q) { m.pts.bb = bb; m.pts.pedal = { x: q.x, y: q.y, auto: true, der: true }; fitted = true; } }
       const bike = autoBike(made[0]); syncFilm(made[0]);
       select(S.photos.indexOf(made[0]));
       const np = S.segs.length;
-      toast(`Film gotowy: ${np} ${np === 1 ? 'pozycja' : np < 5 ? 'pozycje' : 'pozycji'}, ${res.cycles} obrotów. ` + (bike ? 'Sprawdź punkty roweru (puste kółka) na jednej klatce — obowiązują na wszystkich.' : 'Zaznacz punkty roweru na jednej klatce — obowiązują na wszystkich.'), false, 9000);
+      toast(`Film gotowy: ${np} ${np === 1 ? 'pozycja' : np < 5 ? 'pozycje' : 'pozycji'}, ${res.cycles} obrotów. ` + (fitted ? 'Suport i skalę wyznaczyłam z toru stopy. ' : '') + (bike ? `Sprawdź ${fitted ? 'pozostałe ' : ''}punkty roweru (puste kółka) na jednej klatce — obowiązują na wszystkich.` : 'Zaznacz punkty roweru na jednej klatce — obowiązują na wszystkich.'), false, 9000);
     } catch (e) {
       fail(e && e.message === 'video' ? 'Tego filmu przeglądarka nie umie odtworzyć — nagraj go jako MP4 (H.264) albo WebM.' : 'Analiza filmu się nie udała — spróbuj jeszcze raz albo krótszym nagraniem.', e);
     } finally { URL.revokeObjectURL(url); v.removeAttribute('src'); try { v.load(); } catch (e) {} }
@@ -693,7 +699,7 @@
       // klik: punkt czekający na postawienie ma pierwszeństwo (oś pedału leży tuż przy stopie), potem wybór punktu, potem powrót do kolejki
       if (S.sel && !ph.pts[S.sel]) { const q = toImg(s.x, s.y); if (q.x >= 0 && q.y >= 0 && q.x <= ph.w && q.y <= ph.h) { mark(ph, S.sel); ph.pts[S.sel] = q; S.sel = nextTodo(ph); reguess(ph); } }
       else S.sel = d.id && d.id !== S.sel ? d.id : nextTodo(ph);
-    } else if (d.id && ph.pts[d.id]) { delete ph.pts[d.id].auto; delete ph.pts[d.id].guess; delete ph.pts[d.id].der; S.sel = nextTodo(ph) || d.id; reguess(ph); }
+    } else if (d.id && ph.pts[d.id]) { delete ph.pts[d.id].auto; delete ph.pts[d.id].guess; delete ph.pts[d.id].der; delete ph.pts[d.id].fit; S.sel = nextTodo(ph) || d.id; reguess(ph); }
     shareBike(); update();
   };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
@@ -784,12 +790,12 @@
     if (b.dataset.act === 'skip') skipPoint();
     else if (b.dataset.act === 'okall') { // jedno cofnięcie przywraca wszystkie
       const group = [];
-      for (const d of defs(ph)) { const q = ph.pts[d.id]; if (q && q.auto) { group.push({ id: d.id, prev: Object.assign({}, q) }); delete q.auto; delete q.guess; delete q.der; } }
+      for (const d of defs(ph)) { const q = ph.pts[d.id]; if (q && q.auto) { group.push({ id: d.id, prev: Object.assign({}, q) }); delete q.auto; delete q.guess; if (!ph.film) delete q.der; } }
       if (group.length) hist.push({ ph, group });
       shareBike(); update();
     }
     else if (b.dataset.act === 'ok' && ph.pts[S.sel]) { // zatwierdzenie propozycji i przejście do następnej
-      mark(ph, S.sel); delete ph.pts[S.sel].auto; delete ph.pts[S.sel].guess; delete ph.pts[S.sel].der;
+      mark(ph, S.sel); delete ph.pts[S.sel].auto; delete ph.pts[S.sel].guess; if (!ph.film) delete ph.pts[S.sel].der;
       const ds = defs(ph), i = ds.findIndex(d => d.id === S.sel), nx = ds.slice(i + 1).concat(ds.slice(0, i)).find(d => ph.pts[d.id] && ph.pts[d.id].auto);
       S.sel = nx ? nx.id : nextTodo(ph); shareBike(); update();
     } else removePoint();
