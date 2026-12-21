@@ -282,7 +282,7 @@
       // Wartości z przebiegu uśrednionego po fazie obrotu (odporne na pojedyncze złe klatki); rozrzut i liczba obrotów zostają z obrotów.
       const inSeg = new Float64Array(frames.length).fill(NaN); let ci = 0;
       for (let i = 0; i < frames.length; i++) { while (ci < m.length && m[ci].t1 < S.t[i]) ci++; if (ci >= m.length) break; if (S.t[i] >= m[ci].t0) inSeg[i] = ph[i]; }
-      let noise = null;
+      let noise = null, pcAll = null;
       const wk = wave(inSeg, S.knee), set = (k, v) => { if (st[k] && v === v) st[k] = { mean: v, sd: st[k].sd, n: st[k].n }; };
       if (wk && wk.max - wk.min > 30) {
         set('kneeBottom', wk.min); set('kneeTop', wk.max);
@@ -306,7 +306,7 @@
             pc[i] = a;
           }
           const wc = wave(pc, S.knee), k6 = wc ? wc.at(0.5) : NaN;
-          if (k6 === k6 && k6 >= wk.min - 1 && k6 - wk.min <= 6) { set('kneeBottom', k6); st.kneeAt = '6:00'; st.kneeMinExt = wk.min; }
+          if (k6 === k6 && k6 >= wk.min - 1 && k6 - wk.min <= 6) { set('kneeBottom', k6); st.kneeAt = '6:00'; st.kneeMinExt = wk.min; pcAll = pc; }
         }
       }
       // klatki reprezentatywne: obrót, w którym kolano na dole (u góry) jest najbliżej średniej
@@ -317,11 +317,16 @@
       // korba poziomo z tyłu: w połowie drogi z dołu do góry następnego obrotu (do ręcznej kalibracji stopy, bez zakresów)
       const nx = m.find(c => c.top.t > cb.bottom.t + 0.05), tb = nx ? (cb.bottom.t + nx.top.t) / 2 : null; let bi = cb.bottom.i;
       if (nx) for (let i = cb.bottom.i; i <= nx.top.i; i++) if (S.ok[i] && Math.abs(S.t[i] - tb) < Math.abs(S.t[bi] - tb)) bi = i;
+      // klatka „na dole”: gdy kolano liczę przy 6:00, pokazuję klatkę tego obrotu najbliższą korbie pionowo w dół (nie największy wyprost),
+      // o ile kolano na niej nie odstaje od średniej o ponad 5°
+      let b6 = cb.bottom.i;
+      if (pcAll) { let bd = 1; const i1 = nx ? nx.top.i : Math.min(frames.length - 1, cb.bottom.i + (cb.bottom.i - cb.top.i));
+        for (let i = cb.top.i; i <= i1; i++) if (S.ok[i] && pcAll[i] === pcAll[i] && Math.abs(pcAll[i] - 0.5) < bd && Math.abs(S.knee[i] - st.kneeBottom.mean) <= 5) { bd = Math.abs(pcAll[i] - 0.5); b6 = i; } }
       const pose = i => ({ torso: st.torso.mean - raw('torso', i), shoulder: st.shoulder.mean - raw('shoulder', i), elbow: st.elbow.mean - raw('elbow', i) });
       const avg = { torso: st.torso, shoulder: st.shoulder, elbow: st.elbow };
       const footAdj = (s, i) => s ? { foot: s.mean - raw('foot', i) } : {}, footAvg = s => s ? { foot: s } : {};
       const rep = {
-        bottom: { i: cb.bottom.i, t: S.t[cb.bottom.i], phase: 'bottom', adj: Object.assign(pose(cb.bottom.i), { kneeFlex: st.kneeBottom.mean - raw('knee', cb.bottom.i) }, footAdj(st.footBottom, cb.bottom.i)), avg: Object.assign({ kneeFlex: st.kneeBottom }, avg, footAvg(st.footBottom)), more: { ankleRange: st.ankleRange } },
+        bottom: { i: b6, t: S.t[b6], phase: 'bottom', adj: Object.assign(pose(b6), { kneeFlex: st.kneeBottom.mean - raw('knee', b6) }, footAdj(st.footBottom, b6)), avg: Object.assign({ kneeFlex: st.kneeBottom }, avg, footAvg(st.footBottom)), more: { ankleRange: st.ankleRange } },
         top: { i: ct.top.i, t: S.t[ct.top.i], phase: 'top', adj: Object.assign(pose(ct.top.i), { kneeFlex: st.kneeTop.mean - raw('knee', ct.top.i), hip: st.hip.mean - raw('hip', ct.top.i) }, footAdj(st.footTop, ct.top.i)), avg: Object.assign({ kneeFlex: st.kneeTop, hip: st.hip }, avg, footAvg(st.footTop)) },
         front: { i: fi, t: S.t[fi], phase: 'auto', adj: pose(fi), avg }
       };
