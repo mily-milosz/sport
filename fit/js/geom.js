@@ -629,13 +629,14 @@
             text: `Zgięcie kolana w dolnym położeniu: ${N(kb.val)}°, zakres dla ${st.short}: ${rng(kneeR, '°')} — ${low ? 'ponad' : 'poniżej'} zakresu o ${N(Math.max(1, off))}°, a to mieści się w dokładności pomiaru${kb.est ? ' (szacunek z innego położenia korby)' : ''}. ` +
               (low ? 'Jeśli czujesz ucisk z przodu kolana albo brak mocy, podnieś siodło o 3–5 mm i porównaj.' : 'Jeśli czujesz kołysanie bioder albo sięganie palcami do pedału, opuść siodło o 3–5 mm i porównaj.') });
         } else {
-          // Jeden krok to 5–10 mm (tak samo w wyniku z filmu i w symulatorze): mniejszy ginie w dokładności pomiaru, większy zmienia za dużo naraz.
-          const full = mmS != null ? Math.abs(mmS) : Math.abs(goal - kb.val) * 2.5, stp = clamp(step(full, 5), 5, 10);
-          const how = `o ${N(stp)} mm`, big = full > stp + 2;
+          // Całość z rachunku naraz (cel: 30% w głąb zakresu), zaokrąglona do 5 mm — tak chce właściciel: przestawić od razu tyle,
+          // ile wychodzi, a potem korygować mniejszymi krokami na kolejnym zdjęciu albo filmie. To samo w wyniku z filmu i w symulatorze.
+          const full = mmS != null ? Math.abs(mmS) : Math.abs(goal - kb.val) * 2.5, stp = Math.max(5, step(full, 5));
+          const how = `o ${N(stp)} mm`, big = true;
           recs.push({ id: 'saddleH', level: kb.est ? 'warn' : mKb.status, group: 'Siodło', up: low, mm: mmS, step: stp, title: `${low ? 'Podnieś' : 'Opuść'} siodło ${how}`,
             text: `Zgięcie kolana w dolnym położeniu: ${N(kb.val)}°${kb.est ? ' (oszacowane z innego położenia korby)' : ''}, zakres dla ${st.short}: ${rng(kneeR, '°')}. ` +
               (low ? 'Za niskie siodło obciąża przód kolana i zabiera moc.' : 'Za wysokie siodło to kołysanie bioder, sięganie palcami i ból z tyłu kolana.') +
-              (big ? ` Z rachunku wychodzi ok. ${N(full)} mm${mmS == null ? ' (szacunek: 2–3 mm na każdy stopień)' : ''}, ale zmieniaj krokami po 5–10 mm i po każdym ${kb.M.avg ? 'nagraj nowy film' : 'zrób nowe zdjęcie'}.` : '') +
+              ` To całość z rachunku (cel: ${N(goal)}°${mmS == null ? '; szacunek 2–3 mm na każdy stopień' : ''}). Przestaw od razu, potem ${kb.M.avg ? 'nagraj nowy film' : 'zrób nowe zdjęcie'} i dokoryguj mniejszym krokiem.` +
               (kb.M.fitCrank ? ` Milimetry liczę z długości korby (${N(cfg.crank, 1)} mm) i okręgu, po którym krąży stopa na filmie.` : '') +
               (kb.est ? ' Dla pewności zrób zdjęcie z pedałem na dole (korba pionowo w dół, 6:00).' : '') });
         }
@@ -718,9 +719,9 @@
       // z filmu pomiar różni się między nagraniami o 2–3 cm: zmianę podpowiadam dopiero ponad 20 mm poza zakresem i tylko krokiem 10 mm (tak samo liczy wynik z filmu)
       const koOut = ko.val != null && st.kops ? Math.max(st.kops[0] - ko.val, ko.val - st.kops[1], 0) : 0;
       if (ko.val != null && st.kops && !aeroPose && !ko.est && (fk ? koOut > 20 : koOut > DEADBAND.mm)) {
-        const fwd = ko.val < st.kops[0], d = fk ? 10 : clamp(step(Math.abs(into(ko.val, st.kops) - ko.val), 5), 5, 10); // krok 5–10 mm, jak w wyniku z filmu
+        const fwd = ko.val < st.kops[0], d = clamp(step(Math.abs(into(ko.val, st.kops) - ko.val), 5), fk ? 10 : 5, 30); // całość z rachunku (cel: 30% w głąb zakresu), co 5 mm
         const hFirst = fk && recs.some(r => r.id === 'saddleH' && r.mm != null && !r.soft && !r.unsure); // jak w wyniku z filmu: najpierw wysokość
-        recs.push({ id: 'setback', level: 'info', group: 'Siodło', title: koRough ? `Siodło może być za bardzo z ${fwd ? 'tyłu' : 'przodu'} — najpierw sprawdź środek pedału` : hFirst ? `Siodło może być za bardzo z ${fwd ? 'tyłu' : 'przodu'} — najpierw ustaw wysokość` : `Przesuń siodło ${fwd ? 'do przodu' : 'do tyłu'} o ${N(d)} mm`, rough: koRough,
+        recs.push({ id: 'setback', level: 'info', group: 'Siodło', title: koRough ? `Siodło może być za bardzo z ${fwd ? 'tyłu' : 'przodu'} — najpierw sprawdź środek pedału` : `Przesuń siodło ${fwd ? 'do przodu' : 'do tyłu'} o ${N(d)} mm`, rough: koRough,
           text: `Przy korbie poziomo środek kolana jest ${N(Math.abs(ko.val))} mm ${ko.val < 0 ? 'za' : 'przed'} osią pedału${ko.est ? ' (oszacowane)' : ''}; dla ${st.short} przyjmuję ${rng(st.kops, ' mm')}. ` +
             (fk ? 'Pomiar z filmu ma dokładność ok. 2–3 cm. ' : '') + `Reguła „kolano nad osią pedału” nie ma potwierdzenia w badaniach — to tylko punkt wyjścia; ważniejsze, żeby ręce nie dźwigały ciężaru tułowia. Pamiętaj, że ${fwd ? 'przesunięcie do przodu skraca' : 'cofnięcie wydłuża'} drogę do pedału: na każde 10 mm ${fwd ? 'podnieś' : 'opuść'} siodło o ok. 3 mm.` });
       }
@@ -733,7 +734,7 @@
 
       // ── kierownica ──
       // Rada jest zawsze o kierownicy: ile do przodu / do tyłu i ile w górę / w dół — czym to ustawić (podkładki, mostek, regulacja
-      // trenażera), to już sprawa roweru. Jeden krok to najwyżej 30 mm, w krokach po 5 mm; całość z rachunku tylko dla orientacji.
+      // trenażera), to już sprawa roweru. Podaję całość z rachunku, zaokrągloną do 5 mm; korekty mniejszymi krokami po nowym zdjęciu.
       //  · rada jest dopiero wtedy, gdy tułów, bark albo łokieć wychodzi poza zakres o więcej niż martwą strefę;
       //  · łokieć prawie prosty (od 165°) kasuje tylko ruch do przodu — ruch w górę albo w dół zostaje;
       //  · biodro poniżej minimum kasuje ruchy, które je zamykają (w dół i do przodu).
@@ -767,12 +768,11 @@
           title = `${whatN} ${N(far / 10)} cm od celu — najpierw sprawdź zdjęcie`;
           text += `Z rachunku wychodzi przesunięcie: ${mv(dx, dy)}. Tyle się nie reguluje. Sprawdź punkty barku, biodra, łokcia i nadgarstka, ustawienia „Styl” i „Chwyt” oraz to, czy zdjęcie jest zrobione prostopadle z boku. `;
         } else {
-          const k = Math.min(1, 30 / Math.max(1e-6, Math.abs(dx), Math.abs(dy)));
-          stepv = { dx: step(dx * k, 5), dy: step(dy * k, 5) };
+          stepv = { dx: step(dx, 5), dy: step(dy, 5) }; // całość z rachunku, co 5 mm
           const m = mv(stepv.dx, stepv.dy);
           if (m) {
             title = `${whatN}: ${m}`;
-            if (k < 1) text += `To pierwszy krok — z rachunku całość to ${mv(dx, dy)}, ale tyle nie zmienia się naraz: ${up.avg ? 'nagraj nowy film' : 'zrób nowe zdjęcie'} i zobacz, czy kąty idą w dobrą stronę. Kierunek jest pewniejszy niż liczba, bo zakresy tułowia i barku są umowne. `;
+            text += `To całość z rachunku, liczona przy biodrze w obecnym miejscu. Przestaw od razu, ${up.avg ? 'nagraj nowy film' : 'zrób nowe zdjęcie'} i dokoryguj mniejszym krokiem. Kierunek jest pewniejszy niż liczba, bo zakresy tułowia i barku są umowne. `;
             text += st.aero ? 'Ustaw to wspornikami podłokietników i długością nakładki. ' : cfg.trainer ? 'Na trenażerze z regulowaną ramą ustaw to wysięgiem i wysokością kierownicy. ' : 'Czym to ustawić (podkładki pod mostkiem, mostek), zależy od roweru. ';
           }
         }
@@ -795,8 +795,11 @@
         const rc = recs.find(r => r.id === 'cockpit' && !r.hold), room = to.val == null || to.val + 1.5 <= st.torso[1];
         const fact = `Kąt bark–biodro–kolano u góry obrotu: ${N(ht.val)}°${ht.est ? ' (oszacowany)' : ''}, minimum dla ${st.short}: ${N(st.hipMin)}°.`;
         if (rc && rc.step && rc.step.dy > 0) rc.text += ` Ruch w górę otworzy też biodro (${N(ht.val)}° przy minimum ${N(st.hipMin)}°).`;
-        else recs.push({ id: 'hip', level: 'warn', group: 'Kierownica', up: room ? 10 : 0, title: room ? `${st.aero ? 'Podłokietniki' : 'Kierownica'}: 10 mm w górę — biodro za mocno zamknięte` : 'Biodro za mocno zamknięte — tułów jest już przy górnej granicy',
-          text: fact + (room ? ` Każde 10 mm kierownicy w górę to ok. 1° w biodrze i ok. 1° w tułowiu; zrób jeden krok i sprawdź${st.grip ? ' także pozycję na klamkach' : ''}.` : ' Wyżej ustawiona kierownica wyprostowałaby tułów ponad zakres — zostaw i obserwuj.') + ' Siodła nie opuszczaj — to zamknęłoby biodro jeszcze bardziej.' });
+        // ile w górę: 10 mm to ok. 1° w biodrze i w tułowiu — tyle, ile brakuje biodru, ale nie więcej, niż tułów ma zapasu (10–40 mm)
+        const upMm = room ? clamp(step(Math.min(st.hipMin - ht.val, to.val == null ? 4 : st.torso[1] - to.val) * 10, 5), 10, 40) : 0;
+        if (rc && rc.step && rc.step.dy > 0) { /* dopisane wyżej */ }
+        else recs.push({ id: 'hip', level: 'warn', group: 'Kierownica', up: upMm, title: room ? `${st.aero ? 'Podłokietniki' : 'Kierownica'}: ${N(upMm)} mm w górę — biodro za mocno zamknięte` : 'Biodro za mocno zamknięte — tułów jest już przy górnej granicy',
+          text: fact + (room ? ` Każde 10 mm kierownicy w górę to ok. 1° w biodrze i ok. 1° w tułowiu; tyle mieści się w zapasie tułowia — przestaw i sprawdź${st.grip ? ' także pozycję na klamkach' : ''}.` : ' Wyżej ustawiona kierownica wyprostowałaby tułów ponad zakres — zostaw i obserwuj.') + ' Siodła nie opuszczaj — to zamknęłoby biodro jeszcze bardziej.' });
       }
       if (kt.val != null && kt.val > ktR[1] + DEADBAND.deg * (kt.est ? 2 : 1) && !recs.some(r => r.id === 'saddleH' && r.up)) recs.push({ id: 'kneeTop', level: 'info', group: 'Siodło', title: 'Kolano mocno zgięte w górnym położeniu',
         text: `Zgięcie ${N(kt.val)}°${kt.est ? ' (oszacowane)' : ''} przy granicy ${N(ktR[1])}°. Otworzy je siodło wyżej — o ile kolano na dole ma jeszcze zapas do górnej granicy. Jeśli nie ma, zostaw: wysokość siodła rozstrzyga kolano na dole.` });

@@ -207,7 +207,7 @@ const result = {
     shoe: L.shoe ? { used: !!L.shoe.used, rms: L.shoe.rms == null ? null : L.shoe.rms, why: L.shoe.used ? null : L.shoe.why || null, frames: L.shoe.frames || 0, src: L.shoe.src || null } : null,
     model: L.model || 'full', kneeIK: L.kneeIK ? { used: !!L.kneeIK.used, why: L.kneeIK.used ? null : L.kneeIK.why || null } : null, stem: stemQ,
     calib: calib ? { frames: calib.n, fixed: calib.frames, points: calib.points, bb: { x: +calib.BB.x.toFixed(1), y: +calib.BB.y.toFixed(1) }, r: +calib.r.toFixed(1), ankleMm: calib.ankleMm } : null },
-  positions, verdict: verdict.map(v => ({ key: v.key, level: v.level, label: v.label, text: v.text, why: v.why || '' })), summary,
+  positions, verdict: verdict.map(v => Object.assign({ key: v.key, level: v.level, label: v.label, text: v.text, why: v.why || '' }, v.mm != null ? { mm: v.mm } : {}, v.dx != null ? { dx: v.dx, dy: v.dy } : {})), summary, // mm: siodło (+ w górę / + do tyłu), dx, dy: kierownica (+ dalej, + wyżej)
 };
 fs.writeFileSync(path.join(out, 'result.json'), JSON.stringify(result, null, 1));
 

@@ -168,9 +168,9 @@ Strona to szybki podgląd ze zdjęć; film z jazdy analizuje Claude (skill `bike
   zakresem, przelicza kolano na typowe ułożenie stopy (uniesiona pięta zgina kolano, opuszczona prostuje) i dopiero to
   ocenia — potrafi więc wskazać za wysokie siodło przy kolanie „w normie” albo odradzić zmianę, gdy kolano wynika ze stopy.
   Położenie bloku jest tylko pokazywane (oś pedału w % długości buta, z pedału wskazanego na zdjęciu), bez zaleceń.
-- **Zalecenia** idą w kolejności ustawiania roweru: siodło (wysokość z kąta kolana krokami 5–10 mm, przód–tył), kierownica
-  (w milimetrach: do przodu / do tyłu, w górę / w dół, krok do 30 mm; na lemondce — podłokietniki). Gdy zmienia się
-  wysokość siodła, reszta czeka na nowe zdjęcie. Pochylenie siodła, tor kolan i szerokość kierownicy to tylko obserwacje.
+- **Zalecenia** idą w kolejności ustawiania roweru: siodło (wysokość z kąta kolana, przód–tył), kierownica
+  (w milimetrach: do przodu / do tyłu, w górę / w dół; na lemondce — podłokietniki). Wszystko w pełnej wielkości
+  z rachunku i naraz (co 5 mm) — potem nowe zdjęcie i korekty mniejszymi krokami. Pochylenie siodła, tor kolan i szerokość kierownicy to tylko obserwacje.
 - **Zapis:** obraz PNG z liniami i raport tekstowy do schowka.
 
 **Skąd zakresy.** Potwierdzone w badaniach: zgięcie kolana w dolnym położeniu korby podczas jazdy 30–40° (Ferrer-Roca i in. 2012;
@@ -230,10 +230,16 @@ kostka 3 px, ale pięta i palce 8–10 px, więc but zostaje przy szablonie; rtm
 **Mostek (`detect.js → stem`).** Próg jest względny do kontrastu, wynik ma pewność `conf` (strona podmienia propozycję od
 `STEM_CONF` = 0,5), a krawędź skóry (przedramię nad kierownicą) jest odrzucana. W skillu szuka na tle filmu bez kolarza.
 
-**Jedna decyzja.** Strona, „Wynik z rachunku" z filmu (`motion.js`) i symulator (`simulate.py`) stosują te same reguły:
-kolano „na dole” to korba pionowo w dół (6:00), siodło krokami 5–10 mm, przy zmianie wysokości reszta czeka, kierownica
-krokiem do 30 mm co 5 mm, łokieć od 165° kasuje tylko ruch do przodu, zamknięte biodro kasuje ruchy w dół i do przodu
-i daje 10 mm w górę, gdy tułów ma zapas.
+**Jedna decyzja, całość naraz (21.12.2026, decyzja właściciela).** Zamiast kroków 5–10 mm i czekania z kierownicą na
+siodło podajemy od razu tyle, ile wychodzi z rachunku, dla siodła i kierownicy jednocześnie; korekty mniejszymi krokami
+są po nowym filmie albo zdjęciu. Strona i „Wynik z rachunku" (`motion.js`) liczą jednym strzałem: siodło do 30% w głąb
+zakresu kolana, kierownica do celu z `cockpit()`, co 5 mm. Liczby do przestawienia z filmu daje `simulate.py` —
+estymacja łączna na modelu 2D wszystkich pozycji, krok po kroku co 1 mm: w każdym kroku sprawdza ruch siodła i kierownicy
+i bierze ten, który najbardziej poprawia ważony wynik we wszystkich chwytach (klamki ×1, reszta ×0,5), aż nic nie pomaga.
+Wspólne reguły: kolano „na dole” to korba pionowo w dół (6:00), łokieć od 165° kasuje tylko ruch kierownicy do przodu,
+zamknięte biodro kasuje ruchy w dół i do przodu i ciągnie kierownicę w górę, dopóki tułów ma zapas. Film 5: siodło
+18 mm w górę i 12 mm do przodu, kierownica 80 mm w górę (granica modelu) i 17 mm do przodu. Edytor punktów (`editor.py`)
+pokazuje ten werdykt nad klatkami.
 
 **Werdykt.** Wynik zaczyna się od trzech linijek: siodło — wysokość, siodło — przód–tył, kierownica — każda z jedną decyzją
 („Zostaw”, „Podnieś siodło o ok. 10 mm”…) i jednym zdaniem dlaczego. Pełne zalecenia, priorytety i objaśnienia są zwinięte.

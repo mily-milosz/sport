@@ -72,7 +72,8 @@ t('z jednego zdjęcia: kolano w dolnym i górnym położeniu oszacowane z innego
 t('siodło: za nisko → podnieś, za wysoko → opuść, o tyle, żeby kolano wróciło do zakresu', () => {
   const lo = side({ saddleH: 665 }, { style: 'endurance' }), up = rec(lo, 'saddleH');
   assert(/^Podnieś siodło/.test(up.title), up.title);
-  const mm = Math.round(Math.abs(up.mm)); assert(mm >= 5 && mm <= 30, 'rozsądna wielkość: ' + mm); assert([5, 10].includes(up.step) && new RegExp(`o ${up.step} mm$`).test(up.title), 'krok 5–10 mm w tytule: ' + up.title);
+  const mm = Math.round(Math.abs(up.mm)); assert(mm >= 5 && mm <= 30, 'rozsądna wielkość: ' + mm); assert(up.step % 5 === 0 && Math.abs(up.step - mm) <= 2.5 && new RegExp(`o ${up.step} mm$`).test(up.title), 'całość z rachunku, co 5 mm, w tytule: ' + up.title);
+  const afterStep = side({ saddleH: 665 + up.step }, { style: 'endurance' }); assert.strictEqual(met(afterStep, 'kneeBottom').status, 'ok', 'po przestawieniu o tyle, ile mówi tytuł, kolano jest w zakresie');
   const fixed = side({ saddleH: 665 + mm }, { style: 'endurance' });
   assert.strictEqual(met(fixed, 'kneeBottom').status, 'ok', 'po podniesieniu kolano w zakresie: ' + met(fixed, 'kneeBottom').text);
   const hi = side({ saddleH: 712 }, { style: 'endurance' });
@@ -88,7 +89,7 @@ t('siodło: za nisko → podnieś, za wysoko → opuść, o tyle, żeby kolano w
 t('kierownica: za nisko → w górę; za daleko → do tyłu; rada mówi o kierownicy, nie o mostku; cel trafia w zakresy', () => {
   const low = side({ torso: 35, saddleH: 690 }, { style: 'endurance' }), c = rec(low, 'cockpit');
   assert(/^Kierownica: .*\d+ mm w górę/.test(c.title) && !/mostek|podkład/i.test(c.title), c.title);
-  assert(c.step && c.step.dy > 0 && c.step.dy <= 30 && c.step.dy % 5 === 0, 'krok do 30 mm, co 5 mm');
+  assert(c.step && c.step.dy > 0 && c.step.dy % 5 === 0 && Math.abs(c.step.dy - c.move.dy) <= 2.5, 'całość z rachunku, co 5 mm');
   assert(c.move.dy > 15 && c.move.target.torso >= 40, 'chwyt w górę');
   const far = side({ torso: 44, stem: 140, saddleH: 690, arm: 330, forearm: 290 }, { style: 'endurance' }), cf = rec(far, 'cockpit');
   if (met(far, 'shoulder').status !== 'ok') { assert(cf && cf.move.dx < 0, 'chwyt bliżej'); assert(/do tyłu/.test(cf.title), cf.title); }
@@ -181,13 +182,13 @@ t('kilkanaście centymetrów do celu to pytanie o zdjęcie, nie zalecenie zmiany
   // To samo z filmu (średnie z obrotów) nie jest przypadkową chwilą: kierunek i pierwszy krok w milimetrach, całość tylko dla orientacji
   const sd = { mean: 0, sd: 1, n: 12 }, f = A([{ kind: 'side', pts: F.demo({ torso: 38, saddleH: 695 }).pts, phase: 'auto', avg: { torso: sd, shoulder: sd, elbow: sd } }], { style: 'tt', trainer: true }), cf = rec(f, 'cockpit');
   assert(cf && /^Podłokietniki: \d+ mm/.test(cf.title) && !/sprawdź zdjęcie/.test(cf.title), cf && cf.title);
-  const step = cf.title.match(/(\d+) mm/g).map(x => parseInt(x, 10)); assert(Math.max(...step) === 30 && step.every(x => x % 5 === 0), cf.title);
-  assert(/To pierwszy krok/.test(cf.text) && /nagraj nowy film/.test(cf.text) && Math.hypot(cf.move.dx, cf.move.dy) > 150);
+  const step = cf.title.match(/(\d+) mm/g).map(x => parseInt(x, 10)); assert(Math.max(...step) > 100 && step.every(x => x % 5 === 0), cf.title);
+  assert(/całość z rachunku/.test(cf.text) && /nagraj nowy film/.test(cf.text) && Math.hypot(cf.move.dx, cf.move.dy) > 150);
   // na trenażerze bez punktów mostka zalecenie mówi, czym to ustawić
   // bez punktów mostka (trenażer, propozycje): kilka centymetrów to też pierwszy krok do 30 mm, a zalecenie mówi, czym to ustawić
   const noStem = cfg => rec(A([{ kind: 'side', pts: Object.assign(F.demo({}).pts, { stemBase: undefined }), phase: 'auto' }], Object.assign({ style: 'endurance' }, cfg)), 'cockpit');
   const ct = noStem({ trainer: true }), far = Math.hypot(ct.move.dx, ct.move.dy);
-  assert(far > 50 && far < 150 && /^Kierownica: .*30 mm w górę$/.test(ct.title) && /wysięgiem i wysokością kierownicy/.test(ct.text) && /To pierwszy krok/.test(ct.text), ct.title + ' | ' + ct.text);
+  assert(far > 50 && far < 150 && /^Kierownica: .*\d+ mm w górę$/.test(ct.title) && /wysięgiem i wysokością kierownicy/.test(ct.text) && /całość z rachunku/.test(ct.text), ct.title + ' | ' + ct.text);
   assert(/zależy od roweru/.test(noStem({}).text) && !/wysięgiem/.test(noStem({}).text));
   // rada mówi o kierownicy, nigdy o długości mostka ani podkładkach — także gdy punkty mostka są zaznaczone
   for (const cfg of [{ trainer: true }, {}]) { const trS = rec(A([{ kind: 'side', pts: F.demo({}).pts, phase: 'auto' }], Object.assign({ style: 'endurance' }, cfg)), 'cockpit'); assert(/^Kierownica: /.test(trS.title) && !/mostek|podkład/i.test(trS.title), trS.title); }
@@ -195,7 +196,7 @@ t('kilkanaście centymetrów do celu to pytanie o zdjęcie, nie zalecenie zmiany
   const lock = o => A([{ kind: 'side', pts: F.demo(Object.assign({ torso: 35, arm: 300, stem: 100 }, o)).pts, phase: 'auto' }], { style: 'endurance', trainer: true });
   const lk = lock({ spacers: -70 }), ch = lk.recs.filter(x => x.id === 'cockpit');
   assert(lk.metrics.find(m => m.id === 'elbow').value >= F.ELBOW_FULL && ch.length === 1 && !ch[0].hold && ch[0].move.dx === 0 && ch[0].move.dy > 60, JSON.stringify(ch));
-  assert(/^Kierownica: 30 mm w górę$/.test(ch[0].title) && /Ruch do przodu pomijam: łokieć ma już/.test(ch[0].text), ch[0].title + ' | ' + ch[0].text);
+  assert(/^Kierownica: \d+ mm w górę$/.test(ch[0].title) && ch[0].step.dy >= 60 && /Ruch do przodu pomijam: łokieć ma już/.test(ch[0].text), ch[0].title + ' | ' + ch[0].text);
   const fr = lock({ spacers: 0 }), cm = rec(fr, 'cockpit'); // ten sam tułów, ale łokieć ugięty — ruch do przodu zostaje
   assert(fr.metrics.find(m => m.id === 'elbow').value < F.ELBOW_FULL && !cm.hold && cm.move.dx > 10 && /do przodu/.test(cm.title), cm.title);
 });
@@ -220,7 +221,7 @@ t('zdjęcia muszą się zgadzać między sobą: kolano na dole i u góry, sylwet
   // Między pedałem u góry a na dole noga wydłuża się o ok. dwie długości korby. Gdy z kątów kolana wychodzi wyraźnie co innego,
   // któreś zdjęcie jest złe (np. rozmyta klatka z filmu) — wtedy nie ma zalecenia zmiany siodła, tylko prośba o sprawdzenie zdjęć.
   const pair = (a, b, cfg) => A([{ kind: 'side', pts: F.demo(Object.assign({ crankDeg: 175 }, a)).pts, phase: 'auto' }, { kind: 'side', pts: F.demo(Object.assign({ crankDeg: 5 }, b)).pts, phase: 'auto' }], Object.assign({ style: 'race' }, cfg));
-  const same = pair({}, {}); assert(!rec(same, 'legfit') && /^Podnieś siodło o (5|10) mm$/.test(rec(same, 'saddleH').title) && rec(same, 'saddleH').mm > 0);
+  const same = pair({}, {}); assert(!rec(same, 'legfit') && /^Podnieś siodło o \d+ mm$/.test(rec(same, 'saddleH').title) && rec(same, 'saddleH').mm > 0);
   for (const cfg of [{}, { trainer: true, dynamic: true }]) for (const h of [640, 700]) assert(!rec(pair({ saddleH: h }, { saddleH: h }, cfg), 'legfit'), 'spójna para zdjęć nie budzi wątpliwości: ' + h);
   const off = pair({ saddleH: 630 }, { saddleH: 690 }), lf = rec(off, 'legfit'), sh = rec(off, 'saddleH'), kb = met(off, 'kneeBottom');
   assert(lf && lf.level === 'warn' && lf.ratio < 0.85 && /powinna o ok\. 3\d\d mm/.test(lf.text), lf && lf.text);
@@ -473,7 +474,7 @@ t('zamknięte biodro: kierownica w górę, nigdy w dół ani o korbie; zalecenia
     hit++; const ck = r.recs.filter(q => q.id === 'cockpit' && !q.hold), hp = rec(r, 'hip');
     for (const c of ck) assert(!(c.step && (c.step.dy < 0 || c.step.dx > 0)), `biodro ${ht.text}, a kierownica: ${c.title}`);
     assert(hp || ck.some(c => c.step && c.step.dy > 0), `biodro ${ht.text} bez ruchu w górę: ${r.recs.map(q => q.title).join(' | ')}`);
-    if (hp && hp.up) assert(/10 mm w górę/.test(hp.title));
+    if (hp && hp.up) assert(/\d+ mm w górę/.test(hp.title) && hp.up >= 10 && hp.up <= 40 && hp.up % 5 === 0);
   }
   assert(hit >= 6, 'przypadków z zamkniętym biodrem: ' + hit);
 });

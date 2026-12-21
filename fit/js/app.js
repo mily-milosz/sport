@@ -513,10 +513,9 @@
     else if (r) rows.push({ label: 'Kierownica', text: cut(r.title).replace(/^Kierownica: /, ''), level: lvl(r), change: !/^Biodro/.test(r.title), why: cw });
     else if (any) rows.push({ label: 'Kierownica', text: 'Zostaw', level: bad.length || near.length ? 'warn' : 'ok', why: bad.length ? cw + ' — poza zakresem, ale z rachunku nie wychodzi ruch kierownicy większy niż dokładność pomiaru' : near.length ? cw + ' — na granicy, w dokładności pomiaru' : 'tułów, bark i łokieć w zakresie' });
     else rows.push({ label: 'Kierownica', text: 'Brak pomiaru', level: 'info', why: 'Potrzebne bark, łokieć i nadgarstek.' });
-    // Jak w wyniku z filmu: gdy zmienia się wysokość siodła, reszta czeka na nowe zdjęcie — siodło przesuwa biodro i barki,
-    // więc rachunek dla przód–tył i kierownicy przestaje być aktualny. Zostaje jedna zmiana; bez zmiany wysokości najwyżej dwie.
-    if (rows[0].change) for (const k of [1, 2]) { const x = rows[k]; if (!x.change) continue;
-      x.why = `z rachunku: ${x.text[0].toLowerCase() + x.text.slice(1)}${x.why ? ` (${x.why})` : ''} — najpierw wysokość siodła, potem nowe zdjęcie`; x.text = 'Na razie zostaw'; x.level = 'info'; x.change = false; }
+    // Wszystkie zmiany naraz, w pełnej wielkości z rachunku — potem nowe zdjęcie i korekty mniejszymi krokami (tak chce właściciel).
+    // Przód–tył i kierownica są liczone przy biodrze w obecnym miejscu, więc po zmianie wysokości siodła będą do korekty.
+    if (rows[0].change) for (const k of [1, 2]) if (rows[k].change) rows[k].why = (rows[k].why ? rows[k].why + ' — ' : '') + 'liczone przy obecnym siodle, po jego zmianie do korekty';
     // pomiar: tylko gdy coś każe najpierw sprawdzić zdjęcie albo ustawienia
     const pr = R.recs.find(q => q.group === 'Pomiar' && q.id !== 'mode' && q.id !== 'level');
     if (pr) rows.push({ label: 'Najpierw sprawdź', text: cut(pr.title), level: 'info', actions: pr.actions });

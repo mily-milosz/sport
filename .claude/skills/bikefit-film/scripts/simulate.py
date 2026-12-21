@@ -1,29 +1,40 @@
 #!/usr/bin/env python3
-"""Symulacja ustawienia roweru: jak ruchy siodła i kierownicy zmienią kąty zawodnika z tego filmu.
+"""Symulacja ustawienia roweru: estymacja łączna siodła i kierownicy na modelu zawodnika z tego filmu.
 
-  simulate.py <katalog> [--pos N] [--json PLIK]
+  simulate.py <katalog> [--json PLIK] [--step MM]
 
 <katalog> to wynik analyze.js (result.json, keyframes.json). Zmieniamy tylko siodło (wysokość wzdłuż rury podsiodłowej,
-przód–tył po szynach) i kierownicę (dłonie wyżej/niżej, dalej/bliżej) — nigdy korbę. Model 2D: długości odcinków ciała
-z filmu, pedał na okręgu korby, kostka sztywno przy pedale (okrąg kostki z analyze.js), kolano i łokieć z kinematyki
-odwrotnej dwóch odcinków. Kolano „na dole” to kolano przy korbie pionowo w dół (6:00), jak w silniku.
-Kierownica: tułów obraca się wokół biodra za dłońmi, a łokieć zostaje ugięty jak teraz — chyba że łokieć jest dziś poza
-zakresem; wtedy ruch kierownicy najpierw sprowadza go do zakresu, a dopiero reszta idzie w tułów. Dzięki temu ruch
-kierownicy w górę otwiera biodro i prostuje tułów (ok. 1° na 10 mm), tak jak na rowerze.
-Decyzja jest jedna i ta sama co w werdykcie: kroki co 5 mm; gdy zmienia się wysokość siodła, reszta czeka na nowy film;
-bez zmiany wysokości najwyżej siodło przód–tył i kierownica; ruch kierownicy do przodu odpada, gdy łokieć ma już 165°.
-Model najpierw dopasowuję do zmierzonego kąta kolana na dole, a wyniki podaję jako zmianę względem pomiaru: zmiany są
-dokładne do ok. 1–2°, liczby bezwzględne mają niepewność pomiaru z filmu.
-Wynik: wydruk i <katalog>/symulacja.json.
+przód–tył po szynach) i kierownicę (dłonie wyżej/niżej, dalej/bliżej) — nigdy korbę.
+
+Model 2D, osobny dla każdej pozycji z filmu (klamki, górny chwyt, dolny chwyt, aero): długości odcinków ciała z filmu, pedał
+na okręgu korby, kostka sztywno przy pedale, kolano i łokieć z kinematyki odwrotnej dwóch odcinków. Kolano „na dole” to
+kolano przy korbie pionowo w dół (6:00). Tułów obraca się wokół biodra za dłońmi, a łokieć zostaje ugięty jak teraz — chyba
+że dziś jest poza zakresem; wtedy ruch kierownicy najpierw sprowadza go do zakresu.
+
+Estymacja idzie krok po kroku, co 1 mm (--step zmienia): w każdym kroku sprawdzam na modelu ruch siodła w górę / w dół,
+do przodu / do tyłu oraz kierownicy w górę / w dół, dalej / bliżej (i pary siodło–siodło, kierownica–kierownica), wybieram
+ten, który najbardziej poprawia wynik we WSZYSTKICH pozycjach naraz, i liczę od nowa — aż żaden ruch nie pomaga.
+Wynik to suma ważona (wagi kątów z silnika; klamki liczą się w pełni, pozostałe pozycje w połowie):
+  · kąt poza zakresem i martwą strefą — kara twarda;
+  · kąt, który dziś jest poza zakresem, ciągnę dalej, w głąb zakresu (kolano na dole 30% szerokości, reszta 10%), żeby po
+    zmianie nie siedział na samej granicy;
+  · kąt, który dziś jest w zakresie, nie może przez ruch z niego wyjść;
+  · każdy milimetr ruchu kosztuje odrobinę, więc model nie rusza niczego bez zysku.
+Ruch kierownicy do przodu odpada, gdy łokieć na klamkach ma już 165°.
+Wynik podaję jako sumę ruchów — do przestawienia naraz; potem nowy film i korekty mniejszymi krokami. Zmiany kątów są
+pewne do ok. 1–2°, liczby bezwzględne mają niepewność pomiaru z filmu.
+Wydruk i <katalog>/symulacja.json.
 """
-import itertools, json, math, os, sys
+import json, math, os, sys
 
 NAMES = {"kneeBottom": "kolano na dole", "kneeTop": "kolano u góry", "hipTop": "biodro u góry", "kops": "kolano względem osi pedału",
          "torso": "tułów", "shoulder": "bark", "elbow": "łokieć"}
-SB = [-10, 0, 10]                        # siodło: + do tyłu (mm)
-BF = list(range(-30, 31, 5))             # kierownica: + dalej (mm)
-BU = list(range(-30, 31, 5))             # kierownica: + wyżej (mm)
-ELBOW_FULL = 165                         # jak w geom.js: od tylu stopni kierownicy nie odsuwamy
+WD = {"kneeBottom": 3, "hipTop": 2, "kneeTop": 1.5, "torso": 1.5, "elbow": 1, "kops": 1, "shoulder": 0.5}  # jak WEIGHTS w geom.js
+LEG, ARM = ("kneeBottom", "kneeTop", "kops"), ("hipTop", "torso", "shoulder", "elbow")
+MARGIN = {"kneeBottom": 0.3}      # jak głęboko w zakres ciągnę kąt, który dziś jest poza nim (część szerokości zakresu); reszta 0,1
+ELBOW_FULL = 165                  # jak w geom.js: od tylu stopni kierownicy nie odsuwamy
+HARD, REG = 4.0, 0.01             # kara twarda za wyjście z zakresu; koszt 1 mm ruchu
+LIM = {"su": 40, "sb": 30, "bf": 80, "bu": 80}
 
 
 def ang(a, b, c):
@@ -43,25 +54,12 @@ def mid(A, C, L1, L2):
     return (mx - hh * uy, my + hh * ux), (mx + hh * uy, my - hh * ux)
 
 
-def main():
-    a, pos, opt = sys.argv[1:], [], {}
-    i = 0
-    while i < len(a):
-        if a[i].startswith("--") and i + 1 < len(a):
-            opt[a[i][2:]] = a[i + 1]; i += 2
-        else:
-            pos.append(a[i]); i += 1
-    if len(pos) != 1:
-        sys.exit(__doc__)
-    d = pos[0]
-    R = json.load(open(os.path.join(d, "result.json"), encoding="utf8"))
-    Kf = json.load(open(os.path.join(d, "keyframes.json"), encoding="utf8"))
-    P = R["positions"]
-    pi = int(opt["pos"]) - 1 if "pos" in opt else next((k for k, p in enumerate(P) if p["kind"] == "hoods"), 0)
+def build(R, Kf, P, pi):
+    """Model jednej pozycji: funkcja stan(su, sb, bf, bu) → kąty, i stan wyjściowy. None, gdy brak klatki albo okręgu korby."""
     p = P[pi]; M = p["m"]; body = p.get("body") or {}
     job = next((j for j in Kf if j["file"].startswith(f"{pi + 1}-") and j["file"].endswith("-dol.png")), None)
-    if not job or not job.get("crank") or "kneeBottom" not in M:
-        sys.exit("Brak klatki z pedałem na dole, okręgu korby albo kąta kolana — symulacja niemożliwa.")
+    if not job or not job.get("crank") or "kneeBottom" not in M or not all(n in job["pts"] for n in ("hip", "shoulder", "elbow", "wrist", "knee", "ankle")):
+        return None
     crank = R["settings"]["crank"]
     cr = job["crank"]; sc = crank / cr["r"]
     pts = job["pts"]
@@ -78,15 +76,14 @@ def main():
         Lu, Lf = Lu * k, Lf * k
     seat = (hip0[0] / math.hypot(*hip0), hip0[1] / math.hypot(*hip0))  # suport → biodro ≈ rura podsiodłowa
 
-    def leg(H, crank_=crank):
-        lo = (999, None); hi = (-1, None); kx = None; k6 = None
+    def leg(H):
+        hi = (-1, None); kx = None; k6 = None
         for q in range(0, 360, 2):
-            t = math.radians(q); A = (crank_ * math.sin(t) + off[0], crank_ * math.cos(t) + off[1])
+            t = math.radians(q); A = (crank * math.sin(t) + off[0], crank * math.cos(t) + off[1])
             Kn = max(mid(H, A, thigh, shank), key=lambda z: z[0])  # kolano z przodu
             f = 180 - ang(H, Kn, A)
-            if f < lo[0]: lo = (f, Kn)
             if f > hi[0]: hi = (f, Kn)
-            if q == 90: kx = Kn[0] - crank_
+            if q == 90: kx = Kn[0] - crank
             if q == 180: k6 = f
         return k6, hi[0], hi[1], kx
 
@@ -98,7 +95,6 @@ def main():
         else: lo_ = m_
     cal = (lo_ + hi_) / 2
     legs = {}
-
     Lt = math.dist(hip0, S0); D0 = math.dist(S0, W0)
     er = (M.get("elbow") or {}).get("range") or [None, None]
     Dof = lambda e: math.sqrt(Lu * Lu + Lf * Lf - 2 * Lu * Lf * math.cos(math.radians(e)))
@@ -122,130 +118,176 @@ def main():
         return {"kneeBottom": kb, "kneeTop": kt, "kops": kx, "hipTop": ang((Hc[0] + S[0] - H[0], Hc[1] + S[1] - H[1]), Hc, Ktop),
                 "shoulder": ang(H, S, E), "elbow": ang(S, E, W), "torso": math.degrees(math.atan2(S[1] - H[1], S[0] - H[0]))}
 
-    base = state(0, 0, 0, 0)
+    return dict(i=pi, name=p["name"], kind=p["kind"], M=M, state=state, base=state(0, 0, 0, 0),
+                info=dict(thigh=thigh, shank=shank, upperArm=Lu, forearm=Lf, ankleOffset=off, calibration=cal, ankleCircle=bool(AC)))
+
+
+def move_text(su, sb, bf, bu):
+    g = lambda v: f"{abs(v):g}"
+    parts = []
+    if su or sb: parts.append("siodło " + ", ".join(x for x in (f"{g(su)} mm {'w górę' if su > 0 else 'w dół'}" if su else "", f"{g(sb)} mm {'do tyłu' if sb > 0 else 'do przodu'}" if sb else "") if x))
+    if bf or bu: parts.append("kierownica " + ", ".join(x for x in (f"{g(bu)} mm {'w górę' if bu > 0 else 'w dół'}" if bu else "", f"{g(bf)} mm {'do przodu' if bf > 0 else 'do tyłu'}" if bf else "") if x))
+    return "; ".join(parts) or "bez zmian"
+
+
+def main():
+    a, pos, opt = sys.argv[1:], [], {}
+    i = 0
+    while i < len(a):
+        if a[i].startswith("--") and i + 1 < len(a):
+            opt[a[i][2:]] = a[i + 1]; i += 2
+        else:
+            pos.append(a[i]); i += 1
+    if len(pos) != 1:
+        sys.exit(__doc__)
+    d = pos[0]
+    R = json.load(open(os.path.join(d, "result.json"), encoding="utf8"))
+    Kf = json.load(open(os.path.join(d, "keyframes.json"), encoding="utf8"))
+    P = R["positions"]
+    STEP = max(0.5, float(opt.get("step", 1)))
+    mods = [m for m in (build(R, Kf, P, k) for k in range(len(P))) if m]
+    if not mods:
+        sys.exit("Brak klatki z pedałem na dole, okręgu korby albo kąta kolana — symulacja niemożliwa.")
+    lead = next((m for m in mods if m["kind"] == "hoods"), mods[0])  # noga i siodło: z pozycji na klamkach
     foot_ok = (R.get("quality", {}).get("crank") or {}).get("rms", 1) <= 0.1
-    keys = [k for k in ("kneeBottom", "kneeTop", "hipTop", "kops", "shoulder", "elbow", "torso") if k in M and M[k].get("v") is not None]
-    if not foot_ok and "kops" in keys:
-        keys.remove("kops")  # przy rozmytej stopie kolano nad pedałem nie wchodzi do decyzji
 
-    # Noga pracuje w każdym chwycie tak samo, a siodło jest jedno — kolano biorę jako średnią ze wszystkich pozycji filmu
-    # (zmiany liczy model z tej pozycji). Reszta (tułów, ręce) — z wybranej pozycji.
-    leg_n = {}
-    now = {}
-    for k in keys:
-        vs = [q["m"][k]["v"] for q in P if k in ("kneeBottom", "kneeTop") and q["m"].get(k, {}).get("v") is not None]
-        now[k] = sum(vs) / len(vs) if len(vs) > 1 else M[k]["v"]
-        if len(vs) > 1: leg_n[k] = len(vs)
+    # Co oceniam. Noga pracuje w każdym chwycie tak samo, a siodło jest jedno: kolano na dole i u góry to średnia ze wszystkich
+    # pozycji (zmiany z modelu pozycji prowadzącej), kolano względem osi pedału — tylko z klamek i tylko przy pewnym torze stopy.
+    # Biodro, tułów, bark i łokieć — osobno w każdej pozycji, z jej zakresami; klamki z wagą 1, pozostałe 0,5.
+    terms = []
+    def add(m, k, now, pw):
+        q = m["M"].get(k) or {}
+        if q.get("v") is None or not q.get("range"): return
+        terms.append(dict(m=m, k=k, now=now, r=q["range"], w=q.get("w") or WD.get(k, 1), pw=pw, unit="mm" if k == "kops" else "°"))
+    for k in LEG:
+        if k == "kops":
+            if foot_ok and lead["kind"] == "hoods": add(lead, k, (lead["M"].get(k) or {}).get("v"), 1.0)
+            continue
+        vs = [q["m"][k]["v"] for q in P if (q["m"].get(k) or {}).get("v") is not None]
+        if vs: add(lead, k, sum(vs) / len(vs), 1.0)
+    for m in mods:
+        for k in ARM: add(m, k, (m["M"].get(k) or {}).get("v"), 1.0 if m is lead else 0.5)
 
-    def pred(s):
-        return {k: now[k] + (s[k] - base[k]) for k in keys}
-
-    # wagi i martwa strefa z silnika (geom.js: WEIGHTS, DEADBAND); bez nich — te same wartości tutaj
-    WD = {"kneeBottom": 3, "hipTop": 2, "kneeTop": 1.5, "torso": 1.5, "elbow": 1, "kops": 1, "ankleRange": 0.5, "shoulder": 0.5}
-    wt = lambda k: M[k].get("w", WD.get(k, 1))
-
-    def raw(k, v):  # przekroczenie zakresu w jednostkach kąta (° albo mm)
-        r = M[k].get("range")
-        if not r: return 0.0
-        lo, hi = r
+    def raw(t, v):
+        lo, hi = t["r"]
         return max((lo - v) if lo is not None else 0, (v - hi) if hi is not None else 0, 0)
+    for t in terms:
+        db = 10 if t["k"] == "kops" else 2
+        t["over0"] = raw(t, t["now"]); t["db"] = db if t["over0"] > 0 else 0   # martwa strefa tylko dla kąta, który już jest za granicą
+        t["out0"] = t["over0"] > db                                             # dziś poza zakresem i martwą strefą
+        lo, hi = t["r"]; wd = (hi - lo) if lo is not None and hi is not None else 25
+        t["mg"] = MARGIN.get(t["k"], 0.1) * wd
+        t["scale"] = 0.2 if t["k"] == "kops" else 1.0                           # 5 mm = 1°
 
-    def out_of(k, v):  # ponad martwą strefę (2°, kolano nad pedałem 10 mm), w „stopniach” (5 mm = 1°)
-        # Martwa strefa chroni przed ruszaniem roweru dla błędu pomiaru — dotyczy kątów, które już teraz są tuż za granicą.
-        # Kąt, który dziś jest w zakresie, nie może przez ruch siodła albo kierownicy „za darmo” wyjść do martwej strefy.
-        db = (10 if k == "kops" else 2) if raw(k, now[k]) > 0 else 0
-        e = max(0.0, raw(k, v) - db)
-        return e / 5 if k == "kops" else e
+    def val(t, x):
+        return t["now"] + (t["m"]["state"](*x)[t["k"]] - t["m"]["base"][t["k"]])
+    def out_of(t, v):
+        return max(0.0, raw(t, v) - t["db"])
+    def cost(x):
+        c = REG * (abs(x[0]) + abs(x[1]) + (abs(x[2]) + abs(x[3])) / 2)
+        for t in terms:
+            v = val(t, x); e = out_of(t, v) * HARD
+            if t["out0"]:  # ciągnę w głąb zakresu
+                lo, hi = t["r"]
+                e += max((lo + t["mg"] - v) if lo is not None else 0, (v - hi + t["mg"]) if hi is not None else 0, 0)
+            c += t["w"] * t["pw"] * t["scale"] * e
+        return c
+    def penalty(x):  # jak na wydruku analyze.js: waga × przekroczenie ponad martwą strefę (bez marginesu), klamki ×1, reszta ×0,5
+        return sum(t["w"] * t["pw"] * t["scale"] * out_of(t, val(t, x)) for t in terms)
 
-    def penalty(v):
-        return sum(wt(k) * out_of(k, v[k]) for k in keys)
-
-    # Kandydaci jak w werdykcie: albo sama wysokość siodła (reszta czeka na nowy film), albo siodło przód–tył i/lub kierownica.
-    # Ruch kierownicy do przodu odpada, gdy łokieć jest już prawie prosty.
-    hold_f = "elbow" in now and now["elbow"] >= ELBOW_FULL
-    # Wysokość siodła rozstrzyga kolano na dole — tak samo jak w werdykcie: poza zakresem i martwą strefą jeden krok 5–10 mm
-    # w stronę zakresu (tyle, ile brakuje do granicy, zaokrąglone do 5 mm), w martwej strefie albo w zakresie siodło zostaje.
-    su_c = [0]
-    if "kneeBottom" in now and M["kneeBottom"].get("range") and out_of("kneeBottom", now["kneeBottom"]) > 0:
-        lo_k, hi_k = M["kneeBottom"]["range"]; per = abs(state(5, 0, 0, 0)["kneeBottom"] - base["kneeBottom"]) / 5 or 0.4
-        low_s = now["kneeBottom"] > hi_k; need = (now["kneeBottom"] - hi_k if low_s else lo_k - now["kneeBottom"]) / per
-        su_c.append((1 if low_s else -1) * max(5, min(10, 5 * round(need / 5))))
-    cand = [(su, 0, 0, 0) for su in su_c] + [(0, sb, bf, bu) for sb, bf, bu in itertools.product(SB, BF, BU) if not (hold_f and bf > 0)]
-    res = []
-    for su, sb, bf, bu in dict.fromkeys(cand):
-        v = pred(state(su, sb, bf, bu))
-        res.append((round(penalty(v), 2), abs(su) + abs(sb) + (abs(bf) + abs(bu)) / 2, su, sb, bf, bu, v))
-    bad = lambda k, v: out_of(k, v) > 0
-    mark = lambda k, v: " !" if bad(k, v) else (" ~" if raw(k, v) > 0 else "")
-    # Jedna decyzja: najmniejsza ważona kara (waga × stopnie ponad zakres i martwą strefę); różnice do 0,5 to remis — wtedy wygrywa
-    # najmniejszy ruch. Gdy najlepszy ruch nie zmniejsza kary o więcej niż 0,5, nic nie ruszamy.
-    pmin = min(r[0] for r in res)
-    best = min((r for r in res if r[0] <= pmin + 0.5), key=lambda r: (r[1], r[0]))
-    stay = next(r for r in res if r[2:6] == (0, 0, 0, 0))
-    p_now = penalty(now)
-    if best[0] >= p_now - 0.5: best = stay
+    el = next((t for t in terms if t["m"] is lead and t["k"] == "elbow"), None)
+    hold_f = bool(el and el["now"] >= ELBOW_FULL)
+    DIRS = [(1, 0, 0, 0), (-1, 0, 0, 0), (0, 1, 0, 0), (0, -1, 0, 0), (0, 0, 1, 0), (0, 0, -1, 0), (0, 0, 0, 1), (0, 0, 0, -1),
+            (1, 1, 0, 0), (1, -1, 0, 0), (-1, 1, 0, 0), (-1, -1, 0, 0), (0, 0, 1, 1), (0, 0, 1, -1), (0, 0, -1, 1), (0, 0, -1, -1)]
+    lim = (LIM["su"], LIM["sb"], LIM["bf"], LIM["bu"])
+    x = (0.0, 0.0, 0.0, 0.0); c = cost(x); trace = []; any_out = any(t["out0"] for t in terms)
+    for _ in range(2000 if any_out else 0):
+        best = None
+        for dv in DIRS:
+            if hold_f and dv[2] > 0: continue
+            y = tuple(x[j] + dv[j] * STEP for j in range(4))
+            if any(abs(y[j]) > lim[j] for j in range(4)): continue
+            cy = cost(y)
+            if best is None or cy < best[0]: best = (cy, y, dv)
+        if best is None or best[0] > c - 1e-6: break
+        c, x = best[0], best[1]
+        grp = "siodło" if (best[2][0] or best[2][1]) else "kierownica"
+        if trace and trace[-1]["what"] == grp: trace[-1]["to"] = x
+        else: trace.append({"what": grp, "from": trace[-1]["to"] if trace else (0.0, 0.0, 0.0, 0.0), "to": x})
+    best_x = x
+    zero = (0.0, 0.0, 0.0, 0.0)
     fmt = lambda v, k: (f"{v:+.0f} mm" if k == "kops" else f"{v:.0f}°")
-    def rngs(k):
-        r = M[k].get("range")
-        if not r: return "bez zakresu"
-        lo, hi = r
-        return f"{lo}…{hi}" if lo is not None and hi is not None else (f"do {hi}" if hi is not None else f"od {lo}")
-    def move(su, sb, bf, bu):
-        parts = []
-        if su or sb: parts.append("siodło " + ", ".join(x for x in (f"{abs(su):g} mm {'w górę' if su > 0 else 'w dół'}" if su else "", f"{abs(sb):g} mm {'do tyłu' if sb > 0 else 'do przodu'}" if sb else "") if x))
-        if bf or bu: parts.append("kierownica " + ", ".join(x for x in (f"{abs(bf):g} mm {'dalej' if bf > 0 else 'bliżej'}" if bf else "", f"{abs(bu):g} mm {'wyżej' if bu > 0 else 'niżej'}" if bu else "") if x))
-        return "; ".join(parts) or "bez zmian"
+    def rngs(t):
+        lo, hi = t["r"]
+        return f"{lo:g}…{hi:g}" if lo is not None and hi is not None else (f"do {hi:g}" if hi is not None else f"od {lo:g}")
+    mark = lambda t, v: " !" if out_of(t, v) > 0.15 else (" ~" if raw(t, v) > 0.15 else "")
+    def line(x_, only=None):
+        out = []
+        legs_ = [t for t in terms if t["k"] in LEG]
+        if legs_ and only is None: out.append("  noga: " + ", ".join(f"{NAMES[t['k']]} {fmt(val(t, x_), t['k'])} [{rngs(t)}]{mark(t, val(t, x_))}" for t in legs_))
+        for m in mods:
+            ts = [t for t in terms if t["m"] is m and t["k"] in ARM]
+            if ts: out.append(f"  {m['name']}: " + ", ".join(f"{NAMES[t['k']]} {fmt(val(t, x_), t['k'])} [{rngs(t)}]{mark(t, val(t, x_))}" for t in ts))
+        return out
 
-    L = [f"Model: udo {thigh:.0f}, goleń {shank:.0f}, ramię {Lu:.0f}, przedramię {Lf:.0f} mm; korba {crank:g} mm; "
-         f"kostka {abs(off[0]):.0f} mm {'za' if off[0] < 0 else 'przed'} i {off[1]:.0f} mm nad osią pedału" + ("" if AC else " (typowa — brak okręgu kostki)"),
-         f"Teraz ({p['name']}): " + ", ".join(f"{NAMES[k]} {fmt(now[k], k)} [{rngs(k)}]{mark(k, now[k])}" for k in keys)]
-    if leg_n:
-        L.append(f"Kolano: średnia z {max(leg_n.values())} pozycji (w tej pozycji: " + ", ".join(f"{'dół' if k == 'kneeBottom' else 'góra'} {M[k]['v']:.0f}°" for k in leg_n)
-                 + ") — siodło jest jedno dla wszystkich chwytów.")
-    if not foot_ok:
-        L.append("Kolano nad pedałem pominięte: stopa na nagraniu rozmyta (rozrzut > 0,10).")
-    L.append("")
-    L.append("Pojedyncze ruchy (zmiana kątów; tułów idzie za kierownicą):")
+    inf = lead["info"]
+    L = [f"Model ({lead['name']}): udo {inf['thigh']:.0f}, goleń {inf['shank']:.0f}, ramię {inf['upperArm']:.0f}, przedramię {inf['forearm']:.0f} mm; korba {R['settings']['crank']:g} mm; "
+         f"kostka {abs(inf['ankleOffset'][0]):.0f} mm {'za' if inf['ankleOffset'][0] < 0 else 'przed'} i {inf['ankleOffset'][1]:.0f} mm nad osią pedału" + ("" if inf["ankleCircle"] else " (typowa — brak okręgu kostki)"),
+         f"Pozycje w modelu: {', '.join(m['name'] for m in mods)} (klamki z wagą 1, pozostałe 0,5). Kolano: średnia z pozycji — siodło jest jedno.",
+         "", "Teraz:"] + line(zero)
+    if not foot_ok: L.append("  (kolano względem osi pedału pominięte: tor stopy na nagraniu niepewny)")
+    L += ["", "Pojedyncze ruchy o 10 mm (zmiana kątów na klamkach; tułów idzie za kierownicą):"]
     sens = {}
-    for lab, args in (("siodło 5 mm w górę", (5, 0, 0, 0)), ("siodło 10 mm do tyłu", (0, 10, 0, 0)), ("kierownica 10 mm dalej", (0, 0, 10, 0)), ("kierownica 10 mm wyżej", (0, 0, 0, 10))):
-        v = pred(state(*args)); sens[lab] = {k: round(v[k] - now[k], 1) for k in keys}
-        L.append(f"  {lab:24s} " + ", ".join(f"{NAMES[k]} {v[k] - now[k]:+.1f}" for k in keys if abs(v[k] - now[k]) >= 0.3))
+    for lab, args in (("siodło 10 mm w górę", (10, 0, 0, 0)), ("siodło 10 mm do tyłu", (0, 10, 0, 0)), ("kierownica 10 mm do przodu", (0, 0, 10, 0)), ("kierownica 10 mm w górę", (0, 0, 0, 10))):
+        s1 = lead["state"](*args); dlt = {k: round(s1[k] - lead["base"][k], 1) for k in NAMES}
+        sens[lab] = dlt
+        L.append(f"  {lab:27s} " + ", ".join(f"{NAMES[k]} {v:+.1f}" for k, v in dlt.items() if abs(v) >= 0.3))
     L.append("")
-    edge = [k for k in keys if raw(k, now[k]) > 0 and not bad(k, now[k])]
-    if edge:
-        L.append("Na granicy, w martwej strefie (nie ruszamy): " + ", ".join(f"{NAMES[k]} {fmt(now[k], k)}" for k in edge))
-    L.append("Wagi: " + ", ".join(f"{NAMES[k]} {wt(k):g}" for k in sorted(keys, key=lambda k: -wt(k))) + f". Ważona kara teraz: {p_now:.1f}")
-    if p_now == 0:
+    p0, p1 = penalty(zero), penalty(best_x)
+    if not any_out:
         L.append("Wszystko w zakresach (z martwą strefą) — siodło i kierownica zostają.")
-    elif best is stay:
-        L.append("Żaden dozwolony ruch siodła i kierownicy nie zmniejsza kary bez wyprowadzenia z zakresu czegoś ważniejszego — zostaw.")
+    elif best_x == zero:
+        L.append(f"Ważona kara {p0:.1f}, ale żaden ruch siodła i kierownicy jej nie zmniejsza bez wyprowadzenia z zakresu czegoś ważniejszego — zostaw.")
     else:
-        L.append(f"Decyzja ({p_now:.1f} → {best[0]:.1f}{', wszystko w zakresach' if best[0] == 0 else ''}): {move(*best[2:6])}")
-        L.append("  → " + ", ".join(f"{NAMES[k]} {fmt(best[6][k], k)}{mark(k, best[6][k])}" for k in keys))
-        if best[2]: L.append("  Po zmianie wysokości siodła nagraj nowy film — przód–tył i kierownicę ocenia się dopiero na nim.")
-    left = [k for k in keys if bad(k, best[6][k])]
-    if left:
-        L.append("  Zostaje poza zakresem: " + ", ".join(f"{NAMES[k]} {fmt(best[6][k], k)} [{rngs(k)}]" for k in left))
-        if "kneeTop" in left and "kneeBottom" in keys and M["kneeBottom"].get("range"):
-            s5 = state(5, 0, 0, 0)
-            dt, db = (s5["kneeTop"] - base["kneeTop"]) / 5, (s5["kneeBottom"] - base["kneeBottom"]) / 5
-            need = (now["kneeTop"] - M["kneeTop"]["range"][1]) / -dt if dt < 0 else None
-            if need:
-                L.append(f"  Dlaczego: kolano u góry spada tylko o {-dt * 10:.1f}° na 10 mm siodła w górę; do {M['kneeTop']['range'][1]}° trzeba by ok. {need:.0f} mm, "
-                         f"a wtedy kolano na dole miałoby {now['kneeBottom'] + db * need:.0f}° (norma od {M['kneeBottom']['range'][0]}°). "
-                         f"Wysokość siodła rozstrzyga kolano na dole — kolano u góry zostaje do obserwacji.")
+        L.append(f"Estymacja krok po kroku (co {STEP:g} mm, {sum(1 for _ in trace)} etapów):")
+        for n_, sgm in enumerate(trace[:14]):
+            dlt = tuple(sgm["to"][j] - sgm["from"][j] for j in range(4))
+            kb = next((t for t in terms if t["k"] == "kneeBottom"), None)
+            hp = min((t for t in terms if t["k"] == "hipTop"), key=lambda t: val(t, sgm["to"]) - (t["r"][0] or 0), default=None)
+            tr = next((t for t in terms if t["m"] is lead and t["k"] == "torso"), None)
+            eff = ", ".join(x_ for x_ in (f"kolano na dole {val(kb, sgm['to']):.0f}°" if kb else "", f"biodro ({hp['m']['name']}) {val(hp, sgm['to']):.0f}°" if hp else "", f"tułów na klamkach {val(tr, sgm['to']):.0f}°" if tr else "") if x_)
+            L.append(f"  {n_ + 1}. {move_text(*dlt)} → {eff}; kara {penalty(sgm['to']):.1f}")
+        if len(trace) > 14: L.append(f"  … i {len(trace) - 14} dalszych drobnych etapów")
+        L.append("")
+        L.append(f"ESTYMACJA ŁĄCZNA (kara {p0:.1f} → {p1:.1f}): {move_text(*best_x)}")
+        L.append("Po zmianie:")
+        L += line(best_x)
+        left = [t for t in terms if out_of(t, val(t, best_x)) > 0.15]
+        if left:
+            L.append("Zostaje poza zakresem: " + "; ".join(f"{NAMES[t['k']]}{'' if t['k'] in LEG else ' (' + t['m']['name'] + ')'} {fmt(val(t, best_x), t['k'])} [{rngs(t)}]" for t in left))
+            if any(t["k"] == "kneeTop" for t in left):
+                L.append("  Kolano u góry siodłem prawie się nie zmienia (ok. 1,5° na 10 mm), a wysokość siodła rozstrzyga kolano na dole — zostaje do obserwacji.")
+        atlim = [n for n, v, m_ in (("siodło w pionie", best_x[0], lim[0]), ("siodło przód–tył", best_x[1], lim[1]), ("kierownica przód–tył", best_x[2], lim[2]), ("kierownica w pionie", best_x[3], lim[3])) if abs(v) >= m_]
+        if atlim:
+            L.append(f"Uwaga: {', '.join(atlim)} — estymacja doszła do granicy modelu ({'/'.join(str(l) for l in lim)} mm); to znaczy „ile się da”, a nie dokładna liczba.")
+        L.append("Przestaw wszystko naraz, nagraj nowy film i dokoryguj mniejszymi krokami.")
     if hold_f:
-        L.append(f"  Łokieć ma {now['elbow']:.0f}° — ruchów kierownicy do przodu nie rozważam (ręce by się wyprostowały).")
-    # Symulacja liczy jedną pozycję; „Wynik z rachunku” patrzy na wszystkie (np. biodro w najniższym chwycie). Różnicę mówię wprost.
-    vb = next((x for x in R.get("verdict", []) if x.get("key") == "bar"), None)
-    if vb and vb.get("level") == "warn" and not (best[4] or best[5]) and not best[2]:
-        L.append(f"  Uwaga: „Wynik z rachunku” ze wszystkich pozycji mówi o kierownicy: {vb['text']} ({vb.get('why', '')}). "
-                 f"Ta symulacja widzi tylko pozycję „{p['name']}” — obowiązuje wynik ze wszystkich pozycji.")
+        L.append(f"Łokieć na klamkach ma {el['now']:.0f}° — ruchów kierownicy do przodu nie rozważam (ręce by się wyprostowały).")
+    V = {v.get("key"): v for v in R.get("verdict", [])}
+    vs_, vb_ = V.get("saddle") or {}, V.get("bar") or {}
+    if (isinstance(vs_.get("mm"), (int, float)) and abs(vs_["mm"] - best_x[0]) >= 8) or (isinstance(vb_.get("dy"), (int, float)) and (abs(vb_["dy"] - best_x[3]) >= 15 or abs(vb_.get("dx", 0) - best_x[2]) >= 15)):
+        L.append("Uwaga: „Wynik z rachunku” (jednym strzałem, bez modelu) mówi inaczej — siodło: " + str(vs_.get("text", "—")) + "; kierownica: " + str(vb_.get("text", "—")) +
+                 ". Estymacja liczy wszystko razem i po kolei na modelu, więc to ją bierz do przestawienia; różnicę powiedz wprost.")
     print("\n".join(L))
-    out = {"position": p["name"], "now": now, "weights": {k: wt(k) for k in keys}, "edge": edge, "sensitivity": sens,
-           "best": {"move": dict(zip(("saddleUp", "saddleBack", "barFwd", "barUp"), best[2:6])), "text": move(*best[2:6]), "angles": best[6],
-                    "allInRange": best[0] == 0, "penaltyNow": p_now, "penalty": best[0], "outOfRange": left},
-           "model": {"thigh": thigh, "shank": shank, "upperArm": Lu, "forearm": Lf, "ankleOffset": off, "calibration": cal, "torsoFollowsBar": True}}
+    after = {m["name"]: {t["k"]: round(val(t, best_x), 1) for t in terms if t["m"] is m and t["k"] in ARM} for m in mods}
+    out = {"positions": [m["name"] for m in mods], "step": STEP,
+           "now": {"leg": {t["k"]: round(t["now"], 1) for t in terms if t["k"] in LEG}, **{m["name"]: {t["k"]: round(t["now"], 1) for t in terms if t["m"] is m and t["k"] in ARM} for m in mods}},
+           "sensitivity": sens,
+           "best": {"move": dict(zip(("saddleUp", "saddleBack", "barFwd", "barUp"), best_x)), "text": move_text(*best_x), "penaltyNow": round(p0, 2), "penalty": round(p1, 2),
+                    "after": {"leg": {t["k"]: round(val(t, best_x), 1) for t in terms if t["k"] in LEG}, **after},
+                    "atLimit": [abs(best_x[j]) >= lim[j] for j in range(4)], "outOfRange": [{"key": t["k"], "position": None if t["k"] in LEG else t["m"]["name"], "value": round(val(t, best_x), 1), "range": t["r"]} for t in terms if out_of(t, val(t, best_x)) > 0.15]},
+           "trace": [{"what": s["what"], "to": dict(zip(("saddleUp", "saddleBack", "barFwd", "barUp"), s["to"])), "penalty": round(penalty(s["to"]), 2)} for s in trace],
+           "model": dict(lead["info"], torsoFollowsBar=True, weights=WD, hard=HARD, reg=REG, margin=MARGIN)}
     json.dump(out, open(opt.get("json") or os.path.join(d, "symulacja.json"), "w", encoding="utf8"), ensure_ascii=False, indent=1)
 
 
