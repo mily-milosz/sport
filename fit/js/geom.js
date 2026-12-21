@@ -31,13 +31,17 @@
   //          (Holliday, Swart 2021), czyli ok. 153–169°; zalecenie praktyków to 20–30° zgięcia na klamkach.
   // torso    tułów (biodro → bark) względem poziomu, ręce na klamkach — umowne widełki fitterów (ok. 30–45° szybka szosa, 40–55° rekreacja).
   // shoulder kąt biodro–bark–łokieć — w przeglądach nie ma ustalonego zalecenia; zakres umowny.
-  // hipMin   najmniejszy kąt bark–biodro–kolano w górnym położeniu korby — umowny (źródła podają od 45°).
+  // hipMin   najmniejszy kąt bark–biodro–kolano w górnym położeniu korby — umowny (źródła podają od 45°); hipMax — największy (szosa).
   // kops     środek kolana względem osi pedału przy korbie poziomo, mm (+ = przed osią) — reguła bez podstaw biomechanicznych, tylko wskazówka.
+  // kneeTop  zgięcie kolana w górnym położeniu korby; ankle — praca kostki w obrocie (tylko film). Bez nich: kolano u góry do 115°, kostka bez zakresu.
+  // Szosa (wyścig i endurance, 21.12.2026): część wspólna zakresów Retül, MyVeloFit i naszych — kolano na dole 32–40° w ruchu
+  // (Retül 37±3, MyVeloFit 30–38), u góry 104–114° (Retül 110±3, MyVeloFit 104–116), biodro u góry 60–75° (tabela zmiennych Retül
+  // 66–76, MyVeloFit 50–75, Burt 55–65), łokieć 145–170°, kolano za osią pedału 5–35 mm, kostka 20–30° (tabela zmiennych Retül).
   // drop     siodło wyżej niż kierownica o tyle mm · tilt pochylenie siodła (− = nos w dół) · head kąt główki ramy
   // hands    rozstaw nadgarstków / rozstaw barków na zdjęciu z przodu — umowny
   const STYLES = {
-    race: { name: 'Szosa — wyścigowa', short: 'szosy wyścigowej', knee: [25, 35], torso: [30, 45], shoulder: [80, 95], elbow: [145, 168], hipMin: 43, kops: [-50, 0], drop: [50, 110], tilt: [-3, 0.5], head: 73, hands: [0.9, 1.3], bar: true },
-    endurance: { name: 'Szosa — endurance', short: 'szosy endurance', knee: [25, 35], torso: [40, 55], shoulder: [75, 92], elbow: [145, 168], hipMin: 48, kops: [-50, 0], drop: [10, 70], tilt: [-3, 0.5], head: 72.5, hands: [0.9, 1.3], bar: true },
+    race: { name: 'Szosa — wyścigowa', short: 'szosy wyścigowej', knee: [24, 32], kneeTop: [104, 114], torso: [30, 45], shoulder: [80, 95], elbow: [145, 170], hipMin: 60, hipMax: 75, ankle: [20, 30], kops: [-35, -5], drop: [50, 110], tilt: [-3, 0.5], head: 73, hands: [0.9, 1.3], bar: true },
+    endurance: { name: 'Szosa — endurance', short: 'szosy endurance', knee: [24, 32], kneeTop: [104, 114], torso: [40, 55], shoulder: [75, 92], elbow: [145, 170], hipMin: 60, hipMax: 75, ankle: [20, 30], kops: [-35, -5], drop: [10, 70], tilt: [-3, 0.5], head: 72.5, hands: [0.9, 1.3], bar: true },
     tt: { name: 'Czasówka / triathlon', short: 'czasówki', knee: [25, 35], torso: [12, 25], shoulder: [72, 90], elbow: [85, 110], hipMin: 38, kops: null, drop: [70, 160], tilt: [-9, 0], head: 73, hands: null, aero: true },
     clip: { name: 'Szosa z lemondką', short: 'szosy z lemondką', knee: [25, 35], torso: [18, 30], shoulder: [72, 92], elbow: [85, 115], hipMin: 40, kops: null, drop: [40, 120], tilt: [-6, 0], head: 73, hands: null, aero: true },
     xc: { name: 'MTB XC / maraton', short: 'MTB XC', knee: [25, 35], torso: [40, 55], shoulder: [75, 92], elbow: [140, 168], hipMin: 48, kops: [-60, -5], drop: [0, 60], tilt: [-3, 0.5], head: 69, hands: [1.6, 2.3] },
@@ -49,9 +53,9 @@
   // To poprawki umowne — sprawdzone na zdjęciach zawodowców z wyścigów, nie na badaniach.
   const GRIPS = {
     hoods: { name: 'Klamkomanetki' },
-    tops: { name: 'Górny chwyt (na kierownicy)', short: 'górny chwyt', torso: 6, hip: 3, shoulder: [65, 88] },
-    drops: { name: 'Dolny chwyt', short: 'dolny chwyt', torso: -12, hip: -4, elbow: [110, 168], shoulder: [55, 92] },
-    aero: { name: 'Aero na klamkach', short: 'aero na klamkach', torso: -8, hip: -4, elbow: [90, 125], shoulder: [60, 85] }
+    tops: { name: 'Górny chwyt (na kierownicy)', short: 'górny chwyt', torso: 6, hip: 6, shoulder: [65, 88] },
+    drops: { name: 'Dolny chwyt', short: 'dolny chwyt', torso: -12, hip: -12, elbow: [110, 168], shoulder: [55, 92] },
+    aero: { name: 'Aero na klamkach', short: 'aero na klamkach', torso: -8, hip: -8, elbow: [90, 125], shoulder: [60, 85] }
   };
   const ELBOW_FULL = 155; // łokieć od tylu stopni jest „prawie prosty”: kierownicy nie da się już odsunąć bez prostowania rąk albo pochylenia tułowia
   const FOOT = [-2, 28]; // pochylenie stopy (pięta → palce) przy pedale na dole, + = palce niżej; widełki umowne
@@ -372,7 +376,7 @@
   function analyze(photos, cfg) {
     cfg = Object.assign({}, DEFAULTS, cfg);
     const base = STYLES[cfg.style] || STYLES.endurance, g = base.bar && cfg.grip !== 'hoods' ? GRIPS[cfg.grip] : null;
-    const st = g ? Object.assign({}, base, { short: `${base.short} (${g.short})`, grip: cfg.grip, kops: cfg.grip === 'hoods' ? base.kops : null, torso: base.torso.map(x => x + g.torso), hipMin: base.hipMin + g.hip, elbow: g.elbow || base.elbow, shoulder: g.shoulder || base.shoulder }) : base;
+    const st = g ? Object.assign({}, base, { short: `${base.short} (${g.short})`, grip: cfg.grip, kops: cfg.grip === 'hoods' ? base.kops : null, torso: base.torso.map(x => x + g.torso), hipMin: base.hipMin + g.hip, hipMax: base.hipMax != null ? base.hipMax + g.hip : null, elbow: g.elbow || base.elbow, shoulder: g.shoulder || base.shoulder }) : base;
     // kind 'skip': zdjęcie spoza analizowanej grupy (zostaje w tablicy, żeby numery się zgadzały).
     // Klatka z filmu niesie poprawki: adj — o ile średnia z obrotów różni się od tej jednej klatki, avg — rozrzut i liczbę obrotów.
     const per = photos.map(p => {
@@ -418,11 +422,11 @@
       if (kbFail) kb = { val: null };
       const mKb = put('kneeBottom', 'Zgięcie kolana, pedał na dole', kb.val, '°', kneeR, 4, tag(kb));
       const kt = from('top', 'kneeFlex', 'kneeTop');
-      const mKt = put('kneeTop', 'Zgięcie kolana, pedał u góry', kt.val, '°', [null, 115], 5, tag(kt));
+      const ktR = st.kneeTop || [null, 115], mKt = put('kneeTop', 'Zgięcie kolana, pedał u góry', kt.val, '°', ktR, 5, tag(kt));
       const kk = from('back', 'kneeFlex');
       put('kneeBack', 'Zgięcie kolana, pedał z tyłu', kk.val, '°', null, 0, Object.assign(tag(kk), { note: 'tylko do wglądu — dla tego położenia nie ma zakresów' }));
       const ht = from('top', 'hip', 'hipTop');
-      const mHt = put('hipTop', 'Kąt biodra, pedał u góry', ht.val, '°', [st.hipMin, null], 5, tag(ht));
+      const mHt = put('hipTop', 'Kąt biodra, pedał u góry', ht.val, '°', [st.hipMin, st.hipMax != null ? st.hipMax : null], 5, tag(ht));
       let ko = from('front', 'kops', 'kops');
       if (ko.est && (kbFail || Math.abs(ko.val) > 160)) ko = { val: null };
       // film: kolano nad pedałem policzone z okręgu korby i wielu klatek (w długościach korby) — pewniejsze niż jedna klatka z zaproponowanym pedałem
@@ -438,7 +442,7 @@
       put('footTop', 'Stopa, pedał u góry (palce w dół +)', fTop.val, '°', null, 0, Object.assign(tag(fTop), { note: 'tylko do wglądu' }));
       // praca kostki w obrocie — tylko z filmu
       const ar = sides.map(s => s.m.more && s.m.more.ankleRange ? { st: s.m.more.ankleRange, src: s.i } : null).find(Boolean);
-      put('ankleRange', 'Praca kostki w obrocie', ar ? ar.st.mean : null, '°', null, 0, ar ? { src: ar.src, avg: { sd: ar.st.sd, n: ar.st.n }, note: 'zakres ruchu w stawie skokowym; zwykle ok. 20–30° (praktyka)' } : {});
+      put('ankleRange', 'Praca kostki w obrocie', ar ? ar.st.mean : null, '°', st.ankle || null, st.ankle ? 5 : 0, ar ? { src: ar.src, avg: { sd: ar.st.sd, n: ar.st.n }, soft: true, note: 'zakres ruchu w stawie skokowym; zwykle ok. 20–30° (praktyka); stopa na filmie bywa wykryta niedokładnie' } : {});
       const ax = any('axle', ['front', 'bottom', 'other', 'top', 'back']);
       put('axle', 'Oś pedału pod stopą (od pięty)', ax.val, '%', null, 0, Object.assign(tag(ax), { note: 'długości buta, ±1–2 cm; przód stopy leży zwykle w ok. 70% — tylko do wglądu' }));
       // ── tułów i ręce ──
@@ -667,10 +671,10 @@
         text: `Kąt w łokciu ${N(el.val)}° — wyprostowane ręce przenoszą drgania na barki i kark. Jeśli po ugięciu łokci tułów schodzi za nisko, kierownica jest za daleko albo za nisko.` });
 
       // ── korby i biodro ──
-      if (ht.val != null && mHt.status !== 'ok') recs.push({ id: 'hip', level: 'warn', group: 'Korby', title: 'Biodro za mocno zamknięte w górnym położeniu',
+      if (ht.val != null && mHt.status !== 'ok' && ht.val < st.hipMin) recs.push({ id: 'hip', level: 'warn', group: 'Korby', title: 'Biodro za mocno zamknięte w górnym położeniu',
         text: `Kąt bark–biodro–kolano: ${N(ht.val)}°${ht.est ? ' (oszacowany)' : ''}, minimum dla ${st.short}: ${N(st.hipMin)}°. Pomaga: krótsza korba (o 2,5–5 mm, siodło w górę o tyle samo), wyżej kierownica` + (st.aero ? ', siodło do przodu.' : '.') });
-      if (kt.val != null && mKt.status !== 'ok' && !recs.some(r => r.id === 'saddleH' && r.up)) recs.push({ id: 'kneeTop', level: 'info', group: 'Korby', title: 'Kolano mocno zgięte w górnym położeniu',
-        text: `Zgięcie ${N(kt.val)}°${kt.est ? ' (oszacowane)' : ''} przy granicy 115°. Jeśli wysokość siodła jest już dobra, korba jest za długa — krótsza o 2,5–5 mm odciąży przód kolana.` });
+      if (kt.val != null && mKt.status !== 'ok' && kt.val > ktR[1] && !recs.some(r => r.id === 'saddleH' && r.up)) recs.push({ id: 'kneeTop', level: 'info', group: 'Korby', title: 'Kolano mocno zgięte w górnym położeniu',
+        text: `Zgięcie ${N(kt.val)}°${kt.est ? ' (oszacowane)' : ''} przy granicy ${N(ktR[1])}°. Jeśli wysokość siodła jest już dobra, korba jest za długa — krótsza o 2,5–5 mm odciąży przód kolana.` });
     }
 
     // ── zdjęcie z przodu ──

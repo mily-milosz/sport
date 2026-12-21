@@ -75,7 +75,7 @@ t('siodło: za nisko → podnieś, za wysoko → opuść, o tyle, żeby kolano w
   // zdjęcie z jazdy: zakres o 8° wyżej (Bini, Hume 2016)
   const st = side({ saddleH: 690 }, { style: 'endurance' }), dy = side({ saddleH: 690 }, { style: 'endurance', dynamic: true });
   assert.strictEqual(met(dy, 'kneeBottom').range[0], met(st, 'kneeBottom').range[0] + 8);
-  assert.deepStrictEqual(met(st, 'kneeBottom').range, [25, 35]); assert.strictEqual(met(st, 'kneeBottom').ev, 'b'); assert.strictEqual(met(st, 'torso').ev, 'p');
+  assert.deepStrictEqual(met(st, 'kneeBottom').range, [24, 32]); assert.strictEqual(met(st, 'kneeBottom').ev, 'b'); assert.strictEqual(met(st, 'torso').ev, 'p');
 });
 
 t('kierownica: za nisko → podkładki; za daleko → krótszy mostek; cel trafia w zakresy', () => {
@@ -230,7 +230,7 @@ t('zdjęcia muszą się zgadzać między sobą: kolano na dole i u góry, sylwet
   const dr = F.analyze([{ kind: 'side', pts: F.demo({ torso: 27 }).pts, phase: 'auto' }], { style: 'race', grip: 'drops' });
   assert.deepStrictEqual(met(dr, 'elbow').range, [110, 168]); assert.deepStrictEqual(met(dr, 'shoulder').range, [55, 92]);
   assert(met(dr, 'shoulder').status === 'ok' && met(dr, 'elbow').status !== 'bad' && !(rec(dr, 'cockpit') && /od celu/.test(rec(dr, 'cockpit').title)));
-  assert.deepStrictEqual(met(F.analyze([{ kind: 'side', pts: F.demo({}).pts, phase: 'auto' }], { style: 'race' }), 'elbow').range, [145, 168], 'klamki bez zmian');
+  assert.deepStrictEqual(met(F.analyze([{ kind: 'side', pts: F.demo({}).pts, phase: 'auto' }], { style: 'race' }), 'elbow').range, [145, 170], 'klamki bez zmian');
 });
 
 t('trenażer: pedał z przodu albo z tyłu po położeniu stopy; kolano nad pedałem z propozycji jest tylko przybliżone', () => {
@@ -311,13 +311,13 @@ t('stopa i siodło: kąt kolana czytany razem z ułożeniem stopy', () => {
   assert(rec(r, 'foot') && rec(r, 'foot').level === 'warn' && /za wysoko/.test(rec(r, 'foot').title) && /opuść siodło o ok\. \d+ mm/.test(rec(r, 'foot').text), 'sięganie palcami');
   // kolano o 1–2° poza zakresem przy typowej stopie: granica, nie zalecenie zmiany (i bez milimetrów dla wniosków z filmu)
   for (const h of [690, 695, 700, 705, 710]) {
-    r = side({ saddleH: h }, { style: 'race' }); const m = met(r, 'kneeBottom'), s = rec(r, 'saddleH'), off = Math.max(25 - m.value, m.value - 35);
+    r = side({ saddleH: h }, { style: 'race' }); const m = met(r, 'kneeBottom'), s = rec(r, 'saddleH'), off = Math.max(24 - m.value, m.value - 32);
     if (off > 0 && off <= 2.5) assert(s.soft && s.level === 'info' && s.mm === undefined && /na granicy zakresu/.test(s.title) && /3–5 mm/.test(s.text), h + ': ' + s.title);
     else if (off > 2.5) assert(!s.soft && /siodło/i.test(s.title) && !/granicy/.test(s.title), h + ': ' + s.title);
     else assert(!s, h + ': w zakresie bez zalecenia');
   }
   // kolano w zakresie, ale pięta opada: siodło może być za nisko
-  r = side({ saddleH: 640, foot: -30 }, { style: 'race' });
+  r = side({ saddleH: 650, foot: -30 }, { style: 'race' });
   assert(met(r, 'kneeBottom').status === 'ok' && rec(r, 'foot') && rec(r, 'foot').level === 'info' && /za nisko/.test(rec(r, 'foot').title), 'opadająca pięta');
   // kolano poza zakresem tylko przez stopę: siodła nie ruszać
   r = side({ saddleH: 660, foot: -30 }, { style: 'race' });

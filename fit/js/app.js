@@ -15,7 +15,7 @@
   const BIKE_FIXED = ['bb', 'saddleBack', 'saddleNose', 'stemBase', 'bar', 'rearAxle', 'frontAxle', 'tire']; // nie zmieniają się między ujęciami z tego samego miejsca
 
   const cfg = Object.assign({}, F.DEFAULTS, read('cfg', {}));
-  const S = { photos: [], cur: -1, sel: null, lines: true, view: { k: 1, x: 0, y: 0 }, res: null, col: [] };
+  const S = { photos: [], cur: -1, sel: null, lines: true, view: { k: 1, x: 0, y: 0 }, res: null, col: [], rng: [] };
   const cur = () => S.photos[S.cur] || null;
   const wheelPt = id => F.WHEEL_PTS.includes(id);
   // na trenażerze bez kół punktów kół nie ma ani na liście, ani w rachunku
@@ -294,13 +294,40 @@
       if (c.roundRect) c.roundRect(x, y, w, h, 6 * u); else c.rect(x, y, w, h);
       c.fill(); c.fillStyle = color || '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, x + w / 2, y + h / 2 + 0.5 * u);
     };
-    // łuk przy wierzchołku v między kierunkami do a i do b (krótszą drogą) z podpisem na dwusiecznej
-    const arc = (v, a, b, r, color, text) => {
+    // karta z wartością kąta: nazwa, liczba i pionowy pasek normy (zielone — w zakresie, żółte — granica, czerwone — poza; biały znacznik — wynik)
+    const placedCards = [];
+    const card = (p, name, text, color, inf) => {
+      const F1 = `700 ${9.5 * u}px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`, F2 = `700 ${19 * u}px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`;
+      c.font = F1; const w1 = c.measureText(name).width; c.font = F2; const w2 = c.measureText(text).width;
+      const gw = inf && inf.range ? 16 * u : 0, w = Math.max(w1, w2) + 22 * u + gw, h = 46 * u;
+      let x = p.x - w / 2, y = p.y - h / 2;
+      for (let k = 0; k < 6 && placedCards.some(q => x < q.x + q.w + 4 * u && q.x < x + w + 4 * u && y < q.y + q.h + 4 * u && q.y < y + h + 4 * u); k++) y += (k % 2 ? -1 : 1) * (k + 1) * (h + 6 * u);
+      placedCards.push({ x, y, w, h });
+      c.fillStyle = 'rgba(12,14,18,.88)'; c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, 8 * u); else c.rect(x, y, w, h); c.fill();
+      c.fillStyle = color; c.beginPath(); if (c.roundRect) c.roundRect(x, y, 4 * u, h, 2 * u); else c.rect(x, y, 4 * u, h); c.fill();
+      c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+      c.font = F1; c.fillStyle = '#9aa0aa'; c.fillText(name, x + 11 * u, y + 15 * u);
+      c.font = F2; c.fillStyle = '#fff'; c.fillText(text, x + 10 * u, y + 37 * u);
+      if (gw) {
+        const [lo0, hi0] = inf.range, lo = lo0 != null ? lo0 : hi0 - 25, hi = hi0 != null ? hi0 : lo0 + 25, tol = Math.max(3, 0.3 * (hi - lo));
+        const val = inf.value, A = Math.min(lo - 2 * tol, val - 2), B = Math.max(hi + 2 * tol, val + 2), gx = x + w - 12 * u, gy = y + 6 * u, gh = h - 12 * u;
+        const Y = t => gy + gh - (t - A) / (B - A) * gh;
+        for (const [z0, z1, zc] of [[A, lo - tol, lo0 == null ? COL.ok : COL.bad], [lo - tol, lo, lo0 == null ? COL.ok : COL.warn], [lo, hi, COL.ok], [hi, hi + tol, hi0 == null ? COL.ok : COL.warn], [hi + tol, B, hi0 == null ? COL.ok : COL.bad]]) {
+          c.fillStyle = zc; c.fillRect(gx, Y(z1), 5 * u, Y(z0) - Y(z1));
+        }
+        const yy = Y(Math.min(Math.max(val, A), B)); c.fillStyle = '#fff';
+        c.beginPath(); c.moveTo(gx - 6 * u, yy - 4 * u); c.lineTo(gx - 6 * u, yy + 4 * u); c.lineTo(gx - 1 * u, yy); c.closePath(); c.fill(); c.fillRect(gx - 1 * u, yy - 1 * u, 7 * u, 2 * u);
+      }
+    };
+    // łuk przy wierzchołku v między kierunkami do a i do b (krótszą drogą): wypełniony klin w kolorze oceny i karta na dwusiecznej
+    const arc = (v, a, b, r, color, text, id, name) => {
       const a1 = Math.atan2(a.y - v.y, a.x - v.x); let d = Math.atan2(b.y - v.y, b.x - v.x) - a1;
       while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+      c.beginPath(); c.moveTo(v.x, v.y); c.arc(v.x, v.y, r * u, a1, a1 + d, d < 0); c.closePath();
+      c.globalAlpha = 0.28; c.fillStyle = color; c.fill(); c.globalAlpha = 1;
       c.beginPath(); c.arc(v.x, v.y, r * u, a1, a1 + d, d < 0);
-      c.strokeStyle = 'rgba(10,12,16,.55)'; c.lineWidth = 4.6 * u; c.stroke(); c.strokeStyle = color; c.lineWidth = 2.4 * u; c.stroke();
-      if (text) { const m = a1 + d / 2; label({ x: v.x + Math.cos(m) * (r + 20) * u, y: v.y + Math.sin(m) * (r + 20) * u }, text, color); }
+      c.strokeStyle = 'rgba(10,12,16,.55)'; c.lineWidth = 5 * u; c.stroke(); c.strokeStyle = color; c.lineWidth = 2.8 * u; c.stroke();
+      if (text) { const m = a1 + d / 2, inf = (S.rng[idx] || {})[id]; card({ x: v.x + Math.cos(m) * (r + 44) * u, y: v.y + Math.sin(m) * (r + 44) * u }, name, text, color, inf); }
     };
     const deg = x => F.N(x) + '°';
 
@@ -311,7 +338,7 @@
         if (has('rearAxle', 'frontAxle')) line(P.rearAxle, P.frontAxle, COL.bike, 1.4, [6, 6]);
         if (has('frontAxle', 'tire')) { const r = F.dist(P.frontAxle, P.tire); c.setLineDash([4 * u, 6 * u]); c.strokeStyle = COL.bike; c.lineWidth = 1.4 * u; for (const a of [P.frontAxle, P.rearAxle]) if (a) { c.beginPath(); c.arc(a.x, a.y, r, 0, 7); c.stroke(); } c.setLineDash([]); }
         if (has('bb') && P.bb.rr) { c.setLineDash([4 * u, 5 * u]); c.strokeStyle = COL.bike; c.lineWidth = 1.4 * u; c.beginPath(); c.arc(P.bb.x, P.bb.y, P.bb.rr, 0, 7); c.stroke(); c.setLineDash([]); } // tarcza, z której jest suport
-        if (has('bb', 'pedal')) line(P.bb, P.pedal, COL.bike, 2.6);
+        if (has('bb', 'pedal')) { const rc = F.dist(P.bb, P.pedal); if (rc > 4 * u) { c.setLineDash([5 * u, 6 * u]); c.strokeStyle = 'rgba(235,235,235,.75)'; c.lineWidth = 1.4 * u; c.beginPath(); c.arc(P.bb.x, P.bb.y, rc, 0, 7); c.stroke(); c.setLineDash([]); } line(P.bb, P.pedal, COL.bike, 2.6); } // okrąg korby
         if (has('saddleBack', 'saddleNose')) line(P.saddleBack, P.saddleNose, COL.bike, 2.6);
         if (has('stemBase', 'bar')) line(P.stemBase, P.bar, COL.bike, 2.6);
         if (has('bb', 'saddleBack', 'saddleNose')) { const m = { x: (P.saddleBack.x + P.saddleNose.x) / 2, y: (P.saddleBack.y + P.saddleNose.y) / 2 }; line(P.bb, m, COL.bike, 1.6, [7, 6]); if (v.saddleH != null) label({ x: (P.bb.x + m.x) / 2, y: (P.bb.y + m.y) / 2 }, F.N(v.saddleH) + ' mm', COL.bike, -34 * M.facing, 0); }
@@ -322,11 +349,11 @@
         if (has('hip', 'shoulder')) line(P.hip, P.shoulder, COL.body, 3);
         if (has('shoulder', 'elbow')) line(P.shoulder, P.elbow, COL.body, 3); if (has('elbow', 'wrist')) line(P.elbow, P.wrist, COL.body, 3);
         // kąty
-        if (v.kneeFlex != null) { const ext = { x: 2 * P.knee.x - P.hip.x, y: 2 * P.knee.y - P.hip.y }, e2 = { x: P.knee.x + (ext.x - P.knee.x) * 0.3, y: P.knee.y + (ext.y - P.knee.y) * 0.3 }; line(P.knee, e2, COL.body, 1.4, [5, 5]); arc(P.knee, ext, P.ankle, 30, colOf('knee'), deg(v.kneeFlex)); }
-        if (v.torso != null) { const hz = { x: P.hip.x + M.f.x * 78 * u, y: P.hip.y + M.f.y * 78 * u }; line(P.hip, hz, COL.body, 1.4, [5, 5]); arc(P.hip, hz, P.shoulder, 56, colOf('torso'), deg(v.torso)); }
-        if (v.hip != null && M.phase === 'top') arc(P.hip, P.shoulder, P.knee, 30, colOf('hip'), deg(v.hip));
-        if (v.shoulder != null) arc(P.shoulder, P.hip, P.elbow, 30, colOf('shoulder'), deg(v.shoulder));
-        if (v.elbow != null) arc(P.elbow, P.shoulder, P.wrist, 24, colOf('elbow'), deg(v.elbow));
+        if (v.kneeFlex != null) { const ext = { x: 2 * P.knee.x - P.hip.x, y: 2 * P.knee.y - P.hip.y }, e2 = { x: P.knee.x + (ext.x - P.knee.x) * 0.3, y: P.knee.y + (ext.y - P.knee.y) * 0.3 }; line(P.knee, e2, COL.body, 1.4, [5, 5]); arc(P.knee, ext, P.ankle, 40, colOf('knee'), deg(v.kneeFlex), 'knee', M.phase === 'top' ? 'KOLANO U GÓRY' : M.phase === 'bottom' ? 'KOLANO NA DOLE' : 'KOLANO'); }
+        if (v.torso != null) { const hz = { x: P.hip.x + M.f.x * 84 * u, y: P.hip.y + M.f.y * 84 * u }; line(P.hip, hz, COL.body, 1.4, [5, 5]); arc(P.hip, hz, P.shoulder, 62, colOf('torso'), deg(v.torso), 'torso', 'TUŁÓW'); }
+        if (v.hip != null && M.phase === 'top') arc(P.hip, P.shoulder, P.knee, 36, colOf('hip'), deg(v.hip), 'hip', 'BIODRO');
+        if (v.shoulder != null) arc(P.shoulder, P.hip, P.elbow, 38, colOf('shoulder'), deg(v.shoulder), 'shoulder', 'BARK');
+        if (v.elbow != null) arc(P.elbow, P.shoulder, P.wrist, 32, colOf('elbow'), deg(v.elbow), 'elbow', 'ŁOKIEĆ');
         // pion przez oś pedału, gdy korba jest poziomo z przodu
         if (v.kops != null && M.phase === 'front') {
           const t = (P.knee.x - P.pedal.x) * M.up.x + (P.knee.y - P.pedal.y) * M.up.y, top = { x: P.pedal.x + M.up.x * t, y: P.pedal.y + M.up.y * t };
@@ -525,6 +552,8 @@
     S.res = F.analyze(S.photos.map(p => ({ kind: p.kind, pts: ptsOf(p), phase: p.phase })), cfg);
     S.col = S.photos.map(() => ({}));
     for (const m of S.res.metrics) if (m.src != null && !m.est && m.value != null && m.range) S.col[m.src][ARC[m.id] || m.id] = m.soft ? 'info' : m.status;
+    S.rng = S.photos.map(() => ({})); // zakres do paska normy przy łuku
+    for (const m of S.res.metrics) if (m.src != null && !m.est && m.value != null && m.range) S.rng[m.src][ARC[m.id] || m.id] = { range: m.range, value: m.value };
     if (light) { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { renderPanel(); draw(); }); }
     else { renderPanel(); draw(); }
   }

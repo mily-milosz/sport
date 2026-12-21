@@ -181,6 +181,19 @@ pogarsza sprawność (Cannon i in. 2007); dla położenia bloku przód–tył ba
 Paton 2009; przegląd Husband i in. 2024), a dla luzu bloku, klinów i rozstawu pedałów dowody są słabe — stąd brak zaleceń. Strona oznacza każdy zakres jako *badania* albo *praktyka*; czerwoną ocenę w zaleceniach
 dają tylko te pierwsze. Jedno płaskie zdjęcie ma dokładność rzędu 3–5° i ok. 1 cm — to punkt wyjścia, nie diagnoza.
 
+**Szosa (wyścig i endurance) — część wspólna z Retül i MyVeloFit (21.12.2026).** Zakresy porównane z Retül (kolano
+37° ±3 na dole i 110° ±3 u góry — BikeRadar; reszta z tabeli zakresów dla zmiennych Retül w pracy o kamerze 3D,
+Sensors 2021) i z przykładowym raportem MyVeloFit (szosa): kolano na dole 32–40° w ruchu (24–32° w bezruchu), u góry
+104–114°, biodro u góry 60–75°, łokieć 145–170°, kolano 5–35 mm za osią pedału, praca kostki 20–30°. Tułów i bark nie
+mają części wspólnej, bo zależą od celu jazdy (MyVeloFit 35–43° dla pozycji sportowej, tabela Retül 50–65°) i od
+definicji barku (Retül: biodro–bark–łokieć 60–70°, przy czym zmierzeni w tej samej pracy mieli kąt do nadgarstka ok.
+112°; fitterzy podają ok. 90° między tułowiem a ramieniem) — zostały więc osobno dla stylu: tułów 30–45° (wyścig, Burt
+i Pruitt dla szybkiej jazdy) albo 40–55° (endurance), bark 80–95° albo 75–92°. W niższych chwytach tułów i biodro
+schodzą o tyle samo (górny +6°, aero −8°, dolny −12°). Lemondka i czasówka — do ustalenia osobno.
+
+Na zdjęciu każdy kąt ma wypełniony łuk w kolorze oceny i kartę z wartością i pionowym paskiem normy (zielone — w
+zakresie, żółte — granica, czerwone — poza; biały znacznik — wynik), a wokół suportu — przerywany okrąg korby.
+
 **Sprawdzone na zdjęciach z wyścigów.** Zakresy porównałem z kilkoma zdjęciami zawodowców z profilu (czasówka, zjazd
 w dolnym chwycie, pozycja aero na klamkach). Czasówka zmieściła się w zakresach w całości. Zdjęcia szosowe pokazały trzy braki,
 które są już poprawione: brak rozróżnienia chwytu, zalecenie zmiany siodła o kilka centymetrów z chwilowej pozycji
@@ -219,8 +232,11 @@ resztę — ten sam silnik `fit/js/geom.js` i `motion.js` uruchomiony w Node.
 
 - `scripts/analyze.js <film>` — punkty ciała (`pose.py`), obroty, pozycje, kąty i wniosek z rachunku; zapisuje liczby
   (`result.json`) i klatki z naniesioną sylwetką. Minuta filmu liczy się ok. pół minuty.
-- `scripts/picture.py <film> <katalog> --saddle-h … --saddle-x … --bar-h … --bar-x …` — obrazek z decyzją dla
-  użytkownika: sylwetka z filmu, strzałki przy siodle i kierownicy (albo „zostaw”), kąty i podpis.
+- `scripts/picture.py <film> <katalog> --saddle-h … --saddle-x … --bar-h … --bar-x … [--ankle X,Y]` — obrazek z
+  decyzją dla użytkownika: łuki kątów z kartami i paskiem normy, tory kolana i biodra w obrocie (z kołysaniem biodra),
+  okrąg korby i okrąg kostki (kostka krąży z pedałem; na klatce — przecięcie tego okręgu z okręgiem goleni wokół kolana,
+  `--ankle` wskazuje ją ręcznie), strzałki przy siodle i kierownicy, a pod zdjęciem pomiary z górnego położenia korby,
+  kolano nad pedałem i praca kostki.
 - `scripts/history.js table|add|log|where` — historia w jednym pliku `bikefit-historia.json`: profil roweru, dziennik
   zmian i odczuć, liczby z każdego filmu, zestawienie filmów pozycja po pozycji. W repozytorium plik leży w
   `fit/history/`; w rozmowie na claude.ai — w plikach projektu (skill ma w sobie zalążek).
