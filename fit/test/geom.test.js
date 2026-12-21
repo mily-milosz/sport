@@ -181,6 +181,9 @@ t('kilkanaście centymetrów do celu to pytanie o zdjęcie, nie zalecenie zmiany
   const ct = noStem({ trainer: true }), far = Math.hypot(ct.move.dx, ct.move.dy);
   assert(far > 50 && far < 150 && /^Przesuń chwyt: na początek .*30 mm wyżej$/.test(ct.title) && /wysięgiem i wysokością kierownicy/.test(ct.text) && /Nie zmieniaj tyle naraz/.test(ct.text), ct.title + ' | ' + ct.text);
   assert(/oba końce mostka/.test(noStem({}).text) && !/wysięgiem/.test(noStem({}).text));
+  // na trenażerze nie przeliczam na długość mostka, nawet gdy jego punkty są zaznaczone — regulowana rama nie ma mostka do wymiany
+  const trS = rec(F.analyze([{ kind: 'side', pts: F.demo({}).pts, phase: 'auto' }], { style: 'endurance', trainer: true }), 'cockpit');
+  assert(/^Przesuń chwyt: /.test(trS.title) && !/mostek (krótszy|dłuższy)|podkładek/i.test(trS.title), trS.title);
   // z punktami mostka zostaje przeliczenie na mostek i podkładki
   assert(/podkładek|mostek/i.test(rec(F.analyze([{ kind: 'side', pts: F.demo({}).pts, phase: 'auto' }], { style: 'endurance' }), 'cockpit').title));
 });
@@ -265,6 +268,13 @@ t('stopa i siodło: kąt kolana czytany razem z ułożeniem stopy', () => {
   r = side({ saddleH: 705, foot: 14 }, { style: 'race' });
   assert(met(r, 'kneeBottom').status === 'ok' && met(r, 'foot').value > 36, 'kolano w zakresie, stopa ' + met(r, 'foot').value);
   assert(rec(r, 'foot') && rec(r, 'foot').level === 'warn' && /za wysoko/.test(rec(r, 'foot').title) && /opuść siodło o ok\. \d+ mm/.test(rec(r, 'foot').text), 'sięganie palcami');
+  // kolano o 1–2° poza zakresem przy typowej stopie: granica, nie zalecenie zmiany (i bez milimetrów dla wniosków z filmu)
+  for (const h of [690, 695, 700, 705, 710]) {
+    r = side({ saddleH: h }, { style: 'race' }); const m = met(r, 'kneeBottom'), s = rec(r, 'saddleH'), off = Math.max(25 - m.value, m.value - 35);
+    if (off > 0 && off <= 2.5) assert(s.soft && s.level === 'info' && s.mm === undefined && /na granicy zakresu/.test(s.title) && /3–5 mm/.test(s.text), h + ': ' + s.title);
+    else if (off > 2.5) assert(!s.soft && /siodło/i.test(s.title) && !/granicy/.test(s.title), h + ': ' + s.title);
+    else assert(!s, h + ': w zakresie bez zalecenia');
+  }
   // kolano w zakresie, ale pięta opada: siodło może być za nisko
   r = side({ saddleH: 640, foot: -30 }, { style: 'race' });
   assert(met(r, 'kneeBottom').status === 'ok' && rec(r, 'foot') && rec(r, 'foot').level === 'info' && /za nisko/.test(rec(r, 'foot').title), 'opadająca pięta');

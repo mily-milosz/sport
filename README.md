@@ -147,7 +147,11 @@ Wszystko dzieje się w przeglądarce: zdjęcia i film nigdzie nie są wysyłane 
   u góry, korba z przodu) z naniesioną sylwetką; punkty roweru zaznacza się na jednej klatce i obowiązują na wszystkich.
   Wynik: zalecenia dla każdej pozycji, tabela porównująca pozycje i wnioski z całego filmu (w tym widełki milimetrów
   dla siodła i jedno zalecenie dla kierownicy — według pozycji na klamkach). Gdy do zakresów brakuje kilkunastu
-  centymetrów, strona podaje kierunek i pierwszy krok (do 30 mm), a nie całą liczbę. Kolano oceniane jest według
+  centymetrów, strona podaje kierunek i pierwszy krok (do 30 mm), a nie całą liczbę. Wnioski zaczynają się od tego, na ile
+  filmowi można ufać (tor stopy, szum punktów), i nie mogą się wykluczać: kolano do 2,5° poza zakresem to „granica”,
+  a nie zalecenie zmiany siodła; gdy biodro jest za ciasne, a inne zalecenia (siodło w dół, kierownica dalej albo niżej)
+  zamykają je jeszcze bardziej, strona mówi o tym wprost. W trybie „Trenażer bez kół” przesunięcie kierownicy nie jest
+  przeliczane na długość mostka. Kolano oceniane jest według
   zakresu dla ruchu. Film z przodu nie jest jeszcze obsługiwany.
   **Suport i skala z korby:** przód stopy stoi na pedale, więc krąży po okręgu o promieniu korby wokół suportu. Strona
   dopasowuje ten okrąg do klatek wszystkich obrotów: środek to suport, promień to wpisana długość korby — nie trzeba ich
