@@ -14,7 +14,7 @@ stage = os.path.join(tempfile.mkdtemp(), "bikefit-film")
 
 shutil.copytree(SKILL, stage, ignore=shutil.ignore_patterns("pack.py", "__pycache__", "engine", "assets", "evals"))
 os.makedirs(os.path.join(stage, "engine"))
-for f in ("geom.js", "motion.js"):
+for f in ("geom.js", "motion.js", "detect.js"):
     shutil.copy(os.path.join(ROOT, "fit", "js", f), os.path.join(stage, "engine", f))
 ver = re.search(r"\?v=([0-9a-z-]+)", open(os.path.join(ROOT, "fit", "index.html"), encoding="utf-8").read())
 open(os.path.join(stage, "engine", "VERSION"), "w").write((ver.group(1) if ver else "?") + "\n")

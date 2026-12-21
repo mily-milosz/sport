@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Film → punkty ciała (MediaPipe Pose, ten sam model co strona /fit/) oraz klatki kontrolne z naniesioną sylwetką.
+"""Film → punkty ciała (MediaPipe Pose) z butem śledzonym sztywnym szablonem (shoe.py), tło filmu i tarcza na tle
+oraz klatki kontrolne z naniesioną sylwetką.
 
-  pose.py track  <film> <landmarks.json> [--fps N] [--side PIKSELE]
+  pose.py track  <film> <landmarks.json> [--fps N] [--side PIKSELE] [--model auto|full|heavy] [--shoe on|off]
+                 [--control suport.png] [--jobs N]
   pose.py frames <film> <keyframes.json> <katalog>
   pose.py bb     <film> <cx> <cy> <r> <w> <h> <bb.json> [<suport.png>]   środek suportu z tarczy na tle filmu
 
-Próbkowanie jak na stronie: ok. 900 klatek na film (10–20 kl./s), dłuższy bok klatki 720 px.
+Próbkowanie: ok. 900 klatek na film (10–20 kl./s), klatki dłuższe niż 1280 px pomniejszane. Obok landmarks.json powstaje
+tlo.gray — mediana tła w szarości (bajt na piksel, wymiary w polu „bg”).
 """
 import json, math, os, sys
 
@@ -81,47 +84,280 @@ def open_video(path):
     return cv2, cap, fps, n
 
 
-def track(film, out, fps_arg=0.0, side=720):
-    cv2, cap, src_fps, n_src = open_video(film)
+HEAVY_URL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/latest/pose_landmarker_heavy.task"
+
+
+def cache_dir():
+    return os.environ.get("BIKEFIT_CACHE") or os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache"), "bikefit-film")
+
+
+def _model_ok(p):
+    import zipfile
+    try:
+        return os.path.getsize(p) > 20e6 and {"pose_detector.tflite", "pose_landmarks_detector.tflite"} <= set(zipfile.ZipFile(p).namelist())
+    except Exception:
+        return False
+
+
+def heavy_model():
+    """Duży model pozy (30 MB): stawia biodro i kolano spójniej niż dołączony (długości uda i podudzia stałe w obrocie), ale nie
+    mieści się w paczce skilla. Pobierany raz do katalogu podręcznego; bez sieci zostaje model dołączony. → ścieżka albo None."""
+    p = os.path.join(cache_dir(), "pose_landmarker_heavy.task")
+    if _model_ok(p):
+        return p
+    tmp = f"{p}.{os.getpid()}.part"
+    try:
+        import time, urllib.request
+        os.makedirs(cache_dir(), exist_ok=True)
+        print("Pobieram duży model pozy (30 MB, jednorazowo)…", file=sys.stderr)
+        t0 = time.time()
+        with urllib.request.urlopen(HEAVY_URL, timeout=15) as r, open(tmp, "wb") as f:
+            while True:
+                b = r.read(1 << 20)
+                if not b:
+                    break
+                f.write(b)
+                if time.time() - t0 > 120:
+                    raise TimeoutError()
+        if _model_ok(tmp):
+            os.replace(tmp, p)
+            return p
+    except Exception:
+        pass
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    return None
+
+
+def _seek(cap, state, want):
+    """Czytanie po kolei do klatki `want` (przewijanie trafia o 1–2 klatki obok). state = [numer ostatnio pobranej klatki]."""
+    while state[0] < want:
+        if not cap.grab():
+            return None
+        state[0] += 1
+    ok, f = cap.retrieve()
+    return f if ok else None
+
+
+def _pose_part(a):
+    """Jeden kawałek filmu: punkty ciała na próbkach k0..k1 i co `bg_step` próbek klatka w szarości (na medianę tła)."""
+    cv2, cap, _, _ = open_video(a["film"])
+    cv2.setNumThreads(1)
     ensure_gl()
     mp = need("mediapipe", "mediapipe")
     from mediapipe.tasks import python as mpp
     from mediapipe.tasks.python import vision
+    opts = vision.PoseLandmarkerOptions(
+        base_options=mpp.BaseOptions(model_asset_path=a["model"]), running_mode=vision.RunningMode.VIDEO, num_poses=1,
+        min_pose_detection_confidence=0.3, min_pose_presence_confidence=0.3, min_tracking_confidence=0.3)
+    frames, bg, st, dt, size = [], [], [-1], max(1, round(1000 / a["fps"])), None
+    with vision.PoseLandmarker.create_from_options(opts) as pose:
+        for k in range(a["k0"], a["k1"]):
+            img = _seek(cap, st, int(round(k / a["fps"] * a["src_fps"])))  # klatka źródła najbliższa chwili k/fps
+            if img is None:
+                break
+            vh, vw = img.shape[:2]
+            kw = min(1.0, a["side"] / max(vw, vh))
+            w, h = round(vw * kw), round(vh * kw)
+            if (w, h) != (vw, vh):
+                img = cv2.resize(img, (w, h), interpolation=cv2.INTER_AREA)
+            size = (vw, vh, w, h)
+            res = pose.detect_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=cv2.cvtColor(img, cv2.COLOR_BGR2RGB)), (k - a["k0"] + 1) * dt)
+            lm = res.pose_landmarks[0] if res.pose_landmarks else None
+            frames.append({"t": round(k / a["fps"], 3), "lm": [[round(q.x, 5), round(q.y, 5), round(q.visibility if q.visibility is not None else 1.0, 2)] for q in lm] if lm else None})
+            if k % a["bg_step"] == 0:
+                bg.append((k, cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)))
+    cap.release()
+    return dict(frames=frames, bg=bg, size=size)
+
+
+def _shoe_part(a):
+    """Jeden kawałek filmu: położenie buta na próbkach `ks`. Podpowiedź — stopa z modelu pozy; gdy pod nią buta nie ma
+    (model zamienił nogi), druga próba pod stopą drugiej nogi."""
+    import shoe
+    cv2, cap, _, _ = open_video(a["film"])
+    cv2.setNumThreads(1)
+    P, st, out = a["plan"], [-1], {}
+    tr = shoe.Tracker(a["tmpl"], a["bg"], P)
+    for k in a["ks"]:
+        img = _seek(cap, st, int(round(k / a["fps"] * a["src_fps"])))
+        if img is None:
+            break
+        if (img.shape[1], img.shape[0]) != (P["w"], P["h"]):
+            img = cv2.resize(img, (P["w"], P["h"]), interpolation=cv2.INTER_AREA)
+        g = shoe.prep(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), P)
+        p = tr.locate(g, P["hint"][k])
+        if (p is None or p["score"] < shoe.MIN_SCORE) and k in P["hint2"]:
+            p2 = tr.locate(g, P["hint2"][k])
+            if p2 and p2["score"] >= shoe.MIN_SCORE and (p is None or p2["score"] > p["score"]):
+                p = p2
+        if p:
+            out[k] = p
+    cap.release()
+    return out
+
+
+def _run(fn, jobs):
+    """Kawałki filmu równolegle w osobnych procesach (model pozy liczy na jednym rdzeniu); gdy się nie da — po kolei."""
+    if len(jobs) > 1:
+        try:
+            import multiprocessing as mpx
+            with mpx.get_context("spawn").Pool(len(jobs)) as pool:
+                return pool.map(fn, jobs)
+        except Exception as e:
+            print(f"  (równolegle się nie udało: {e}; liczę po kolei)", file=sys.stderr)
+    return [fn(j) for j in jobs]
+
+
+def _split(seq, n):
+    n = max(1, min(n, len(seq)))
+    q, r = divmod(len(seq), n)
+    out, i = [], 0
+    for j in range(n):
+        m = q + (1 if j < r else 0)
+        out.append(seq[i:i + m])
+        i += m
+    return [c for c in out if len(c)]
+
+
+def _control(cv2, np, bg, fitc, ring, path):
+    """Obrazek kontrolny suportu: tło filmu, okrąg z toru stopy i tarcza."""
+    cx, cy, r = fitc
+    R, K = 2.2 * r, 3
+    x0, y0 = int(max(0, cx - R)), int(max(0, cy - R))
+    crop = bg[y0:int(min(bg.shape[0], cy + R)), x0:int(min(bg.shape[1], cx + R))]
+    if crop.size == 0:
+        return
+    im = cv2.cvtColor(cv2.resize(crop, None, fx=K, fy=K, interpolation=cv2.INTER_CUBIC), cv2.COLOR_GRAY2BGR)
+    T = lambda px, py: (int(round((px - x0) * K)), int(round((py - y0) * K)))
+    cv2.circle(im, T(cx, cy), int(round(r * K)), (255, 200, 60), 2, cv2.LINE_AA)
+    cv2.drawMarker(im, T(cx, cy), (255, 200, 60), cv2.MARKER_CROSS, 26, 2)
+    if ring and ring.get("ok"):
+        cv2.circle(im, T(ring["x"], ring["y"]), int(round(ring["disc"] * K)), (80, 220, 80), 2, cv2.LINE_AA)
+        cv2.drawMarker(im, T(ring["x"], ring["y"]), (80, 220, 80), cv2.MARKER_CROSS, 26, 2)
+    lines = ["niebieski: suport i okrag korby z toru stopy", "zielony: tarcza na tle filmu" if ring and ring.get("ok") else "tarczy nie znaleziono"]
+    for k, t in enumerate(lines):
+        cv2.putText(im, t, (10, 28 + 28 * k), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (0, 0, 0), 4, cv2.LINE_AA)
+        cv2.putText(im, t, (10, 28 + 28 * k), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (255, 255, 255), 1, cv2.LINE_AA)
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    cv2.imwrite(path, im)
+
+
+def track(film, out, fps_arg=0.0, side=1280, model="auto", shoe_mode="on", control=None, jobs=0):
+    """Punkty ciała na ok. 900 próbkach filmu, mediana tła, tarcza na tle oraz — gdy się da — but śledzony sztywnym szablonem
+    (kostka, pięta, palce, oś pedału, suport) i kolano z długości uda i podudzia. Klatki dłuższe niż `side` są pomniejszane;
+    mniejszych nie ruszam — model pozy i tak wycina sylwetkę do 256 px, więc rozdzielczość wejścia nie zmienia punktów."""
+    import time
+    T0 = time.time()
+    cv2, cap, src_fps, n_src = open_video(film)
+    cap.release()
+    np = need("numpy", "numpy")
     dur = n_src / src_fps if n_src else 0.0
     if dur <= 2:
         sys.exit("Film jest pusty albo za krótki.")
     fps = fps_arg or max(10.0, min(20.0, 900.0 / dur))
     n = int(math.floor(dur * fps))
-    opts = vision.PoseLandmarkerOptions(
-        base_options=mpp.BaseOptions(model_asset_path=model_path()), running_mode=vision.RunningMode.VIDEO, num_poses=1,
-        min_pose_detection_confidence=0.3, min_pose_presence_confidence=0.3, min_tracking_confidence=0.3)
-    frames, w, h, vw, vh, idx, ts, dt = [], 0, 0, 0, 0, -1, 0, max(1, round(1000 / fps))
-    img = None
-    with vision.PoseLandmarker.create_from_options(opts) as pose:
-        for k in range(n):
-            want = int(round(k / fps * src_fps))  # klatka źródła najbliższa chwili k/fps
-            while idx < want:
-                ok, f = cap.read()
-                if not ok:
-                    break
-                img, idx = f, idx + 1
-            if img is None or idx < want:
-                break
-            if not w:
-                vh, vw = img.shape[:2]
-                kw = min(1.0, side / max(vw, vh))
-                w, h = round(vw * kw), round(vh * kw)
-            small = cv2.resize(img, (w, h), interpolation=cv2.INTER_AREA) if (w, h) != (vw, vh) else img
-            ts += dt
-            res = pose.detect_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=cv2.cvtColor(small, cv2.COLOR_BGR2RGB)), ts)
-            lm = res.pose_landmarks[0] if res.pose_landmarks else None
-            frames.append({"t": round(k / fps, 3), "lm": [[round(q.x, 4), round(q.y, 4), round(q.visibility if q.visibility is not None else 1.0, 2)] for q in lm] if lm else None})
-            if k and k % max(1, n // 5) == 0:
-                print(f"  punkty ciała: {round(100 * k / n)}%", file=sys.stderr)
-    cap.release()
-    json.dump({"video": {"w": vw, "h": vh, "fps": round(src_fps, 2), "dur": round(dur, 2), "file": os.path.basename(film)},
-               "op": {"w": w, "h": h}, "sampleFps": round(fps, 2), "frames": frames}, open(out, "w"))
-    print(f"Punkty ciała: {len(frames)} klatek ({fps:.1f} kl./s), sylwetka na {sum(1 for f in frames if f['lm'])}.", file=sys.stderr)
+    used, note = "full", None
+    path = model_path()
+    if model in ("auto", "heavy"):
+        hp = heavy_model()
+        if hp:
+            path, used = hp, "heavy"
+        else:
+            note = "dużego modelu nie udało się pobrać"
+    W = max(1, min(jobs or (os.cpu_count() or 1), 4, n // 100 or 1))
+    base = dict(film=film, fps=fps, src_fps=src_fps, side=side, model=path, bg_step=max(1, n // 110))
+    parts = _run(_pose_part, [dict(base, k0=c[0], k1=c[-1] + 1) for c in _split(list(range(n)), W)])
+    frames, bgs, size = [], [], None
+    for c, p in zip(_split(list(range(n)), W), parts):
+        frames += p["frames"]
+        bgs += p["bg"]
+        size = size or p["size"]
+        if len(p["frames"]) < len(c):  # film krótszy, niż podaje nagłówek
+            break
+    if not size:
+        sys.exit("Nie umiem odczytać klatek filmu.")
+    vw, vh, w, h = size
+    t_pose = time.time() - T0
+    res = {"video": {"w": vw, "h": vh, "fps": round(src_fps, 2), "dur": round(dur, 2), "file": os.path.basename(film)},
+           "op": {"w": w, "h": h}, "sampleFps": round(fps, 2), "frames": frames, "model": used}
+    if note:
+        res["modelNote"] = note
+    found = sum(1 for f in frames if f["lm"])
+    msg = f"Punkty ciała: {len(frames)} klatek ({fps:.1f} kl./s), sylwetka na {found}; model {'duży' if used == 'heavy' else 'dołączony'}"
+
+    # tło: mediana klatek z całego filmu — rower stoi, zawodnik się rusza
+    bg = np.median(np.stack([g for _, g in bgs]), axis=0).astype(np.uint8) if len(bgs) >= 30 else None
+    sh = {"used": False}
+    if bg is None:
+        sh["why"] = "film za krótki na tło"
+    else:
+        bg.tofile(os.path.join(os.path.dirname(os.path.abspath(out)), "tlo.gray"))
+        res["bg"] = {"file": "tlo.gray", "w": w, "h": h}
+    ring = fitc = None
+    if bg is not None:
+        import shoe
+        P, why = shoe.plan(frames, w, h)
+        if P is None:
+            sh["why"] = why
+        else:
+            # okrąg z toru stopy modelu pozy — punkt wyjścia do szukania tarczy, gdy but zawiedzie
+            ix = shoe.SIDE[P["facing"]]
+            B = []
+            for k, f in enumerate(frames):
+                if f["lm"] and P["spin"].get(k):
+                    he, to = (np.array([f["lm"][ix[j]][0] * w, f["lm"][ix[j]][1] * h]) for j in ("heel", "toe"))
+                    B.append(he + 0.7 * (to - he))
+            fitc = shoe._robust_circle(B, keep=0.25) if len(B) >= 60 else None
+            if shoe_mode == "off":
+                sh["why"] = "wyłączone (--shoe off)"
+            else:
+                bgt = shoe.prep(bg, P)
+                tmpl, why = shoe.build_template([(k, shoe.prep(g, P)) for k, g in bgs if k < len(frames) and frames[k]["lm"]], bgt, P)
+                if tmpl is None:
+                    sh["why"] = why
+                else:
+                    ks = [k for k, f in enumerate(frames) if f["lm"] and k in P["hint"]]
+                    job = dict(film=film, fps=fps, src_fps=src_fps, plan=P, tmpl=tmpl, bg=bgt)
+                    poses = {}
+                    for d in _run(_shoe_part, [dict(job, ks=c) for c in _split(ks, W)]):
+                        poses.update(d)
+                    F = shoe.fit(poses, tmpl, P)
+                    if "free" in F:  # tarcza szukana wokół suportu z buta, potem dopasowanie z poziomem z tarczy
+                        c0 = shoe.from_ts(P, F["free"]["bb"])
+                        fitc = (float(c0[0]), float(c0[1]), F["free"]["r"] / P["s"])
+                        ring = shoe.chainring(bg, *fitc)
+                        if ring["ok"]:
+                            F = shoe.fit(poses, tmpl, P, shoe.to_ts(P, (ring["x"], ring["y"])))
+                    sh.update(n=F.get("n", 0), template={"t": frames[tmpl["k"]]["t"], "contrast": round(tmpl["contrast"]), "iso": round(tmpl["iso"], 2), "len": round(tmpl["len"] / P["s"], 1)})
+                    if not F["ok"]:
+                        sh["why"] = F.get("why", "tor buta niepewny")
+                        if "rms" in F:
+                            sh["rms"] = round(F["rms"], 4)
+                    else:
+                        ix4 = [ix["ankle"], ix["heel"], ix["toe"], ix["knee"]]
+                        res["mp"] = {"idx": ix4, "pts": [[f["lm"][j][:] for j in ix4] if f["lm"] else None for f in frames]}  # punkty modelu pozy sprzed poprawki
+                        nfix = shoe.apply(frames, poses, tmpl, F, P)
+                        bb = shoe.from_ts(P, F["bb"])
+                        sh.update(used=True, frames=nfix, rms=round(F["rms"], 4), src=F["src"], bb={"x": round(float(bb[0]), 2), "y": round(float(bb[1]), 2)},
+                                  r=round(F["r"] / P["s"], 2), tilt=[round(v, 1) for v in F["tilt"]], parallax=round(F.get("parallax", 0.0), 4),
+                                  axle=[round(v / P["s"], 2) for v in F["axle"]], free={"x": round(fitc[0], 2), "y": round(fitc[1], 2), "r": round(fitc[2], 2)})
+                        ki = shoe.knee_ik(frames, poses, P) if used == "heavy" else {"used": False, "why": "tylko z dużym modelem pozy"}
+                        res["kneeIK"] = ki
+            if ring is None and fitc is not None:
+                ring = shoe.chainring(bg, *fitc)
+    if fitc is not None:
+        res["ring"] = dict(ring or {"ok": False}, fit={"x": fitc[0], "y": fitc[1], "r": fitc[2]})
+        if control:
+            _control(cv2, np, bg, fitc, ring, control)
+    res["shoe"] = sh
+    res["timing"] = {"pose": round(t_pose, 1), "total": round(time.time() - T0, 1), "jobs": W}
+    json.dump(res, open(out, "w"))
+    msg += f"; but: {'szablon na ' + str(sh['frames']) + ' klatkach, rozrzut toru ' + format(sh['rms'], '.3f') if sh['used'] else 'punkty z modelu pozy (' + sh.get('why', '?') + ')'}"
+    if res.get("kneeIK", {}).get("used"):
+        msg += "; kolano z długości uda i podudzia"
+    print(msg + ".", file=sys.stderr)
 
 
 BONES = [("shoulder", "elbow"), ("elbow", "wrist"), ("shoulder", "hip"), ("hip", "knee"), ("knee", "ankle"), ("ankle", "heel"), ("heel", "toe"), ("ankle", "toe")]
@@ -224,7 +460,7 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     if len(a) >= 3 and a[0] == "track":
         o = {a[i][2:]: a[i + 1] for i in range(3, len(a) - 1, 2)}
-        track(a[1], a[2], float(o.get("fps", 0)), int(o.get("side", 720)))
+        track(a[1], a[2], float(o.get("fps", 0)), int(o.get("side", 1280)), o.get("model", "auto"), o.get("shoe", "on"), o.get("control"), int(o.get("jobs", 0)))
     elif len(a) == 4 and a[0] == "frames":
         draw_frames(a[1], a[2], a[3])
     elif len(a) in (8, 9) and a[0] == "bb":

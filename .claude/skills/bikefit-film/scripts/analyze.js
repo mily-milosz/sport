@@ -3,13 +3,14 @@
 // obroty korby, pozycje, kąty i wnioski — ten sam silnik co strona (geom.js, motion.js).
 //
 //   node analyze.js <film> [--out KATALOG] [--style endurance|race] [--clipon] [--crank MM] [--history PLIK] [--bb X,Y|off]
-//                   [--calib PUNKTY.json] [--landmarks KATALOG/landmarks.json]
+//                   [--calib PUNKTY.json] [--landmarks KATALOG/landmarks.json] [--shoe off] [--model auto|full|heavy]
 //
 // --calib: punkty poprawione przez użytkownika w edytorze (editor.py, „Kopiuj punkty”) kalibrują cały film. Suport i promień
 // korby — z okręgu przez osie pedału z trzech klatek; kostka, pięta i palce — położone względem osi pedału tak, jak je wskazał,
 // w każdej klatce (przesunięcie zależy od kąta korby, między klatkami interpolowane); kolano — o poprawkę z klatek, na których
 // je przesunął. Potem cały film liczy się od nowa: średnie z obrotów, kolano nad osią pedału, praca kostki.
 // --landmarks: punkty ciała z poprzedniego przebiegu (bez ponownego MediaPipe).
+// --shoe off: kostka, pięta i palce z modelu pozy zamiast z buta śledzonego szablonem (shoe.py); --model full: bez dużego modelu pozy.
 //
 // Suport: domyślnie środek tarczy (albo osłony tarczy) z tła filmu — tor stopy bywa przesunięty o kilka cm do tyłu.
 // --bb X,Y podaje go ręcznie w pikselach klatek kontrolnych, --bb off zostawia środek toru stopy.
@@ -43,8 +44,11 @@ const py = (a, quiet) => {
   if (r.status !== 0) { console.error(lines.filter(l => l && !/^(INFO|WARNING|W0000|I0000)/.test(l)).slice(-8).join('\n') || 'pose.py nie zadziałał (jest python3?)'); process.exit(1); }
 };
 const lmFile = opt.landmarks || path.join(out, 'landmarks.json');
-if (!opt.landmarks) py(['track', film, lmFile].concat(opt.fps ? ['--fps', opt.fps] : []));
+if (!opt.landmarks) py(['track', film, lmFile, '--control', path.join(out, 'klatki', 'suport.png')].concat(opt.fps ? ['--fps', opt.fps] : [], opt.shoe ? ['--shoe', opt.shoe] : [], opt.model ? ['--model', opt.model] : []));
 const L = JSON.parse(fs.readFileSync(lmFile, 'utf8')), w = L.op.w, h = L.op.h, V = L.video || { w: +opt.vw, h: +opt.vh, fps: 0, dur: 0, file: path.basename(film) };
+// but śledzony szablonem (pose.py + shoe.py): kostka, pięta i palce są już w punktach ciała; --shoe off przywraca punkty modelu pozy
+if (opt.shoe === 'off' && L.mp) { L.frames.forEach((f, i) => { if (f.lm && L.mp.pts[i]) L.mp.idx.forEach((j, n) => { f.lm[j] = L.mp.pts[i][n]; }); }); L.shoe = { used: false, why: 'wyłączone (--shoe off)' }; L.kneeIK = null; }
+const SH = L.shoe && L.shoe.used ? L.shoe : null;
 const frames = L.frames.map(f => ({ t: f.t, lm: f.lm && f.lm.map(q => ({ x: q[0], y: q[1], v: q[2] })) }));
 
 // ── 2. obroty, pozycje, klatki reprezentatywne (motion.js) i pomiary każdej pozycji (geom.js) — tak samo jak app.js na stronie ──
@@ -67,7 +71,9 @@ if (res.crank && opt.bb !== 'off' && !calib) {
     const m = String(opt.bb).match(/^\s*([\d.]+)\s*[,;x ]\s*([\d.]+)\s*$/);
     if (!m) { console.error('--bb: podaj X,Y w pikselach klatek kontrolnych (np. --bb 464,378) albo off'); process.exit(2); }
     bb = { x: +m[1] / kc, y: +m[2] / kc, src: 'manual' };
-  } else if (!opt.landmarks) {
+  } else if (SH) bb = { x: SH.bb.x, y: SH.bb.y, r: SH.r, src: 'but' }; // środek okręgu, po którym krąży oś pedału w bucie
+  else if (L.ring) { if (L.ring.ok) bb = { x: L.ring.x, y: L.ring.y, src: 'tarcza' }; else bbNote = 'tarczy nie znaleziono'; } // tarcza na tle — policzona razem z punktami ciała
+  else if (!opt.landmarks) { // punkty ciała ze starszej wersji pose.py
     const f = path.join(out, 'bb.json');
     py(['bb', film, res.crank.cx, res.crank.cy, res.crank.r, w, h, f, path.join(out, 'klatki', 'suport.png')].map(String), true);
     try { const B = JSON.parse(fs.readFileSync(f, 'utf8')); if (B.ok) bb = { x: B.x, y: B.y, src: 'tarcza' }; else bbNote = 'tarczy nie znaleziono'; } catch (e) { bbNote = 'wykrywanie tarczy nie zadziałało'; }
@@ -96,6 +102,22 @@ if (!bikeIds.every(id => m0.pts[id])) {
   const K = {}; for (const id of ['bb', 'pedal']) if (m0.pts[id] && !m0.pts[id].guess) K[id] = m0.pts[id];
   const G = F.guessBike(m0.pts, Object.assign({}, cfg, segCfg(segs[0])), null, m0.phase, K);
   for (const id of bikeIds) if (G[id] && !m0.pts[id]) m0.pts[id] = G[id];
+}
+// mostek z tła filmu (detect.js): na medianie klatek nie ma rąk ani przedramion, więc krawędź mostka nie myli się z ręką
+let stemQ = null;
+{
+  const a = m0.pts.stemBase, b = m0.pts.bar, FD = (() => { try { return require(path.join(ENG, 'detect.js')); } catch (e) { return null; } })();
+  if (FD && FD.stem && L.bg && a && b && a.guess && b.guess && a.pxmm > 0) try {
+    const g = fs.readFileSync(path.join(path.dirname(lmFile), L.bg.file)), kb = L.bg.w / m0.w, pm = a.pxmm * kb, pad = 100 * pm;
+    const x0 = Math.max(0, Math.floor(Math.min(a.x, b.x) * kb - pad)), y0 = Math.max(0, Math.floor(Math.min(a.y, b.y) * kb - pad));
+    const x1 = Math.min(L.bg.w, Math.ceil(Math.max(a.x, b.x) * kb + pad)), y1 = Math.min(L.bg.h, Math.ceil(Math.max(a.y, b.y) * kb + pad));
+    const cwd = x1 - x0, chd = y1 - y0, data = new Uint8ClampedArray(Math.max(0, cwd * chd * 4));
+    for (let y = 0; y < chd; y++) for (let x = 0; x < cwd; x++) { const v = g[(y + y0) * L.bg.w + x + x0], i = (y * cwd + x) * 4; data[i] = data[i + 1] = data[i + 2] = v; data[i + 3] = 255; }
+    const r = cwd > 20 && chd > 20 ? FD.stem({ data, width: cwd, height: chd }, { a: { x: a.x * kb - x0, y: a.y * kb - y0 }, b: { x: b.x * kb - x0, y: b.y * kb - y0 }, pxmm: pm }) : null;
+    const A = r && { x: (r.a.x + x0) / kb, y: (r.a.y + y0) / kb }, B = r && { x: (r.b.x + x0) / kb, y: (r.b.y + y0) / kb };
+    stemQ = { used: !!(r && r.conf >= FD.STEM_CONF && F.dist(A, a) <= 60 * a.pxmm && F.dist(B, b) <= 60 * a.pxmm), conf: r ? +r.conf.toFixed(2) : 0 };
+    if (stemQ.used) { m0.pts.stemBase = { x: A.x, y: A.y, auto: true, stem: true }; m0.pts.bar = { x: B.x, y: B.y, auto: true, stem: true }; }
+  } catch (e) { stemQ = null; }
 }
 {
   const c = m0.pts.bb && m0.pts.pedal ? F.dist(m0.pts.bb, m0.pts.pedal) : null, sure = m0.pts.pedal && !m0.pts.pedal.guess;
@@ -182,6 +204,8 @@ const result = {
   settings: { style, clipon: !!opt.clipon, crank: cfg.crank, sampleFps: L.sampleFps || null },
   quality: { frames: frames.length, found: res.found, cycles: res.cycles, crank: c && { ratio: +c.ratio.toFixed(3), rms: +c.rms.toFixed(3), ok: c.ok,
     bb: c.bb ? { src: c.bb, fwd: Math.round(c.sx * mmPx * Fc), up: Math.round(-c.sy * mmPx) } : null },
+    shoe: L.shoe ? { used: !!L.shoe.used, rms: L.shoe.rms == null ? null : L.shoe.rms, why: L.shoe.used ? null : L.shoe.why || null, frames: L.shoe.frames || 0, src: L.shoe.src || null } : null,
+    model: L.model || 'full', kneeIK: L.kneeIK ? { used: !!L.kneeIK.used, why: L.kneeIK.used ? null : L.kneeIK.why || null } : null, stem: stemQ,
     calib: calib ? { frames: calib.n, fixed: calib.frames, points: calib.points, bb: { x: +calib.BB.x.toFixed(1), y: +calib.BB.y.toFixed(1) }, r: +calib.r.toFixed(1), ankleMm: calib.ankleMm } : null },
   positions, verdict: verdict.map(v => ({ key: v.key, level: v.level, label: v.label, text: v.text, why: v.why || '' })), summary,
 };
@@ -190,8 +214,9 @@ fs.writeFileSync(path.join(out, 'result.json'), JSON.stringify(result, null, 1))
 const N = (x, d = 0) => x == null || x !== x ? '—' : (+x).toFixed(d), q = result.quality.crank;
 const T = [`Film ${result.source.file}: ${N(V.dur)} s, ${V.w}×${V.h}, ${N(V.fps)} kl./s; policzone ${frames.length} klatek, sylwetka na ${res.found}, obrotów ${res.cycles}`,
   q ? `Okrąg korby: spłaszczenie ${N(q.ratio, 2)} (dobre 0,90–1,10), rozrzut ${N(q.rms, 3)} (dobre ≤ 0,100) → ${q.ratio < 0.9 || q.ratio > 1.1 ? 'KAMERA SKOŚNIE: milimetry i kolano nad pedałem niewiarygodne' : q.rms > 0.1 ? 'stopa rozmyta: milimetry orientacyjne' : 'pomiar pewny'}` : 'Okrąg korby: nie udało się dopasować (stopa niewidoczna?)',
-  c ? (c.bb ? `Suport: ${c.bb === 'tarcza' ? 'środek tarczy z tła filmu' : c.bb === 'punkty' ? 'z osi pedału wskazanych przez użytkownika' : 'podany ręcznie'} —względem toru stopy ${N(Math.abs(c.sx * mmPx))} mm ${c.sx * Fc >= 0 ? 'do przodu' : 'do tyłu'}, ${N(Math.abs(c.sy * mmPx))} mm ${c.sy <= 0 ? 'w górę' : 'w dół'}; w klatkach kontrolnych ${N(c.cx * k0)},${N(c.cy * k0)} px (sprawdź klatki/suport.png)`
+  c ? (c.bb ? `Suport: ${c.bb === 'but' ? 'środek okręgu osi pedału z buta śledzonego szablonem' + (SH.src === 'but+tarcza' ? ' (poziomo z tarczy na tle)' : '') : c.bb === 'tarcza' ? 'środek tarczy z tła filmu' : c.bb === 'punkty' ? 'z osi pedału wskazanych przez użytkownika' : 'podany ręcznie'} —względem toru stopy ${N(Math.abs(c.sx * mmPx))} mm ${c.sx * Fc >= 0 ? 'do przodu' : 'do tyłu'}, ${N(Math.abs(c.sy * mmPx))} mm ${c.sy <= 0 ? 'w górę' : 'w dół'}; w klatkach kontrolnych ${N(c.cx * k0)},${N(c.cy * k0)} px (sprawdź klatki/suport.png)`
     : `Suport: środek toru stopy${bbNote ? ' — ' + bbNote : ''}; bywa przesunięty o kilka cm do tyłu${opt.bb === 'off' ? '' : ' (sprawdź klatki/suport.png, popraw przez --bb X,Y)'}`) : 'Suport: brak',
+  `Punkty: model pozy ${L.model === 'heavy' ? 'duży' : 'dołączony'}${L.modelNote ? ' (' + L.modelNote + ')' : ''}; stopa ${SH ? `z buta śledzonego szablonem (${SH.frames} klatek, rozrzut toru ${N(SH.rms, 3)})` : 'z modelu pozy' + (L.shoe && L.shoe.why ? ' — ' + L.shoe.why : '')}; kolano ${L.kneeIK && L.kneeIK.used ? 'z długości uda i podudzia' : 'z modelu pozy'}${stemQ ? `; mostek ${stemQ.used ? 'z tła filmu' : 'z sylwetki'}` : ''}`,
   `Ustawienia: styl ${style}${opt.clipon ? ', lemondka' : ''}, korba ${cfg.crank} mm; historia: ${hist.file || 'brak'}`,
   ...(calib ? [`Kalibracja z punktów użytkownika (${calib.n} klatki): suport ${N(calib.BB.x)},${N(calib.BB.y)} px, korba ${N(calib.r, 1)} px; poprawione w ${calib.frames} klatkach: ${calib.points.join(', ')}; kostka ${calib.ankleMm} mm od osi pedału`] : []),
   '', 'WYNIK Z RACHUNKU (do oceny, nie do przepisania):', ...result.verdict.map(v => `  [${v.level}] ${v.label}: ${v.text} — ${v.why}`), '', 'POZYCJE (średnia ± odchylenie z obrotów; ! = poza zakresem i martwą strefą 2° / 10 mm, ~ = tuż za granicą, w martwej strefie; ×N = waga):'];
