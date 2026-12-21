@@ -50,18 +50,18 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
 6. **Zinterpretuj** według zasad niżej, zawsze na tle historii: co się zmieniło od ostatniego filmu i czy zmiana na
    rowerze dała to, czego się spodziewaliśmy. „Wynik z rachunku" na wydruku to podpowiedź silnika, nie gotowa odpowiedź.
 7. **Policz, co dadzą siodło i kierownica:** `python3 SK/scripts/simulate.py <katalog>`
-   Symulacja bierze długości uda, goleni, ramienia i przedramienia z filmu, okrąg kostki i korbę i sprawdza ok. 5000
-   ustawień: siodło ±10 mm w pionie i −10…+20 mm przód–tył, kierownica −30…+50 mm dalej i wyżej. Model najpierw
-   dopasowuje się do zmierzonego kolana na dole i łokcia, a potem podaje zmiany kątów — te są pewne do 1–2°, liczby
-   bezwzględne mają błąd pomiaru z filmu. Wydruk: wpływ pojedynczych ruchów (5 mm siodła, 10 mm kierownicy), ważona kara
-   teraz (waga × stopnie ponad zakres i martwą strefę, patrz „Wagi kątów"), najmniejszy ruch, który ją zeruje albo
-   zmniejsza (siodło rusza tylko wtedy, gdy kierownica nie wystarczy; kąt dziś w zakresie nie może przez ruch wyjść do
-   martwej strefy), a gdy wszystkiego się nie da — „Dlaczego" dla każdego kąta, który zostaje poza zakresem. Kolano
-   bierze jako średnią ze wszystkich pozycji filmu. Kolano nad pedałem pomija, gdy stopa
-   jest rozmyta. Wariant B pokazuje, co się stanie, jeśli łokcie zostaną ugięte jak teraz, a tułów dopasuje się do
-   kierownicy. Wynik idzie też do `<katalog>/symulacja.json`. To podpowiedź do interpretacji z kroku 6, nie decyzja: zasady niżej
-   (łokieć ≥155°, jedna–dwie zmiany naraz, odczucia) wciąż obowiązują, a przekroczenia w granicach powtarzalności
-   pomiaru (2–3°) nie są powodem do ruchu.
+   Symulacja bierze długości uda, goleni, ramienia i przedramienia z filmu, okrąg kostki i korbę. Model najpierw
+   dopasowuje się do zmierzonego kolana na dole (przy korbie w dół, 6:00) i łokcia, a potem podaje zmiany kątów — te są
+   pewne do 1–2°, liczby bezwzględne mają błąd pomiaru z filmu. Tułów idzie za kierownicą (obraca się wokół biodra, łokieć
+   zostaje ugięty jak teraz; gdy łokieć jest dziś poza zakresem, ruch kierownicy najpierw sprowadza go do zakresu) —
+   dlatego kierownica w górę otwiera biodro i prostuje tułów o ok. 1° na 10 mm. Decyzja jest jedna i ta sama co
+   w „Wyniku z rachunku": kroki co 5 mm; albo sama wysokość siodła (5–10 mm, reszta czeka na nowy film), albo siodło
+   przód–tył (10 mm) i kierownica (do 30 mm); ruch kierownicy do przodu odpada, gdy łokieć ma 165° lub więcej; gdy
+   najlepszy ruch nie zmniejsza ważonej kary o więcej niż 0,5 — „zostaw". Wydruk: wpływ pojedynczych ruchów, ważona
+   kara teraz (waga × stopnie ponad zakres i martwą strefę, patrz „Wagi kątów"), decyzja, a pod nią to, co zostaje poza
+   zakresem, z „Dlaczego". Kolano bierze jako średnią ze wszystkich pozycji filmu; kolano nad osią pedału pomija, gdy
+   stopa jest rozmyta. Wynik idzie też do `<katalog>/symulacja.json`. Gdy symulator i „Wynik z rachunku" się różnią,
+   powiedz to wprost i wybierz mniejszy ruch — a odczucia użytkownika ważą więcej niż oba.
 8. **Narysuj decyzję na obrazku z sylwetką:**
    `python3 SK/scripts/picture.py <film> <katalog> --saddle-h MM --saddle-x MM --bar-h MM --bar-x MM`
    Milimetry to Twoja decyzja z kroków 6–7, nie „wynik z rachunku": plus = w górę / do przodu, minus = w dół / do tyłu,
@@ -125,22 +125,22 @@ czasówka mają swoje zakresy — do ustalenia później. Zakresy i ich źródł
 | bark | 0,5 | brak zaleceń w badaniach |
 
 Martwa strefa: odchylenie do 2° (kolano nad pedałem — do 10 mm) mieści się w powtarzalności pomiaru i nie jest
-powodem do ruchu. Przy rozmytej stopie kolano nad pedałem i kostka mają wagę 0. Wydruk `analyze.js` oznacza `!` kąt
+powodem do ruchu — ta sama strefa decyduje o kolorze na stronie, o zaleceniu i o werdykcie. Kolano nad osią pedału
+z filmu i praca kostki są w silniku tylko informacją (nie trafiają do priorytetów); symulacja liczy kolano nad osią
+pedału tylko przy pewnym torze stopy, a kostki wcale. Wydruk `analyze.js` oznacza `!` kąt
 poza zakresem i martwą strefą, `~` — tuż za granicą, w martwej strefie, a wiersz „priorytety" układa przekroczenia od
 największej kary (waga × stopnie). Decyzje bierz z góry tej listy; kąt z wagą 0,5 nie wygrywa z kątem z wagą 3.
 Kolano (dół i góra) oceniaj średnio ze wszystkich pozycji filmu — siodło jest jedno, a noga pracuje w każdym chwycie tak
 samo; pojedyncza pozycja o 1–2° za granicą to nie powód do zmiany.
 
-**Kolano i biodro u góry razem.** Gdy kolano u góry jest zgięte ponad zakres i biodro u góry ciasne, a kolano na dole w
-normie, to obraz za długiej korby, nie za niskiego siodła (siodło niżej zgięłoby też kolano na dole). Zakres pracy
-kolana (góra minus dół) powyżej ok. 75° mówi to samo. To informacja, nie zalecenie (patrz „Tylko siodło i kierownica").
-Siodło przesuwa oba końce naraz, ale nierówno: 10 mm w górę to ok. 5° mniej zgięcia na dole i tylko ok. 1,5° u góry,
-więc kolana u góry nie naprawisz siodłem bez wyprowadzenia dołu z zakresu.
+**Kolano u góry.** Siodło przesuwa oba końce ruchu naraz, ale nierówno: 10 mm w górę to ok. 4–5° mniej zgięcia na dole
+i tylko ok. 1,5° u góry, więc kolana u góry nie naprawisz siodłem bez wyprowadzenia dołu z zakresu. Wysokość siodła
+rozstrzyga kolano na dole; kolano u góry ponad zakres przy dobrym dole zostaje do obserwacji.
 
 **Tylko siodło i kierownica.** Zalecasz wyłącznie ruchy siodła (wysokość, przód–tył) i kierownicy (dalej–bliżej,
-wyżej–niżej) — tak ustalił użytkownik. Korby, bloków i podkładek nie zalecasz. Gdy kąta nie da się wprowadzić w zakres
-siodłem i kierownicą (symulacja mówi wtedy „Dlaczego"), powiedz to wprost jednym zdaniem; krótsza korba może paść
-najwyżej jako informacja, nie zalecenie.
+wyżej–niżej), w milimetrach — tak ustalił użytkownik. O korbie, blokach, mostku i podkładkach nie mówisz wcale, także
+„informacyjnie": czym ustawić kierownicę, to sprawa roweru. Gdy kąta nie da się wprowadzić w zakres siodłem
+i kierownicą (symulacja mówi wtedy „Dlaczego"), powiedz to wprost jednym zdaniem i zostaw.
 
 **Jeden rower, jedna decyzja.** Siodło i kierownica są jedne dla wszystkich pozycji, a noga pracuje w każdym chwycie
 tak samo. Nie podawaj osobnych zaleceń dla każdej pozycji — prowadzi pozycja na klamkach, pozostałe sprawdzają kierunek.
@@ -159,7 +159,10 @@ tak samo. Nie podawaj osobnych zaleceń dla każdej pozycji — prowadzi pozycja
 - Mniej niż 4 obroty w pozycji = za mało na średnią.
 - Powtarzalność kątów między przebiegami i filmami to 2–3°. Mniejsza różnica nie jest zmianą.
 
-**Siodło — wysokość.** Z kolana przy pedale na dole, średnio ze wszystkich pozycji. Drugim świadkiem jest kostka: gdy
+**Siodło — wysokość.** Z kolana przy korbie pionowo w dół (6:00), średnio ze wszystkich pozycji — tak samo liczy strona
+ze zdjęć. To nie jest największy wyprost w obrocie: ten wypada 10–15° wcześniej i jest o 1–2° prostszy (`result.json`
+podaje oba: `m.kneeBottom` i `kneeMinExt`; `kneeAt` mówi, które wzięto — bez pewnego okręgu korby zostaje wyprost).
+Krok to 5–10 mm. Drugim świadkiem jest kostka: gdy
 zakres jej pracy przekracza ok. 30° i palce są mocno w dół, stopa „sięga" po pedał (siodło za wysoko), a kolano w
 różnych chwytach różni się wtedy o 10–18°. Przy dobrej wysokości pozycje zgadzają się co do 2–3°. Zmiany krokami
 najwyżej 10 mm, po każdej nowy film.
@@ -172,13 +175,16 @@ siodła wydłuża drogę do pedału: na 10 mm do tyłu ok. 3 mm w dół. Oś ped
 między filmami z tym samym źródłem suportu (wiersz „suport z" w historii); kąty porównuj zawsze. Zsuwanie się na ręce
 przy kolanie daleko za osią pedału nie jest powodem do cofania siodła — sprawdź najpierw, czy nos siodła nie opada.
 
-**Kierownica.** Gdy łokieć na klamkach ma 155° lub więcej, nie zalecaj kierownicy dalej: tułów się od tego nie pochyla,
-prostują się tylko ręce i ciężar idzie na dłonie. Niższą pozycję daje obniżenie kierownicy po 5–10 mm albo ugięcie
-łokci, nie odsuwanie. Sprawdź w historii („dłoń przed suportem" a „tułów"), czy wcześniejsze przesunięcia kierownicy w
-ogóle zmieniły kąt tułowia.
+**Kierownica.** Gdy łokieć na klamkach ma 165° lub więcej (5° przed górną granicą zakresu), nie zalecaj kierownicy
+dalej: tułów się od tego nie pochyla, prostują się tylko ręce i ciężar idzie na dłonie. Ta blokada dotyczy wyłącznie
+ruchu do przodu — ruch w górę albo w dół zostaje (kierownica 10 cm za nisko przy prostym łokciu to dalej „w górę",
+nie „zostaw"). Sprawdź w historii („dłoń przed suportem" a „tułów"), czy wcześniejsze przesunięcia kierownicy w ogóle
+zmieniły kąt tułowia.
 
-**Biodro.** Ciasne biodro w niskich pozycjach to cena niskiej kierownicy i niskiego siodła. Pomaga kierownica wyżej albo
-krótsza korba. Obniżenie siodła zamyka biodro jeszcze bardziej — nie dawaj dwóch rad, które się znoszą.
+**Biodro.** Ciasne biodro w niskich pozycjach to cena niskiej kierownicy. Gdy biodro jest poniżej minimum o więcej niż
+martwą strefę: kierownica nie idzie w dół ani do przodu, a jeśli i tak miała zostać i tułów w każdej pozycji ma zapas
+do górnej granicy — idzie 10 mm w górę (ok. 1° w biodrze i w tułowiu). Gdy zapasu nie ma, zostaw i powiedz dlaczego.
+Obniżenie siodła zamyka biodro jeszcze bardziej — nie dawaj dwóch rad, które się znoszą.
 
 **Styl.** Jeśli tułów na klamkach od kilku filmów siedzi w zakresie endurance, a rachunek stylem wyścigowym wciąż chce
 „kierownicy dalej", to problemem jest wybrany styl, nie rower.

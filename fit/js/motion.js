@@ -290,6 +290,23 @@
         if (wf) { set('footBottom', wf.at(wk.pMin)); set('footTop', wf.at(wk.pMax)); }
         if (wa) set('ankleRange', wa.max - wa.min);
         noise = wk.noise; // typowy błąd kąta kolana na jednej klatce — miara jakości nagrania
+        // Kolano „na dole” to kolano przy korbie pionowo w dół (6:00), tak jak na stronie ze zdjęć — nie największy wyprost w obrocie,
+        // który wypada 10–15° wcześniej i jest o 1–2° prostszy. Położenie korby biorę z osi pedału względem suportu z dopasowanego okręgu;
+        // gdy okręgu nie ma albo wynik odbiega od największego wyprostu o ponad 6°, zostaje największy wyprost (st.kneeAt mówi, co wzięto).
+        const ck0 = res.crank;
+        if (ck0 && ck0.ratio >= 0.85 && ck0.ratio <= 1.15) {
+          const ix = SIDE[facing >= 0 ? 'r' : 'l'], pc = new Float64Array(frames.length).fill(NaN);
+          for (let i = 0; i < frames.length; i++) {
+            if (inSeg[i] !== inSeg[i] || !frames[i].lm || Math.min(...[ix.heel, ix.toe].map(j => frames[i].lm[j].v == null ? 1 : frames[i].lm[j].v)) < 0.2) continue;
+            const P = bodyPts(frames[i].lm, opts.w, opts.h, facing), fx = P.toe.x - P.heel.x, fy = P.toe.y - P.heel.y, L = Math.hypot(fx, fy); if (L < 1) continue;
+            let nx = -fy / L, ny = fx / L; if ((P.ankle.x - P.heel.x) * nx + (P.ankle.y - P.heel.y) * ny > 0) { nx = -nx; ny = -ny; }
+            const bx = P.heel.x + 0.7 * fx + nx * ck0.r * 28 / 172.5 + (ck0.sx || 0), by = P.heel.y + 0.7 * fy + ny * ck0.r * 28 / 172.5 + (ck0.sy || 0);
+            let a = Math.atan2((bx - ck0.cx) * facing, ck0.cy - by) / (2 * Math.PI); if (a < 0) a += 1; // 0 — pedał u góry, 0,25 — z przodu, 0,5 — na dole
+            pc[i] = a;
+          }
+          const wc = wave(pc, S.knee), k6 = wc ? wc.at(0.5) : NaN;
+          if (k6 === k6 && k6 >= wk.min - 1 && k6 - wk.min <= 6) { set('kneeBottom', k6); st.kneeAt = '6:00'; st.kneeMinExt = wk.min; }
+        }
       }
       // klatki reprezentatywne: obrót, w którym kolano na dole (u góry) jest najbliżej średniej
       const near = (key, mu) => m.reduce((b, c) => Math.abs(c[key] - mu) < Math.abs(b[key] - mu) ? c : b, m[0]);
@@ -350,21 +367,23 @@
   //    (do przodu, w dół) — 15 mm, a przy biodrze dużo poniżej minimum taki ruch odpada w ogóle;
   //  · gdy łokieć w pozycji prowadzącej jest już prawie prosty, a rachunek chce kierownicy dalej (row.hold) — kierownica zostaje;
   //  · podłokietniki lemondki to osobna regulacja — liczone tak samo, z pozycji na lemondce.
+  const DEAD = 2; // martwa strefa w stopniach — jak DEADBAND.deg w geom.js
   function decide(rows) {
     const has = k => rows.filter(r => r.m[k] && r.m[k].value != null), D = { saddle: null, fore: null, bars: [], hip: null };
     const kb = has('kneeBottom');
     if (kb.length) {
       const r = kb[0].m.kneeBottom.range, bad = kb.filter(x => x.m.kneeBottom.status !== 'ok'), vals = kb.map(x => x.m.kneeBottom.value);
       const w = kb.reduce((s, x) => s + x.n, 0), mu = kb.reduce((s, x) => s + x.m.kneeBottom.value * x.n, 0) / w;
-      // „na granicy”: poza zakresem najwyżej o 2,5° (zalecenie pozycji jest wtedy tylko informacją, row.soft) — to mniej niż dokładność pomiaru
-      const edge = !!r && bad.length > 0 && bad.every(x => x.soft || Math.max(r[0] - x.m.kneeBottom.value, x.m.kneeBottom.value - r[1]) <= 2.5);
+      // „na granicy”: poza zakresem najwyżej o martwą strefę (2°, ta sama co w silniku: DEAD) — zalecenie pozycji jest wtedy tylko informacją (row.soft)
+      const edge = !!r && bad.length > 0 && bad.every(x => x.soft || (x.m.kneeBottom.zone ? x.m.kneeBottom.zone !== 'out' : Math.max(r[0] - x.m.kneeBottom.value, x.m.kneeBottom.value - r[1]) <= DEAD));
       const state = !bad.length || !r ? 'ok' : edge ? 'edge' : mu > r[1] ? 'low' : mu < r[0] ? 'high' : 'mixed'; // low: siodło za nisko
       D.saddle = { kb, r, bad, vals, mu, state, mm: bad.map(x => x.saddle).filter(v => v === +v && v !== 0).map(Math.abs) };
     }
     const hp = has('hipTop');
     if (hp.length) {
       const t = hp.reduce((a, b) => a.m.hipTop.value <= b.m.hipTop.value ? a : b), o = hp.reduce((a, b) => a.m.hipTop.value >= b.m.hipTop.value ? a : b);
-      D.hip = { t, o, n: hp.length, bad: t.m.hipTop.status !== 'ok', severe: t.m.hipTop.status === 'bad', min: t.m.hipTop.range ? t.m.hipTop.range[0] : null };
+      const hmin = t.m.hipTop.range ? t.m.hipTop.range[0] : null;
+      D.hip = { t, o, n: hp.length, bad: hmin != null && t.m.hipTop.value < hmin - DEAD, severe: t.m.hipTop.status === 'bad', min: hmin };
     }
     const fix = D.saddle && (D.saddle.state === 'low' || D.saddle.state === 'high');
     // siodło przód–tył: kolano nad pedałem w pozycji podstawowej (klamki). Pomiar z filmu różni się między nagraniami o 2–3 cm,
@@ -395,6 +414,12 @@
         b.sx = step5(dx * k); b.sy = step5(dy * k); b.part = k < 1;
         b.state = b.sx || b.sy ? 'move' : 'none';
       }
+      // Zamknięte biodro (w którejkolwiek pozycji tej kierownicy): gdy kierownica i tak zostaje, a tułów w każdej pozycji ma zapas do górnej
+      // granicy, podnoszę ją o jeden krok 10 mm — to ok. 1° w biodrze i w tułowiu. Gdy siodło czeka na zmianę, najpierw ono.
+      if (D.hip && D.hip.bad && g.includes(D.hip.t) && ['ok', 'none', 'hold'].includes(b.state) && !fix) {
+        const room = g.every(r => !r.m.torso || r.m.torso.value == null || !r.m.torso.range || r.m.torso.value + 1.5 <= r.m.torso.range[1]);
+        if (room) { b.state = 'move'; b.sx = 0; b.sy = 10; b.part = false; b.hip = 'up'; } else b.noRoom = true;
+      }
       D.bars.push(b);
     }
     return D;
@@ -419,7 +444,7 @@
     if (D.fore) {
       const f = D.fore, where = `kolano przy korbie poziomo ${N(Math.abs(f.v))} mm ${f.v < 0 ? 'za' : 'przed'} osią pedału (umowny zakres: od ${N(Math.abs(f.r[0]))} mm za osią do ${f.r[1] ? `${N(Math.abs(f.r[1]))} mm ${f.r[1] < 0 ? 'za osią' : 'przed osią'}` : 'równo nad osią'})`, lab = 'Siodło — przód–tył';
       if (f.wait && f.step) out.push({ key: 'fore', label: lab, level: 'info', text: 'na razie zostaw', why: `${where}; najpierw wysokość siodła, bo zmienia też to położenie` });
-      else if (f.step) out.push({ key: 'fore', label: lab, level: 'info', text: `${f.step} mm do ${f.back ? 'tyłu' : 'przodu'}`, why: `${where}; reguła jest umowna, a pomiar z filmu ma dokładność ok. 2–3 cm — po zmianie popraw wysokość siodła (${f.back ? 'ok. 1–3 mm w dół' : 'ok. 1–3 mm w górę'}) i nagraj nowy film` });
+      else if (f.step) out.push({ key: 'fore', label: lab, level: 'info', text: `${f.step} mm do ${f.back ? 'tyłu' : 'przodu'}`, why: `${where}; reguła jest umowna, a pomiar z filmu ma dokładność ok. 2–3 cm — po zmianie popraw wysokość siodła (${f.back ? 'ok. 3 mm w dół' : 'ok. 3 mm w górę'} na każde 10 mm) i nagraj nowy film` });
       else out.push({ key: 'fore', label: lab, level: 'ok', text: 'zostaw', why: where + (f.over ? ' — różnica mieści się w dokładności pomiaru z filmu' : '') });
     }
     for (const b of D.bars) {
@@ -431,7 +456,8 @@
       else if (b.state === 'none') out.push({ key, label, level: 'info', text: 'zostaw', why: b.hip === 'stop' ? `z rachunku wychodzi ${mvText(b.full.dx, b.full.dy)}, ale ${hipAt} jest już za ciasne` : b.split ? 'pozycje ciągną w przeciwne strony — żadna zmiana nie pomoże wszystkim' : 'różnica jest mniejsza niż 5 mm' });
       else {
         const why = [];
-        if (b.hip === 'small') why.push(`mały krok, bo ${hipAt} jest na minimum`);
+        if (b.hip === 'up') why.push(`otwiera ${hipAt} (${N(D.hip.t.m.hipTop.value)}° przy minimum ${N(D.hip.min)}°): ok. 1° na 10 mm; w pozostałych pozycjach tułów ma na to zapas`);
+        else if (b.hip === 'small') why.push(`mały krok, bo ${hipAt} jest na minimum`);
         else if (b.hip === 'stop') why.push(`tylko tyle, bo ${hipAt} jest już za ciasne`);
         else if (b.part) why.push(`pierwszy krok — z rachunku wychodzi ${mvText(b.full.dx, b.full.dy)}, ale tyle nie zmienia się naraz`);
         if (b.split) why.push('w drugim kierunku pozycje się nie zgadzają');
@@ -441,9 +467,9 @@
       }
     }
     if (D.hip && D.hip.bad) {
-      const h = D.hip, moved = D.bars.some(b => b.state === 'move' && (b.sx > 0 || b.sy < 0));
+      const h = D.hip, moved = D.bars.some(b => b.state === 'move'), noRoom = D.bars.some(b => b.noRoom);
       out.push({ key: 'hip', label: 'Biodro', level: h.severe ? 'bad' : 'warn', text: `pilnuj w pozycji „${h.t.name}”`,
-        why: `${N(h.t.m.hipTop.value)}°${h.min != null ? ` przy minimum ${N(h.min)}°` : ' — poniżej minimum'}` + (moved ? '; sprawdź ten kąt na nowym filmie' : `; jeśli przeszkadza — ${h.t.kind === 'clip' ? 'podłokietniki' : 'kierownica'} wyżej albo krótsza korba`) });
+        why: `${N(h.t.m.hipTop.value)}°${h.min != null ? ` przy minimum ${N(h.min)}°` : ' — poniżej minimum'}` + (moved ? '; sprawdź ten kąt na nowym filmie' : noRoom ? `; ${h.t.kind === 'clip' ? 'nakładka' : 'kierownica'} wyżej wyprostowałaby tułów ponad zakres w innej pozycji — zostaw i obserwuj` : `; otwiera je ${h.t.kind === 'clip' ? 'wyższa nakładka' : 'kierownica wyżej'} — po zmianie siodła sprawdź na nowym filmie`) });
     }
     const cam = rows.map(r => r.camera).find(Boolean), blur = rows.some(r => r.noise > 4);
     if (cam && cam !== 'noisy') out.push({ key: 'film', label: 'Film', level: 'warn', text: 'wynik orientacyjny', why: 'kamera stała skośnie albo za nisko lub za wysoko — nagraj prostopadle do roweru, z wysokości bioder' });
@@ -527,10 +553,10 @@
       const t = D.hip.t, o = D.hip.o, bad = D.hip.bad, hb = D.bars.find(x => x.hip), what = t.kind === 'clip' ? 'wyżej ustawiona lemondka (podłokietniki)' : 'wyżej ustawiona kierownica';
       // Zalecenia potrafią ciągnąć w przeciwne strony: opuszczenie siodła i kierownica dalej albo niżej zamykają biodro. Mówię o tym wprost.
       const notes = [high ? 'opuszczenie siodła zamyka biodro jeszcze bardziej — zmieniaj siodło małymi krokami i pilnuj tego kąta' : '',
-        hb ? (hb.hip === 'stop' ? `${hb.pads ? 'podłokietniki nie idą' : 'kierownica nie idzie'} dalej ani niżej, choć rachunek tak podpowiada` : `krok ${hb.pads ? 'podłokietników' : 'kierownicy'} jest zmniejszony, bo ruch do przodu albo w dół zamyka biodro jeszcze bardziej`) : ''].filter(Boolean);
+        hb && hb.hip === 'up' ? `dlatego ${hb.pads ? 'podłokietniki idą' : 'kierownica idzie'} 10 mm w górę` : hb ? (hb.hip === 'stop' ? `${hb.pads ? 'podłokietniki nie idą' : 'kierownica nie idzie'} dalej ani niżej, choć rachunek tak podpowiada` : `krok ${hb.pads ? 'podłokietników' : 'kierownicy'} jest zmniejszony, bo ruch do przodu albo w dół zamyka biodro jeszcze bardziej`) : ''].filter(Boolean);
       out.push({ level: bad ? 'warn' : 'ok', text: `Najciaśniejsze biodro: ${t.name}, ${N(t.m.hipTop.value)}°` + (D.hip.n > 1 ? ` (najluźniej ${o.name}: ${N(o.m.hipTop.value)}°)` : '') +
-        (bad ? ` — poniżej minimum dla tej pozycji. Pomaga ${what} albo krótsza korba.` +
-          (notes.length ? ` To się kłóci z innymi wnioskami: ${notes.join('; ')}. Jeśli w pozycji „${t.name}” jeździsz rzadko, możesz ją traktować ulgowo.` : '')
+        (bad ? ` — poniżej minimum dla tej pozycji. Pomaga ${what}.` +
+          (notes.length ? ` ${hb && hb.hip === 'up' ? 'Wniosek' : 'To się kłóci z innymi wnioskami'}: ${notes.join('; ')}. Jeśli w pozycji „${t.name}” jeździsz rzadko, możesz ją traktować ulgowo.` : '')
           : ' — mieści się w minimum.') });
     }
     const to = has('torso');

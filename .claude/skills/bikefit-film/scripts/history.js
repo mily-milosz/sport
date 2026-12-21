@@ -72,19 +72,28 @@ if (cmd === 'where') {
   if (!all.length) { console.log('Historia jest pusta' + (H.file ? ` (${H.file})` : '') + '.'); process.exit(0); }
   const ROWS = [['kneeBottom', 'kolano dół °'], ['kneeTop', 'kolano góra °'], ['hipTop', 'biodro góra °'], ['torso', 'tułów °'], ['shoulder', 'bark °'], ['elbow', 'łokieć °'], ['foot', 'stopa dół °'], ['ankleRange', 'kostka zakres °'], ['kops', 'kolano nad pedałem mm']];
   const GROUPS = [['hoods', 'KLAMKI'], ['tops', 'NA KIEROWNICY (górny chwyt)'], ['drops', 'DOLNY CHWYT'], ['low', 'NAJNIŻSZA: lemondka (L) albo aero na klamkach (A)']];
-  const W = 9, cell = s => String(s).padStart(W), N = (m) => m ? Math.round(m.v) + (m.status ? '!' : '') : '—';
+  // Oceny („!”) liczę od nowa według dzisiejszych zakresów silnika i tej samej martwej strefy (2°, kolano nad pedałem 10 mm) —
+  // zapisane statusy pochodzą z dnia analizy i po zmianie norm przestają się zgadzać. Bez silnika zostaje zapisany status.
+  const ENGD = [path.join(__dirname, '..', 'engine'), path.resolve(__dirname, '../../../../fit/js')].find(d => fs.existsSync(path.join(d, 'geom.js')));
+  const FE = ENGD ? require(path.join(ENGD, 'geom.js')) : null, prof = H.data.profile || {};
+  const rngOf = (f, q) => { if (!FE || !FE.rangesFor) return null; const clip = q.kind === 'clip', st = (f.settings && f.settings.style) || prof.style || 'endurance';
+    return FE.rangesFor(clip ? { style: st === 'tt' ? 'tt' : 'clip', dynamic: true } : { style: FE.STYLES[st] && FE.STYLES[st].bar ? st : 'endurance', grip: q.kind, dynamic: true }); };
+  const SOFT = { ankleRange: 1, kops: 1, foot: 1 }; // tylko do wglądu — bez wykrzyknika
+  const W = 9, cell = s => String(s).padStart(W);
+  const N = (m, id, f, q) => { if (!m) return '—'; const R = f && q ? rngOf(f, q) : null, r = R ? R[id] : undefined;
+    const bad = R ? !SOFT[id] && !!r && FE.excess(m.v, r, id === 'kops' ? 'mm' : '°') > 0 : !!m.status; return Math.round(m.v) + (bad ? '!' : ''); };
   const head = ' '.repeat(26) + all.map(f => cell(f.id.replace('film-', 'f') + (skew(f) ? '*' : ''))).join('');
   const p = H.data.profile || {}, out = [`Historia: ${H.file}`, `Profil: ${p.rower || '—'}; korba ${p.crank || '—'} mm; styl ${p.style || '—'}${p.styleNote ? ' (' + p.styleNote + ')' : ''}`, '',
-    'Porównanie filmów (* = kamera skośnie albo brak okręgu korby: kąty mniej pewne, milimetry niewiarygodne; ! = poza zakresem)',
+    'Porównanie filmów (* = kamera skośnie albo brak okręgu korby: kąty mniej pewne, milimetry niewiarygodne; ! = poza dzisiejszym zakresem i martwą strefą 2°)',
     'Suport „z toru stopy” wypada zwykle kilka cm za daleko do tyłu: kolana nad pedałem i mm względem suportu nie porównuj wprost z filmami, gdzie suport jest „z tarczy”.', ''];
   for (const [g, title] of GROUPS) {
     const pick = f => f.positions.find(q => g === 'low' ? q.kind === 'clip' || q.kind === 'aero' : q.kind === g);
     if (!all.some(pick)) continue;
-    const line = (name, fn) => out.push('  ' + name.padEnd(24) + all.map(f => cell(pick(f) ? fn(pick(f)) : '—')).join(''));
+    const line = (name, fn) => out.push('  ' + name.padEnd(24) + all.map(f => cell(pick(f) ? fn(pick(f), f) : '—')).join(''));
     out.push(title, head);
     if (g === 'low') line('rodzaj', q => q.kind === 'clip' ? 'L' : 'A');
     line('obroty', q => q.n);
-    for (const [id, name] of ROWS) if (all.some(f => pick(f) && pick(f).m[id])) line(name, q => N(q.m[id]));
+    for (const [id, name] of ROWS) if (all.some(f => pick(f) && pick(f).m[id])) line(name, (q, f) => N(q.m[id], id, f, q));
     line('dłoń przed suportem mm', q => q.hands ? q.hands.x : '—'); line('dłoń nad suportem mm', q => q.hands ? q.hands.y : '—');
     line('biodro za suportem mm', q => q.hip ? q.hip.x : '—'); line('biodro nad suportem mm', q => q.hip ? q.hip.y : '—');
     out.push('');
@@ -92,7 +101,7 @@ if (cmd === 'where') {
   out.push('NAGRANIA', head);
   out.push('  ' + 'spłaszczenie okręgu'.padEnd(24) + all.map(f => cell(f.quality.crank ? f.quality.crank.ratio.toFixed(2) : '—')).join(''));
   out.push('  ' + 'rozrzut stopy'.padEnd(24) + all.map(f => cell(f.quality.crank ? f.quality.crank.rms.toFixed(3) : '—')).join(''));
-  out.push('  ' + 'suport z'.padEnd(24) + all.map(f => cell(!f.quality.crank ? '—' : !f.quality.crank.bb ? 'stopy' : f.quality.crank.bb.src === 'tarcza' ? 'tarczy' : 'ręcznie')).join(''));
+  out.push('  ' + 'suport z'.padEnd(24) + all.map(f => cell(!f.quality.crank ? '—' : !f.quality.crank.bb ? 'stopy' : f.quality.crank.bb.src === 'tarcza' ? 'tarczy' : f.quality.crank.bb.src === 'punkty' ? 'osi ped.' : f.quality.crank.bb.src === 'but' ? 'buta' : 'ręcznie')).join(''));
   out.push('  ' + 'kl./s nagrania'.padEnd(24) + all.map(f => cell(f.source.fps || '—')).join(''), '', 'FILMY');
   for (const f of all) {
     out.push(`${f.id} (${f.date}, styl ${f.settings.style}${f.settings.clipon ? ', lemondka' : ''})`);

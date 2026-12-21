@@ -4,10 +4,14 @@
   simulate.py <katalog> [--pos N] [--json PLIK]
 
 <katalog> to wynik analyze.js (result.json, keyframes.json). Zmieniamy tylko siodło (wysokość wzdłuż rury podsiodłowej,
-przód–tył po szynach) i kierownicę (dłonie wyżej/niżej, dalej/bliżej). Model 2D: długości odcinków ciała z filmu, pedał
-na okręgu korby, kostka sztywno przy pedale (okrąg kostki z analyze.js), kolano i łokieć z kinematyki odwrotnej dwóch
-odcinków. Tułów zachowuje kąt — biodro i bark idą razem z siodłem, a łokieć wynika z odległości bark–dłoń (założenie A).
-Drugi wariant (B) zakłada, że łokieć zostaje ugięty jak teraz, a tułów pochyla się do kierownicy.
+przód–tył po szynach) i kierownicę (dłonie wyżej/niżej, dalej/bliżej) — nigdy korbę. Model 2D: długości odcinków ciała
+z filmu, pedał na okręgu korby, kostka sztywno przy pedale (okrąg kostki z analyze.js), kolano i łokieć z kinematyki
+odwrotnej dwóch odcinków. Kolano „na dole” to kolano przy korbie pionowo w dół (6:00), jak w silniku.
+Kierownica: tułów obraca się wokół biodra za dłońmi, a łokieć zostaje ugięty jak teraz — chyba że łokieć jest dziś poza
+zakresem; wtedy ruch kierownicy najpierw sprowadza go do zakresu, a dopiero reszta idzie w tułów. Dzięki temu ruch
+kierownicy w górę otwiera biodro i prostuje tułów (ok. 1° na 10 mm), tak jak na rowerze.
+Decyzja jest jedna i ta sama co w werdykcie: kroki co 5 mm; gdy zmienia się wysokość siodła, reszta czeka na nowy film;
+bez zmiany wysokości najwyżej siodło przód–tył i kierownica; ruch kierownicy do przodu odpada, gdy łokieć ma już 165°.
 Model najpierw dopasowuję do zmierzonego kąta kolana na dole, a wyniki podaję jako zmianę względem pomiaru: zmiany są
 dokładne do ok. 1–2°, liczby bezwzględne mają niepewność pomiaru z filmu.
 Wynik: wydruk i <katalog>/symulacja.json.
@@ -16,10 +20,10 @@ import itertools, json, math, os, sys
 
 NAMES = {"kneeBottom": "kolano na dole", "kneeTop": "kolano u góry", "hipTop": "biodro u góry", "kops": "kolano względem osi pedału",
          "torso": "tułów", "shoulder": "bark", "elbow": "łokieć"}
-SU = [-10, -7.5, -5, -2.5, 0, 2.5, 5, 7.5, 10]   # siodło: + w górę (mm wzdłuż rury)
-SB = [-10, -5, 0, 5, 10, 15, 20]                 # siodło: + do tyłu (mm)
-BF = [-30, -20, -10, 0, 10, 20, 30, 40, 50]      # kierownica: + dalej (mm)
-BU = [-30, -20, -10, 0, 10, 20, 30, 40, 50]      # kierownica: + wyżej (mm)
+SB = [-10, 0, 10]                        # siodło: + do tyłu (mm)
+BF = list(range(-30, 31, 5))             # kierownica: + dalej (mm)
+BU = list(range(-30, 31, 5))             # kierownica: + wyżej (mm)
+ELBOW_FULL = 165                         # jak w geom.js: od tylu stopni kierownicy nie odsuwamy
 
 
 def ang(a, b, c):
@@ -75,7 +79,7 @@ def main():
     seat = (hip0[0] / math.hypot(*hip0), hip0[1] / math.hypot(*hip0))  # suport → biodro ≈ rura podsiodłowa
 
     def leg(H, crank_=crank):
-        lo = (999, None); hi = (-1, None); kx = None
+        lo = (999, None); hi = (-1, None); kx = None; k6 = None
         for q in range(0, 360, 2):
             t = math.radians(q); A = (crank_ * math.sin(t) + off[0], crank_ * math.cos(t) + off[1])
             Kn = max(mid(H, A, thigh, shank), key=lambda z: z[0])  # kolano z przodu
@@ -83,7 +87,8 @@ def main():
             if f < lo[0]: lo = (f, Kn)
             if f > hi[0]: hi = (f, Kn)
             if q == 90: kx = Kn[0] - crank_
-        return lo[0], hi[0], hi[1], kx
+            if q == 180: k6 = f
+        return k6, hi[0], hi[1], kx
 
     # kalibracja: biodro wzdłuż rury, aż model da zmierzone zgięcie kolana na dole
     lo_, hi_ = -100.0, 60.0
@@ -94,17 +99,28 @@ def main():
     cal = (lo_ + hi_) / 2
     legs = {}
 
-    def state(su, sb, bf, bu, crank_=crank):
+    Lt = math.dist(hip0, S0); D0 = math.dist(S0, W0)
+    er = (M.get("elbow") or {}).get("range") or [None, None]
+    Dof = lambda e: math.sqrt(Lu * Lu + Lf * Lf - 2 * Lu * Lf * math.cos(math.radians(e)))
+    e0 = ang(S0, min(mid(S0, W0, Lu, Lf), key=lambda z: z[1]), W0)
+
+    def state(su, sb, bf, bu):
         dH = (seat[0] * su - sb, seat[1] * su)
-        key = (su, sb, crank_)
+        key = (su, sb)
         if key not in legs:
-            legs[key] = leg((hip0[0] + seat[0] * cal + dH[0], hip0[1] + seat[1] * cal + dH[1]), crank_)
+            legs[key] = leg((hip0[0] + seat[0] * cal + dH[0], hip0[1] + seat[1] * cal + dH[1]))
         kb, kt, Ktop, kx = legs[key]
         H = (hip0[0] + dH[0], hip0[1] + dH[1]); S = (S0[0] + dH[0], S0[1] + dH[1]); W = (W0[0] + bf, W0[1] + bu)
+        # odległość bark–dłoń: łokieć zostaje jak teraz; gdy dziś jest poza zakresem, ruch kierownicy najpierw go tam sprowadza
+        D1 = math.dist(S, W); D = D0
+        if er[1] is not None and e0 > er[1] and D1 < D0: D = max(D1, Dof(er[1]))
+        elif er[0] is not None and e0 < er[0] and D1 > D0: D = min(D1, Dof(er[0]))
+        cands = mid(H, W, Lt, D) if abs(Lt - D) < math.dist(H, W) < Lt + D else ()
+        if cands: S = min(cands, key=lambda z: math.dist(z, S))  # tułów obraca się wokół biodra do nowego miejsca dłoni
         E = min(mid(S, W, Lu, Lf), key=lambda z: z[1])  # łokieć pod linią bark–dłoń
         Hc = (hip0[0] + seat[0] * cal + dH[0], hip0[1] + seat[1] * cal + dH[1])
         return {"kneeBottom": kb, "kneeTop": kt, "kops": kx, "hipTop": ang((Hc[0] + S[0] - H[0], Hc[1] + S[1] - H[1]), Hc, Ktop),
-                "shoulder": ang(H, S, E), "elbow": ang(S, E, W), "torso": 0.0}
+                "shoulder": ang(H, S, E), "elbow": ang(S, E, W), "torso": math.degrees(math.atan2(S[1] - H[1], S[0] - H[0]))}
 
     base = state(0, 0, 0, 0)
     foot_ok = (R.get("quality", {}).get("crank") or {}).get("rms", 1) <= 0.1
@@ -144,18 +160,30 @@ def main():
     def penalty(v):
         return sum(wt(k) * out_of(k, v[k]) for k in keys)
 
+    # Kandydaci jak w werdykcie: albo sama wysokość siodła (reszta czeka na nowy film), albo siodło przód–tył i/lub kierownica.
+    # Ruch kierownicy do przodu odpada, gdy łokieć jest już prawie prosty.
+    hold_f = "elbow" in now and now["elbow"] >= ELBOW_FULL
+    # Wysokość siodła rozstrzyga kolano na dole — tak samo jak w werdykcie: poza zakresem i martwą strefą jeden krok 5–10 mm
+    # w stronę zakresu (tyle, ile brakuje do granicy, zaokrąglone do 5 mm), w martwej strefie albo w zakresie siodło zostaje.
+    su_c = [0]
+    if "kneeBottom" in now and M["kneeBottom"].get("range") and out_of("kneeBottom", now["kneeBottom"]) > 0:
+        lo_k, hi_k = M["kneeBottom"]["range"]; per = abs(state(5, 0, 0, 0)["kneeBottom"] - base["kneeBottom"]) / 5 or 0.4
+        low_s = now["kneeBottom"] > hi_k; need = (now["kneeBottom"] - hi_k if low_s else lo_k - now["kneeBottom"]) / per
+        su_c.append((1 if low_s else -1) * max(5, min(10, 5 * round(need / 5))))
+    cand = [(su, 0, 0, 0) for su in su_c] + [(0, sb, bf, bu) for sb, bf, bu in itertools.product(SB, BF, BU) if not (hold_f and bf > 0)]
     res = []
-    for su, sb, bf, bu in itertools.product(SU, SB, BF, BU):
+    for su, sb, bf, bu in dict.fromkeys(cand):
         v = pred(state(su, sb, bf, bu))
         res.append((round(penalty(v), 2), abs(su) + abs(sb) + (abs(bf) + abs(bu)) / 2, su, sb, bf, bu, v))
     bad = lambda k, v: out_of(k, v) > 0
     mark = lambda k, v: " !" if bad(k, v) else (" ~" if raw(k, v) > 0 else "")
-    # najmniejsza ważona kara (waga × stopnie ponad zakres i martwą strefę); różnice do 0,5 to remis — wtedy siodło rusza się
-    # tylko, gdy musi (to ustawienie nóg), a potem wygrywa najmniejszy ruch
+    # Jedna decyzja: najmniejsza ważona kara (waga × stopnie ponad zakres i martwą strefę); różnice do 0,5 to remis — wtedy wygrywa
+    # najmniejszy ruch. Gdy najlepszy ruch nie zmniejsza kary o więcej niż 0,5, nic nie ruszamy.
     pmin = min(r[0] for r in res)
-    best = min((r for r in res if r[0] <= pmin + 0.5), key=lambda r: (abs(r[2]) + abs(r[3]), r[1], r[0]))
-    ok = sorted((r for r in res if r[0] == 0), key=lambda r: (abs(r[2]) + abs(r[3]), r[1]))
+    best = min((r for r in res if r[0] <= pmin + 0.5), key=lambda r: (r[1], r[0]))
+    stay = next(r for r in res if r[2:6] == (0, 0, 0, 0))
     p_now = penalty(now)
+    if best[0] >= p_now - 0.5: best = stay
     fmt = lambda v, k: (f"{v:+.0f} mm" if k == "kops" else f"{v:.0f}°")
     def rngs(k):
         r = M[k].get("range")
@@ -177,7 +205,7 @@ def main():
     if not foot_ok:
         L.append("Kolano nad pedałem pominięte: stopa na nagraniu rozmyta (rozrzut > 0,10).")
     L.append("")
-    L.append("Pojedyncze ruchy (zmiana kątów; tułów trzyma kąt):")
+    L.append("Pojedyncze ruchy (zmiana kątów; tułów idzie za kierownicą):")
     sens = {}
     for lab, args in (("siodło 5 mm w górę", (5, 0, 0, 0)), ("siodło 10 mm do tyłu", (0, 10, 0, 0)), ("kierownica 10 mm dalej", (0, 0, 10, 0)), ("kierownica 10 mm wyżej", (0, 0, 0, 10))):
         v = pred(state(*args)); sens[lab] = {k: round(v[k] - now[k], 1) for k in keys}
@@ -189,70 +217,35 @@ def main():
     L.append("Wagi: " + ", ".join(f"{NAMES[k]} {wt(k):g}" for k in sorted(keys, key=lambda k: -wt(k))) + f". Ważona kara teraz: {p_now:.1f}")
     if p_now == 0:
         L.append("Wszystko w zakresach (z martwą strefą) — siodło i kierownica zostają.")
-    elif ok:
-        r = ok[0]
-        L.append(f"Najmniejszy ruch, który zeruje karę: {move(*r[2:6])}")
-        L.append("  → " + ", ".join(f"{NAMES[k]} {fmt(r[6][k], k)}{mark(k, r[6][k])}" for k in keys))
+    elif best is stay:
+        L.append("Żaden dozwolony ruch siodła i kierownicy nie zmniejsza kary bez wyprowadzenia z zakresu czegoś ważniejszego — zostaw.")
     else:
-        if best[0] >= p_now - 0.5:
-            L.append("Żaden ruch siodła i kierownicy nie zmniejszy kary bez wyprowadzenia z zakresu czegoś ważniejszego.")
-        else:
-            L.append(f"Żaden ruch siodła i kierownicy nie zeruje kary. Najmniejszy ruch, który ją zmniejsza ({p_now:.1f} → {best[0]:.1f}): {move(*best[2:6])}")
+        L.append(f"Decyzja ({p_now:.1f} → {best[0]:.1f}{', wszystko w zakresach' if best[0] == 0 else ''}): {move(*best[2:6])}")
         L.append("  → " + ", ".join(f"{NAMES[k]} {fmt(best[6][k], k)}{mark(k, best[6][k])}" for k in keys))
-        left = [k for k in keys if bad(k, best[6][k])]
-        why = []
+        if best[2]: L.append("  Po zmianie wysokości siodła nagraj nowy film — przód–tył i kierownicę ocenia się dopiero na nim.")
+    left = [k for k in keys if bad(k, best[6][k])]
+    if left:
+        L.append("  Zostaje poza zakresem: " + ", ".join(f"{NAMES[k]} {fmt(best[6][k], k)} [{rngs(k)}]" for k in left))
         if "kneeTop" in left and "kneeBottom" in keys and M["kneeBottom"].get("range"):
             s5 = state(5, 0, 0, 0)
             dt, db = (s5["kneeTop"] - base["kneeTop"]) / 5, (s5["kneeBottom"] - base["kneeBottom"]) / 5
             need = (now["kneeTop"] - M["kneeTop"]["range"][1]) / -dt if dt < 0 else None
-            v5 = state(5, 0, 0, 0, crank - 5)
             if need:
-                why.append(f"kolano u góry spada tylko o {-dt * 10:.1f}° na 10 mm siodła w górę; do {M['kneeTop']['range'][1]}° trzeba by ok. {need:.0f} mm, "
-                           f"a wtedy kolano na dole miałoby {now['kneeBottom'] + db * need:.0f}° (norma od {M['kneeBottom']['range'][0]}°). "
-                           f"Bez ruszania dołu zmienia je dopiero krótsza korba (5 mm krótsza i siodło 5 mm wyżej: kolano u góry {v5['kneeTop'] - base['kneeTop']:+.1f}°, na dole {v5['kneeBottom'] - base['kneeBottom']:+.1f}°) — to poza siodłem i kierownicą")
-        if "shoulder" in left or ("shoulder" in keys and bad("shoulder", now["shoulder"])):
-            lo_s = M["shoulder"]["range"][0]
-            cand = [r for r in res if r[6]["shoulder"] >= lo_s - 0.5]
-            if cand:
-                cb = [r for r in cand if r[2] == 0 and r[3] == 0] or cand  # sama kierownica, siodło zostaje
-                c = min(cb, key=lambda r: (r[6]["elbow"], r[1]))
-                c2 = min(cand, key=lambda r: (abs(r[2]) + abs(r[3]), r[1]))
-                t = f"bark otwiera odsunięcie kierownicy, ale razem z nim prostują się łokcie ({move(*c2[2:6])}: bark {c2[6]['shoulder']:.0f}°, łokieć {c2[6]['elbow']:.0f}°)"
-                if c[6]["elbow"] <= now["elbow"] + 3:
-                    edge = " — to skraj przeszukanego zakresu, więc co najmniej tyle" if 50 in c[2:6] or -30 in c[4:6] else ""
-                    t += f"; bez prostowania rąk dopiero {move(*c[2:6])} (bark {c[6]['shoulder']:.0f}°, łokieć {c[6]['elbow']:.0f}°){edge}, i to pod warunkiem, że tułów zostanie pochylony jak teraz"
-                why.append(t)
-        for w_ in why:
-            L.append("  Dlaczego: " + w_)
-    pick = ok[0] if ok else best
-    if "elbow" in keys and M["elbow"].get("range") and pick[6]["elbow"] >= M["elbow"]["range"][1] - 3 and pick[6]["elbow"] > now["elbow"] + 2:
-        L.append(f"  Uwaga: ten wynik otwiera bark prostując ręce (łokieć {now['elbow']:.0f}° → {pick[6]['elbow']:.0f}°, górna granica) — ciężar idzie na dłonie. "
-                 f"Zasada skilla: przy łokciu ≥155° nie odsuwaj kierownicy tylko po to, żeby otworzyć bark.")
-    # wariant B: łokieć zostaje ugięty jak teraz, tułów pochyla się do kierownicy
-    Lt = math.dist(hip0, S0); T0 = math.atan2(S0[1] - hip0[1], S0[0] - hip0[0]); Dnow = math.dist(S0, W0)
-    Eb = min(mid(S0, W0, Lu, Lf), key=lambda z: z[1]); sh_b = ang(hip0, S0, Eb)
-    def variant_b(bf, bu):
-        W = (W0[0] + bf, W0[1] + bu); bestq = None
-        for q in range(-3000, 3001, 5):
-            t = T0 + math.radians(q / 100); S = (hip0[0] + Lt * math.cos(t), hip0[1] + Lt * math.sin(t))
-            e = abs(math.dist(S, W) - Dnow)
-            if bestq is None or e < bestq[0]: bestq = (e, t, S)
-        _, t, S = bestq
-        E = min(mid(S, W, Lu, Lf), key=lambda z: z[1])
-        return math.degrees(t - T0), ang(hip0, S, E) - sh_b
-    L.append("")
-    L.append("Wariant B — łokcie ugięte jak teraz, tułów dopasowuje się do kierownicy:")
-    varB = {}
-    for bf, bu in ((10, 0), (20, 0), (20, -10), (30, -20), (0, 10), (0, 20), (0, 30)):
-        dt, dsh = variant_b(bf, bu); varB[f"{bf},{bu}"] = {"torso": round(dt, 1), "shoulder": round(dsh, 1), "hipTop": round(dt, 1)}
-        if "torso" in now and "shoulder" in now:
-            # udo u góry obrotu się nie zmienia, więc biodro u góry otwiera się o tyle, o ile podnosi się tułów
-            L.append(f"  {move(0, 0, bf, bu):36s} tułów {now['torso'] + dt:.0f}°, bark {now['shoulder'] + dsh:.0f}°"
-                     + (f", biodro u góry {now['hipTop'] + dt:.0f}°" if "hipTop" in now else ""))
+                L.append(f"  Dlaczego: kolano u góry spada tylko o {-dt * 10:.1f}° na 10 mm siodła w górę; do {M['kneeTop']['range'][1]}° trzeba by ok. {need:.0f} mm, "
+                         f"a wtedy kolano na dole miałoby {now['kneeBottom'] + db * need:.0f}° (norma od {M['kneeBottom']['range'][0]}°). "
+                         f"Wysokość siodła rozstrzyga kolano na dole — kolano u góry zostaje do obserwacji.")
+    if hold_f:
+        L.append(f"  Łokieć ma {now['elbow']:.0f}° — ruchów kierownicy do przodu nie rozważam (ręce by się wyprostowały).")
+    # Symulacja liczy jedną pozycję; „Wynik z rachunku” patrzy na wszystkie (np. biodro w najniższym chwycie). Różnicę mówię wprost.
+    vb = next((x for x in R.get("verdict", []) if x.get("key") == "bar"), None)
+    if vb and vb.get("level") == "warn" and not (best[4] or best[5]) and not best[2]:
+        L.append(f"  Uwaga: „Wynik z rachunku” ze wszystkich pozycji mówi o kierownicy: {vb['text']} ({vb.get('why', '')}). "
+                 f"Ta symulacja widzi tylko pozycję „{p['name']}” — obowiązuje wynik ze wszystkich pozycji.")
     print("\n".join(L))
-    out = {"position": p["name"], "now": now, "weights": {k: wt(k) for k in keys}, "edge": edge, "sensitivity": sens, "best": {"move": dict(zip(("saddleUp", "saddleBack", "barFwd", "barUp"), best[2:6])), "angles": best[6], "allInRange": best[0] == 0, "penaltyNow": round(p_now, 2), "penalty": best[0],
-                    "outOfRange": [k for k in keys if bad(k, best[6][k])]},
-           "variantB": varB, "model": {"thigh": thigh, "shank": shank, "upperArm": Lu, "forearm": Lf, "ankleOffset": off, "calibration": cal}}
+    out = {"position": p["name"], "now": now, "weights": {k: wt(k) for k in keys}, "edge": edge, "sensitivity": sens,
+           "best": {"move": dict(zip(("saddleUp", "saddleBack", "barFwd", "barUp"), best[2:6])), "text": move(*best[2:6]), "angles": best[6],
+                    "allInRange": best[0] == 0, "penaltyNow": p_now, "penalty": best[0], "outOfRange": left},
+           "model": {"thigh": thigh, "shank": shank, "upperArm": Lu, "forearm": Lf, "ankleOffset": off, "calibration": cal, "torsoFollowsBar": True}}
     json.dump(out, open(opt.get("json") or os.path.join(d, "symulacja.json"), "w", encoding="utf8"), ensure_ascii=False, indent=1)
 
 

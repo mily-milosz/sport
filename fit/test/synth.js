@@ -51,7 +51,8 @@ function film(plan, o) {
 function truth(torso) {
   let mn = 999, mx = 0, hip = 999;
   for (let d = 0; d < 360; d += 0.5) { const P = F.demo({ crankDeg: d, torso: torso == null ? 40 : torso, saddleH: 700 }).pts, k = 180 - F.angle(P.hip, P.knee, P.ankle); mn = Math.min(mn, k); mx = Math.max(mx, k); hip = Math.min(hip, F.angle(P.shoulder, P.hip, P.knee)); }
-  return { kneeMin: mn, kneeMax: mx, hipMin: hip };
+  const P6 = F.demo({ crankDeg: 180, torso: torso == null ? 40 : torso, saddleH: 700 }).pts;
+  return { kneeMin: mn, kneeMax: mx, hipMin: hip, knee6: 180 - F.angle(P6.hip, P6.knee, P6.ankle) }; // knee6: kolano przy korbie pionowo w dół (6:00)
 }
 const bike = () => { const P = F.demo({ saddleH: 700 }).pts, o = {}; for (const k of ['bb', 'pedal', 'saddleBack', 'saddleNose', 'stemBase', 'bar', 'rearAxle', 'frontAxle', 'tire']) o[k] = P[k]; return o; };
 module.exports = { film, truth, bike, POSE, rider };

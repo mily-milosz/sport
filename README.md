@@ -129,7 +129,7 @@ Aktywności, które Intervals ma tylko ze Stravy, nie są dostępne przez API �
 ## Bike fit — pozycja na rowerze ze zdjęć (`/fit/`)
 
 Trzecia strona w tym samym repo. Wrzucasz zdjęcia z boku i z przodu (kilka naraz), strona nanosi punkty i linie,
-liczy kąty i długości i podpowiada, co zmienić w siodle, mostku, korbach i blokach — zależnie od stylu jazdy.
+liczy kąty i długości i podpowiada, co zmienić w siodle (wysokość, przód–tył) i kierownicy (dalej–bliżej, wyżej–niżej) — zależnie od stylu jazdy. O korbie, mostku i blokach nie radzi.
 Wszystko dzieje się w przeglądarce: zdjęcia nigdzie nie są wysyłane (CSP pozwala łączyć się tylko z własnym adresem strony).
 Strona to szybki podgląd ze zdjęć; film z jazdy analizuje Claude (skill `bikefit-film`, niżej) — strona filmów nie przyjmuje.
 
@@ -141,7 +141,7 @@ Strona to szybki podgląd ze zdjęć; film z jazdy analizuje Claude (skill `bike
   Zdjęcia w jednym zestawie są sprawdzane między sobą: między pedałem u góry a na dole noga wydłuża się o ok. dwie
   długości korby — gdy z kątów kolana wychodzi wyraźnie co innego (częste na rozmytych klatkach z filmu), strona
   nie zaleca zmiany siodła, tylko prosi o sprawdzenie zdjęć; zdjęcie, na którym model pozy zwinął sylwetkę, nie trafia
-  do pomiarów. Gdy łokieć jest już prawie prosty (od 155°), strona nie zaleca kierownicy dalej; w dolnym chwycie ugięty
+  do pomiarów. Gdy łokieć jest już prawie prosty (od 165°), strona nie zaleca kierownicy dalej (ruch w górę albo w dół zostaje); w dolnym chwycie ugięty
   łokieć nie jest błędem kierownicy (zakres łokcia 110–168°, barku 55–92°). Gdy do zakresów brakuje kilkunastu
   centymetrów, podaje kierunek i pierwszy krok, a nie całą liczbę. W trybie „Trenażer bez kół” przesunięcie kierownicy
   nie jest przeliczane na długość mostka.
@@ -168,12 +168,13 @@ Strona to szybki podgląd ze zdjęć; film z jazdy analizuje Claude (skill `bike
   zakresem, przelicza kolano na typowe ułożenie stopy (uniesiona pięta zgina kolano, opuszczona prostuje) i dopiero to
   ocenia — potrafi więc wskazać za wysokie siodło przy kolanie „w normie” albo odradzić zmianę, gdy kolano wynika ze stopy.
   Położenie bloku jest tylko pokazywane (oś pedału w % długości buta, z pedału wskazanego na zdjęciu), bez zaleceń.
-- **Zalecenia** idą w kolejności ustawiania roweru: siodło (wysokość z kąta kolana, przód–tył, pochylenie), kierownica
-  (przesunięcie chwytu przeliczone na długość mostka i podkładki; na lemondce — przesunięcie podłokietników), korby, bloki.
+- **Zalecenia** idą w kolejności ustawiania roweru: siodło (wysokość z kąta kolana krokami 5–10 mm, przód–tył), kierownica
+  (w milimetrach: do przodu / do tyłu, w górę / w dół, krok do 30 mm; na lemondce — podłokietniki). Gdy zmienia się
+  wysokość siodła, reszta czeka na nowe zdjęcie. Pochylenie siodła, tor kolan i szerokość kierownicy to tylko obserwacje.
 - **Zapis:** obraz PNG z liniami i raport tekstowy do schowka.
 
-**Skąd zakresy.** Potwierdzone w badaniach: zgięcie kolana 25–35° w dolnym położeniu korby mierzone w bezruchu
-(Holmes, Pruitt, Whalen 1994; przegląd Bini, Hume, Croft 2011), w ruchu ok. 8° więcej (Bini, Hume 2016; Ferrer-Roca i in. 2012),
+**Skąd zakresy.** Potwierdzone w badaniach: zgięcie kolana w dolnym położeniu korby podczas jazdy 30–40° (Ferrer-Roca i in. 2012;
+Swart, Holliday 2019), a na zdjęciu w bezruchu o ok. 8° mniej, czyli 22–32° (Bini, Hume 2016; różnica 8 ± 5°),
 zgięcie łokcia ok. 20° (Holliday, Swart 2021). Reszta — kąt tułowia, barku, biodra, wysokość kierownicy, tor kolan — to umowne
 widełki fitterów; przeglądy literatury nie znajdują dla nich ustalonych zaleceń. Reguła „kolano nad osią pedału" nie ma podstaw
 biomechanicznych i jest tylko wskazówką. Kąt kolana zależy od ułożenia stopy (Millour i in. 2020), a narzucona praca kostki
@@ -204,6 +205,22 @@ Działa dla ciemnego i jasnego mostka; gdy krawędzi nie widać, zostaje propozy
 **Zdjęcia na dole i u góry.** Sprawdzenie, czy kolano na dole i u góry pasują do jednej korby, liczy oczekiwane wydłużenie nogi
 dla faktycznych położeń korby na obu zdjęciach (nie zakłada 6:00 i 12:00) i ostrzega dopiero poniżej −15% albo powyżej +20%.
 Przerywana noga przy 6:00 i 3:00 pojawia się tylko wtedy, gdy takiego zdjęcia nie ma.
+
+**Uczciwość pomiaru (21.12.2026, po przeglądzie).** Symulacja na silniku: przy punktach postawionych co do 1 cm idealnie
+ustawiony kolarz dostawał fałszywą radę w 26% przypadków, przy 2 cm w 78%. Stąd:
+- *bezruch czy jazda* nie ma wartości domyślnej — bez wyboru zakres kolana to 22–40° i strona pyta, gdy werdykt od tego zależy;
+- odczyt ze zdjęcia zrobionego ponad 5° obok 6:00 / 3:00 / 12:00 jest przeliczany na dokładne położenie (`conv`), a szacunek
+  z innego położenia korby działa tylko z bliska: kolano do 60°, kolano nad osią pedału do 45° (`EST_MAX`); rada o siodle
+  przód–tył jest tylko z pomiaru przy 3:00;
+- dla szacunku martwa strefa jest podwójna (4°); przy każdej liczbie jest ± (`UNCERT`, z filmu rozrzut między obrotami);
+- na trenażerze bez kół skala z korby jest sprawdzana (noga 700–1000 mm, siodło 550–850 mm) — gdy się nie zgadza, strona
+  pokazuje same kąty zamiast „siodła 933 mm”;
+- biodro u góry z jednego zdjęcia to najciaśniejszy kąt w górnej części obrotu, nie kąt przy największym zgięciu kolana.
+
+**Jedna decyzja.** Strona, „Wynik z rachunku" z filmu (`motion.js`) i symulator (`simulate.py`) stosują te same reguły:
+kolano „na dole” to korba pionowo w dół (6:00), siodło krokami 5–10 mm, przy zmianie wysokości reszta czeka, kierownica
+krokiem do 30 mm co 5 mm, łokieć od 165° kasuje tylko ruch do przodu, zamknięte biodro kasuje ruchy w dół i do przodu
+i daje 10 mm w górę, gdy tułów ma zapas.
 
 **Werdykt.** Wynik zaczyna się od trzech linijek: siodło — wysokość, siodło — przód–tył, kierownica — każda z jedną decyzją
 („Zostaw”, „Podnieś siodło o ok. 10 mm”…) i jednym zdaniem dlaczego. Pełne zalecenia, priorytety i objaśnienia są zwinięte.
@@ -314,6 +331,6 @@ najbliższe biodra — górny.
   zmiana pojawia się dopiero ponad 20 mm poza zakresem i zawsze krokiem 10 mm.
 - **Kierownica:** prowadzi pozycja na klamkach, pozostałe sprawdzają kierunek — gdy któraś ciągnie w przeciwną stronę,
   ten kierunek odpada. Krok to najwyżej 30 mm; gdy biodro jest gdzieś na minimum, a ruch je zamyka — 15 mm, a przy
-  biodrze dużo poniżej minimum taki ruch odpada. Gdy łokieć jest już prawie prosty (od 155°), kierownica nie idzie dalej.
-- **Spójność:** kolano do 2,5° poza zakresem to „granica”, a nie zalecenie zmiany siodła; gdy biodro jest za ciasne,
+  biodrze dużo poniżej minimum taki ruch odpada. Gdy łokieć jest już prawie prosty (od 165°), kierownica nie idzie dalej — ale w górę albo w dół może. Gdy biodro jest poniżej minimum, a kierownica i tak miała zostać i tułów ma zapas, idzie 10 mm w górę.
+- **Spójność:** jedna martwa strefa (2°, kolano nad osią pedału 10 mm) dla kolorów, zaleceń i werdyktu; kolano w niej to „granica”, a nie zalecenie zmiany siodła; gdy biodro jest za ciasne,
   a inne zalecenia zamykają je jeszcze bardziej, wniosek mówi o tym wprost. Film z przodu nie jest obsługiwany.

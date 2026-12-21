@@ -447,7 +447,7 @@ def main():
     def gauge_v(x_, y_, h_, key):
         v = M[key]["v"]; lo, hi = M[key]["range"]
         lo_ = lo if lo is not None else hi - 25; hi_ = hi if hi is not None else lo + 25
-        tol = max(3, 0.3 * (hi_ - lo_)); a_, b_ = min(lo_ - 2 * tol, v - 2), max(hi_ + 2 * tol, v + 2)
+        span_ = max(3, 0.3 * (hi_ - lo_)); tol = 2; a_, b_ = min(lo_ - 2 * span_, v - 2), max(hi_ + 2 * span_, v + 2)  # żółte = martwa strefa 2°
         Y = lambda t: y_ + h_ - (t - a_) / (b_ - a_) * h_
         for z0, z1, col in ((a_, lo_ - tol, GREEN if lo is None else RED), (lo_ - tol, lo_, GREEN if lo is None else AMBER), (lo_, hi_, GREEN),
                             (hi_, hi_ + tol, GREEN if hi is None else AMBER), (hi_ + tol, b_, GREEN if hi is None else RED)):
@@ -518,7 +518,7 @@ def main():
     def hgauge(x_, y_, w_, key, unit):
         v = M[key]["v"]; lo, hi = M[key]["range"]
         lo_ = lo if lo is not None else hi - 25; hi_ = hi if hi is not None else lo + 25
-        tol = max(3 if unit == "°" else 10, 0.3 * (hi_ - lo_)); a_, b_ = min(lo_ - 2 * tol, v - 3), max(hi_ + 2 * tol, v + 3)
+        span_ = max(3 if unit == "°" else 10, 0.3 * (hi_ - lo_)); tol = 2 if unit == "°" else 10; a_, b_ = min(lo_ - 2 * span_, v - 3), max(hi_ + 2 * span_, v + 3)  # żółte = martwa strefa
         X = lambda t: x_ + (t - a_) / (b_ - a_) * w_
         for z0, z1, col in ((a_, lo_ - tol, RED), (lo_ - tol, lo_, AMBER), (lo_, hi_, GREEN), (hi_, hi_ + tol, AMBER), (hi_ + tol, b_, RED)):
             dc.rectangle((X(z0), y_, X(z1), y_ + 14), fill=tuple(int(c_ * 0.85) for c_ in col))
