@@ -358,11 +358,11 @@
     }
     const fix = D.saddle && (D.saddle.state === 'low' || D.saddle.state === 'high');
     // siodło przód–tył: kolano nad pedałem w pozycji podstawowej (klamki). Pomiar z filmu różni się między nagraniami o 2–3 cm,
-    // a sama reguła jest umowna — dlatego zmiana dopiero ponad 20 mm poza zakresem i tylko małym krokiem.
+    // a sama reguła jest umowna — dlatego zmiana dopiero ponad 20 mm poza zakresem i tylko krokiem 10 mm (tak samo liczy geom.js w szczegółach pozycji).
     const kr = rows.find(r => r.kind === 'hoods' && r.m.kops && r.m.kops.value != null && r.m.kops.range) || (rows.some(r => r.kind === 'hoods') ? null : rows.find(r => r.m.kops && r.m.kops.value != null && r.m.kops.range));
     if (kr) {
       const v = kr.m.kops.value, r = kr.m.kops.range, over = v > r[1] ? v - r[1] : v < r[0] ? r[0] - v : 0;
-      D.fore = { row: kr, v, r, over, back: v > r[1], step: over > 20 ? Math.max(5, Math.min(10, step5(over / 2))) : 0, wait: !!fix };
+      D.fore = { row: kr, v, r, over, back: v > r[1], step: over > 20 ? 10 : 0, wait: !!fix };
     }
     for (const pads of [false, true]) {
       const g = rows.filter(r => (r.kind === 'clip') === pads); if (!g.length) continue;
@@ -407,7 +407,7 @@
       }
     }
     if (D.fore) {
-      const f = D.fore, where = `kolano przy korbie poziomo ${N(Math.abs(f.v))} mm ${f.v < 0 ? 'za' : 'przed'} osią pedału (umowny zakres ${N(f.r[0])}–${N(f.r[1])} mm)`, lab = 'Siodło — przód–tył';
+      const f = D.fore, where = `kolano przy korbie poziomo ${N(Math.abs(f.v))} mm ${f.v < 0 ? 'za' : 'przed'} osią pedału (umowny zakres: od ${N(Math.abs(f.r[0]))} mm za osią do ${f.r[1] ? `${N(Math.abs(f.r[1]))} mm ${f.r[1] < 0 ? 'za osią' : 'przed osią'}` : 'równo nad osią'})`, lab = 'Siodło — przód–tył';
       if (f.wait && f.step) out.push({ key: 'fore', label: lab, level: 'info', text: 'na razie zostaw', why: `${where}; najpierw wysokość siodła, bo zmienia też to położenie` });
       else if (f.step) out.push({ key: 'fore', label: lab, level: 'info', text: `${f.step} mm do ${f.back ? 'tyłu' : 'przodu'}`, why: `${where}; reguła jest umowna, a pomiar z filmu ma dokładność ok. 2–3 cm — po zmianie popraw wysokość siodła (${f.back ? 'ok. 1–3 mm w dół' : 'ok. 1–3 mm w górę'}) i nagraj nowy film` });
       else out.push({ key: 'fore', label: lab, level: 'ok', text: 'zostaw', why: where + (f.over ? ' — różnica mieści się w dokładności pomiaru z filmu' : '') });
@@ -494,11 +494,9 @@
     }
     const kp = has('kops');
     if (kp.length) {
-      const sg = v => (v > 0 ? '+' : v < 0 ? '−' : '') + N(Math.abs(v)), hd = kp.find(x => x.kind === 'hoods'), lowP = kp.filter(x => x.kind === 'drops' || x.kind === 'aero' || x.kind === 'clip');
-      const fw = hd && lowP.length ? Math.max(...lowP.map(x => x.m.kops.value)) - hd.m.kops.value : 0;
-      out.push({ level: 'info', text: `Kolano nad pedałem (korba poziomo z przodu): ${kp.map(x => `${x.name} ${sg(x.m.kops.value)} mm`).join(', ')} — plus to kolano przed osią pedału. ` +
-        (fw >= 15 ? `W niskich pozycjach siedzisz do ${N(fw)} mm bardziej z przodu niż na klamkach — to zwykłe przesuwanie się na siodle, dlatego oceniam tylko pozycję na klamkach. ` : 'Oceniam tylko pozycję na klamkach. ') +
-        'Reguła jest umowna, a pomiar z filmu ma dokładność ok. 2–3 cm.' });
+      const sg = v => (v > 0 ? '+' : v < 0 ? '−' : '') + N(Math.abs(v));
+      out.push({ level: 'info', text: `Kolano nad pedałem (korba poziomo z przodu): ${kp.map(x => `${x.name} ${sg(x.m.kops.value)} mm`).join(', ')} — plus to kolano przed osią pedału. Oceniam tylko pozycję na klamkach` +
+        (kp.length < rows.length ? ', a w niskich chwytach nie mierzę wcale: łokieć zasłania tam kolano i pomiar się rozjeżdża. ' : '. ') + 'Reguła jest umowna, a pomiar z filmu ma dokładność ok. 2–3 cm.' });
     }
     // kierownica: wyliczenia wszystkich pozycji obok siebie i jedna decyzja (decide) — kierownica jest na rowerze jedna
     for (const b of D.bars) {

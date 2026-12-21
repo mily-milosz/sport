@@ -426,11 +426,12 @@
       let ko = from('front', 'kops', 'kops');
       if (ko.est && (kbFail || Math.abs(ko.val) > 160)) ko = { val: null };
       // film: kolano nad pedałem policzone z okręgu korby i wielu klatek (w długościach korby) — pewniejsze niż jedna klatka z zaproponowanym pedałem
-      const fk = cfg.crank ? sides.map(s => s.m.more && s.m.more.kops ? { st: s.m.more.kops, src: s.i, M: s.m } : null).find(Boolean) : null;
+      // W niskich chwytach łokieć zasłania kolano z przodu obrotu i model przesuwa je o kilka centymetrów (podudzie „wydłuża się” o 5 cm) — tam nie liczę.
+      const fk = cfg.crank && cfg.grip !== 'drops' && cfg.grip !== 'aero' && !st.aero ? sides.map(s => s.m.more && s.m.more.kops ? { st: s.m.more.kops, src: s.i, M: s.m } : null).find(Boolean) : null;
       if (fk) ko = { val: fk.st.mean * cfg.crank, src: fk.src, M: fk.M, est: false };
       else if (sides.some(s => s.m.avg)) ko = { val: null }; // film bez wiarygodnego okręgu: nie zgaduję
       const koRough = !fk && !!(ko.M && (ko.M.rough.crank || ko.M.rough.scale)); // środek pedału albo skala z propozycji strony, jeszcze niesprawdzone
-      const mKo = put('kops', 'Kolano względem osi pedału', ko.val, 'mm', st.kops, 15, Object.assign(tag(ko), koRough ? { approx: true } : {}, fk ? { avg: { sd: fk.st.sd * cfg.crank, n: fk.st.n }, soft: true } : {}, st.kops ? (fk ? { note: 'z filmu: dokładność ok. 2–3 cm' } : {}) : { note: st.aero ? 'w pozycji aero nie oceniam — siedzisz celowo z przodu' : 'oceniam tylko na klamkach — w innych chwytach siedzi się w innym miejscu siodła' }));
+      const mKo = put('kops', 'Kolano względem osi pedału', ko.val, 'mm', st.kops, 15, Object.assign(tag(ko), koRough ? { approx: true } : {}, fk ? { avg: { sd: fk.st.sd * cfg.crank, n: fk.st.n }, soft: true } : {}, st.kops ? (fk ? { note: 'z filmu: dokładność ok. 2–3 cm' } : {}) : { note: st.aero ? 'w pozycji aero nie oceniam — siedzisz celowo z przodu' : sides.some(s => s.m.avg) && ko.val == null ? 'w niskim chwycie nie mierzę — łokieć zasłania kolano' : 'oceniam tylko na klamkach — w innych chwytach siedzi się w innym miejscu siodła' }));
       const ft = from('bottom', 'foot');
       put('foot', 'Stopa, pedał na dole (palce w dół +)', ft.val, '°', FOOT, 8, tag(ft));
       const fTop = from('top', 'foot');
@@ -592,11 +593,12 @@
       }
 
       // ── siodło: przód–tył i pochylenie ──
-      // z filmu pomiar różni się między nagraniami o 2–3 cm: zmianę podpowiadam dopiero ponad 20 mm poza zakresem i najwyżej 10 mm (tak samo liczy wynik z filmu)
-      const koOver = ko.val != null && st.kops ? Math.abs(into(ko.val, st.kops) - ko.val) : 0;
-      if (ko.val != null && st.kops && !aeroPose && (fk ? koOver > 20 : mKo.status !== 'ok')) {
-        const fwd = ko.val < st.kops[0], d = fk ? clamp(Math.round(koOver / 10) * 5, 5, 10) : clamp(koOver, 3, 20);
-        recs.push({ id: 'setback', level: 'info', group: 'Siodło', title: koRough ? `Siodło może być za bardzo z ${fwd ? 'tyłu' : 'przodu'} — najpierw sprawdź środek pedału` : `Przesuń siodło ${fwd ? 'do przodu' : 'do tyłu'} o ok. ${N(fk ? d : step(d, 1))} mm`, rough: koRough,
+      // z filmu pomiar różni się między nagraniami o 2–3 cm: zmianę podpowiadam dopiero ponad 20 mm poza zakresem i tylko krokiem 10 mm (tak samo liczy wynik z filmu)
+      const koOut = ko.val != null && st.kops ? Math.max(st.kops[0] - ko.val, ko.val - st.kops[1], 0) : 0;
+      if (ko.val != null && st.kops && !aeroPose && (fk ? koOut > 20 : mKo.status !== 'ok')) {
+        const fwd = ko.val < st.kops[0], d = fk ? 10 : clamp(Math.abs(into(ko.val, st.kops) - ko.val), 3, 20);
+        const hFirst = fk && recs.some(r => r.id === 'saddleH' && r.mm != null && !r.soft && !r.unsure); // jak w wyniku z filmu: najpierw wysokość
+        recs.push({ id: 'setback', level: 'info', group: 'Siodło', title: koRough ? `Siodło może być za bardzo z ${fwd ? 'tyłu' : 'przodu'} — najpierw sprawdź środek pedału` : hFirst ? `Siodło może być za bardzo z ${fwd ? 'tyłu' : 'przodu'} — najpierw ustaw wysokość` : `Przesuń siodło ${fwd ? 'do przodu' : 'do tyłu'} o ok. ${N(fk ? d : step(d, 1))} mm`, rough: koRough,
           text: `Przy korbie poziomo środek kolana jest ${N(Math.abs(ko.val))} mm ${ko.val < 0 ? 'za' : 'przed'} osią pedału${ko.est ? ' (oszacowane)' : ''}; dla ${st.short} przyjmuję ${rng(st.kops, ' mm')}. ` +
             (fk ? 'Pomiar z filmu ma dokładność ok. 2–3 cm. ' : '') + `Reguła „kolano nad osią pedału” nie ma potwierdzenia w badaniach — to tylko punkt wyjścia; ważniejsze, żeby ręce nie dźwigały ciężaru tułowia. Pamiętaj, że ${fwd ? 'przesunięcie do przodu skraca' : 'cofnięcie wydłuża'} drogę do pedału: na każde 10 mm ${fwd ? 'podnieś' : 'opuść'} siodło o ok. 3 mm.` });
       }

@@ -139,14 +139,15 @@ t('wynik z filmu: jedna decyzja dla siodła i kierownicy ze wszystkich pozycji',
   // siodło przód–tył: tylko z pozycji na klamkach, zmiana dopiero ponad 20 mm poza zakresem i najwyżej 10 mm; najpierw wysokość
   const kp = (rows, vals) => rows.map((x, i) => { if (vals[i] != null) x.m.kops = { value: vals[i], status: 'ok', range: i ? null : [-50, 0], sd: 20, soft: true }; return x; });
   const two = () => [row('Klamki', 'hoods', 35, 'ok', 63, 'ok'), row('Dolny chwyt', 'drops', 36, 'ok', 45, 'ok')];
-  v = M.verdict(kp(two(), [-10, 44])); assert(by(v, 'fore').text === 'zostaw' && by(v, 'fore').level === 'ok' && /10 mm za osią pedału/.test(by(v, 'fore').why) && by(v, 'saddle').label === 'Siodło — wysokość');
+  v = M.verdict(kp(two(), [-10, null])); assert(by(v, 'fore').text === 'zostaw' && by(v, 'fore').level === 'ok' && /10 mm za osią pedału/.test(by(v, 'fore').why) && by(v, 'saddle').label === 'Siodło — wysokość');
   v = M.verdict(kp(two(), [15, 44])); assert(by(v, 'fore').text === 'zostaw' && /mieści się w dokładności/.test(by(v, 'fore').why));
   v = M.verdict(kp(two(), [54, 60])); assert(by(v, 'fore').text === '10 mm do tyłu' && by(v, 'fore').level === 'info' && /2–3 cm/.test(by(v, 'fore').why));
   v = M.verdict(kp(two(), [-78, 0])); assert(by(v, 'fore').text === '10 mm do przodu');
-  v = M.verdict(kp(two(), [22, 0])); assert(by(v, 'fore').text === '5 mm do tyłu' || by(v, 'fore').text === '10 mm do tyłu', by(v, 'fore').text);
+  v = M.verdict(kp(two(), [22, 0])); assert(by(v, 'fore').text === '10 mm do tyłu', by(v, 'fore').text);
   v = M.verdict(kp([row('Klamki', 'hoods', 18, 'bad', 63, 'ok', { saddle: -30 }), row('Dolny chwyt', 'drops', 20, 'bad', 45, 'ok', { saddle: -28 })], [54, 60])); assert(by(v, 'fore').text === 'na razie zostaw' && /najpierw wysokość/.test(by(v, 'fore').why));
   assert(!by(M.verdict(two()), 'fore'), 'bez pomiaru nie ma linijki');
-  const ks = M.summary(kp(two(), [-10, 44])).find(x => /^Kolano nad pedałem/.test(x.text)).text; assert(/Klamki −10 mm, Dolny chwyt \+44 mm/.test(ks) && /do 54 mm bardziej z przodu/.test(ks), ks);
+  const ks = M.summary(kp([row('Klamki', 'hoods', 35, 'ok', 63, 'ok'), row('Na kierownicy', 'tops', 36, 'ok', 66, 'ok'), row('Dolny chwyt', 'drops', 36, 'ok', 45, 'ok')], [-10, 9, null])).find(x => /^Kolano nad pedałem/.test(x.text)).text;
+  assert(/Klamki −10 mm, Na kierownicy \+9 mm/.test(ks) && /łokieć zasłania tam kolano/.test(ks) && !/Dolny chwyt/.test(ks), ks);
   // uzasadnienie mówi to samo co wynik: rachunek każdej pozycji i ten sam krok
   const s = M.summary([row('Klamki', 'hoods', 35, 'ok', 63, 'ok', ck(89, 39)), row('Dolny chwyt', 'drops', 36, 'ok', 38, 'warn', ck(193, 72))]).find(x => /^Kierownica — z rachunku/.test(x.text)).text;
   assert(/Klamki: 89 mm do przodu i 39 mm w górę; Dolny chwyt: 193 mm do przodu i 72 mm w górę\. Kierownica jest jedna, więc prowadzi pozycja „Klamki”/.test(s) && /Na początek: 15 mm do przodu i 5 mm w górę/.test(s) && /o połowę mniejszy/.test(s), s);
@@ -168,8 +169,13 @@ t('stopa i kostka z filmu: średnie z obrotów trafiają do pomiarów i wnioskó
   const kt = F.sideMetrics(F.demo({ crankDeg: 90, saddleH: 700, torso: 42 }).pts, {}).v.kops, kf = rep.front.more.kops;
   near(kf.mean * 172.5, kt, 20, 'kolano nad pedałem z filmu'); assert(kf.n >= 30 && kf.sd * 172.5 < 15);
   near(met('kops').value, kf.mean * 172.5, 1e-9, 'kolano nad pedałem w pomiarach'); assert(met('kops').soft && met('kops').avg.n === kf.n && /z filmu/.test(met('kops').note));
+  // szczegóły pozycji mówią to samo co wynik z filmu: do 20 mm poza zakresem bez zalecenia, dalej najwyżej 10 mm, a przy złej wysokości — najpierw ona
+  const fore = (k, cfg) => { const ph = photos.map(p => Object.assign({}, p, p.more && p.more.kops ? { more: Object.assign({}, p.more, { kops: { mean: k / 172.5, sd: 0.1, n: 40 } }) } : {})); return F.analyze(ph, Object.assign({ style: 'race', dynamic: true, grip: 'hoods' }, cfg)).recs.find(x => x.id === 'setback'); };
+  assert(!fore(5) && !fore(19) && !fore(-65), "w granicach dokładności filmu — bez zalecenia"); assert(/najpierw ustaw wysokość/.test(fore(56).title), 'siodło do zmiany wysokości: przód–tył czeka');
+  assert(/do tyłu o ok\. 10 mm/.test(fore(56, { dynamic: false }).title) && /do tyłu o ok\. 10 mm/.test(fore(24, { dynamic: false }).title) && /do przodu o ok\. 10 mm/.test(fore(-90, { dynamic: false }).title) && /2–3 cm/.test(fore(56, { dynamic: false }).text));
   // poza klamkami tego nie oceniam; a przy spłaszczonym torze stopy (skośna kamera) w ogóle nie liczę
-  const lowG = F.analyze(photos, { style: 'race', dynamic: true, grip: 'drops' }).metrics.find(m => m.id === 'kops'); assert(lowG.status === 'info' && /tylko na klamkach/.test(lowG.note));
+  const lowG = F.analyze(photos, { style: 'race', dynamic: true, grip: 'drops' }).metrics.find(m => m.id === 'kops'); assert(lowG.value == null && /łokieć zasłania kolano/.test(lowG.note), 'niski chwyt: bez pomiaru');
+  const topG = F.analyze(photos, { style: 'race', dynamic: true, grip: 'tops' }).metrics.find(m => m.id === 'kops'); assert(topG.value != null && topG.status === 'info' && /tylko na klamkach/.test(topG.note));
   const sk = synth.film([['hoods', 30, 80]], { fps: 30, noise: 1, seed: 5 }); for (const f of sk.frames) if (f.lm) for (const q of f.lm) q.x = 0.5 + (q.x - 0.5) * 0.75;
   const skR = M.analyze(sk.frames, { w: sk.w, h: sk.h }); assert(skR.crank && skR.crank.ratio < 0.9 && !(skR.segs[0].rep.front.more && skR.segs[0].rep.front.more.kops), 'skośna kamera: bez kolana nad pedałem');
   // film bez widocznej stopy: reszta liczy się jak dotąd
