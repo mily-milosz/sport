@@ -31,9 +31,13 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
    środka okręgu, po którym krąży oś pedału pod butem (poziomo: z tarczy na tle). Na filmie 5 bez żadnych kliknięć dało to
    kolano na dole 43° (z ręczną kalibracją 43–44°, sam model 33°) i suport 4 mm od wskazanego ręcznie. Wydruk mówi w
    wierszu „Punkty:", skąd jest stopa; gdy but nie odcina się od tła albo tor jest poszarpany, skrypt sam wraca do
-   punktów modelu i pisze dlaczego. `--shoe off` wymusza punkty modelu. `--model heavy` pobiera duży model pozy do
-   `~/.cache/bikefit-film` i liczy kolano z długości uda i podudzia — tylko do prób: przesuwa łokieć o 4–15° i kolano na
-   dole o 4–5° względem wcześniejszych filmów, więc domyślnie zostaje model dołączony (ten sam co na stronie).
+   punktów modelu i pisze dlaczego. `--shoe off` wymusza punkty modelu. Domyślnie (od 21.12.2026) liczy duży model pozy
+   (pobierany raz do `~/.cache/bikefit-film`) i kolano z długości uda i podudzia: na filmie 5 stosunek uda do podudzia
+   wyszedł z niego taki sam we wszystkich chwytach (0,96), a z dołączonego modelu pływał 0,78–0,96, i użytkownik ocenił
+   kolano z długości odcinków na filmiku nogi jako trafione. Kolano na dole wychodzi o 4–6° bardziej zgięte niż w starszych
+   wpisach historii (film 5: 47–49° zamiast 42–46°), łokieć w niskich chwytach o 4–15° inaczej — przy porównaniu ze
+   starszymi filmami powiedz to wprost. `--model full` wraca do dołączonego modelu (ten sam co na stronie); gdy dużego nie
+   da się pobrać, skrypt sam wraca do dołączonego i pisze o tym w wierszu „Punkty:".
    Obok `landmarks.json` powstaje `tlo.gray` (tło filmu bez kolarza — z niego jest tarcza i mostek).
 4. **Oceń nagranie, zanim uwierzysz liczbom** — pierwsze linie wydruku: okrąg korby, liczba obrotów i skąd jest suport.
 5. **Obejrzyj klatki kontrolne** z `<katalog>/klatki/` (co najmniej `…-dol.png` i `…-przod.png` każdej pozycji): czy
