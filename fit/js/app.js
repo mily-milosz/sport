@@ -346,13 +346,14 @@
       c.font = F2; c.fillStyle = '#fff'; c.fillText(text, x + 10 * u, y + 37 * u);
       if (gw) {
         const [lo0, hi0] = inf.range, lo = lo0 != null ? lo0 : hi0 - 25, hi = hi0 != null ? hi0 : lo0 + 25, span = Math.max(3, 0.3 * (hi - lo)), tol = F.DEADBAND.deg; // żółte = martwa strefa, jak w zaleceniach
-        const val = inf.value, A = Math.min(lo - 2 * span, val - 2), B = Math.max(hi + 2 * span, val + 2), gx = x + w - 12 * u, gy = y + 6 * u, gh = h - 12 * u;
+        const val = inf.value, aft = inf.after, A = Math.min(lo - 2 * span, val - 2, aft != null ? aft - 2 : Infinity), B = Math.max(hi + 2 * span, val + 2, aft != null ? aft + 2 : -Infinity), gx = x + w - 12 * u, gy = y + 6 * u, gh = h - 12 * u;
         const Y = t => gy + gh - (t - A) / (B - A) * gh;
         for (const [z0, z1, zc] of [[A, lo - tol, lo0 == null ? COL.ok : COL.bad], [lo - tol, lo, lo0 == null ? COL.ok : COL.warn], [lo, hi, COL.ok], [hi, hi + tol, hi0 == null ? COL.ok : COL.warn], [hi + tol, B, hi0 == null ? COL.ok : COL.bad]]) {
           c.fillStyle = zc; c.fillRect(gx, Y(z1), 5 * u, Y(z0) - Y(z1));
         }
+        if (aft != null) { const ya = Y(aft); c.setLineDash([2 * u, 2 * u]); c.strokeStyle = '#fff'; c.lineWidth = 1.4 * u; c.beginPath(); c.moveTo(gx - 3 * u, ya); c.lineTo(gx + 8 * u, ya); c.stroke(); c.setLineDash([]); } // po zmianach z werdyktu — cienka przerywana
         const yy = Y(Math.min(Math.max(val, A), B)); c.fillStyle = '#fff';
-        c.beginPath(); c.moveTo(gx - 6 * u, yy - 4 * u); c.lineTo(gx - 6 * u, yy + 4 * u); c.lineTo(gx - 1 * u, yy); c.closePath(); c.fill(); c.fillRect(gx - 1 * u, yy - 1 * u, 7 * u, 2 * u);
+        c.beginPath(); c.moveTo(gx - 6 * u, yy - 4 * u); c.lineTo(gx - 6 * u, yy + 4 * u); c.lineTo(gx - 1 * u, yy); c.closePath(); c.fill(); c.fillRect(gx - 1 * u, yy - 1.5 * u, 8 * u, 3 * u); // teraz — gruba ciągła
       }
     };
     // łuk przy wierzchołku v między kierunkami do a i do b (krótszą drogą): wypełniony klin w kolorze oceny i karta na dwusiecznej
@@ -416,7 +417,9 @@
           label(top, (v.kops > 0 ? '+' : '') + F.N(v.kops) + ' mm', colOf('kops'), 0, -18);
         }
         // dokąd przesunąć dłonie
-        const rc = S.res && S.res.recs.find(r => r.id === 'cockpit' && r.src === idx && r.move && r.move.to);
+        // cel z werdyktu (estymacja łączna), a bez niego — z zalecenia jednym rzutem
+        const PL = S.res && S.res.plan, pm = PL && !PL.locked.bar && PL.armFrom === idx && M.mm && (PL.move.bf || PL.move.bu) ? PL.move : null;
+        const rc = pm ? { move: { at: 'wrist', to: { x: M.Q.wrist.x + pm.bf / M.mm, y: M.Q.wrist.y + pm.bu / M.mm } } } : S.res && !PL && S.res.recs.find(r => r.id === 'cockpit' && r.src === idx && r.move && r.move.to);
         if (rc && has(rc.move.at)) {
           const from = P[rc.move.at], t = M.back(rc.move.to), d = F.dist(t, from);
           if (d > 6 * u) {
@@ -482,7 +485,33 @@
     ['Rower', ['saddleH', 'setback', 'tilt', 'drop', 'cockpit', 'stem', 'crank']], ['Z przodu', ['lKnee', 'rKnee', 'pelvis', 'shoulders', 'hands']]];
   // Werdykt jak w wyniku z filmu: kilka linijek „co zrobić” zamiast listy zaleceń. Tylko siodło i kierownica — korby nie ruszam.
   const SHORT = { kneeBottom: 'kolano przy 6:00', kneeTop: 'kolano przy 12:00', hipTop: 'biodro u góry', kops: 'kolano względem osi pedału przy 3:00', torso: 'tułów', shoulder: 'bark', elbow: 'łokieć' };
+  // Werdykt: estymacja łączna z silnika (R.plan — siodło i kierownica naraz, krok po kroku co 1 mm na modelu ze zdjęć). Na wierzchu
+  // tylko „Siodło” i „Kierownica” w milimetrach; fakty, kąty po zmianach i przebieg liczenia — w „Szczegółach”. Gdzie modelu nie ma
+  // (brak sprawdzonego suportu i pedału, brak skali), zostaje rachunek jednym rzutem (verdictOne).
+  const mvTxt = (a, b, pa, na, pb, nb) => [a ? `${F.N(Math.abs(a))} mm ${a > 0 ? pa : na}` : '', b ? `${F.N(Math.abs(b))} mm ${b > 0 ? pb : nb}` : ''].filter(Boolean).join(', ');
+  const PLN = { kneeBottom: 'kolano na dole', kneeTop: 'kolano u góry', hipTop: 'biodro u góry', kops: 'kolano wzgl. osi pedału', torso: 'tułów', shoulder: 'bark', elbow: 'łokieć' };
   function verdictRows(R) {
+    const one = verdictOne(R), P = R.plan, rows = [], det = [];
+    const md = R.recs.find(q => q.id === 'mode'), chk = one.find(x => x.label === 'Najpierw sprawdź');
+    if (md && md.split) rows.push({ label: 'Najpierw wybierz', text: 'Zdjęcie w bezruchu czy z jazdy?', level: 'info', change: false, actions: md.actions });
+    if (P) {
+      const m = P.move, sTxt = P.locked.height ? null : mvTxt(Math.round(m.su), Math.round(m.sb), 'w górę', 'w dół', 'do tyłu', 'do przodu');
+      const bTxt = P.locked.bar ? null : mvTxt(Math.round(m.bu), Math.round(m.bf), 'w górę', 'w dół', 'do przodu', 'do tyłu');
+      rows.push(md && md.split ? { label: 'Siodło', text: 'Policzę po wyborze wyżej', level: 'info', change: false } : sTxt == null ? Object.assign({}, one[0], { label: 'Siodło' }) : { label: 'Siodło', text: sTxt || 'Zostaw', level: sTxt ? 'warn' : 'ok', change: !!sTxt });
+      rows.push(bTxt == null ? Object.assign({}, one[2], { label: 'Kierownica' }) : { label: 'Kierownica', text: bTxt || 'Zostaw', level: bTxt ? 'warn' : 'ok', change: !!bTxt });
+      const ch = Object.keys(P.after).map(k => `${PLN[k] || k} ${F.N(P.now[k])}→${F.N(P.after[k])}${k === 'kops' ? ' mm' : '°'}`);
+      if (ch.length) det.push('Po zmianach: ' + ch.join(', ') + '.');
+      if (P.out.length) det.push('Zostaje poza zakresem: ' + P.out.map(k => `${PLN[k] || k} ${F.N(P.after[k])}${k === 'kops' ? ' mm' : '°'}`).join(', ') + (P.out.includes('elbow') ? ' — łokieć to ugięcie rąk, kierownica go nie zmienia.' : '.'));
+      if (P.atLimit.some(Boolean)) det.push('Któryś ruch doszedł do granicy modelu (siodło 40 / 30 mm, kierownica 80 mm): to „ile się da”, a nie dokładna liczba.');
+      if (P.locked.fore && !P.locked.height) det.push('Siodło przód–tył zostaje: kolano nad osią pedału nie jest zmierzone przy 3:00 — dodaj zdjęcie z korbą poziomo z przodu.');
+      det.push('Estymacja łączna: model ze zdjęć przesuwa siodło i kierownicę co 1 mm, po każdym kroku przelicza wszystkie kąty i bierze ruch, który najbardziej poprawia wynik (wagi kątów jak w pomiarach), aż nic nie pomaga. Łokieć zostaje ugięty jak teraz, za dłońmi idzie tułów. Przestaw wszystko naraz, zrób nowe zdjęcie i dokoryguj mniejszymi krokami.');
+      if (P.trace.length) det.push({ n: P.trace.length, trace: P.trace.slice(0, 8).map(t => (t.what === 'saddle' ? 'siodło' : 'kierownica') + ' do: ' + (t.what === 'saddle' ? mvTxt(Math.round(t.to[0]), Math.round(t.to[1]), 'w górę', 'w dół', 'do tyłu', 'do przodu') : mvTxt(Math.round(t.to[3]), Math.round(t.to[2]), 'w górę', 'w dół', 'do przodu', 'do tyłu')) + ` → kara ${F.N(t.penalty, 1)}`) });
+    } else { if (!(md && md.split)) rows.push(Object.assign({}, one[0], { label: 'Siodło' })); rows.push(Object.assign({}, one[2], { label: 'Kierownica' })); if (one[1].change) det.push(`Siodło przód–tył: ${one[1].text}`); }
+    for (const x of one.slice(0, 3)) if (x.why) det.push(`${x.label}: ${x.why}`);
+    if (chk) rows.push(chk);
+    return { rows, det };
+  }
+  function verdictOne(R) {
     const by = {}; R.metrics.forEach(m => { if (m.value != null && !(m.id in by)) by[m.id] = m; });
     const out = m => m && m.range && (m.zone ? m.zone === 'out' : stOf(m) !== 'ok'), edge = m => m && m.range && !out(m) && stOf(m) !== 'ok';
     // jedna liczba z normą, niepewnością i tym, skąd pochodzi (przeliczona na 6:00 / 3:00 albo oszacowana z innego położenia korby)
@@ -561,9 +590,11 @@
     // zalecenia: na górze werdykt — po jednej decyzji dla siodła (wysokość, przód–tył) i kierownicy; uzasadnienie zwinięte
     $('s-recs').hidden = !any;
     if (R) {
-      const vd = verdictRows(R), chg = vd.filter(x => x.change).length;
-      $('verdict').innerHTML = vd.map(x => `<li class="${x.level}"><b>${esc(x.label)}</b><strong>${esc(x.text)}</strong>${x.why ? `<small>${esc(x.why)}</small>` : ''}${x.actions ? `<div class="bf-acts">${x.actions.map(a => `<button type="button" class="bf-btn" data-set="${esc(JSON.stringify(a.set))}">${esc(a.label)}</button>`).join('')}</div>` : ''}</li>`).join('');
-      $('vd-sum').textContent = chg ? (chg === 1 ? '1 zmiana' : `${chg} zmiany`) : 'nic nie zmieniaj';
+      const V = verdictRows(R), vd = V.rows, chg = vd.filter(x => x.change).length;
+      $('verdict').innerHTML = vd.map(x => `<li class="${x.level}"><b>${esc(x.label)}</b><strong>${esc(x.text)}</strong>${x.actions ? `<div class="bf-acts">${x.actions.map(a => `<button type="button" class="bf-btn" data-set="${esc(JSON.stringify(a.set))}">${esc(a.label)}</button>`).join('')}</div>` : ''}</li>`).join('');
+      $('vd-det').innerHTML = V.det.map(d => typeof d === 'string' ? `<p>${esc(d)}</p>` : `<p>Jak do tego doszedł model (${d.n} etapów):</p><ol>${d.trace.map(t => `<li>${esc(t)}</li>`).join('')}${d.n > d.trace.length ? `<li>… i ${d.n - d.trace.length} dalszych drobnych etapów, do wyniku wyżej</li>` : ''}</ol>`).join('');
+      $('vd-more').hidden = !V.det.length;
+      $('vd-sum').textContent = chg ? 'całość naraz, potem korekty' : 'nic nie zmieniaj';
       $('recs').innerHTML = R.recs.map(r => `<li class="${r.level}"><small>${esc(r.group)}</small><strong>${esc(r.title)}</strong><p>${esc(r.text)}</p>${r.actions ? `<div class="bf-acts">${r.actions.map(a => `<button type="button" class="bf-btn" data-set="${esc(JSON.stringify(a.set))}">${esc(a.label)}</button>`).join('')}</div>` : ''}</li>`).join('') ||
         (R.allOk ? `<li class="ok"><strong>Pozycja mieści się w zakresach dla ${esc(R.style.short)}</strong><p>Nie ma czego poprawiać na podstawie tych zdjęć. Jeśli coś mimo to boli albo drętwieje, zmierz jeszcze raz na zdjęciu z jazdy.</p></li>` : '');
       $('todo').innerHTML = R.todo.map(t => `<li>${esc(t)}</li>`).join('');
@@ -584,10 +615,11 @@
           let bar = '';
           if (m.range && m.range[0] != null && m.range[1] != null) {
             const w = m.range[1] - m.range[0], lo = m.range[0] - w, pos = clamp((m.value - lo) / (3 * w), 0, 1) * 100;
-            bar = `<div class="bf-bar"><i style="left:33.3%;right:33.3%"></i><b style="left:${pos.toFixed(1)}%"></b></div>`;
+            const af = R.plan && R.plan.after[m.id] != null && Math.abs(R.plan.after[m.id] - m.value) >= 0.5 ? clamp((R.plan.after[m.id] - lo) / (3 * w), 0, 1) * 100 : null;
+            bar = `<div class="bf-bar"><i style="left:33.3%;right:33.3%"></i>${af != null ? `<s style="left:${af.toFixed(1)}%"></s>` : ''}<b style="left:${pos.toFixed(1)}%"></b></div>`;
           }
           html += `<tr class="${m.soft && stOf(m) !== 'ok' ? 'info' : stOf(m)}"${m.src != null && S.photos.length > 1 ? ` data-src="${m.src}" title="Pokaż zdjęcie, z którego to pochodzi"` : ''}><td>${esc(m.label)}${m.w ? `<em class="bf-w" title="Waga kąta: jak mocne są dowody i co grozi, gdy jest zły">×${String(m.w).replace('.', ',')}</em>` : ''}${m.note ? `<small>${esc(m.note)}</small>` : ''}${bar}</td>` +
-            `<td><span class="v"${m.est ? ' title="Oszacowane z innego położenia korby"' : m.conv ? ' title="Przeliczone na dokładne położenie korby (zdjęcie zrobione trochę obok)"' : m.approx ? ' title="Przybliżone: z punktów roweru ustawionych automatycznie — sprawdź je na zdjęciu"' : ''}>${m.est || m.approx ? '~' : ''}${esc(m.text)}${m.pm ? `<i class="pm" title="Typowy błąd pomiaru (z filmu: rozrzut między obrotami)">±${F.N(m.pm)}</i>` : ''}</span>${m.target ? `<small>${esc(m.target)}${m.ev ? `<em class="${m.ev}" title="${m.ev === 'b' ? 'Zakres potwierdzony w badaniach' : 'Umowne widełki fitterów — bez potwierdzenia w badaniach'}">${m.ev === 'b' ? 'badania' : 'praktyka'}</em>` : ''}</small>` : ''}</td></tr>`;
+            `<td><span class="v"${m.est ? ' title="Oszacowane z innego położenia korby"' : m.conv ? ' title="Przeliczone na dokładne położenie korby (zdjęcie zrobione trochę obok)"' : m.approx ? ' title="Przybliżone: z punktów roweru ustawionych automatycznie — sprawdź je na zdjęciu"' : ''}>${m.est || m.approx ? '~' : ''}${esc(m.text)}${m.pm ? `<i class="pm" title="Typowy błąd pomiaru (z filmu: rozrzut między obrotami)">±${F.N(m.pm)}</i>` : ''}</span>${R.plan && R.plan.after[m.id] != null && Math.abs(R.plan.after[m.id] - m.value) >= 0.5 ? `<span class="to" title="Po zmianach z werdyktu">→ ${esc(F.N(R.plan.after[m.id]) + (m.unit === 'mm' ? ' mm' : '°'))}</span>` : ''}${m.target ? `<small>${esc(m.target)}${m.ev ? `<em class="${m.ev}" title="${m.ev === 'b' ? 'Zakres potwierdzony w badaniach' : 'Umowne widełki fitterów — bez potwierdzenia w badaniach'}">${m.ev === 'b' ? 'badania' : 'praktyka'}</em>` : ''}</small>` : ''}</td></tr>`;
         }
       }
       $('met').innerHTML = html; $('s-met').hidden = !shown;
@@ -662,7 +694,8 @@
     S.col = S.photos.map(() => ({}));
     for (const m of S.res.metrics) if (m.src != null && !m.est && m.value != null && m.range) S.col[m.src][ARC[m.id] || m.id] = m.soft ? 'info' : stOf(m);
     S.rng = S.photos.map(() => ({})); // zakres do paska normy przy łuku
-    for (const m of S.res.metrics) if (m.src != null && !m.est && m.value != null && m.range) S.rng[m.src][ARC[m.id] || m.id] = { range: m.range, value: m.value };
+    const PA = S.res.plan ? S.res.plan.after : {};
+    for (const m of S.res.metrics) if (m.src != null && !m.est && m.value != null && m.range) S.rng[m.src][ARC[m.id] || m.id] = { range: m.range, value: m.value, after: PA[m.id] != null && Math.abs(PA[m.id] - m.value) >= 0.5 ? PA[m.id] : null };
     if (light) { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { renderPanel(); draw(); }); }
     else { renderPanel(); draw(); }
   }
@@ -752,7 +785,7 @@
   }
   function report() {
     const R = S.res, out = [`Bike fit — ${R.style.name}`, '', 'Werdykt:'];
-    verdictRows(R).forEach(x => out.push(`- ${x.label}: ${x.text}${x.why ? ` (${x.why})` : ''}`)); out.push('');
+    { const V = verdictRows(R); V.rows.forEach(x => out.push(`- ${x.label}: ${x.text}`)); V.det.forEach(d => out.push(typeof d === 'string' ? `  ${d}` : `  Etapy: ${d.trace.join('; ')}`)); } out.push('');
     if (R.recs.length) { out.push('Uzasadnienie:'); R.recs.forEach((r, i) => out.push(`${i + 1}. [${r.group}] ${r.title}`, `   ${r.text}`)); out.push(''); }
     else if (R.allOk) out.push(`Pozycja mieści się w zakresach dla ${R.style.short}.`, '');
     out.push('Pomiary:');

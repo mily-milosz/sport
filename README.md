@@ -241,6 +241,15 @@ zamknięte biodro kasuje ruchy w dół i do przodu i ciągnie kierownicę w gór
 18 mm w górę i 12 mm do przodu, kierownica 80 mm w górę (granica modelu) i 17 mm do przodu. Edytor punktów (`editor.py`)
 pokazuje ten werdykt nad klatkami.
 
+**Strona: estymacja łączna (`geom.js → estimate`, `R.plan`).** To samo co `simulate.py`, ale z modelu ze zdjęć: noga
+z kinematyki dwóch odcinków przy pedale obracanym wokół suportu (biodro przesuwa się z siodłem), ręce — tułów obraca się
+wokół biodra za dłońmi, łokieć zostaje ugięty jak teraz. Co 1 mm sprawdza ruchy siodła i kierownicy, bierze najlepszy
+i liczy od nowa (limit 40 / 30 / 80 / 80 mm). Siodło przód–tył tylko przy kolanie nad osią pedału zmierzonym przy 3:00,
+kierownica do przodu odpada przy łokciu od 165°, kąty w zakresie nie dryfują ku granicy. Werdykt na stronie pokazuje
+tylko „Siodło” i „Kierownica” w milimetrach; kąty po zmianach, to, co zostaje poza zakresem, i etapy liczenia są
+w „Szczegółach”. Na paskach w pomiarach i na kartach przy łukach gruba ciągła kreska to stan teraz, cienka przerywana —
+po zmianach z werdyktu; żółty cel przy dłoniach pokazuje miejsce z estymacji.
+
 **Werdykt.** Wynik zaczyna się od trzech linijek: siodło — wysokość, siodło — przód–tył, kierownica — każda z jedną decyzją
 („Zostaw”, „Podnieś siodło o ok. 10 mm”…) i jednym zdaniem dlaczego. Pełne zalecenia, priorytety i objaśnienia są zwinięte.
 Zalecenia zmieniają tylko siodło i kierownicę — o korbie strona nie mówi. Wynik zależy od suportu i osi pedału — dlatego suport jest z tarczy albo z osi pedału, a „duch”

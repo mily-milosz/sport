@@ -113,7 +113,8 @@ select.bf-in{appearance:auto}
 .bf-met tr[data-src]{cursor:pointer}
 .bf-bar{position:relative;height:5px;margin-top:5px;border-radius:99px;background:var(--grid)}
 .bf-bar i{position:absolute;top:0;bottom:0;border-radius:99px;background:var(--ok);opacity:.45}
-.bf-bar b{position:absolute;top:-3px;width:3px;height:11px;border-radius:2px;background:var(--fg);transform:translateX(-50%)}
+.bf-bar b{position:absolute;top:-4px;width:4px;height:13px;border-radius:1px;background:var(--fg);transform:translateX(-50%)}
+.bf-bar s{position:absolute;top:-4px;height:13px;border-left:1.5px dashed var(--fg);transform:translateX(-50%)}
 
 @media (max-width:820px){
   .bf{flex-direction:column}
@@ -153,3 +154,9 @@ select.bf-in{appearance:auto}
 /* bezruch / jazda jeszcze niewybrane */
 .bf-seg.ask{border-color:var(--warn);box-shadow:0 0 0 2px var(--warnBg)}
 .bf-met .v i.pm{font-style:normal;font-weight:400;font-size:.78em;color:var(--muted);margin-left:3px}
+
+/* werdykt: szczegóły zwinięte; teraz / po zmianach */
+.bf-vdd p{margin:6px 0 0;font-size:.82rem;line-height:1.45;color:var(--muted)}.bf-vdd ol{margin:4px 0 0;padding-left:20px;font-size:.8rem;color:var(--muted)}
+.bf-met td .to{display:block;font-size:.76rem;font-weight:600;color:var(--muted)}
+.bf-lg{display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--muted);font-size:.78rem;margin:0 0 6px}.bf-lg i{display:inline-block;width:0;height:12px;vertical-align:-2px;margin-right:5px}
+.bf-lg .now{border-left:4px solid var(--fg)}.bf-lg .aft{border-left:1.5px dashed var(--fg)}

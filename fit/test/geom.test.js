@@ -479,4 +479,28 @@ t('zamknięte biodro: kierownica w górę, nigdy w dół ani o korbie; zalecenia
   assert(hit >= 6, 'przypadków z zamkniętym biodrem: ' + hit);
 });
 
+t('estymacja łączna ze zdjęć: siodło i kierownica naraz, krok po kroku na modelu, kąty po zmianach w zakresach', () => {
+  const run = (o, cfg, degs) => F.analyze((degs || [176, 4, 88]).map(d => ({ kind: 'side', pts: F.demo(Object.assign({ crankDeg: d }, o)).pts, phase: 'auto' })), Object.assign({ style: 'endurance', dynamic: true }, cfg));
+  const inR = (v, r, db) => (r[0] == null || v >= r[0] - db) && (r[1] == null || v <= r[1] + db);
+  // siodło za nisko: plan podnosi siodło i kolano na dole wraca do zakresu
+  const lo = run({ saddleH: 650 }), pl = lo.plan, kb = lo.metrics.find(m => m.id === 'kneeBottom');
+  assert(pl && pl.move.su > 10 && inR(pl.after.kneeBottom, kb.range, 0.5), JSON.stringify(pl && pl.move) + ' ' + (pl && pl.after.kneeBottom));
+  assert(pl.now.kneeBottom === kb.value && pl.trace.length >= 1 && Number.isInteger(pl.move.su), 'kroki co 1 mm, przebieg zapisany');
+  // kierownica za nisko: plan podnosi kierownicę, tułów i biodro idą w górę
+  const bar = run({ torso: 30, spacers: -60 }), pb = bar.plan;
+  assert(pb.move.bu > 30 && pb.after.torso > pb.now.torso + 5 && pb.after.hipTop > pb.now.hipTop, JSON.stringify(pb.move));
+  // kąt w zakresie nie wychodzi z niego przez ruch; kąt poza zakresem nie robi się gorszy
+  for (const r of [lo, bar, run({ saddleH: 720 }), run({ saddleX: 50 })]) for (const k in r.plan.after) {
+    const m = r.metrics.find(q => q.id === k), db = k === 'kops' ? 10 : 2;
+    if (inR(m.value, m.range, 0)) assert(inR(r.plan.after[k], m.range, db + 0.2), `${k} ${m.value} → ${r.plan.after[k]}`);
+  }
+  // wszystko w zakresie: zero ruchu
+  let ok = null; for (const torso of [44, 46, 48]) for (const h of [684, 690, 696]) { const r = run({ torso, saddleH: h, stem: 100, spacers: 10 }); if (!r.focus.length && r.metrics.filter(m => m.w && m.range && m.value != null).every(m => m.zone !== 'out')) { ok = r; break; } }
+  if (ok) assert(!ok.plan.move.su && !ok.plan.move.sb && !ok.plan.move.bf && !ok.plan.move.bu, JSON.stringify(ok.plan.move));
+  // przód–tył tylko z pomiaru przy 3:00: bez zdjęcia z przodu siodło nie idzie do przodu ani do tyłu
+  const nf = run({ saddleX: 50 }, {}, [176, 4]); assert(nf.plan.locked.fore && nf.plan.move.sb === 0);
+  // łokieć prawie prosty: kierownica nie idzie do przodu
+  const lk = run({ torso: 35, spacers: -70, arm: 300, stem: 100 }); if (lk.metrics.find(m => m.id === 'elbow').value >= F.ELBOW_FULL) assert(lk.plan.move.bf <= 0, JSON.stringify(lk.plan.move));
+});
+
 console.log(`\n${n} testów OK`);

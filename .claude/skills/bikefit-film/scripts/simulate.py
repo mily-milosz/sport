@@ -8,8 +8,8 @@ przód–tył po szynach) i kierownicę (dłonie wyżej/niżej, dalej/bliżej) �
 
 Model 2D, osobny dla każdej pozycji z filmu (klamki, górny chwyt, dolny chwyt, aero): długości odcinków ciała z filmu, pedał
 na okręgu korby, kostka sztywno przy pedale, kolano i łokieć z kinematyki odwrotnej dwóch odcinków. Kolano „na dole” to
-kolano przy korbie pionowo w dół (6:00). Tułów obraca się wokół biodra za dłońmi, a łokieć zostaje ugięty jak teraz — chyba
-że dziś jest poza zakresem; wtedy ruch kierownicy najpierw sprowadza go do zakresu.
+kolano przy korbie pionowo w dół (6:00). Tułów obraca się wokół biodra za dłońmi, a łokieć zostaje ugięty jak teraz
+(to wybór zawodnika — kierownica go nie zmienia).
 
 Estymacja idzie krok po kroku, co 1 mm (--step zmienia): w każdym kroku sprawdzam na modelu ruch siodła w górę / w dół,
 do przodu / do tyłu oraz kierownicy w górę / w dół, dalej / bliżej (i pary siodło–siodło, kierownica–kierownica), wybieram
@@ -18,7 +18,7 @@ Wynik to suma ważona (wagi kątów z silnika; klamki liczą się w pełni, pozo
   · kąt poza zakresem i martwą strefą — kara twarda;
   · kąt, który dziś jest poza zakresem, ciągnę dalej, w głąb zakresu (kolano na dole 30% szerokości, reszta 10%), żeby po
     zmianie nie siedział na samej granicy;
-  · kąt, który dziś jest w zakresie, nie może przez ruch z niego wyjść;
+  · kąt, który dziś jest w zakresie, nie może przez ruch z niego wyjść ani bez potrzeby zbliżać się do granicy;
   · każdy milimetr ruchu kosztuje odrobinę, więc model nie rusza niczego bez zysku.
 Ruch kierownicy do przodu odpada, gdy łokieć na klamkach ma już 165°.
 Wynik podaję jako sumę ruchów — do przestawienia naraz; potem nowy film i korekty mniejszymi krokami. Zmiany kątów są
@@ -33,7 +33,7 @@ WD = {"kneeBottom": 3, "hipTop": 2, "kneeTop": 1.5, "torso": 1.5, "elbow": 1, "k
 LEG, ARM = ("kneeBottom", "kneeTop", "kops"), ("hipTop", "torso", "shoulder", "elbow")
 MARGIN = {"kneeBottom": 0.3}      # jak głęboko w zakres ciągnę kąt, który dziś jest poza nim (część szerokości zakresu); reszta 0,1
 ELBOW_FULL = 165                  # jak w geom.js: od tylu stopni kierownicy nie odsuwamy
-HARD, REG = 4.0, 0.01             # kara twarda za wyjście z zakresu; koszt 1 mm ruchu
+HARD, REG, DRIFT = 4.0, 0.01, 0.3  # kara twarda za wyjście z zakresu; koszt 1 mm ruchu; kara za zbliżanie się do granicy kąta, który jest w zakresie
 LIM = {"su": 40, "sb": 30, "bf": 80, "bu": 80}
 
 
@@ -96,9 +96,6 @@ def build(R, Kf, P, pi):
     cal = (lo_ + hi_) / 2
     legs = {}
     Lt = math.dist(hip0, S0); D0 = math.dist(S0, W0)
-    er = (M.get("elbow") or {}).get("range") or [None, None]
-    Dof = lambda e: math.sqrt(Lu * Lu + Lf * Lf - 2 * Lu * Lf * math.cos(math.radians(e)))
-    e0 = ang(S0, min(mid(S0, W0, Lu, Lf), key=lambda z: z[1]), W0)
 
     def state(su, sb, bf, bu):
         dH = (seat[0] * su - sb, seat[1] * su)
@@ -107,10 +104,7 @@ def build(R, Kf, P, pi):
             legs[key] = leg((hip0[0] + seat[0] * cal + dH[0], hip0[1] + seat[1] * cal + dH[1]))
         kb, kt, Ktop, kx = legs[key]
         H = (hip0[0] + dH[0], hip0[1] + dH[1]); S = (S0[0] + dH[0], S0[1] + dH[1]); W = (W0[0] + bf, W0[1] + bu)
-        # odległość bark–dłoń: łokieć zostaje jak teraz; gdy dziś jest poza zakresem, ruch kierownicy najpierw go tam sprowadza
-        D1 = math.dist(S, W); D = D0
-        if er[1] is not None and e0 > er[1] and D1 < D0: D = max(D1, Dof(er[1]))
-        elif er[0] is not None and e0 < er[0] and D1 > D0: D = min(D1, Dof(er[0]))
+        D = D0  # łokieć ugięty jak teraz — to wybór zawodnika; za dłońmi idzie tułów (jak estimate() w geom.js)
         cands = mid(H, W, Lt, D) if abs(Lt - D) < math.dist(H, W) < Lt + D else ()
         if cands: S = min(cands, key=lambda z: math.dist(z, S))  # tułów obraca się wokół biodra do nowego miejsca dłoni
         E = min(mid(S, W, Lu, Lf), key=lambda z: z[1])  # łokieć pod linią bark–dłoń
@@ -178,6 +172,7 @@ def main():
         lo, hi = t["r"]; wd = (hi - lo) if lo is not None and hi is not None else 25
         t["mg"] = MARGIN.get(t["k"], 0.1) * wd
         t["scale"] = 0.2 if t["k"] == "kops" else 1.0                           # 5 mm = 1°
+        t["in0"] = max((lo + t["mg"] - t["now"]) if lo is not None else 0, (t["now"] - hi + t["mg"]) if hi is not None else 0, 0)
 
     def val(t, x):
         return t["now"] + (t["m"]["state"](*x)[t["k"]] - t["m"]["base"][t["k"]])
@@ -187,9 +182,10 @@ def main():
         c = REG * (abs(x[0]) + abs(x[1]) + (abs(x[2]) + abs(x[3])) / 2)
         for t in terms:
             v = val(t, x); e = out_of(t, v) * HARD
-            if t["out0"]:  # ciągnę w głąb zakresu
-                lo, hi = t["r"]
-                e += max((lo + t["mg"] - v) if lo is not None else 0, (v - hi + t["mg"]) if hi is not None else 0, 0)
+            lo, hi = t["r"]
+            inner = max((lo + t["mg"] - v) if lo is not None else 0, (v - hi + t["mg"]) if hi is not None else 0, 0)
+            if t["out0"]: e += inner  # ciągnę w głąb zakresu
+            else: e += DRIFT * max(0.0, inner - t["in0"])  # kąt w zakresie: bez dryfu ku granicy
             c += t["w"] * t["pw"] * t["scale"] * e
         return c
     def penalty(x):  # jak na wydruku analyze.js: waga × przekroczenie ponad martwą strefę (bez marginesu), klamki ×1, reszta ×0,5

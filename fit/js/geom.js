@@ -214,7 +214,7 @@
     if (has('hip', 'knee', 'ankle', 'bb', 'pedal') && !M.rough.crank) {
       const c = mmWheel && cfg.crank ? cfg.crank / mmWheel : M.crankPx, ped = mul(unit(Q.pedal), c);
       const off = sub(Q.ankle, ped), t0 = footTilt(v.crankDeg);
-      const at = deg => { const p = mul({ x: Math.sin(deg / DEG), y: Math.cos(deg / DEG) }, c); return Object.assign(leg(Q.hip, add(p, rot(off, t0 - footTilt(deg))), M.L1, M.L2), { pedal: p }); };
+      const at = (deg, H) => { const p = mul({ x: Math.sin(deg / DEG), y: Math.cos(deg / DEG) }, c); return Object.assign(leg(H || Q.hip, add(p, rot(off, t0 - footTilt(deg))), M.L1, M.L2), { pedal: p }); }; // H: biodro przesunięte (symulacja siodła)
       const away = deg => { const d = Math.abs(wrap(v.crankDeg - deg)); return Math.min(d, 360 - d); };
       M.legAt = at; // do sprawdzenia, czy zdjęcia w różnych położeniach korby pasują do siebie
       // dół to godzina 6: korba pionowo w dół (180°), a nie miejsce największego wyprostu — tam mierzy się kolano przy fittingu
@@ -851,7 +851,100 @@
     // priorytety: kąty poza zakresem o więcej niż martwa strefa, od największej kary (waga × przekroczenie)
     const focus = metrics.filter(m => m.w && m.value != null && m.range && !m.est).map(m => ({ id: m.id, label: m.label, w: m.w, soft: !!m.soft, over: excess(m.value, m.range, m.unit) }))
       .filter(f => f.over > 0).map(f => Object.assign(f, { penalty: f.w * (f.over / (f.id === 'kops' ? MM_PER_DEG : 1)) })).sort((a, b) => b.penalty - a.penalty);
-    return { metrics, recs, per, todo, style: st, focus, allOk: checked.length >= 3 && checked.every(m => m.status === 'ok') };
+    const plan = sides.length ? estimate(metrics, per, st, recs) : null;
+    return { metrics, recs, per, todo, style: st, focus, plan, allOk: checked.length >= 3 && checked.every(m => m.status === 'ok') };
+  }
+
+  // ── estymacja łączna: siodło i kierownica naraz, krok po kroku co 1 mm (jak simulate.py dla filmu) ──
+  // Model 2D z punktów zdjęć: noga — z kinematyki dwóch odcinków przy pedale obracanym wokół suportu (legAt), biodro przesuwa się
+  // z siodłem wzdłuż rury podsiodłowej (wysokość) i poziomo (przód–tył); ręce — tułów obraca się wokół biodra za dłońmi, łokieć
+  // zostaje ugięty jak teraz (to wybór zawodnika, kierownica go nie zmienia — łokieć poza zakresem zostaje do poprawy rękami). W każdym kroku sprawdzam
+  // ruchy siodła i kierownicy o 1 mm (i pary w obrębie jednego elementu), biorę ten, który najbardziej poprawia ważony wynik, i liczę
+  // od nowa — aż nic nie pomaga. Kąt poza zakresem ciągnę w głąb zakresu (kolano na dole 30% szerokości, reszta 10%), kąt w zakresie
+  // nie może z niego wyjść ani bez potrzeby zbliżać się do granicy, każdy milimetr kosztuje odrobinę. Siodło przód–tył tylko przy kolanie nad osią pedału zmierzonym przy 3:00;
+  // ruch kierownicy do przodu odpada przy łokciu od 165°. Zwraca { move: {su, sb, bf, bu} mm, now, after, out, atLimit, trace } albo null.
+  const PLAN = { hard: 4, reg: 0.01, drift: 0.3, step: 1, lim: [40, 30, 80, 80], margin: { kneeBottom: 0.3 } };
+  function estimate(metrics, per, st, recs) {
+    const by = {}; metrics.forEach(m => { if (m.value != null && !(m.id in by)) by[m.id] = m; });
+    const Ms = per.filter(m => m && m.kind === 'side' && !m.odd);
+    const kb = by.kneeBottom, legM = [kb && per[kb.src]].concat(Ms).find(m => m && m.legAt && m.mmLeg && m.Q.hip);
+    const tm = by.torso, armM = !st.aero && !recs.some(r => r.id === 'style') && tm && per[tm.src] && per[tm.src].mm && ['hip', 'shoulder', 'elbow', 'wrist'].every(k => per[tm.src].Q[k]) ? per[tm.src] : null;
+    if (!legM && !armM) return null;
+    const seatOf = M => M && M.Q.bb !== undefined && len(M.Q.hip) > 1 ? unit(M.Q.hip) : dir(180 - 73.5); // suport → biodro ≈ rura podsiodłowa
+    const seat = seatOf(legM || armM);
+    // ręce
+    let arm = null;
+    if (armM) {
+      const Q = armM.Q, k = armM.mm, Lt = dist(Q.hip, Q.shoulder), Lu = dist(Q.shoulder, Q.elbow), Lf = dist(Q.elbow, Q.wrist), D0 = dist(Q.shoulder, Q.wrist);
+      const two = (A, C, L1, L2) => { const D = dist(A, C) || 1e-9, d = Math.min(D, L1 + L2 - 1e-6), a = (L1 * L1 - L2 * L2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, L1 * L1 - a * a)), u = mul(sub(C, A), 1 / D), m = add(A, mul(u, a));
+        return [{ x: m.x - h * u.y, y: m.y + h * u.x }, { x: m.x + h * u.y, y: m.y - h * u.x }]; };
+      arm = (su, sb, bf, bu) => {
+        const dH = mul({ x: seat.x * su - sb, y: seat.y * su }, 1 / k), H = add(Q.hip, dH), W = add(Q.wrist, mul({ x: bf, y: bu }, 1 / k));
+        let S = add(Q.shoulder, dH); const D = D0; // łokieć ugięty jak teraz — to wybór zawodnika; za dłońmi idzie tułów
+        const hw = dist(H, W); if (Math.abs(Lt - D) < hw && hw < Lt + D) { const c2 = two(H, W, Lt, D); S = dist(c2[0], S) < dist(c2[1], S) ? c2[0] : c2[1]; }
+        const E2 = two(S, W, Lu, Lf), E = E2[0].y < E2[1].y ? E2[0] : E2[1]; // łokieć pod linią bark–dłoń
+        return { torso: ang(sub(S, H)), shoulder: angle(H, S, E), elbow: angle(S, E, W) };
+      };
+    }
+    // noga (z biodrem przesuniętym o siodło); biodro u góry — z kierunkiem tułowia z modelu rąk
+    const legs = new Map();
+    const legAt = (su, sb) => {
+      const key = su + ',' + sb; if (legs.has(key)) return legs.get(key);
+      const Q = legM.Q, k = legM.mmLeg, H = add(Q.hip, mul({ x: seat.x * su - sb, y: seat.y * su }, 1 / k));
+      const b6 = legM.legAt(180, H), f3 = legM.legAt(90, H); let near = null; const tops = [];
+      for (let d = 300; d <= 400; d += 2) { const r = legM.legAt(d, H); tops.push(r.knee); if (!near || r.reach < near.reach) near = r; }
+      const o = { H, kneeBottom: b6.over ? null : b6.flex, kneeTop: near.flex, kops: (f3.knee.x - f3.pedal.x) * k, tops };
+      legs.set(key, o); return o;
+    };
+    const t0 = armM ? armM.v.torso : (by.torso ? by.torso.value : 45);
+    const model = x => {
+      const o = {}, a = arm ? arm(...x) : null;
+      if (a) Object.assign(o, a);
+      if (legM) { const l = legAt(x[0], x[1]); o.kneeBottom = l.kneeBottom; o.kneeTop = l.kneeTop; o.kops = l.kops;
+        const S = add(l.H, mul(dir(a ? a.torso : t0), 100)); o.hipTop = Math.min(...l.tops.map(K => angle(S, l.H, K))); }
+      return o;
+    };
+    const zero = [0, 0, 0, 0], base = model(zero);
+    // co oceniam: kąty z zakresem i wagą, które model umie przeliczyć
+    const terms = [];
+    for (const id of ['kneeBottom', 'kneeTop', 'hipTop', 'kops', 'torso', 'shoulder', 'elbow']) {
+      const m = by[id]; if (!m || !m.range || !m.w || base[id] == null) continue;
+      if (id === 'kops' && (m.est || !st.kops)) continue; // przód–tył tylko z pomiaru przy 3:00
+      const raw = v => Math.max(m.range[0] != null ? m.range[0] - v : 0, m.range[1] != null ? v - m.range[1] : 0, 0);
+      const db0 = (id === 'kops' ? DEADBAND.mm : DEADBAND.deg) * (m.est ? 2 : 1), over0 = raw(m.value), wd = m.range[0] != null && m.range[1] != null ? m.range[1] - m.range[0] : 25;
+      const mg = (PLAN.margin[id] || 0.1) * wd, inner = v => Math.max(m.range[0] != null ? m.range[0] + mg - v : 0, m.range[1] != null ? v - m.range[1] + mg : 0, 0);
+      terms.push({ id, m, raw, inner, in0: inner(m.value), db: over0 > 0 ? db0 : 0, out0: over0 > db0, mg, sc: id === 'kops' ? 1 / MM_PER_DEG : 1 });
+    }
+    if (!terms.length) return null;
+    const lock = [!legM, !legM || !terms.some(t => t.id === 'kops'), !arm, !arm];
+    const hold = arm && by.elbow && by.elbow.value >= ELBOW_FULL;
+    const valOf = (t, mod) => t.m.value + (mod[t.id] - base[t.id]);
+    const cost = x => { const mod = model(x); let c = PLAN.reg * (Math.abs(x[0]) + Math.abs(x[1]) + (Math.abs(x[2]) + Math.abs(x[3])) / 2);
+      for (const t of terms) { const v = valOf(t, mod); let e = Math.max(0, t.raw(v) - t.db) * PLAN.hard;
+        if (t.out0) e += t.inner(v); else e += PLAN.drift * Math.max(0, t.inner(v) - t.in0); // poza zakresem — w głąb; w zakresie — bez dryfu ku granicy
+        c += t.m.w * t.sc * e; } return c; };
+    const penalty = x => { const mod = model(x); return terms.reduce((s, t) => s + t.m.w * t.sc * Math.max(0, t.raw(valOf(t, mod)) - t.db), 0); };
+    const DIRS = [[1, 0, 0, 0], [-1, 0, 0, 0], [0, 1, 0, 0], [0, -1, 0, 0], [0, 0, 1, 0], [0, 0, -1, 0], [0, 0, 0, 1], [0, 0, 0, -1],
+      [1, 1, 0, 0], [1, -1, 0, 0], [-1, 1, 0, 0], [-1, -1, 0, 0], [0, 0, 1, 1], [0, 0, 1, -1], [0, 0, -1, 1], [0, 0, -1, -1]];
+    let x = zero.slice(), c = cost(x); const trace = [];
+    if (terms.some(t => t.out0)) for (let it = 0; it < 1500; it++) {
+      let best = null;
+      for (const d of DIRS) {
+        if (d.some((v, j) => v && lock[j]) || (hold && d[2] > 0)) continue;
+        const y = x.map((v, j) => v + d[j] * PLAN.step); if (y.some((v, j) => Math.abs(v) > PLAN.lim[j])) continue;
+        const cy = cost(y); if (!best || cy < best.c) best = { c: cy, y, d };
+      }
+      if (!best || best.c > c - 1e-6) break;
+      c = best.c; x = best.y;
+      const what = best.d[0] || best.d[1] ? 'saddle' : 'bar', last = trace[trace.length - 1];
+      if (last && last.what === what) last.to = x.slice(); else trace.push({ what, to: x.slice() });
+    }
+    trace.forEach(t => { t.penalty = penalty(t.to); });
+    const mod = model(x), now = {}, after = {};
+    for (const t of terms) { now[t.id] = t.m.value; after[t.id] = valOf(t, mod); }
+    return { move: { su: x[0], sb: x[1], bf: x[2], bu: x[3] }, now, after, penaltyNow: penalty(zero), penalty: penalty(x),
+      out: terms.filter(t => Math.max(0, t.raw(after[t.id]) - t.db) > 0.15).map(t => t.id), atLimit: x.map((v, j) => Math.abs(v) >= PLAN.lim[j]),
+      locked: { height: lock[0], fore: lock[1], bar: lock[2] }, trace, legFrom: legM ? per.indexOf(legM) : null, armFrom: armM ? per.indexOf(armM) : null, model, cost };
   }
 
   // ── przykład: sylwetka na rowerze szosowym zbudowana z wymiarów (do pokazania strony bez zdjęcia i do testów) ──
