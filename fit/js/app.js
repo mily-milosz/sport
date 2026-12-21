@@ -502,7 +502,9 @@
       const m = P.move, sTxt = P.locked.height ? null : mvTxt(Math.round(m.su), Math.round(m.sb), 'w górę', 'w dół', 'do tyłu', 'do przodu');
       const bTxt = P.locked.bar ? null : mvTxt(Math.round(m.bu), Math.round(m.bf), 'w górę', 'w dół', 'do przodu', 'do tyłu');
       rows.push(md && md.split ? { label: 'Siodło', text: 'Policzę po wyborze wyżej', level: 'info', change: false } : sTxt == null ? Object.assign({}, one[0], { label: 'Siodło' }) : { label: 'Siodło', text: sTxt || 'Zostaw', level: sTxt ? 'warn' : 'ok', change: !!sTxt });
-      rows.push(bTxt == null ? Object.assign({}, one[2], { label: 'Kierownica' }) : { label: 'Kierownica', text: bTxt || 'Zostaw', level: bTxt ? 'warn' : 'ok', change: !!bTxt });
+      const tip = P.elbowTip ? (bTxt ? '; łokcie lekko ugnij' : ' — ugnij łokcie albo 10 mm do tyłu') : '';
+      rows.push(bTxt == null ? Object.assign({}, one[2], { label: 'Kierownica' }) : { label: 'Kierownica', text: (bTxt || 'Zostaw') + tip, level: bTxt ? 'warn' : 'ok', change: !!bTxt });
+      if (P.elbowTip) det.push(`Łokieć ${F.N(P.after.elbow)}° — prawie prosty (środek normy ok. 160°). Model go nie zmienia, bo ugięcie to Twój wybór: z 167° do 160° to tylko ok. 4 mm bliżej między barkiem a dłonią. Najpierw rozluźnij barki i lekko ugnij łokcie; jeśli nie da się tak jechać, przesuń kierownicę 10 mm do tyłu (łokieć ok. 155–158° albo tułów 1–2° wyżej).`);
       const ch = Object.keys(P.after).map(k => `${PLN[k] || k} ${F.N(P.now[k])}→${F.N(P.after[k])}${k === 'kops' ? ' mm' : '°'}`);
       if (ch.length) det.push('Po zmianach: ' + ch.join(', ') + '.');
       if (P.out.length) det.push('Zostaje poza zakresem: ' + P.out.map(k => `${PLN[k] || k} ${F.N(P.after[k])}${k === 'kops' ? ' mm' : '°'}`).join(', ') + (P.out.includes('elbow') ? ' — łokieć to ugięcie rąk, kierownica go nie zmienia.' : '.'));
@@ -542,7 +544,7 @@
     const ck = R.recs.filter(q => q.id === 'cockpit'), r = ck.find(q => !q.hold) || rec('hip') || rec('elbowLock') || ck[0];
     const ids = ['torso', 'shoulder', 'elbow', 'hipTop'], bad = ids.filter(id => out(by[id])), near = ids.filter(id => edge(by[id]));
     const cw = bad.concat(near).map(fact).slice(0, 2).join('; '), any = ['torso', 'shoulder', 'elbow'].some(id => by[id]);
-    if (r && r.hold) rows.push({ label: 'Kierownica', text: 'Zostaw — łokieć jest już prawie prosty', level: bad.length ? 'warn' : 'ok', why: cw || fact('elbow') });
+    if (r && r.hold) rows.push({ label: 'Kierownica', text: 'Zostaw — ugnij łokcie albo 10 mm do tyłu', level: bad.length ? 'warn' : 'ok', why: cw || fact('elbow') });
     else if (r) rows.push({ label: 'Kierownica', text: cut(r.title).replace(/^Kierownica: /, ''), level: lvl(r), change: !/^Biodro/.test(r.title), why: cw });
     else if (any) rows.push({ label: 'Kierownica', text: 'Zostaw', level: bad.length || near.length ? 'warn' : 'ok', why: bad.length ? cw + ' — poza zakresem, ale z rachunku nie wychodzi ruch kierownicy większy niż dokładność pomiaru' : near.length ? cw + ' — na granicy, w dokładności pomiaru' : 'tułów, bark i łokieć w zakresie' });
     else rows.push({ label: 'Kierownica', text: 'Brak pomiaru', level: 'info', why: 'Potrzebne bark, łokieć i nadgarstek.' });

@@ -276,6 +276,11 @@ def main():
     if (isinstance(vs_.get("mm"), (int, float)) and abs(vs_["mm"] - best_x[0]) >= 8) or (isinstance(vb_.get("dy"), (int, float)) and (abs(vb_["dy"] - best_x[3]) >= 15 or abs(vb_.get("dx", 0) - best_x[2]) >= 15)):
         L.append("Uwaga: „Wynik z rachunku” (jednym strzałem, bez modelu) mówi inaczej — siodło: " + str(vs_.get("text", "—")) + "; kierownica: " + str(vb_.get("text", "—")) +
                  ". Estymacja liczy wszystko razem i po kolei na modelu, więc to ją bierz do przestawienia; różnicę powiedz wprost.")
+    el_after = val(el, best_x) if el else None
+    elbow_tip = bool(el_after is not None and el_after >= ELBOW_FULL and best_x[2] > -5)
+    if elbow_tip:
+        L.append(f"Łokieć {el_after:.0f}° — prawie prosty (środek normy ok. 160°). Model go nie zmienia, bo ugięcie to wybór zawodnika: "
+                 "najpierw ugnij łokcie i rozluźnij barki; jeśli się nie da, kierownica 10 mm do tyłu.")
     print("\n".join(L))
     after = {m["name"]: {t["k"]: round(val(t, best_x), 1) for t in terms if t["m"] is m and t["k"] in ARM} for m in mods}
     out = {"positions": [m["name"] for m in mods], "step": STEP,
@@ -283,7 +288,7 @@ def main():
            "sensitivity": sens,
            "best": {"move": dict(zip(("saddleUp", "saddleBack", "barFwd", "barUp"), best_x)), "text": move_text(*best_x), "penaltyNow": round(p0, 2), "penalty": round(p1, 2),
                     "after": {"leg": {t["k"]: round(val(t, best_x), 1) for t in terms if t["k"] in LEG}, **after},
-                    "atLimit": [abs(best_x[j]) >= lim[j] for j in range(4)], "outOfRange": [{"key": t["k"], "position": None if t["k"] in LEG else t["m"]["name"], "value": round(val(t, best_x), 1), "range": t["r"]} for t in terms if out_of(t, val(t, best_x)) > 0.15]},
+                    "atLimit": [abs(best_x[j]) >= lim[j] for j in range(4)], "elbowTip": elbow_tip, "outOfRange": [{"key": t["k"], "position": None if t["k"] in LEG else t["m"]["name"], "value": round(val(t, best_x), 1), "range": t["r"]} for t in terms if out_of(t, val(t, best_x)) > 0.15]},
            "trace": [{"what": s["what"], "to": dict(zip(("saddleUp", "saddleBack", "barFwd", "barUp"), s["to"])), "penalty": round(penalty(s["to"]), 2)} for s in trace],
            "model": dict(lead["info"], torsoFollowsBar=True, weights=WD, hard=HARD, reg=REG, margin=MARGIN)}
     json.dump(out, open(opt.get("json") or os.path.join(d, "symulacja.json"), "w", encoding="utf8"), ensure_ascii=False, indent=1)

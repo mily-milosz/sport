@@ -501,6 +501,15 @@ t('estymacja łączna ze zdjęć: siodło i kierownica naraz, krok po kroku na m
   const nf = run({ saddleX: 50 }, {}, [176, 4]); assert(nf.plan.locked.fore && nf.plan.move.sb === 0);
   // łokieć prawie prosty: kierownica nie idzie do przodu
   const lk = run({ torso: 35, spacers: -70, arm: 300, stem: 100 }); if (lk.metrics.find(m => m.id === 'elbow').value >= F.ELBOW_FULL) assert(lk.plan.move.bf <= 0, JSON.stringify(lk.plan.move));
+  if (lk.plan.after.elbow >= F.ELBOW_FULL && lk.plan.move.bf > -5) assert(lk.plan.elbowTip, 'rada: ugnij łokcie');
+})
+
+t('kostka z modelu pozy przesunięta w dół goleni (kalibracja na zdjęciach)', () => {
+  const lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5 }));
+  lm[24] = { x: 0.5, y: 0.4 }; lm[23] = lm[24]; lm[16] = { x: 0.7, y: 0.45 }; lm[15] = lm[16]; lm[12] = { x: 0.6, y: 0.2 }; lm[11] = lm[12];
+  lm[26] = { x: 0.5, y: 0.6 }; lm[25] = lm[26]; lm[28] = { x: 0.5, y: 0.8 }; lm[27] = lm[28];
+  const P = F.fromPose(lm, 1000, 1000, 'side'), want = 800 + 200 * F.POSE_ANKLE;
+  assert(Math.abs(P.ankle.y - want) < 0.01 && Math.abs(P.ankle.x - 500) < 0.01 && P.knee.y === 600, JSON.stringify(P.ankle));
 });
 
 console.log(`\n${n} testów OK`);

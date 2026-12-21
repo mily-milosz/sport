@@ -456,11 +456,12 @@
       else if (f.step) out.push({ key: 'fore', label: lab, level: 'info', mm: f.back ? f.step : -f.step, text: `${f.step} mm do ${f.back ? 'tyłu' : 'przodu'}`, why: `${where}; reguła jest umowna, a pomiar z filmu ma dokładność ok. 2–3 cm — po zmianie popraw wysokość siodła (${f.back ? 'ok. 3 mm w dół' : 'ok. 3 mm w górę'} na każde 10 mm) i nagraj nowy film` });
       else out.push({ key: 'fore', label: lab, level: 'ok', text: 'zostaw', why: where + (f.over ? ' — różnica mieści się w dokładności pomiaru z filmu' : '') });
     }
+    const elbowTip = b => !b.pads && b.lead && b.lead.m && b.lead.m.elbow && b.lead.m.elbow.value >= 165; // jak ELBOW_FULL w geom.js
     for (const b of D.bars) {
       const label = b.pads ? 'Podłokietniki' : 'Kierownica', key = b.pads ? 'pads' : 'bar', at = b.rows.length > 1 ? ` w pozycji „${b.lead.name}”` : '', hipAt = D.hip ? `biodro w pozycji „${D.hip.t.name}”` : 'biodro';
       if (b.state === 'wait') out.push({ key, label, level: 'info', text: 'na razie zostaw', why: 'najpierw siodło — jego zmiana przesuwa barki, więc kierownicę ocenisz dopiero na nowym filmie' });
-      else if (b.state === 'ok') out.push({ key, label, level: 'ok', text: 'zostaw', why: `tułów, bark i łokieć${at} mieszczą się w zakresach` });
-      else if (b.state === 'hold') out.push({ key, label, level: 'ok', text: 'zostaw', why: `łokieć${at} jest już prawie prosty${b.lead.m.elbow ? ` (${N(b.lead.m.elbow.value)}°)` : ''} — dalej oznaczałoby wyprostowane ręce i ciężar na dłoniach; niższą pozycję daje obniżanie kierownicy, nie odsuwanie` });
+      else if (b.state === 'ok') out.push({ key, label, level: 'ok', text: elbowTip(b) ? 'zostaw, ugnij łokcie (albo 10 mm do tyłu)' : 'zostaw', why: `tułów, bark i łokieć${at} mieszczą się w zakresach` + (elbowTip(b) ? `; łokieć ${N(b.lead.m.elbow.value)}° jest prawie prosty — lżej na dłoniach i karku z ugiętymi łokciami` : '') });
+      else if (b.state === 'hold') out.push({ key, label, level: 'ok', text: elbowTip(b) ? 'zostaw, ugnij łokcie (albo 10 mm do tyłu)' : 'zostaw', why: `łokieć${at} jest już prawie prosty${b.lead.m.elbow ? ` (${N(b.lead.m.elbow.value)}°)` : ''} — dalej oznaczałoby wyprostowane ręce i ciężar na dłoniach; niższą pozycję daje obniżanie kierownicy, nie odsuwanie` });
       else if (b.state === 'text') out.push({ key, label, level: 'warn', text: b.lead.cockpit[0].toLowerCase() + b.lead.cockpit.slice(1), why: '' });
       else if (b.state === 'none') out.push({ key, label, level: 'info', text: 'zostaw', why: b.hip === 'stop' ? `z rachunku wychodzi ${mvText(b.full.dx, b.full.dy)}, ale ${hipAt} jest już za ciasne` : b.split ? 'pozycje ciągną w przeciwne strony — żadna zmiana nie pomoże wszystkim' : 'różnica jest mniejsza niż 5 mm' });
       else {
