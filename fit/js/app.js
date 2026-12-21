@@ -605,21 +605,37 @@
       $('focus').hidden = !$('focus').innerHTML;
       // pomiary
       const by = {}; R.metrics.forEach(m => { by[m.id] = m; });
+      // Kąty i normy w formie jak w edytorze klatek filmu: nazwa z wagą, duża liczba w kolorze oceny, po strzałce — po zmianach z werdyktu,
+      // pasek strefami (czerwony — poza, żółty — martwa strefa, zielony — norma), gruba ciągła kreska — teraz, cienka przerywana — po zmianach.
       let html = '', shown = 0, okN = 0;
+      const sfx = m => m.unit === '°' || m.unit === '%' ? m.unit : ' ' + m.unit;
+      const dbOf = m => m.unit === 'mm' ? F.DEADBAND.mm : m.unit === '°' ? F.DEADBAND.deg : 0.15 * ((m.range[1] ?? 0) - (m.range[0] ?? 0) || 1);
+      const zoneOf = (m, v) => { const lo = m.range[0] ?? -Infinity, hi = m.range[1] ?? Infinity, db = dbOf(m); return v >= lo && v <= hi ? 'ok' : v >= lo - db && v <= hi + db ? 'warn' : 'bad'; };
+      const gauge = (m, aft) => {
+        const [lo0, hi0] = m.range, lo = lo0 ?? hi0 - 25, hi = hi0 ?? lo0 + 25, db = dbOf(m), span = Math.max(m.unit === 'mm' ? 10 : 3, 0.3 * (hi - lo));
+        const v = m.value, a = Math.min(lo - 2 * span, v - 3, aft ?? Infinity), b = Math.max(hi + 2 * span, v + 3, aft ?? -Infinity), X = t => ((t - a) / (b - a) * 100).toFixed(2);
+        const z = [[a, lo - db, lo0 == null ? 'ok' : 'bad'], [lo - db, lo, lo0 == null ? 'ok' : 'warn'], [lo, hi, 'ok'], [hi, hi + db, hi0 == null ? 'ok' : 'warn'], [hi + db, b, hi0 == null ? 'ok' : 'bad']];
+        return `<div class="gb">${z.map(([p, q, c]) => `<i class="${c}" style="width:${Math.max(0, X(q) - X(p))}%"></i>`).join('')}${aft != null ? `<s style="left:${X(aft)}%"></s>` : ''}<b style="left:${X(v)}%"></b></div>` +
+          `<div class="gr">norma ${esc(lo0 != null && hi0 != null ? `${F.N(lo0, m.unit === '×' ? 1 : 0)}${sfx(m).trim() === '°' || sfx(m).trim() === '%' ? sfx(m) : ''} … ${F.N(hi0, m.unit === '×' ? 1 : 0)}${sfx(m)}` : m.target || '')}</div>`;
+      };
+      const src = m => m.src != null && S.photos.length > 1 ? ` data-src="${m.src}" title="Pokaż zdjęcie, z którego to pochodzi"` : '';
+      const how = m => { const M0 = R.per[m.src], hr = M0 && M0.v.crankDeg != null ? F.clock(M0.v.crankDeg) : null;
+        return m.est ? `oszacowane ze zdjęcia przy godz. ${hr}` : m.conv ? `przeliczone ze zdjęcia przy godz. ${hr}` : m.approx ? 'przybliżone — sprawdź punkty roweru' : m.avg && m.avg.n ? `średnia z ${m.avg.n} obrotów` : ''; };
       for (const [name, ids] of GROUPS) {
         const rows = ids.map(id => by[id]).filter(m => m && m.value != null);
         if (!rows.length) continue;
-        html += `<tr><th colspan="2">${name}</th></tr>`;
+        html += `<h3>${name}</h3>`;
         for (const m of rows) {
           shown++; if (stOf(m) === 'ok') okN++;
-          let bar = '';
-          if (m.range && m.range[0] != null && m.range[1] != null) {
-            const w = m.range[1] - m.range[0], lo = m.range[0] - w, pos = clamp((m.value - lo) / (3 * w), 0, 1) * 100;
-            const af = R.plan && R.plan.after[m.id] != null && Math.abs(R.plan.after[m.id] - m.value) >= 0.5 ? clamp((R.plan.after[m.id] - lo) / (3 * w), 0, 1) * 100 : null;
-            bar = `<div class="bf-bar"><i style="left:33.3%;right:33.3%"></i>${af != null ? `<s style="left:${af.toFixed(1)}%"></s>` : ''}<b style="left:${pos.toFixed(1)}%"></b></div>`;
-          }
-          html += `<tr class="${m.soft && stOf(m) !== 'ok' ? 'info' : stOf(m)}"${m.src != null && S.photos.length > 1 ? ` data-src="${m.src}" title="Pokaż zdjęcie, z którego to pochodzi"` : ''}><td>${esc(m.label)}${m.w ? `<em class="bf-w" title="Waga kąta: jak mocne są dowody i co grozi, gdy jest zły">×${String(m.w).replace('.', ',')}</em>` : ''}${m.note ? `<small>${esc(m.note)}</small>` : ''}${bar}</td>` +
-            `<td><span class="v"${m.est ? ' title="Oszacowane z innego położenia korby"' : m.conv ? ' title="Przeliczone na dokładne położenie korby (zdjęcie zrobione trochę obok)"' : m.approx ? ' title="Przybliżone: z punktów roweru ustawionych automatycznie — sprawdź je na zdjęciu"' : ''}>${m.est || m.approx ? '~' : ''}${esc(m.text)}${m.pm ? `<i class="pm" title="Typowy błąd pomiaru (z filmu: rozrzut między obrotami)">±${F.N(m.pm)}</i>` : ''}</span>${R.plan && R.plan.after[m.id] != null && Math.abs(R.plan.after[m.id] - m.value) >= 0.5 ? `<span class="to" title="Po zmianach z werdyktu">→ ${esc(F.N(R.plan.after[m.id]) + (m.unit === 'mm' ? ' mm' : '°'))}</span>` : ''}${m.target ? `<small>${esc(m.target)}${m.ev ? `<em class="${m.ev}" title="${m.ev === 'b' ? 'Zakres potwierdzony w badaniach' : 'Umowne widełki fitterów — bez potwierdzenia w badaniach'}">${m.ev === 'b' ? 'badania' : 'praktyka'}</em>` : ''}</small>` : ''}</td></tr>`;
+          const pa = R.plan && R.plan.after[m.id] != null && Math.abs(R.plan.after[m.id] - m.value) >= 0.5 ? R.plan.after[m.id] : null;
+          const tag = m.ev ? `<em class="${m.ev}" title="${m.ev === 'b' ? 'Zakres potwierdzony w badaniach' : 'Umowne widełki fitterów — bez potwierdzenia w badaniach'}">${m.ev === 'b' ? 'badania' : 'praktyka'}</em>` : '';
+          const sub = [how(m), m.pm ? `±${F.N(m.pm)}${m.unit === 'mm' ? ' mm' : m.unit === '°' ? '°' : ''}` : '', m.note || ''].filter(Boolean).map(esc).join(' · ');
+          if (m.range && (m.range[0] != null || m.range[1] != null)) {
+            const st = m.soft && stOf(m) !== 'ok' ? 'info' : stOf(m);
+            html += `<div class="g ${st}"${src(m)}><div class="gt"><span class="gn">${esc(m.label)}${m.w ? `<small title="Waga kąta: jak mocne są dowody i co grozi, gdy jest zły">waga ×${String(m.w).replace('.', ',')}</small>` : ''}</span>` +
+              `<span class="gv">${m.est || m.approx ? '~' : ''}${esc(m.text)}${pa != null ? ` <span class="to">→ <b class="${zoneOf(m, pa)}">${esc(F.N(pa) + sfx(m))}</b></span>` : ''}</span></div>` +
+              (sub || tag ? `<div class="gs">${sub}${tag}</div>` : '') + gauge(m, pa) + `</div>`;
+          } else html += `<div class="r"${src(m)}><span>${esc(m.label)}${sub ? `<small>${sub}</small>` : ''}</span><b>${m.est || m.approx ? '~' : ''}${esc(m.text)}</b></div>`;
         }
       }
       $('met').innerHTML = html; $('s-met').hidden = !shown;
@@ -861,7 +877,7 @@
     copyBike(o, ph, false); reguess(ph);
     S.sel = nextTodo(ph); update(); toast('Punkty roweru przeniesione — sprawdź, czy leżą na miejscu, zwłaszcza środek pedału.');
   });
-  $('met').addEventListener('click', e => { const r = e.target.closest('tr[data-src]'); if (r && +r.dataset.src !== S.cur) select(+r.dataset.src); });
+  $('met').addEventListener('click', e => { const r = e.target.closest('[data-src]'); if (r && +r.dataset.src !== S.cur) select(+r.dataset.src); });
   $('z-in').addEventListener('click', () => zoomAt(stage.clientWidth / 2, stage.clientHeight / 2, 1.4));
   $('z-out').addEventListener('click', () => zoomAt(stage.clientWidth / 2, stage.clientHeight / 2, 1 / 1.4));
   $('z-fit').addEventListener('click', () => { fit(); draw(); });
