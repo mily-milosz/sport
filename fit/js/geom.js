@@ -211,14 +211,21 @@
       const off = sub(Q.ankle, ped), t0 = footTilt(v.crankDeg);
       const at = deg => { const p = mul({ x: Math.sin(deg / DEG), y: Math.cos(deg / DEG) }, c); return Object.assign(leg(Q.hip, add(p, rot(off, t0 - footTilt(deg))), M.L1, M.L2), { pedal: p }); };
       const away = deg => { const d = Math.abs(wrap(v.crankDeg - deg)); return Math.min(d, 360 - d); };
-      let far = null, near = null;
-      for (let d = 120; d <= 230; d += 1) { const r = at(d); if (!far || r.reach > far.reach) far = r; }
-      for (let d = 300; d <= 400; d += 1) { const r = at(d); if (!near || r.reach < near.reach) near = r; }
+      let far = null, near = null, farD = 180, nearD = 0;
+      for (let d = 120; d <= 230; d += 1) { const r = at(d); if (!far || r.reach > far.reach) { far = r; farD = d; } }
+      for (let d = 300; d <= 400; d += 1) { const r = at(d); if (!near || r.reach < near.reach) { near = r; nearD = d % 360; } }
       const fr = at(90);
+      // „duch” nogi w innym położeniu korby, w pikselach zdjęcia — strona rysuje, jak noga ułoży się przy 6:00 i 3:00
+      const ghost = (deg, r) => {
+        const p = mul({ x: Math.sin(deg / DEG), y: Math.cos(deg / DEG) }, c), tw = t0 - footTilt(deg), g = { deg, flex: r.flex, hip: back(Q.hip), knee: back(r.knee), ankle: back(add(p, rot(off, tw))), pedal: back(p), bb: back({ x: 0, y: 0 }) };
+        if (Q.heel) g.heel = back(add(p, rot(sub(Q.heel, ped), tw))); if (Q.toe) g.toe = back(add(p, rot(sub(Q.toe, ped), tw)));
+        return g;
+      };
+      M.ghost = {};
       // z pedału z tyłu (noga w drodze do góry, kolano zgięte pod kątem prostym) wyprostu nie szacuję: 2–3 cm błędu punktów daje tam kilkanaście stopni
-      if (away(175) <= 120 && M.phase !== 'back' && !far.over) est.kneeBottom = far.flex;
-      if (away(0) <= 120 && !near.over) { est.kneeTop = near.flex; if (Q.shoulder) est.hipTop = angle(Q.shoulder, Q.hip, near.knee); }
-      if (mm && away(90) <= 120 && !fr.over) est.kops = (fr.knee.x - fr.pedal.x) * mm;
+      if (away(175) <= 120 && M.phase !== 'back' && !far.over) { est.kneeBottom = far.flex; M.ghost.bottom = ghost(farD, far); }
+      if (away(0) <= 120 && !near.over) { est.kneeTop = near.flex; if (Q.shoulder) est.hipTop = angle(Q.shoulder, Q.hip, near.knee); M.ghost.top = ghost(nearD, near); }
+      if (mm && away(90) <= 120 && !fr.over) { est.kops = (fr.knee.x - fr.pedal.x) * mm; M.ghost.front = Object.assign(ghost(90, fr), { kops: est.kops }); }
     }
     return M;
   }

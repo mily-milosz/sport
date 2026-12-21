@@ -191,6 +191,12 @@ dole 30–40° (22–32° w bezruchu), u góry 105–115° (jedyna granica z bad
 przez inne punkty ciała), łokieć 150–170°, kolano 5–35 mm za osią pedału, praca kostki 20–30°. W niższych chwytach tułów
 i biodro schodzą o tyle samo (górny +6°, aero −8°, dolny −12°). Lemondka i czasówka — do ustalenia osobno.
 
+**Noga przy 6:00 i 3:00 z jednego zdjęcia.** Gdy zdjęcie jest w innym położeniu korby, silnik obraca pedał wokół suportu,
+stopę jak u typowego kolarza i z długości uda i podudzia szuka kolana (`sideMetrics` → `est`, `ghost`). Strona rysuje tę nogę
+przerywaną linią z opisem „6:00 · kolano ~43°” i „3:00 · kolano +10 mm” (z pionem przez oś pedału), a kartę kąta na zdjęciu
+podpisuje „KOLANO TERAZ”. Wynik zależy od suportu i osi pedału — dlatego suport jest z tarczy albo z osi pedału, a „duch”
+przesuwa się razem z nimi.
+
 **Strona i wagi.** Na stronie każdy kąt z wagą ma przy nazwie znak ×3 … ×0,5, kolor uwzględnia martwą strefę (do 2° /
 10 mm za granicą — żółty, dalej — czerwony), a nad zaleceniami jest lista priorytetów (waga × przekroczenie ponad martwą
 strefę). **Suport z osi pedału:** gdy na co najmniej trzech zdjęciach z boku z tego samego miejsca oś pedału jest ustawiona
