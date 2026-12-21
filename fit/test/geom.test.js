@@ -179,11 +179,11 @@ t('kilkanaście centymetrów do celu to pytanie o zdjęcie, nie zalecenie zmiany
   // bez punktów mostka (trenażer, propozycje): kilka centymetrów to też pierwszy krok do 30 mm, a zalecenie mówi, czym to ustawić
   const noStem = cfg => rec(F.analyze([{ kind: 'side', pts: Object.assign(F.demo({}).pts, { stemBase: undefined }), phase: 'auto' }], Object.assign({ style: 'endurance' }, cfg)), 'cockpit');
   const ct = noStem({ trainer: true }), far = Math.hypot(ct.move.dx, ct.move.dy);
-  assert(far > 50 && far < 150 && /^Przesuń chwyt: na początek .*30 mm wyżej$/.test(ct.title) && /wysięgiem i wysokością kierownicy/.test(ct.text) && /Nie zmieniaj tyle naraz/.test(ct.text), ct.title + ' | ' + ct.text);
+  assert(far > 50 && far < 150 && /^Przesuń kierownicę: na początek .*30 mm w górę$/.test(ct.title) && /wysięgiem i wysokością kierownicy/.test(ct.text) && /Nie zmieniaj tyle naraz/.test(ct.text), ct.title + ' | ' + ct.text);
   assert(/oba końce mostka/.test(noStem({}).text) && !/wysięgiem/.test(noStem({}).text));
   // na trenażerze nie przeliczam na długość mostka, nawet gdy jego punkty są zaznaczone — regulowana rama nie ma mostka do wymiany
   const trS = rec(F.analyze([{ kind: 'side', pts: F.demo({}).pts, phase: 'auto' }], { style: 'endurance', trainer: true }), 'cockpit');
-  assert(/^Przesuń chwyt: /.test(trS.title) && !/mostek (krótszy|dłuższy)|podkładek/i.test(trS.title), trS.title);
+  assert(/^Przesuń kierownicę: /.test(trS.title) && !/mostek (krótszy|dłuższy)|podkładek/i.test(trS.title), trS.title);
   // z punktami mostka zostaje przeliczenie na mostek i podkładki
   assert(/podkładek|mostek/i.test(rec(F.analyze([{ kind: 'side', pts: F.demo({}).pts, phase: 'auto' }], { style: 'endurance' }), 'cockpit').title));
 });

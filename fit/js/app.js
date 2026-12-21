@@ -504,7 +504,7 @@
   const CMP = [['kneeBottom', 'Kolano na dole'], ['kneeTop', 'Kolano u góry'], ['hipTop', 'Biodro u góry'], ['foot', 'Stopa na dole'], ['footTop', 'Stopa u góry'], ['ankleRange', 'Praca kostki'], ['torso', 'Tułów'], ['shoulder', 'Bark'], ['elbow', 'Łokieć']];
   // zestawienie pozycji z filmu: pomiary każdej już ocenione według jej chwytu
   const cmpRows = () => S.segs.map((sg, k) => { const m = {}; for (const x of (S.all[k] || { metrics: [] }).metrics) if (x.value != null) m[x.id] = { value: x.value, status: x.status, range: x.range, sd: x.avg ? x.avg.sd : 0, soft: x.soft }; const rc = id => ((S.all[k] || { recs: [] }).recs || []).find(r => r.id === id), sh = rc('saddleH'), ck = rc('cockpit');
-    return { name: segName(k), kind: sg.kind, n: sg.n, cadence: sg.cadence, noise: sg.noise, saddle: sh && sh.mm != null ? sh.mm : null, soft: !!(sh && sh.soft), camera: !!rc('camera'), cockpit: ck ? ck.title : null, move: ck && ck.move && ck.move.scaled ? { dx: ck.move.dx, dy: ck.move.dy } : null, m }; });
+    return { name: segName(k), kind: sg.kind, n: sg.n, cadence: sg.cadence, noise: sg.noise, saddle: sh && sh.mm != null ? sh.mm : null, soft: !!(sh && sh.soft), camera: rc('camera') ? rc('camera').kind || 'noisy' : null, cockpit: ck ? ck.title : null, move: ck && ck.move && ck.move.scaled ? { dx: ck.move.dx, dy: ck.move.dy } : null, m }; });
   function photoLabel(ph, i) {
     if (ph.film) return `${REP[ph.rep]} · ${mmss(ph.t)}`;
     if (ph.kind === 'front') return 'Przód';
@@ -554,7 +554,10 @@
     }
 
     // zalecenia
-    $('s-recs').hidden = !any; $('recs-h').textContent = film ? `Co zmienić · ${segName(g)}` : 'Co zmienić';
+    $('s-recs').hidden = !any; $('recs-h').hidden = film; $('recs-n').hidden = !film;
+    // Film: zalecenia jednej pozycji to tylko rachunek — zwinięte, bo decyzję dla roweru podaje „Wynik z filmu”. Zdjęcia: zwykła lista.
+    const rd = $('recs-d'); if (rd.classList.contains('bf-flat') === film) { rd.classList.toggle('bf-flat', !film); rd.open = !film; }
+    if (film) $('recs-s').textContent = `Wyliczenia dla pozycji „${segName(g)}”`;
     if (R) {
       $('recs').innerHTML = R.recs.map(r => `<li class="${r.level}"><small>${esc(r.group)}</small><strong>${esc(r.title)}</strong><p>${esc(r.text)}</p>${r.actions ? `<div class="bf-acts">${r.actions.map(a => `<button type="button" class="bf-btn" data-set="${esc(JSON.stringify(a.set))}">${esc(a.label)}</button>`).join('')}</div>` : ''}</li>`).join('') ||
         (R.allOk ? `<li class="ok"><strong>Pozycja mieści się w zakresach dla ${esc(R.style.short)}</strong><p>Nie ma czego poprawiać na podstawie ${film ? 'tego filmu' : 'tych zdjęć'}. Jeśli coś mimo to boli albo drętwieje, zmierz jeszcze raz na zdjęciu z jazdy.</p></li>` : '');
@@ -586,6 +589,9 @@
     $('s-cmp').hidden = !S.segs.length;
     if (S.segs.length) {
       const rows = cmpRows(), cell = (r, id) => { const m = r.m[id]; return m ? `<td class="${m.range ? (m.soft && m.status !== 'ok' ? 'info' : m.status) : ''}">${F.N(m.value)}°</td>` : '<td>—</td>'; };
+      const vd = FM.verdict(rows), chg = vd.filter(x => (x.key === 'saddle' || x.key === 'bar' || x.key === 'pads') && x.level !== 'ok' && !/zostaw/.test(x.text)).length;
+      $('verdict').innerHTML = vd.map(x => `<li class="${x.level}"><b>${esc(x.label)}</b><strong>${esc(x.text)}</strong>${x.why ? `<small>${esc(x.why)}</small>` : ''}</li>`).join('');
+      $('vd-sum').textContent = `${rows.length} ${rows.length === 1 ? 'pozycja' : rows.length < 5 ? 'pozycje' : 'pozycji'} · ${chg ? (chg === 1 ? '1 zmiana' : chg + ' zmiany') : 'bez zmian'}`;
       $('sum').innerHTML = FM.summary(rows).map(x => `<li class="${x.level}">${esc(x.text)}</li>`).join('');
       $('cmp').innerHTML = `<tr><th></th>${rows.map((r, k) => `<th data-seg="${k}" class="${k === g ? 'on' : ''}">${esc(r.name)}</th>`).join('')}</tr>` +
         CMP.map(([id, name]) => `<tr><td>${name}</td>${rows.map(r => cell(r, id)).join('')}</tr>`).join('') +
@@ -751,7 +757,8 @@
   }
   function report() {
     if (groupOf(cur()) != null) {
-      const rows = cmpRows(), out = [`Bike fit z filmu — ${mmss(S.film.dur)}, ${S.film.cycles} obrotów`, '', 'Wnioski:'];
+      const rows = cmpRows(), out = [`Bike fit z filmu — ${mmss(S.film.dur)}, ${S.film.cycles} obrotów`, '', 'Wynik:'];
+      FM.verdict(rows).forEach(x => out.push(`- ${x.label}: ${x.text}${x.why ? ` (${x.why})` : ''}`)); out.push('', 'Uzasadnienie:');
       FM.summary(rows).forEach(x => out.push('- ' + x.text));
       S.segs.forEach((sg, k) => {
         const R = S.all[k]; out.push('', `${rows[k].name} (${sg.n} obrotów, ${F.N(sg.cadence)} obr./min) — ${R.style.name}`);

@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#f3f4f6">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../css/ironroad.css">
-<link rel="stylesheet" href="css/fit.css?v=2026-12-21d">
+<link rel="stylesheet" href="css/fit.css?v=2026-12-21e">
 <script src="../js/boot.js"></script>
 </head>
 <body class="bf-body">
@@ -83,16 +83,24 @@
       </details>
 
       <section class="bf-sec" id="s-cmp" hidden>
-        <h2 class="bf-h">Wnioski z filmu</h2>
-        <ul class="bf-sum" id="sum"></ul>
-        <div class="bf-cmpw"><table class="bf-cmp" id="cmp"></table></div>
-        <p class="bf-note">Liczby to średnie z obrotów w danej pozycji; kolor — ocena według zakresów tej pozycji. Dotknij nazwy pozycji, żeby zobaczyć jej klatki i zalecenia.</p>
+        <h2 class="bf-h">Wynik z filmu <small id="vd-sum"></small></h2>
+        <ul class="bf-vd" id="verdict"></ul>
+        <details class="bf-box" id="sum-d">
+          <summary>Uzasadnienie i liczby</summary>
+          <ul class="bf-sum" id="sum"></ul>
+          <div class="bf-cmpw"><table class="bf-cmp" id="cmp"></table></div>
+          <p class="bf-note">Liczby to średnie z obrotów w danej pozycji; kolor — ocena według zakresów tej pozycji. Dotknij nazwy pozycji, żeby zobaczyć jej klatki i wyliczenia.</p>
+        </details>
       </section>
 
       <section class="bf-sec" id="s-recs" hidden>
         <h2 class="bf-h" id="recs-h">Co zmienić</h2>
-        <ol class="bf-recs" id="recs"></ol>
-        <ul class="bf-todo" id="todo"></ul>
+        <details class="bf-box bf-flat" id="recs-d" open>
+          <summary id="recs-s">Wyliczenia dla pozycji</summary>
+          <p class="bf-note" id="recs-n">To rachunek dla jednej pozycji. Co zmienić na rowerze — mówi „Wynik z filmu” wyżej: siodło i kierownica są jedne dla wszystkich pozycji.</p>
+          <ol class="bf-recs" id="recs"></ol>
+          <ul class="bf-todo" id="todo"></ul>
+        </details>
       </section>
 
       <section class="bf-sec" id="s-pts" hidden>
@@ -138,8 +146,9 @@
           <li><b>Ustawienie:</b> tablet albo telefon nieruchomo (statyw), poziomo, prostopadle do roweru, z 3–4 m, na wysokości bioder — nie z podłogi i nie pochylony w górę. W kadrze cała sylwetka i rower przez cały czas; nic nie może zasłaniać korby i stóp.</li>
           <li><b>Jeden film:</b> włącz nagrywanie, wsiądź i kręć normalnym rytmem — dojście do roweru i wsiadanie strona pominie.</li>
           <li><b>Pozycje:</b> w każdej kręć 20–30 s: klamki, na kierownicy, dolny chwyt, lemondka. Strona sama podzieli film po ułożeniu rąk i tułowia; chwyt każdej pozycji można poprawić. Przedramiona ułożone poziomo nazwie „aero na klamkach”, a lemondką — tylko przy stylu z lemondką albo czasówce. Pozycję rozpozna już po 3 obrotach, ale z kilku obrotów liczby są chwiejne.</li>
-          <li><b>Jakość:</b> przede wszystkim mocne światło na rower — im jaśniej, tym mniej rozmyta stopa, a to ona psuje wynik najbardziej. 30 klatek/s wystarcza; 60 pomaga, jeśli aparat na to pozwala. Strona ostrzeże, gdy punkty nogi skaczą albo tor stopy nie jest okręgiem. Obcisły strój. Naklejki na biodrze, kolanie i kostce nie pomagają modelowi — pozwalają tylko sprawdzić na klatkach, czy jego punkty trafiają w stawy.</li>
+          <li><b>Jakość:</b> przede wszystkim mocne światło na rower, od strony kamery (nie nagrywaj pod okno) — im jaśniej, tym mniej rozmyta stopa, a to ona psuje wynik najbardziej. 30 klatek/s wystarcza; 60 pomaga, jeśli aparat na to pozwala. Strona ostrzeże, gdy punkty nogi skaczą albo tor stopy nie jest okręgiem. Obcisły strój. Naklejki na biodrze, kolanie i kostce nie pomagają modelowi — pozwalają tylko sprawdzić na klatkach, czy jego punkty trafiają w stawy.</li>
           <li><b>Czas:</b> strona liczy ok. 900 klatek z filmu (10–20 na sekundę), co na tablecie trwa kilka minut. W tym czasie zostaw kartę otwartą na wierzchu — ekran nie zgaśnie, a po przejściu do innej karty liczenie czeka.</li>
+          <li><b>Wynik:</b> na górze kilka linijek — co zrobić z siodłem i kierownicą. To jedna decyzja ze wszystkich pozycji, bo siodło i kierownica są na rowerze jedne: kierownicę prowadzi pozycja na klamkach, pozostałe sprawdzają kierunek. Uzasadnienie, tabela pozycji i wyliczenia każdej z nich są zwinięte pod spodem.</li>
         </ul>
       </details>
 
@@ -168,9 +177,9 @@
     </div>
   </aside>
 </div>
-<script src="js/geom.js?v=2026-12-21d"></script>
-<script src="js/detect.js?v=2026-12-21d"></script>
-<script src="js/motion.js?v=2026-12-21d"></script>
-<script src="js/app.js?v=2026-12-21d"></script>
+<script src="js/geom.js?v=2026-12-21e"></script>
+<script src="js/detect.js?v=2026-12-21e"></script>
+<script src="js/motion.js?v=2026-12-21e"></script>
+<script src="js/app.js?v=2026-12-21e"></script>
 </body>
 </html>
