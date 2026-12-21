@@ -38,6 +38,10 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
    wpisach historii (film 5: 47–49° zamiast 42–46°), łokieć w niskich chwytach o 4–15° inaczej — przy porównaniu ze
    starszymi filmami powiedz to wprost. `--model full` wraca do dołączonego modelu (ten sam co na stronie); gdy dużego nie
    da się pobrać, skrypt sam wraca do dołączonego i pisze o tym w wierszu „Punkty:".
+   Łokieć (od 21.12.2026) wynika z odległości bark–nadgarstek przy stałych długościach ramienia i przedramienia (mediany
+   z pozycji na klamkach): model gubił łokieć, gdy ręka bliżej aparatu nakłada się na dalszą (stosunek ramię/przedramię
+   skakał 0,93–1,16 między chwytami). Film 5: klamki 154°, na kierownicy 176° (ręce proste), dolny chwyt 105°, aero 86°.
+   `--elbow model` wraca do łokcia z modelu.
    Obok `landmarks.json` powstaje `tlo.gray` (tło filmu bez kolarza — z niego jest tarcza i mostek).
 4. **Oceń nagranie, zanim uwierzysz liczbom** — pierwsze linie wydruku: okrąg korby, liczba obrotów i skąd jest suport.
 5. **Obejrzyj klatki kontrolne** z `<katalog>/klatki/` (co najmniej `…-dol.png` i `…-przod.png` każdej pozycji): czy

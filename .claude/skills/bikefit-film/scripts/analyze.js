@@ -53,14 +53,14 @@ const frames = L.frames.map(f => ({ t: f.t, lm: f.lm && f.lm.map(q => ({ x: q[0]
 
 // ── 2. obroty, pozycje, klatki reprezentatywne (motion.js) i pomiary każdej pozycji (geom.js) — tak samo jak app.js na stronie ──
 const aOpts = { w, h, grip: cfg.grip, clip: cfg.style === 'clip' || cfg.style === 'tt' };
-let res = FM.analyze(frames, aOpts);
+let resOpts = aOpts, res = FM.analyze(frames, aOpts);
 // ── 1b. kalibracja punktami użytkownika ──
 let calib = null;
 if (opt.calib && res.facing != null) {
   const C = JSON.parse(fs.readFileSync(opt.calib, 'utf8')), CF = C.frames || [C];
   const kf_ = Math.min(1, 1280 / Math.max(V.w, V.h)), cw_ = Math.round(V.w * kf_), ch_ = Math.round(V.h * kf_);
   calib = calibrate(frames, CF, res.facing, cw_, ch_, res.segs.flatMap(sg => sg.spans));
-  if (calib) { calib.bb = { x: calib.BB.x * w / cw_, y: calib.BB.y * h / ch_, src: 'punkty' }; res = FM.analyze(frames, Object.assign({}, aOpts, { bb: calib.bb })); }
+  if (calib) { calib.bb = { x: calib.BB.x * w / cw_, y: calib.BB.y * h / ch_, src: 'punkty' }; res = FM.analyze(frames, resOpts = Object.assign({}, aOpts, { bb: calib.bb })); }
 }
 // suport z tarczy na tle filmu (albo podany ręcznie) — drugi przebieg z poprawionym środkiem okręgu korby
 let bbNote = null;
@@ -81,7 +81,32 @@ if (res.crank && opt.bb !== 'off' && !calib) {
     py(['bb', film, res.crank.cx, res.crank.cy, res.crank.r, w, h, f, path.join(out, 'klatki', 'suport.png')].map(String), true);
     try { const B = JSON.parse(fs.readFileSync(f, 'utf8')); if (B.ok) bb = { x: B.x, y: B.y, src: 'tarcza' }; else bbNote = 'tarczy nie znaleziono'; } catch (e) { bbNote = 'wykrywanie tarczy nie zadziałało'; }
   }
-  if (bb) res = FM.analyze(frames, Object.assign({}, aOpts, { bb }));
+  if (bb) res = FM.analyze(frames, resOpts = Object.assign({}, aOpts, { bb }));
+}
+// łokieć z długości ramienia i przedramienia (od 21.12.2026): odcinki mają stałą długość, a model pozy gubi łokieć, gdy ręka
+// bliżej aparatu nakłada się na dalszą (film 5: stosunek ramię/przedramię 0,93–1,16 zależnie od chwytu w obu modelach).
+// Długości — mediany z pozycji na klamkach (ręka najlepiej widoczna); łokieć — przecięcie okręgów wokół barku i nadgarstka,
+// po stronie łokcia z modelu. Ugięcie wynika wtedy z samej odległości bark–nadgarstek. --elbow model wyłącza.
+let elbowIK = null;
+if (opt.elbow !== 'model' && res.segs.length && res.facing != null) {
+  const ix = res.facing >= 0 ? { s: 12, e: 14, w: 16 } : { s: 11, e: 13, w: 15 }, P = (f, j) => ({ x: f.lm[j].x * w, y: f.lm[j].y * h });
+  const lead = res.segs.find(sg => sg.kind === 'hoods') || res.segs[0];
+  const inL = frames.filter(f => f.lm && lead.spans.some(([a, b]) => f.t >= a && f.t <= b));
+  if (inL.length >= 20) {
+    const Lu = FM.median(inL.map(f => F.dist(P(f, ix.s), P(f, ix.e)))), Lf = FM.median(inL.map(f => F.dist(P(f, ix.e), P(f, ix.w))));
+    let n = 0;
+    for (const f of frames) {
+      if (!f.lm) continue;
+      const S = P(f, ix.s), W = P(f, ix.w), E = P(f, ix.e), d0 = F.dist(S, W);
+      if (d0 < 1) continue;
+      const d = Math.min(Math.max(d0, Math.abs(Lu - Lf) + 1e-6), Lu + Lf - 1e-6), a = (Lu * Lu - Lf * Lf + d * d) / (2 * d), hh = Math.sqrt(Math.max(0, Lu * Lu - a * a));
+      const u = { x: (W.x - S.x) / d0, y: (W.y - S.y) / d0 }, m = { x: S.x + a * u.x, y: S.y + a * u.y };
+      const c1 = { x: m.x - hh * u.y, y: m.y + hh * u.x }, c2 = { x: m.x + hh * u.y, y: m.y - hh * u.x }, K = F.dist(c1, E) < F.dist(c2, E) ? c1 : c2;
+      f.lm[ix.e] = Object.assign({}, f.lm[ix.e], { x: K.x / w, y: K.y / h }); n++;
+    }
+    elbowIK = { upperArm: Lu, forearm: Lf, ratio: Lu / Lf, frames: n, from: lead.kind };
+    res = FM.analyze(frames, resOpts);
+  }
 }
 if (!res.segs.length) {
   console.error(res.found < 0.2 * frames.length ? 'Na filmie nie ma sylwetki — w kadrze musi być cała postać z boku, w dobrym świetle.'
@@ -235,7 +260,7 @@ const T = [`Film ${result.source.file}: ${N(V.dur)} s, ${V.w}×${V.h}, ${N(V.fps
   q ? `Okrąg korby: spłaszczenie ${N(q.ratio, 2)} (dobre 0,90–1,10), rozrzut ${N(q.rms, 3)} (dobre ≤ 0,100) → ${q.ratio < 0.9 || q.ratio > 1.1 ? 'KAMERA SKOŚNIE: milimetry i kolano nad pedałem niewiarygodne' : q.rms > 0.1 ? 'stopa rozmyta: milimetry orientacyjne' : 'pomiar pewny'}` : 'Okrąg korby: nie udało się dopasować (stopa niewidoczna?)',
   c ? (c.bb ? `Suport: ${c.bb === 'but' ? 'środek okręgu osi pedału z buta śledzonego szablonem' + (SH.src === 'but+tarcza' ? ' (poziomo z tarczy na tle)' : '') : c.bb === 'tarcza' ? 'środek tarczy z tła filmu' : c.bb === 'punkty' ? 'z osi pedału wskazanych przez użytkownika' : 'podany ręcznie'} —względem toru stopy ${N(Math.abs(c.sx * mmPx))} mm ${c.sx * Fc >= 0 ? 'do przodu' : 'do tyłu'}, ${N(Math.abs(c.sy * mmPx))} mm ${c.sy <= 0 ? 'w górę' : 'w dół'}; w klatkach kontrolnych ${N(c.cx * k0)},${N(c.cy * k0)} px (sprawdź klatki/suport.png)`
     : `Suport: środek toru stopy${bbNote ? ' — ' + bbNote : ''}; bywa przesunięty o kilka cm do tyłu${opt.bb === 'off' ? '' : ' (sprawdź klatki/suport.png, popraw przez --bb X,Y)'}`) : 'Suport: brak',
-  `Punkty: model pozy ${L.model === 'heavy' ? 'duży' : 'dołączony'}${L.modelNote ? ' (' + L.modelNote + ')' : ''}; stopa ${SH ? `z buta śledzonego szablonem (${SH.frames} klatek, rozrzut toru ${N(SH.rms, 3)})` : 'z modelu pozy' + (L.shoe && L.shoe.why ? ' — ' + L.shoe.why : '')}; kolano ${L.kneeIK && L.kneeIK.used ? 'z długości uda i podudzia' : 'z modelu pozy'}${stemQ ? `; mostek ${stemQ.used ? 'z tła filmu' : 'z sylwetki'}` : ''}`,
+  `Punkty: model pozy ${L.model === 'heavy' ? 'duży' : 'dołączony'}${L.modelNote ? ' (' + L.modelNote + ')' : ''}; stopa ${SH ? `z buta śledzonego szablonem (${SH.frames} klatek, rozrzut toru ${N(SH.rms, 3)})` : 'z modelu pozy' + (L.shoe && L.shoe.why ? ' — ' + L.shoe.why : '')}; kolano ${L.kneeIK && L.kneeIK.used ? 'z długości uda i podudzia' : 'z modelu pozy'}; łokieć ${elbowIK ? `z długości ramienia i przedramienia (stosunek ${N(elbowIK.ratio, 2)})` : 'z modelu pozy'}${stemQ ? `; mostek ${stemQ.used ? 'z tła filmu' : 'z sylwetki'}` : ''}`,
   `Ustawienia: styl ${style}${opt.clipon ? ', lemondka' : ''}, korba ${cfg.crank} mm; historia: ${hist.file || 'brak'}`,
   ...(calib ? [`Kalibracja z punktów użytkownika (${calib.n} klatki): suport ${N(calib.BB.x)},${N(calib.BB.y)} px, korba ${N(calib.r, 1)} px; poprawione w ${calib.frames} klatkach: ${calib.points.join(', ')}; kostka ${calib.ankleMm} mm od osi pedału`] : []),
   '', 'WYNIK Z RACHUNKU (do oceny, nie do przepisania):', ...result.verdict.map(v => `  [${v.level}] ${v.label}: ${v.text} — ${v.why}`), '', 'POZYCJE (średnia ± odchylenie z obrotów; ! = poza zakresem i martwą strefą 2° / 10 mm, ~ = tuż za granicą, w martwej strefie; ×N = waga):'];

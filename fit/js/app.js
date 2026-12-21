@@ -16,7 +16,7 @@
 
   const cfg = Object.assign({}, F.DEFAULTS, read('cfg', {}));
   if (!cfg.dynSet) cfg.dynamic = null; // do 21.12.2026 „w bezruchu” było domyślne — nie wiadomo, czy wybrane, więc pytam jeszcze raz
-  const S = { photos: [], cur: -1, sel: null, lines: true, view: { k: 1, x: 0, y: 0 }, res: null, col: [], rng: [] };
+  const S = { photos: [], cur: -1, sel: null, lines: true, view: { k: 1, x: 0, y: 0 }, res: null, col: [], rng: [], ringAt: {}, shoe: null };
   const cur = () => S.photos[S.cur] || null;
   const wheelPt = id => F.WHEEL_PTS.includes(id);
   // na trenażerze bez kół punktów kół nie ma ani na liście, ani w rachunku
@@ -60,13 +60,14 @@
     if (text && sticky !== true) toastT = setTimeout(() => { toastEl.hidden = true; }, sticky || (warn ? 7000 : 3200)); // sticky: true — do następnego komunikatu, liczba — tyle milisekund
   };
 
-  // ── model pozy: ładowany dopiero przy pierwszym zdjęciu (silnik ~14 MB + model ~9 MB, potem z pamięci przeglądarki) ──
+  // ── model pozy: ładowany dopiero przy pierwszym zdjęciu (silnik ~14 MB + duży model ~30 MB, potem z pamięci przeglądarki).
+  // Duży model (od 21.12.2026): na filmie 5 trzymał stałe długości uda i podudzia we wszystkich chwytach, mały gubił kolano. ──
   let poseP = null;
   const pose = () => poseP || (poseP = (async () => {
     const mp = await import('../vendor/mediapipe/vision_bundle.mjs');
     const base = new URL('vendor/mediapipe/', document.baseURI).href;
     const files = await mp.FilesetResolver.forVisionTasks(base + 'wasm');
-    return mp.PoseLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: base + 'pose_landmarker_full.task', delegate: 'CPU' },
+    return mp.PoseLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: base + 'pose_landmarker_heavy.task', delegate: 'CPU' },
       runningMode: 'IMAGE', numPoses: 1, minPoseDetectionConfidence: 0.3, minPosePresenceConfidence: 0.3 });
   })().catch(e => { poseP = null; throw e; }));
   async function detect(ph) {
@@ -115,7 +116,7 @@
   }
   async function runPose(ph, fresh) {
     ph.busy = true; update();
-    toast(poseP ? 'Szukam sylwetki…' : 'Wczytuję model pozy (jednorazowo ok. 23 MB)…', false, true);
+    toast(poseP ? 'Szukam sylwetki…' : 'Wczytuję model pozy (jednorazowo ok. 45 MB)…', false, true);
     await new Promise(r => setTimeout(r, 30)); // niech komunikat zdąży się namalować
     try {
       const lm = await detect(ph);
@@ -123,10 +124,18 @@
       ph.lm = lm;
       if (lm) {
         if (fresh) ph.kind = looksFront(lm, ph.w, ph.h) ? 'front' : 'side';
-        Object.assign(ph.pts, F.fromPose(lm, ph.w, ph.h, ph.kind));
+        const fp = F.fromPose(lm, ph.w, ph.h, ph.kind);
+        Object.assign(ph.pts, fp);
+        ph.raw = { heel: fp.heel, toe: fp.toe, ankle: fp.ankle, knee: fp.knee, hip: fp.hip }; // punkty modelu przed dopasowaniem buta
       }
       const bike = autoBike(ph), ring = bike ? ringBB(ph) : 0;
       if (bike && !cfg.trainer) stemSnap(ph);
+      let shoeN = 0;
+      if (lm && ph.kind === 'side' && (ring || S.ringAt[ph.w + 'x' + ph.h]) && S.photos.filter(o => o.kind === 'side' && o.lm && o.w === ph.w && o.h === ph.h).length >= 3) {
+        toast('Dopasowuję but na zdjęciach…', false, true); await new Promise(r => setTimeout(r, 30)); shoeN = shoeGroup(ph);
+      }
+      if (shoeN) toast(`But dopasowany na ${shoeN} zdjęciach: kostka, pięta, palce, oś pedału i suport z jednego kształtu buta, kolano z długości uda i podudzia. Sprawdź je i przesuń, jeśli coś nie trafiło.`);
+      else
       if (lm && ring) toast(`Sylwetka i rower znalezione, suport — ze środka tarczy${ring > 1 ? ` (z ${S.photos.filter(o => o.kind === 'side' && o.w === ph.w && o.h === ph.h).length} zdjęć naraz)` : ''}. Puste kółka to propozycje — sprawdź zwłaszcza środek pedału.`);
       else if (!lm) toast(bike === 'wheels' ? 'Nie widzę sylwetki — zaznacz punkty ciała ręcznie; koła znalazłam.' : 'Nie widzę sylwetki — zaznacz punkty ręcznie.', true);
       else if (ph.kind === 'front') toast('Zdjęcie z przodu — sprawdź punkty.');
@@ -212,6 +221,7 @@
     } catch (e) { console.error(e); return 0; }
     if (!found) return 0;
     const bb = { x: found.x + x0, y: found.y + y0, auto: true, ring: true, rr: found.r };
+    S.ringAt[ph.w + 'x' + ph.h] = { x: bb.x, y: bb.y }; // środek osłony tarczy — podpowiedź dla dopasowania buta
     for (const o of todo) { o.pts.bb = Object.assign({}, bb); delete o.skip.bb; reguess(o); }
     // Środek pedału spod stopy wypada za blisko pięty, raz bliżej, raz dalej od suportu (zależnie od położenia korby), a na
     // trenażerze bez kół odległość suport–pedał to skala zdjęcia. Pedał stawiam więc na okręgu wokół suportu z tarczy, w kierunku
@@ -225,6 +235,62 @@
       if (c && d > 1) o.pts.pedal = { x: bb.x + (o.pts.pedal.x - bb.x) * c / d, y: bb.y + (o.pts.pedal.y - bb.y) * c / d, auto: true, ring: true };
     }
     return todo.length;
+  }
+  // ── ten sam but na 3+ zdjęciach z boku (shoe.js): kostka, pięta, palce i oś pedału z jednego sztywnego kształtu buta,
+  // suport ze środka okręgu osi pedału (płaszczyzna pedału, ok. 2,5 cm niżej niż środek osłony tarczy — perspektywa),
+  // kolano z długości uda i podudzia. Punkty przesunięte ręcznie zostają; ich położenie wchodzi do dopasowania. ──
+  const PH_DEG = { top: 0, front: 90, bottom: 180, back: 270 };
+  function shoeGroup(now) { // now — zdjęcie właśnie wczytywane (jeszcze „busy”)
+    if (!window.FITS) return 0;
+    const G = {}; let n = 0;
+    for (const o of S.photos) if (o.kind === 'side' && !o.demo && (!o.busy || o === now) && o.lm && o.raw) (G[o.w + 'x' + o.h] = G[o.w + 'x' + o.h] || []).push(o);
+    S.shoe = null;
+    for (const g of Object.values(G)) {
+      const src = (o, k) => o.pts[k] && !o.pts[k].auto ? o.pts[k] : o.raw[k];
+      if (g.length < 3 || !g.every(o => ['heel', 'toe', 'ankle'].every(k => src(o, k)))) continue;
+      const rb = S.ringAt[g[0].w + 'x' + g[0].h] || g.map(o => o.pts.bb).find(b => b && b.ring); if (!rb) continue;
+      const ring = { x: rb.x, y: rb.y }, h0 = src(g[0], 'heel'), t0 = src(g[0], 'toe'), facing = t0.x < h0.x ? -1 : 1;
+      const nomOf = o => {
+        if (PH_DEG[o.phase] != null) return PH_DEG[o.phase];
+        const p = o.pts.pedal; if (!p) return null;
+        const d = (Math.atan2(facing * (p.x - ring.x), -(p.y - ring.y)) * 180 / Math.PI + 360) % 360, q = Math.round(d / 90) * 90 % 360;
+        return Math.abs(((d - q + 540) % 360) - 180) < 25 ? q : d;
+      };
+      let R;
+      try {
+        const shots = g.map(o => { if (!o.E) o.E = FITS.edges(o.img.getContext('2d').getImageData(0, 0, o.w, o.h), 0.25 * 2200 / Math.max(o.w, o.h, 1));
+          return { E: o.E, P: { heel: src(o, 'heel'), toe: src(o, 'toe'), ankle: src(o, 'ankle'), pedal: o.pts.pedal }, nom: nomOf(o) }; });
+        R = FITS.fit(shots, ring, { w: g[0].w, h: g[0].h }, facing);
+      } catch (e) { console.error(e); R = null; }
+      if (!R) continue;
+      const put = (o, k, p, extra) => { if (o.pts[k] && !o.pts[k].auto) return; o.pts[k] = Object.assign({ x: p.x, y: p.y, auto: true, shoe: true }, extra || {}); delete o.skip[k]; };
+      g.forEach((o, j) => {
+        for (const k of ['ankle', 'heel', 'toe', 'pedal']) put(o, k, R.per[j][k]);
+        if (!o.pts.bb || (o.pts.bb.auto && !o.pts.bb.ped)) put(o, 'bb', R.bb, { fit: true, rr: R.r });
+      });
+      // kolano z długości uda i podudzia (mediany ze zdjęć), po stronie kolana z modelu
+      const med = a => a.slice().sort((p, q) => p - q)[a.length >> 1];
+      const okK = g.filter(o => o.pts.hip && src(o, 'knee') && o.pts.ankle);
+      let L1 = null, L2 = null;
+      if (okK.length >= 3) {
+        L1 = med(okK.map(o => F.dist(o.pts.hip, src(o, 'knee')))); L2 = med(okK.map(o => F.dist(src(o, 'knee'), o.pts.ankle)));
+        for (const o of okK) {
+          if (o.pts.knee && !o.pts.knee.auto) continue;
+          const H = o.pts.hip, A = o.pts.ankle, K0 = src(o, 'knee'), d0 = F.dist(H, A); if (d0 < 1) continue;
+          const d = Math.min(Math.max(d0, Math.abs(L1 - L2) + 1e-6), L1 + L2 - 1e-6), a = (L1 * L1 - L2 * L2 + d * d) / (2 * d), hh = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+          const u = { x: (A.x - H.x) / d0, y: (A.y - H.y) / d0 }, m = { x: H.x + a * u.x, y: H.y + a * u.y };
+          const c1 = { x: m.x - hh * u.y, y: m.y + hh * u.x }, c2 = { x: m.x + hh * u.y, y: m.y - hh * u.x };
+          o.pts.knee = Object.assign({}, F.dist(c1, K0) < F.dist(c2, K0) ? c1 : c2, { auto: true, ik: true });
+        }
+      }
+      // biodro w obrocie: z każdego zdjęcia, interpolowane po kącie korby (przy średniej noga przy 6:00 potrafiła się wyprostować)
+      const hj = g.map((o, j) => [o.pts.hip, R.per[j].deg]).filter(q => q[0]);
+      let hip = null;
+      if (hj.length === g.length) { const fx = FITS.periodic(hj.map(q => q[1]), hj.map(q => q[0].x)), fy = FITS.periodic(hj.map(q => q[1]), hj.map(q => q[0].y)); hip = deg => ({ x: fx(deg), y: fy(deg) }); }
+      S.shoe = { R, photos: g, facing, L1, L2, hip };
+      n += g.length;
+    }
+    return n;
   }
   // Suport z osi pedału: gdy na co najmniej trzech zdjęciach z boku z tego samego miejsca (te same wymiary) oś pedału jest
   // ustawiona ręcznie (przesunięta albo zatwierdzona), suport to środek okręgu przez te osie — pewniejszy niż środek tarczy.
@@ -721,8 +787,51 @@
     S.rng = S.photos.map(() => ({})); // zakres do paska normy przy łuku
     const PA = S.res.plan ? S.res.plan.after : {};
     for (const m of S.res.metrics) if (m.src != null && !m.est && m.value != null && m.range) S.rng[m.src][ARC[m.id] || m.id] = { range: m.range, value: m.value, after: PA[m.id] != null && Math.abs(PA[m.id] - m.value) >= 0.5 ? PA[m.id] : null };
-    if (light) { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { renderPanel(); draw(); }); }
-    else { renderPanel(); draw(); }
+    if (light) { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { renderPanel(); draw(); animSetup(); }); }
+    else { renderPanel(); draw(); animSetup(); }
+  }
+
+  // ── animacja nogi na cały obrót z dopasowania buta (shoe.js) ──
+  const AN = { src: null, play: true, t0: 0, raf: 0, box: null, bg: null, kb: null };
+  function animSetup() {
+    const sec = $('s-anim'), sh = S.shoe;
+    const ok = sh && sh.L1 && sh.hip && window.FITS && sh.photos.every(o => S.photos.includes(o));
+    sec.hidden = !ok;
+    if (!ok) { cancelAnimationFrame(AN.raf); AN.src = null; return; }
+    const kb = S.res && S.res.metrics.find(m => m.id === 'kneeBottom'); AN.kb = kb && kb.value != null ? kb : null;
+    if (AN.src === sh) return;
+    AN.src = sh;
+    const R = sh.R, f = sh.facing, pts = [];
+    for (let d = 0; d < 360; d += 15) { const L = FITS.legAt(R, d, sh.hip, sh.L1, sh.L2, f); pts.push(L.hip, L.knee, L.ankle, L.toe, L.heel); }
+    pts.push({ x: R.bb.x - R.r, y: R.bb.y - R.r }, { x: R.bb.x + R.r, y: R.bb.y + R.r });
+    let x0 = Math.min(...pts.map(p => p.x)), x1 = Math.max(...pts.map(p => p.x)), y0 = Math.min(...pts.map(p => p.y)), y1 = Math.max(...pts.map(p => p.y));
+    const m = 0.12 * Math.max(x1 - x0, y1 - y0); x0 -= m; x1 += m; y0 -= 2.2 * m; y1 += m;
+    if ((x1 - x0) < 0.75 * (y1 - y0)) { const c = (x0 + x1) / 2, h = 0.375 * (y1 - y0); x0 = c - h; x1 = c + h; }
+    AN.box = { x0, y0, w: x1 - x0, h: y1 - y0 };
+    AN.bg = sh.photos[R.tpl].img;
+    cancelAnimationFrame(AN.raf); AN.t0 = performance.now(); AN.raf = requestAnimationFrame(animFrame);
+  }
+  function animFrame(now) {
+    const sh = S.shoe, c = $('anim'); if (!sh || !AN.box || $('s-anim').hidden) return;
+    const B = AN.box, dpr = window.devicePixelRatio || 1, Wc = Math.min(560, c.parentElement.clientWidth || 560), Hc = Math.round(Wc * B.h / B.w);
+    if (c.width !== Math.round(Wc * dpr)) { c.width = Math.round(Wc * dpr); c.height = Math.round(Hc * dpr); c.style.height = Hc + 'px'; }
+    const x = c.getContext('2d'), k = c.width / B.w, T = p => [(p.x - B.x0) * k, (p.y - B.y0) * k];
+    x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#111'; x.fillRect(0, 0, c.width, c.height);
+    x.globalAlpha = 0.35; x.drawImage(AN.bg, B.x0, B.y0, B.w, B.h, 0, 0, c.width, c.height); x.globalAlpha = 1;
+    if (AN.play) AN.deg = ((now - AN.t0) / 2600 * 360) % 360; // jeden obrót w 2,6 s
+    const R = sh.R, f = sh.facing, L = FITS.legAt(R, AN.deg || 0, sh.hip, sh.L1, sh.L2, f), G = FITS.legAt(R, 180, sh.hip, sh.L1, sh.L2, f);
+    const lw = Math.max(2, 3 * dpr), line = (a, b, col, w, dash) => { x.beginPath(); x.setLineDash(dash || []); x.strokeStyle = col; x.lineWidth = w; x.lineCap = 'round'; x.moveTo(...T(a)); x.lineTo(...T(b)); x.stroke(); x.setLineDash([]); };
+    x.beginPath(); x.arc(...T(R.bb), R.r * k, 0, 2 * Math.PI); x.strokeStyle = 'rgba(180,180,180,.7)'; x.lineWidth = dpr; x.stroke();
+    line(G.hip, G.knee, 'rgba(170,170,170,.8)', lw, [6 * dpr, 6 * dpr]); line(G.knee, G.ankle, 'rgba(170,170,170,.8)', lw, [6 * dpr, 6 * dpr]);
+    line(R.bb, L.pedal, '#9aa0a6', lw * 1.2);
+    for (const [a, b] of [['hip', 'knee'], ['knee', 'ankle']]) { line(L[a], L[b], '#141414', lw * 2 + 4 * dpr); line(L[a], L[b], '#5ad2ff', lw * 2); }
+    line(L.heel, L.toe, '#141414', lw * 1.5 + 4 * dpr); line(L.heel, L.toe, '#ebebeb', lw * 1.5);
+    const rng = AN.kb && AN.kb.range, bottom = Math.abs(((AN.deg - 180 + 540) % 360) - 180) < 25, col = bottom && rng && (L.flex < rng[0] || L.flex > rng[1]) ? '#ff9f1c' : '#2ec27e';
+    for (const p of [L.hip, L.knee, L.ankle]) { x.beginPath(); x.arc(...T(p), 4.5 * dpr, 0, 2 * Math.PI); x.fillStyle = '#fff'; x.fill(); x.lineWidth = 2 * dpr; x.strokeStyle = '#141414'; x.stroke(); }
+    x.font = `700 ${Math.round(22 * dpr)}px system-ui,sans-serif`; x.fillStyle = col; x.fillText(`kolano ${Math.round(L.flex)}°`, 10 * dpr, 28 * dpr);
+    x.font = `${Math.round(12 * dpr)}px system-ui,sans-serif`; x.fillStyle = '#ddd';
+    x.fillText(`${AN.kb ? `zmierzone przy 6:00: ${Math.round(AN.kb.value)}°` : ''}${rng ? ` · norma ${rng[0]}–${rng[1]}°` : ''} · korba ${F.clock(AN.deg || 0)}`, 10 * dpr, 48 * dpr);
+    AN.raf = requestAnimationFrame(animFrame);
   }
 
   // ── mysz, dotyk, klawiatura ──
@@ -871,6 +980,7 @@
       S.sel = nx ? nx.id : nextTodo(ph); shareBike(); update();
     } else removePoint();
   });
+  $('anim').addEventListener('click', () => { AN.play = !AN.play; if (AN.play) AN.t0 = performance.now() - (AN.deg || 0) / 360 * 2600; });
   for (const el of [$('recs'), $('verdict')]) el.addEventListener('click', e => { // zalecenie z gotową zmianą ustawień (np. styl rozpoznany z pozycji)
     const b = e.target.closest('button[data-set]'); if (!b) return;
     const set = JSON.parse(b.dataset.set); Object.assign(cfg, set);
@@ -904,6 +1014,6 @@
   document.addEventListener('paste', e => { const f = [...(e.clipboardData ? e.clipboardData.files : [])]; if (f.length) addFiles(f); });
 
   new ResizeObserver(() => { const had = cur(); resize(); if (had && !drag) { fit(); draw(); } }).observe(stage);
-  const BF = window.BF = { S, cfg, update, select, addFiles, addDemo, undo, hist, autoBike }; // do testów w przeglądarce
+  const BF = window.BF = { S, cfg, update, select, addFiles, addDemo, undo, hist, autoBike, shoeGroup, ringBB }; // do testów w przeglądarce
   resize(); update();
 })();

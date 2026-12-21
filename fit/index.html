@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#f3f4f6">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../css/ironroad.css">
-<link rel="stylesheet" href="css/fit.css?v=2026-12-21y">
+<link rel="stylesheet" href="css/fit.css?v=2026-12-21z">
 <script src="../js/boot.js"></script>
 </head>
 <body class="bf-body">
@@ -104,6 +104,14 @@
         </details>
       </section>
 
+      <section class="bf-sec" id="s-anim" hidden>
+        <h2 class="bf-h">Ruch nogi <small id="anim-sum">z dopasowania buta</small></h2>
+        <canvas class="bf-anim" id="anim" aria-label="Animacja nogi na cały obrót korby"></canvas>
+        <details class="bf-box bf-mini"><summary>Skąd ta animacja</summary>
+        <p class="bf-note">Z trzech albo czterech zdjęć z boku: ten sam but znaleziony na każdym zdjęciu wyznacza oś pedału, suport i kąt stopy przy każdym położeniu korby. Między zdjęciami kąt stopy jest interpolowany, kolano wynika z długości uda i podudzia, a biodro to średnia ze zdjęć. To przybliżenie ruchu, nie pomiar — liczby do decyzji są w „Kątach i normach”. Przerywana noga to położenie przy 6:00. Stuknij, żeby zatrzymać albo puścić.</p>
+        </details>
+      </section>
+
       <section class="bf-sec" id="s-met" hidden>
         <h2 class="bf-h">Kąty i normy <small id="met-sum"></small></h2>
         <div class="bf-lg"><span><i class="now"></i>teraz</span><span><i class="aft"></i>po zmianach z werdyktu</span></div>
@@ -151,8 +159,9 @@
     </div>
   </aside>
 </div>
-<script src="js/geom.js?v=2026-12-21y"></script>
-<script src="js/detect.js?v=2026-12-21y"></script>
-<script src="js/app.js?v=2026-12-21y"></script>
+<script src="js/geom.js?v=2026-12-21z"></script>
+<script src="js/detect.js?v=2026-12-21z"></script>
+<script src="js/shoe.js?v=2026-12-21z"></script>
+<script src="js/app.js?v=2026-12-21z"></script>
 </body>
 </html>
