@@ -566,13 +566,13 @@ def main():
     LBL = dict(NAMES, hipTop="BIODRO U GÓRY", kops="KOLANO NAD OSIĄ PEDAŁU")
     big_ = [(k_, v_) for k_, v_ in fixed.items() if k_ != "kops" and abs(v_) >= 1]
     leg = ([(WHITE, "✎ poprawione Twoimi punktami" + (": " + ", ".join(f"{LBL[k_].lower()} {'+' if v_ > 0 else '−'}{abs(v_):.0f}{' mm' if k_ == 'kops' else '°'}" for k_, v_ in big_[:2]) if big_ else ""))]
-           if fixed else []) + [(CY, "tor kolana w obrocie"), (VI, "tor biodra — kołysanie na siodle"), (OR, f"kostka {ank_src}" + ("" if calibrated else ", krąży z pedałem po okręgu")), (CY, "stopa: kostka, pięta i palce" + (" (poprawione ręcznie)" if {"heel", "toe"} & manual else " (z kalibracji)" if calibrated else " (z modelu — przy rozmytej stopie orientacyjnie)")),
+           if fixed else []) + [(CY, "tor kolana w obrocie"), (VI, "tor biodra — kołysanie na siodle"), (OR, f"kostka {ank_src}" + ("" if calibrated else ", krąży z pedałem po okręgu")), (CY, "stopa: kostka, pięta i palce" + (" (poprawione ręcznie)" if {"heel", "toe"} & manual else " (z kalibracji)" if calibrated else " (but śledzony szablonem)" if (R.get("quality", {}).get("shoe") or {}).get("used") else " (z modelu — przy rozmytej stopie orientacyjnie)")),
            (PEDAL, "oś pedału na końcu korby" + (" (wskazana ręcznie)" if "pedal" in manual else "")),
-           (CRANK, f"okrąg korby (suport {bb_src})" if bb_src else "okrąg korby (suport z Twoich osi pedału)" if calibrated else "okrąg korby (suport ze środka tarczy)" if (R.get("quality", {}).get("crank") or {}).get("bb") else "okrąg korby")]
+           (CRANK, f"okrąg korby (suport {bb_src})" if bb_src else "okrąg korby (suport z Twoich osi pedału)" if calibrated else "okrąg korby (suport ze środka okręgu osi pedału, z buta)" if ((R.get("quality", {}).get("crank") or {}).get("bb") or {}).get("src") == "but" else "okrąg korby (suport ze środka tarczy)" if (R.get("quality", {}).get("crank") or {}).get("bb") else "okrąg korby")]
     for col, t in leg:
         dc.rounded_rectangle((p, y + 8, p + 44, y + 18), radius=5, fill=col); dc.text((p + 60, y), txt(t), font=font(22), fill=(205, 208, 214)); y += 36
     y += 6
-    for ln in wrap("Pasek: zielone — w normie, żółte — na granicy, czerwone — poza; biały znacznik — Ty. ~ — wynik orientacyjny (rozmyta stopa na filmie).", font(19), OUT_W - 2 * p):
+    for ln in wrap("Pasek: zielone — w normie, żółte — na granicy, czerwone — poza; biały znacznik — Ty. ~ — wynik orientacyjny.", font(19), OUT_W - 2 * p):
         dc.text((p, y), ln, font=font(19), fill=MUT); y += 28
     y += 6
     if labels and any(c_ == OR for _, _, c_, *_ in labels):

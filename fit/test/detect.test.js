@@ -51,12 +51,14 @@ function cockpit(o) {
     let v = o.bg + (rnd() - 0.5) * 24;
     if (ts > 45 && qs < 25) v = 90; // rura sterowa
     if (ts > 18 && ts <= 45 && qs < 17) v = o.stem + 5; // podkładki
-    if (seg(P, { x: 60, y: 30 }, { x: 300, y: 95 }, 30) || Math.hypot(P.x - B.x - 95, P.y - B.y + 30) < 28) v = o.skin + (rnd() - 0.5) * 20; // przedramię, dłoń
+    const arm = o.arm ? seg(P, o.arm.a, o.arm.b, o.arm.r) : seg(P, { x: 60, y: 30 }, { x: 300, y: 95 }, 30) || Math.hypot(P.x - B.x - 95, P.y - B.y + 30) < 28;
+    if (arm) v = o.skin + (rnd() - 0.5) * 20; // przedramię, dłoń
     if (seg(P, { x: B.x - 10, y: B.y + 20 }, { x: B.x + 20, y: 260 }, 1.5) || seg(P, { x: B.x - 4, y: B.y + 18 }, { x: B.x + 30, y: 260 }, 1.5)) v = o.stem; // kable
     if ((t >= -19 && t <= 125 && Math.abs(q) <= 19) || (Math.abs(t) <= 19 && Math.abs(q) <= 22)) v = o.stem + (rnd() - 0.5) * 10; // mostek i obejma sterów
     if (Math.abs(t) <= 12 && q > 22 && q <= 26) v = o.stem + 20; // kapsel
     if (Math.hypot(P.x - B.x, P.y - B.y) <= 16 || seg(P, B, { x: B.x + 70, y: B.y + 15 }, 12) || seg(P, { x: B.x + 70, y: B.y + 15 }, { x: B.x + 110, y: B.y - 10 }, 15)) v = o.stem; // kierownica, klamka
-    const i = (y * W + x) * 4; data[i] = data[i + 1] = data[i + 2] = v; data[i + 3] = 255;
+    const i = (y * W + x) * 4, isArm = arm && v > o.stem + 40, gn = o.gain || 1; // skóra w kolorze (o.tint) tylko tam, gdzie ręki nic nie zasłania
+    data[i] = v * gn * (isArm && o.tint ? 1.18 : 1); data[i + 1] = v * gn * (isArm && o.tint ? 0.93 : 1); data[i + 2] = v * gn * (isArm && o.tint ? 0.85 : 1); data[i + 3] = 255;
   }
   return { img: { data, width: W, height: H }, A: { x: A.x * px, y: A.y * px }, B: { x: B.x * px, y: B.y * px }, px };
 }
@@ -75,6 +77,43 @@ t('mostek: jasny na ciemnym tle; bez mostka — nic', () => {
   assert(r && r.light, 'jasny mostek'); near(r.a.y / c.px, c.A.y / c.px, 3, 'oś sterów y (mm)'); near(r.b.y / c.px, c.B.y / c.px, 3, 'kierownica y (mm)');
   const W = 600, H = 400, data = new Uint8ClampedArray(W * H * 4).fill(200);
   assert(!D.stem({ data, width: W, height: H }, { a: { x: 200, y: 200 }, b: { x: 400, y: 180 }, pxmm: 2 }), 'jednolite tło');
+});
+
+t('mostek: pewność 0–1; ciemne zdjęcie (jasność ×0,35) daje ten sam mostek', () => {
+  const c = cockpit({}), d = cockpit({ gain: 0.35 }), a = { x: c.A.x + 20 * c.px, y: c.A.y + 25 * c.px }, b = { x: c.B.x - 5 * c.px, y: c.B.y + 22 * c.px };
+  const r = D.stem(c.img, { a, b, pxmm: c.px }), q = D.stem(d.img, { a, b, pxmm: d.px });
+  assert(r && r.conf >= D.STEM_CONF && r.conf <= 1, 'pewny na dobrym zdjęciu');
+  assert(q && q.conf >= D.STEM_CONF, 'znaleziony na ciemnym zdjęciu');
+  near(q.a.y, r.a.y, 2, 'oś sterów y'); near(q.b.y, r.b.y, 2, 'kierownica y'); near(q.conf, r.conf, 0.15, 'pewność');
+});
+
+t('mostek: spód przedramienia tuż nad mostkiem nie jest krawędzią mostka', () => {
+  // ciemnawe tło, jasna ręka: krawędź ręka→tło jest mocniejsza niż tło→mostek i leży kilkanaście milimetrów nad mostkiem
+  const o = { bg: 110, skin: 215, tint: true, arm: { a: { x: 40, y: 86 }, b: { x: 330, y: 70 }, r: 26 } };
+  const c = cockpit(o), a = { x: c.A.x + 10 * c.px, y: c.A.y + 6 * c.px }, b = { x: c.B.x - 5 * c.px, y: c.B.y + 5 * c.px };
+  const r = D.stem(c.img, { a, b, pxmm: c.px });
+  assert(r && r.conf >= D.STEM_CONF, 'mostek znaleziony mimo ręki');
+  near(r.a.y / c.px, c.A.y / c.px, 3, 'oś sterów y (mm)'); near(r.b.y / c.px, c.B.y / c.px, 3, 'kierownica y (mm)');
+  // ta sama ręka w szarości (bez barwy skóry) wygrywa siłą krawędzi — po tym widać, że odrzuca ją barwa, a nie przypadek
+  const g = D.stem(cockpit(Object.assign({}, o, { tint: false })).img, { a, b, pxmm: c.px });
+  assert(!g || Math.abs(g.a.y - c.A.y) > 6 * c.px || g.conf < r.conf, 'bez barwy skóry krawędź ręki myli');
+});
+
+t('mostek: ręka leżąca na mostku zasłania krawędź — brak pewnego wyniku', () => {
+  const c = cockpit({ skin: 190, tint: true, arm: { a: { x: 60, y: 96 }, b: { x: 320, y: 84 }, r: 30 } });
+  const a = { x: c.A.x + 10 * c.px, y: c.A.y + 10 * c.px }, b = { x: c.B.x - 5 * c.px, y: c.B.y + 10 * c.px };
+  const r = D.stem(c.img, { a, b, pxmm: c.px });
+  assert(!r || r.conf < D.STEM_CONF, 'krawędź skóra–mostek nie jest pewnym mostkiem');
+});
+
+t('mostek: ciemny na ciemnym tle — nic', () => {
+  for (const [bg, stem] of [[50, 40], [44, 30], [70, 58]]) {
+    const c = cockpit({ bg, stem, skin: 150 }), a = { x: c.A.x + 20 * c.px, y: c.A.y + 25 * c.px }, b = { x: c.B.x - 5 * c.px, y: c.B.y + 22 * c.px };
+    const r = D.stem(c.img, { a, b, pxmm: c.px });
+    assert(!r || r.conf < D.STEM_CONF, `tło ${bg}, mostek ${stem}: ${r ? r.conf.toFixed(2) : ''}`);
+  }
+  const c = cockpit({ bg: 50, stem: 40, skin: 150 }), a = { x: c.A.x + 20 * c.px, y: c.A.y + 25 * c.px }, b = { x: c.B.x - 5 * c.px, y: c.B.y + 22 * c.px };
+  assert.strictEqual(D.stem(c.img, { a, b, pxmm: c.px }), null, 'przy skoku 10 odcieni na tle rozpiętości ponad 100 krawędzi nie ma');
 });
 
 console.log(`\n${n} testów OK`);

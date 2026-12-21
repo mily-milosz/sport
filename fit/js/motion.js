@@ -270,6 +270,7 @@
     if (res.crank && opts.bb && opts.bb.x === opts.bb.x && opts.bb.y === opts.bb.y) {
       const ck = res.crank;
       Object.assign(ck, { fitCx: ck.cx, fitCy: ck.cy, sx: opts.bb.x - ck.cx, sy: opts.bb.y - ck.cy, cx: opts.bb.x, cy: opts.bb.y, bb: opts.bb.src || 'manual' });
+      if (opts.bb.r > 0) ck.r = opts.bb.r; // promień okręgu osi pedału (but śledzony szablonem, punkty użytkownika) jest pewniejszy niż z toru stopy modelu
     }
     const raw = (k, i) => S[k][i];
     for (const x of classify(cluster(cyc, opts.minCycles), opts.grip, opts.clip)) {
@@ -473,7 +474,7 @@
     }
     const cam = rows.map(r => r.camera).find(Boolean), blur = rows.some(r => r.noise > 4);
     if (cam && cam !== 'noisy') out.push({ key: 'film', label: 'Film', level: 'warn', text: 'wynik orientacyjny', why: 'kamera stała skośnie albo za nisko lub za wysoko — nagraj prostopadle do roweru, z wysokości bioder' });
-    else if (cam || blur) out.push({ key: 'film', label: 'Film', level: 'info', text: 'kierunek pewny, milimetry orientacyjne', why: 'stopa na nagraniu jest rozmyta — pomoże mocniejsze światło na rower' });
+    else if (cam || blur) out.push({ key: 'film', label: 'Film', level: 'info', text: 'kierunek pewny, milimetry orientacyjne', why: 'punkty nogi skaczą między klatkami (rozmycie) — pomoże mocniejsze światło na rower' });
     return out;
   }
 

@@ -185,16 +185,34 @@
   }
 
   // Mostek. Propozycja z sylwetki (pod dłońmi, typowa długość) chybia o 1–3 cm, najczęściej za nisko. Szukam górnej krawędzi
-  // mostka: w poprzek linii z propozycji (od 50 mm pod nią do 60 mm nad nią) najmocniejszy skok jasności — nad mostkiem jest tło
+  // mostka: w poprzek linii z propozycji (od 50 mm pod nią do 60 mm nad nią) skoki jasności — nad mostkiem jest tło
   // albo przedramię, pod nim ciemny (rzadziej jasny) mostek. Przez te krawędzie prowadzę prostą odporną na odstające punkty
   // (mediana nachyleń), z tyłu szukam końca mostka (tam krawędź znika), a z dolnej krawędzi w środkowej części — grubości.
   // Oś mostka leży w połowie grubości pod górną krawędzią, oś sterów ok. 19 mm przed tylnym końcem (promień rury sterowej
   // i ścianka obejmy). Przednia obejma zostaje tam, gdzie była w propozycji — przed nią ciągnie się kierownica, więc końca nie widać.
+  // Próg krawędzi jest względny: ułamek rozpiętości jasności wycinka (nie stała liczba odcieni), więc ciemne albo wyblakłe
+  // zdjęcie daje ten sam wynik co dobrze naświetlone, a ciemny mostek na ciemnym tle — żaden. Krawędź, nad którą leży skóra
+  // (spód przedramienia albo dłoń na kierownicy), nie jest krawędzią mostka: odpada, a szukanie idzie dalej bez niej.
   // img: wycinek ImageData; hint: { a: mostek przy sterach, b: przy kierownicy (piksele wycinka), pxmm: pikseli na mm }.
-  // Zwraca { a, b, score, H (grubość, mm), back (czy znaleziono tył), rot (°) } albo null, gdy krawędzi nie widać.
+  // Zwraca { a, b, score (skok jasności, odcienie), conf (pewność 0–1), H (grubość, mm), back (czy znaleziono tył), rot (°),
+  // light, thick } albo null, gdy krawędzi nie widać. Do podmiany propozycji: conf ≥ STEM_CONF.
+  const STEM_CONF = 0.5;
+  // skóra: barwa ciepła i czerwonawa (R wyraźnie nad G, a G blisko B — beż ściany i drewno są żółtawe, G w połowie między R i B),
+  // nie całkiem ciemna; na obrazie w szarości nie ma jej wcale
+  function skinMap(img, k, w, h) {
+    const o = new Uint8Array(w * h), d = img.data, W = img.width;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let r = 0, g = 0, b = 0;
+      for (let j = 0; j < k; j++) { let i = ((y * k + j) * W + x * k) * 4; for (let n = 0; n < k; n++, i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; } }
+      const s = r + g + b;
+      if (s > 150 * k * k && g >= b && (r - g) >= 0.04 * s && (r - g) >= 1.5 * (g - b)) o[y * w + x] = 1;
+    }
+    return o;
+  }
   function stem(img, hint) {
     if (!(hint && hint.a && hint.b && hint.pxmm > 0)) return null;
     const G = gray(img, Math.max(img.width, img.height) / Math.max(1, 2 * hint.pxmm)), k = G.k, g = blur(G.g, G.w, G.h), w = G.w, h = G.h;
+    const skin = skinMap(img, k, w, h);
     const mm = v => v * hint.pxmm / k; // mm → piksele siatki
     const at = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y); if (xi < 0 || yi < 0 || xi >= w - 1 || yi >= h - 1) return NaN;
       const fx = x - xi, fy = y - yi, i = yi * w + xi; return g[i] * (1 - fx) * (1 - fy) + g[i + 1] * fx * (1 - fy) + g[i + w] * (1 - fx) * fy + g[i + w + 1] * fx * fy; };
@@ -203,15 +221,35 @@
     const u = { x: (b.x - a.x) / L, y: (b.y - a.y) / L }; let n = { x: u.y, y: -u.x }; if (n.y > 0) n = { x: -n.x, y: -n.y }; // n — „w górę”
     const med = arr => { const v = arr.filter(x => x === x).sort((p, r) => p - r); return v.length ? v[v.length >> 1] : NaN; };
     const Q0 = -50, Q1 = 60, mean = (v, i0, i1) => { let s = 0, c = 0; for (let i = i0; i <= i1; i++) if (v[i] === v[i]) { s += v[i]; c++; } return c > 2 ? s / c : NaN; };
+    const pos = (t, q) => ({ x: a.x + u.x * mm(t) + n.x * mm(q), y: a.y + u.y * mm(t) + n.y * mm(q) });
     // profil w poprzek w punkcie t (mm wzdłuż mostka od a): d[q] = jasność nad q − jasność pod q
     const prof = t => {
-      const v = []; for (let q = Q0; q <= Q1; q++) v.push(at(a.x + u.x * mm(t) + n.x * mm(q), a.y + u.y * mm(t) + n.y * mm(q)));
+      const v = []; for (let q = Q0; q <= Q1; q++) { const p = pos(t, q); v.push(at(p.x, p.y)); }
       const d = []; for (let q = Q0; q <= Q1; q++) { const i = q - Q0; d.push(i < 8 || i > v.length - 9 ? NaN : mean(v, i + 2, i + 7) - mean(v, i - 7, i - 2)); }
       return d;
     };
     const Lmm = L * k / hint.pxmm, ts = [];
     for (let t = -80; t <= 0.9 * Lmm; t += 3) ts.push(t);
-    const D = ts.map(prof), peak = (d, sg) => { let bq = null, bv = 0; d.forEach((x, i) => { if (sg * x > bv) { bv = sg * x; bq = i + Q0; } }); return { q: bq, v: bv }; };
+    const D = ts.map(prof);
+    // skala kontrastu: rozpiętość jasności całego wycinka (5.–95. percentyl) — mostek ma się odcinać na tle tego, co widać wokół,
+    // a nie tylko w wąskim pasie, gdzie ciemny mostek na ciemnym tle byłby „najmocniejszą” krawędzią; do tego szum skoków
+    const seen = Array.from(g).sort((p, r) => p - r), all = [];
+    for (let i = 0; i < ts.length; i++) for (const x of D[i]) if (x === x) all.push(Math.abs(x));
+    if (seen.length < 50 || all.length < 50) return null;
+    all.sort((p, r) => p - r);
+    const R = seen[Math.floor(0.95 * (seen.length - 1))] - seen[Math.floor(0.05 * (seen.length - 1))], noise = all[Math.floor(0.3 * (all.length - 1))] / 0.385; // 30. percentyl |skoku| → odchylenie szumu
+    if (!(R >= 8)) return null;
+    const THR = Math.max(0.15 * R, 2.5 * noise);
+    // do trzech najmocniejszych skoków w profilu (odległych o co najmniej 6 mm), od najmocniejszego
+    const peak = (d, sg) => { let bq = null, bv = 0; d.forEach((x, i) => { if (sg * x > bv) { bv = sg * x; bq = i + Q0; } }); return { q: bq, v: bv }; };
+    const peaks = (d, sg) => {
+      const c = []; for (let i = 1; i < d.length - 1; i++) { const x = sg * d[i]; if (x >= THR && x >= sg * d[i - 1] && x > sg * d[i + 1]) c.push({ q: i + Q0, v: x }); }
+      c.sort((p, r) => r.v - p.v); const o = [];
+      for (const p of c) if (o.length < 3 && o.every(z => Math.abs(z.q - p.q) >= 6)) o.push(p);
+      return o;
+    };
+    // ile skóry leży tuż nad krawędzią (2–9 mm) w punkcie t
+    const skinAbove = (t, q) => { let s = 0, c = 0; for (let e = 2; e <= 9; e++) { const p = pos(t, q + e), xi = Math.round(p.x), yi = Math.round(p.y); if (xi < 0 || yi < 0 || xi >= w || yi >= h) continue; c++; s += skin[yi * w + xi]; } return c ? s / c : 0; };
     const mid = ts.map((t, i) => i).filter(i => ts[i] >= 0.15 * Lmm);
     // Ciemny mostek (jaśniej nad krawędzią) czy jasny? Po samej sile krawędzi nie da się tego rozstrzygnąć: pasek na tle ma dwie
     // równie mocne krawędzie, a dopasowanie „złej” barwy łapie dolną krawędź. Rozstrzyga grubość: pod prawdziwą górną krawędzią,
@@ -220,36 +258,57 @@
     fits.sort((p, r) => (r.thick >= 3) - (p.thick >= 3) || (p.light - r.light));
     return fits[0] || null;
     function fitEdge(sgn) {
-    const top = D.map(d => peak(d, sgn)), pts = mid.filter(i => top[i].q != null && top[i].v >= 30).map(i => ({ t: ts[i], q: top[i].q, v: top[i].v }));
-    if (pts.length < 6 || pts.length < 0.6 * mid.length) return null;
-    // prosta przez krawędzie: mediana nachyleń par, potem dopasowanie do punktów bliskich tej prostej
-    const sl = []; for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) if (pts[j].t - pts[i].t > 8) sl.push((pts[j].q - pts[i].q) / (pts[j].t - pts[i].t));
-    let s0 = med(sl); if (!(Math.abs(s0) <= Math.tan(12 * Math.PI / 180))) return null;
-    let c0 = med(pts.map(p => p.q - s0 * p.t));
-    let inl = pts.filter(p => Math.abs(p.q - (c0 + s0 * p.t)) <= 3);
-    if (inl.length < 6 || inl.length < 0.6 * mid.length) return null;
-    { const n2 = inl.length, mt = inl.reduce((s, p) => s + p.t, 0) / n2, mq = inl.reduce((s, p) => s + p.q, 0) / n2;
-      let sxy = 0, sxx = 0; for (const p of inl) { sxy += (p.t - mt) * (p.q - mq); sxx += (p.t - mt) * (p.t - mt); }
-      if (sxx > 0) { s0 = sxy / sxx; c0 = mq - s0 * mt; } }
-    const line = t => c0 + s0 * t, score = med(inl.map(p => p.v));
-    // tył: idąc od środkowej części do tyłu, koniec tam, gdzie krawędź znika (dwa punkty z rzędu)
-    let back = null;
-    const on = i => { const dq = top[i].q != null ? top[i].q - line(ts[i]) : NaN; return top[i].v >= 0.5 * score && dq >= -4 && dq <= 10; }; // obejma sterów bywa wyższa niż mostek, a na niej kapsel
-    const i0 = ts.findIndex(t => t >= 0.15 * Lmm);
-    for (let i = i0; i >= 1; i--) if (!on(i - 1) && !(i >= 2 && on(i - 2))) { back = on(i) ? ts[i] : null; break; }
-    // grubość: przeciwny skok poniżej górnej krawędzi (25–50 mm niżej) tam, gdzie pod mostkiem jest tło
-    const th = [];
-    for (const p of inl) {
-      const d = D[ts.indexOf(p.t)]; let bq = null, bv = 0;
-      for (let q = p.q - 50; q <= p.q - 25; q++) { const x = d[q - Q0]; if (x === x && -sgn * x > bv) { bv = -sgn * x; bq = q; } }
-      if (bq != null && bv >= 0.4 * p.v) th.push(p.q - bq);
-    }
-    const H = th.length >= 3 ? Math.min(45, Math.max(26, med(th))) : 36;
-    const ta = back != null && back > -75 ? back + 19 : 0, tb = Lmm;
-    const pt = t => { const q = line(t) - H / 2; return { x: (a.x + u.x * mm(t) + n.x * mm(q)) * k, y: (a.y + u.y * mm(t) + n.y * mm(q)) * k }; };
-    return { a: pt(ta), b: pt(tb), score, H, back: back != null && back > -75, rot: Math.atan(s0) * 180 / Math.PI, light: sgn < 0, thick: th.length };
+      const cand = D.map(d => peaks(d, sgn)), raw = D.map(d => peak(d, sgn));
+      for (let attempt = 0; attempt < 3; attempt++) {
+        // prosta przez krawędzie: spośród prostych przez pary skoków (nachylenie do 12° względem propozycji) ta, na której leży
+        // najwięcej próbek (suma sił skoków do 3 mm od niej) — obok może biec druga krawędź, np. spód przedramienia nad mostkiem
+        const P = []; for (const i of mid) for (const p of cand[i]) P.push({ i, t: ts[i], q: p.q, v: p.v });
+        if (P.length < 6) return null;
+        const onLine = (s1, c1) => { const o = []; for (const i of mid) { let bp = null; for (const p of cand[i]) if (Math.abs(p.q - (c1 + s1 * ts[i])) <= 3 && (!bp || p.v > bp.v)) bp = p; if (bp) o.push({ i, t: ts[i], q: bp.q, v: bp.v }); } return o; };
+        let best = null; const tan12 = Math.tan(12 * Math.PI / 180);
+        for (let x = 0; x < P.length; x++) for (let y = x + 1; y < P.length; y++) {
+          if (P[y].t - P[x].t <= 8) continue;
+          const s1 = (P[y].q - P[x].q) / (P[y].t - P[x].t); if (Math.abs(s1) > tan12) continue;
+          const o = onLine(s1, P[x].q - s1 * P[x].t), sc = o.reduce((z, p) => z + p.v, 0);
+          if (!best || sc > best.sc) best = { sc, s: s1, c: P[x].q - s1 * P[x].t };
+        }
+        if (!best) return null;
+        let s0 = best.s, c0 = best.c;
+        let inl = onLine(s0, c0);
+        if (inl.length < 6 || inl.length < 0.6 * mid.length) return null;
+        { const n2 = inl.length, mt = inl.reduce((s, p) => s + p.t, 0) / n2, mq = inl.reduce((s, p) => s + p.q, 0) / n2;
+          let sxy = 0, sxx = 0; for (const p of inl) { sxy += (p.t - mt) * (p.q - mq); sxx += (p.t - mt) * (p.t - mt); }
+          if (sxx > 0 && Math.abs(sxy / sxx) <= tan12) { s0 = sxy / sxx; c0 = mq - s0 * mt; inl = onLine(s0, c0); } }
+        if (inl.length < 6 || inl.length < 0.6 * mid.length) return null;
+        const line = t => c0 + s0 * t, score = med(inl.map(p => p.v));
+        // krawędź pod skórą (spód przedramienia, dłoń na kierownicy) to nie mostek: wyrzucam ją z kandydatów i szukam następnej
+        if (inl.filter(p => skinAbove(p.t, p.q) >= 0.5).length > 0.5 * inl.length) {
+          for (let i = 0; i < cand.length; i++) cand[i] = cand[i].filter(p => Math.abs(p.q - line(ts[i])) > 5);
+          continue;
+        }
+        // tył: idąc od środkowej części do tyłu, koniec tam, gdzie krawędź znika (dwa punkty z rzędu)
+        let back = null;
+        const on = i => { const dq = raw[i].q != null ? raw[i].q - line(ts[i]) : NaN; return raw[i].v >= 0.5 * score && dq >= -4 && dq <= 10; }; // obejma sterów bywa wyższa niż mostek, a na niej kapsel
+        const i0 = ts.findIndex(t => t >= 0.15 * Lmm);
+        for (let i = i0; i >= 1; i--) if (!on(i - 1) && !(i >= 2 && on(i - 2))) { back = on(i) ? ts[i] : null; break; }
+        // grubość: przeciwny skok poniżej górnej krawędzi (25–50 mm niżej) tam, gdzie pod mostkiem jest tło
+        const th = [];
+        for (const p of inl) {
+          const d = D[p.i]; let bq = null, bv = 0;
+          for (let q = p.q - 50; q <= p.q - 25; q++) { const x = d[q - Q0]; if (x === x && -sgn * x > bv) { bv = -sgn * x; bq = q; } }
+          if (bq != null && bv >= 0.4 * p.v) th.push(p.q - bq);
+        }
+        const H = th.length >= 3 ? Math.min(45, Math.max(26, med(th))) : 36;
+        const ta = back != null && back > -75 ? back + 19 : 0, tb = Lmm;
+        const pt = t => { const p = pos(t, line(t) - H / 2); return { x: p.x * k, y: p.y * k }; };
+        // pewność: siła krawędzi względem rozpiętości jasności (0,12 → 0; 0,32 i więcej → 1), ile próbek leży na prostej (60 % → ×0,6), czy widać dół mostka
+        const rel = score / R, fi = inl.length / mid.length;
+        const conf = Math.max(0, Math.min(1, (rel - 0.12) / 0.2)) * (0.6 + 0.4 * Math.max(0, Math.min(1, (fi - 0.6) / 0.3))) * (th.length >= 3 ? 1 : sgn < 0 ? 0.4 : 0.7); // bez dolnej krawędzi nie wiadomo, czy to góra ciemnego mostka, czy dół — jasnego wtedy nie przyjmuję
+        return { a: pt(ta), b: pt(tb), score, conf, H, back: back != null && back > -75, rot: Math.atan(s0) * 180 / Math.PI, light: sgn < 0, thick: th.length };
+      }
+      return null;
     }
   }
 
-  return { wheels, chainring, stem, gray, edges, fitCircle };
+  return { wheels, chainring, stem, STEM_CONF, gray, edges, fitCircle };
 });
