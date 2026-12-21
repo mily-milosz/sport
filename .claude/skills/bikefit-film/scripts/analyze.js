@@ -10,7 +10,7 @@
 // w każdej klatce (przesunięcie zależy od kąta korby, między klatkami interpolowane); kolano — o poprawkę z klatek, na których
 // je przesunął. Potem cały film liczy się od nowa: średnie z obrotów, kolano nad osią pedału, praca kostki.
 // --landmarks: punkty ciała z poprzedniego przebiegu (bez ponownego MediaPipe).
-// --shoe off: kostka, pięta i palce z modelu pozy zamiast z buta śledzonego szablonem (shoe.py); --model full: bez dużego modelu pozy.
+// --shoe off: kostka, pięta i palce z modelu pozy zamiast z buta śledzonego szablonem (shoe.py); --model heavy: duży model pozy (pobierany do pamięci podręcznej) i kolano z długości uda i podudzia — do prób; domyślnie model dołączony, zgodny ze stroną i wcześniejszymi filmami.
 //
 // Suport: domyślnie środek tarczy (albo osłony tarczy) z tła filmu — tor stopy bywa przesunięty o kilka cm do tyłu.
 // --bb X,Y podaje go ręcznie w pikselach klatek kontrolnych, --bb off zostawia środek toru stopy.

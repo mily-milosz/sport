@@ -26,6 +26,15 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
    `node SK/scripts/analyze.js <film> --out <katalog roboczy>`
    Dodaj `--clipon`, gdy na rowerze jest lemondka (wtedy najniższa pozycja to podłokietniki, nie „aero na klamkach").
    Styl i długość korby biorą się z profilu w historii; `--style race|endurance` i `--crank MM` je zmieniają.
+   Stopę liczy `shoe.py`: but śledzony na całym filmie jako sztywny kształt zastępuje kostkę, piętę i palce z modelu pozy
+   (model myli się na bucie o 5–8 cm, zawsze w tę samą stronę w danym miejscu obrotu), a suport i oś pedału biorą się ze
+   środka okręgu, po którym krąży oś pedału pod butem (poziomo: z tarczy na tle). Na filmie 5 bez żadnych kliknięć dało to
+   kolano na dole 43° (z ręczną kalibracją 43–44°, sam model 33°) i suport 4 mm od wskazanego ręcznie. Wydruk mówi w
+   wierszu „Punkty:", skąd jest stopa; gdy but nie odcina się od tła albo tor jest poszarpany, skrypt sam wraca do
+   punktów modelu i pisze dlaczego. `--shoe off` wymusza punkty modelu. `--model heavy` pobiera duży model pozy do
+   `~/.cache/bikefit-film` i liczy kolano z długości uda i podudzia — tylko do prób: przesuwa łokieć o 4–15° i kolano na
+   dole o 4–5° względem wcześniejszych filmów, więc domyślnie zostaje model dołączony (ten sam co na stronie).
+   Obok `landmarks.json` powstaje `tlo.gray` (tło filmu bez kolarza — z niego jest tarcza i mostek).
 4. **Oceń nagranie, zanim uwierzysz liczbom** — pierwsze linie wydruku: okrąg korby, liczba obrotów i skąd jest suport.
 5. **Obejrzyj klatki kontrolne** z `<katalog>/klatki/` (co najmniej `…-dol.png` i `…-przod.png` każdej pozycji): czy
    szkielet leży na ciele, czy kolano, kostka i biodro są tam, gdzie trzeba. Model czasem gubi stopę albo myli kolano z

@@ -176,7 +176,7 @@
     if (x1 - x0 < 20 || y1 - y0 < 20) return false;
     let r = null;
     try { r = window.FITD.stem(ph.img.getContext('2d').getImageData(x0, y0, x1 - x0, y1 - y0), { a: { x: a.x - x0, y: a.y - y0 }, b: { x: b.x - x0, y: b.y - y0 }, pxmm: a.pxmm }); } catch (e) { console.error(e); return false; }
-    if (!r || r.score < 40) return false;
+    if (!r || !(r.conf >= (window.FITD.STEM_CONF || 0.5))) return false;
     const A = { x: r.a.x + x0, y: r.a.y + y0 }, B = { x: r.b.x + x0, y: r.b.y + y0 };
     if (F.dist(A, a) > 60 * a.pxmm || F.dist(B, b) > 60 * a.pxmm) return false;
     ph.pts.stemBase = { x: A.x, y: A.y, auto: true, stem: true }; ph.pts.bar = { x: B.x, y: B.y, auto: true, stem: true };

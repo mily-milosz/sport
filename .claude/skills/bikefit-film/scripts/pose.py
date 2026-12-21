@@ -2,7 +2,7 @@
 """Film → punkty ciała (MediaPipe Pose) z butem śledzonym sztywnym szablonem (shoe.py), tło filmu i tarcza na tle
 oraz klatki kontrolne z naniesioną sylwetką.
 
-  pose.py track  <film> <landmarks.json> [--fps N] [--side PIKSELE] [--model auto|full|heavy] [--shoe on|off]
+  pose.py track  <film> <landmarks.json> [--fps N] [--side PIKSELE] [--model auto|full|heavy]  (auto = full, dołączony; heavy pobiera duży model do pamięci podręcznej) [--shoe on|off]
                  [--control suport.png] [--jobs N]
   pose.py frames <film> <keyframes.json> <katalog>
   pose.py bb     <film> <cx> <cy> <r> <w> <h> <bb.json> [<suport.png>]   środek suportu z tarczy na tle filmu
@@ -260,7 +260,10 @@ def track(film, out, fps_arg=0.0, side=1280, model="auto", shoe_mode="on", contr
     n = int(math.floor(dur * fps))
     used, note = "full", None
     path = model_path()
-    if model in ("auto", "heavy"):
+    # Domyślnie (auto) dołączony model: na filmie 5 z butem śledzonym szablonem daje kolano na dole 43° przy 43–44° z ręcznej
+    # kalibracji, a duży model z kolanem z długości odcinków 47–49° i przesuwa łokieć o 4–15° względem wcześniejszych filmów
+    # i strony. Duży model zostaje do prób: --model heavy.
+    if model == "heavy":
         hp = heavy_model()
         if hp:
             path, used = hp, "heavy"

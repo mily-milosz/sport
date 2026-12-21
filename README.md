@@ -217,6 +217,19 @@ ustawiony kolarz dostawał fałszywą radę w 26% przypadków, przy 2 cm w 78%. 
   pokazuje same kąty zamiast „siodła 933 mm”;
 - biodro u góry z jednego zdjęcia to najciaśniejszy kąt w górnej części obrotu, nie kąt przy największym zgięciu kolana.
 
+**But zamiast punktów stopy (skill, `shoe.py`).** Model pozy stawia kostkę, piętę i palce na ciemnym, rozmytym bucie
+z błędem 5–8 cm, zależnym od miejsca w obrocie. `shoe.py` śledzi but jako sztywny szablon na wszystkich klatkach, z niego
+bierze kostkę, piętę i palce, a oś pedału i suport — ze środka okręgu osi pedału (poziomo z tarczy na tle filmu). Film 5,
+bez kliknięć: błąd palców 23 → 2 px, pięty 18 → 4 px, kostki 13 → 5 px; kolano na dole 33° → 43° (ręczna kalibracja
+43–44°), kolano nad osią pedału −41 → −27 mm (kalibracja −20), suport 25 → 4 mm od wskazanego ręcznie, rozrzut toru
+0,126 → 0,012; czas liczenia 42 → 29 s (tło liczone w tym samym przejściu). Gdy but nie odcina się od tła, skrypt wraca
+do punktów modelu. Duży model pozy (`--model heavy`, pobierany do pamięci podręcznej) i kolano z długości odcinków są
+tylko do prób — przesuwają łokieć i kolano względem wcześniejszych filmów. Próba RTMPose (Halpe-26) na czterech klatkach:
+kostka 3 px, ale pięta i palce 8–10 px, więc but zostaje przy szablonie; rtmpose-s jest kandydatem na kolano i kostkę.
+
+**Mostek (`detect.js → stem`).** Próg jest względny do kontrastu, wynik ma pewność `conf` (strona podmienia propozycję od
+`STEM_CONF` = 0,5), a krawędź skóry (przedramię nad kierownicą) jest odrzucana. W skillu szuka na tle filmu bez kolarza.
+
 **Jedna decyzja.** Strona, „Wynik z rachunku" z filmu (`motion.js`) i symulator (`simulate.py`) stosują te same reguły:
 kolano „na dole” to korba pionowo w dół (6:00), siodło krokami 5–10 mm, przy zmianie wysokości reszta czeka, kierownica
 krokiem do 30 mm co 5 mm, łokieć od 165° kasuje tylko ruch do przodu, zamknięte biodro kasuje ruchy w dół i do przodu
