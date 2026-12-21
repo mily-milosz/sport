@@ -345,8 +345,8 @@
       c.font = F1; c.fillStyle = '#9aa0aa'; c.fillText(name, x + 11 * u, y + 15 * u);
       c.font = F2; c.fillStyle = '#fff'; c.fillText(text, x + 10 * u, y + 37 * u);
       if (gw) {
-        const [lo0, hi0] = inf.range, lo = lo0 != null ? lo0 : hi0 - 25, hi = hi0 != null ? hi0 : lo0 + 25, tol = Math.max(3, 0.3 * (hi - lo));
-        const val = inf.value, A = Math.min(lo - 2 * tol, val - 2), B = Math.max(hi + 2 * tol, val + 2), gx = x + w - 12 * u, gy = y + 6 * u, gh = h - 12 * u;
+        const [lo0, hi0] = inf.range, lo = lo0 != null ? lo0 : hi0 - 25, hi = hi0 != null ? hi0 : lo0 + 25, span = Math.max(3, 0.3 * (hi - lo)), tol = F.DEADBAND.deg; // żółte = martwa strefa, jak w zaleceniach
+        const val = inf.value, A = Math.min(lo - 2 * span, val - 2), B = Math.max(hi + 2 * span, val + 2), gx = x + w - 12 * u, gy = y + 6 * u, gh = h - 12 * u;
         const Y = t => gy + gh - (t - A) / (B - A) * gh;
         for (const [z0, z1, zc] of [[A, lo - tol, lo0 == null ? COL.ok : COL.bad], [lo - tol, lo, lo0 == null ? COL.ok : COL.warn], [lo, hi, COL.ok], [hi, hi + tol, hi0 == null ? COL.ok : COL.warn], [hi + tol, B, hi0 == null ? COL.ok : COL.bad]]) {
           c.fillStyle = zc; c.fillRect(gx, Y(z1), 5 * u, Y(z0) - Y(z1));
@@ -847,6 +847,6 @@
   document.addEventListener('paste', e => { const f = [...(e.clipboardData ? e.clipboardData.files : [])]; if (f.length) addFiles(f); });
 
   new ResizeObserver(() => { const had = cur(); resize(); if (had && !drag) { fit(); draw(); } }).observe(stage);
-  const BF = window.BF = { S, cfg, update, select, addFiles, addDemo, undo, hist, autoBike, poseStub: null }; // do testów w przeglądarce
+  const BF = window.BF = { S, cfg, update, select, addFiles, addDemo, undo, hist, autoBike }; // do testów w przeglądarce
   resize(); update();
 })();

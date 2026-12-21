@@ -425,12 +425,23 @@
     return out;
   }
 
+  // zakresy dla stylu i chwytu (jedno miejsce — z tego samego liczy analyze() i tabela historii filmów)
+  function styleFor(cfg) {
+    const base = STYLES[cfg.style] || STYLES.endurance, g = base.bar && cfg.grip !== 'hoods' ? GRIPS[cfg.grip] : null;
+    const st = g ? Object.assign({}, base, { short: `${base.short} (${g.short})`, grip: cfg.grip, kops: cfg.grip === 'hoods' ? base.kops : null, torso: base.torso.map(x => x + g.torso), hipMin: base.hipMin + g.hip, hipMax: base.hipMax != null ? base.hipMax + g.hip : null, elbow: g.elbow || base.elbow, shoulder: g.shoulder || base.shoulder }) : base;
+    return { base, g, st };
+  }
+  // obecne zakresy pomiarów dla ustawień: { kneeBottom, kneeTop, hipTop, torso, shoulder, elbow, kops, ankleRange } — do ponownej oceny starych wyników
+  function rangesFor(cfg) {
+    cfg = Object.assign({}, DEFAULTS, cfg); const { st } = styleFor(cfg), dyn = cfg.dynamic === false ? 0 : DYNAMIC;
+    return { kneeBottom: [st.knee[0] + dyn, st.knee[1] + dyn], kneeTop: st.kneeTop || [null, 115], hipTop: [st.hipMin, st.hipMax != null ? st.hipMax : null], torso: st.torso, shoulder: st.shoulder, elbow: st.elbow, kops: st.kops || null, ankleRange: st.ankle || null };
+  }
+
   // ── całość: zdjęcia + ustawienia → pomiary i zalecenia ──
   // photos: [{ kind: 'side' | 'front', pts: { id: {x, y} }, phase: 'auto' | 'bottom' | 'front' | 'top' | 'back' | 'other' }]
   function analyze(photos, cfg) {
     cfg = Object.assign({}, DEFAULTS, cfg);
-    const base = STYLES[cfg.style] || STYLES.endurance, g = base.bar && cfg.grip !== 'hoods' ? GRIPS[cfg.grip] : null;
-    const st = g ? Object.assign({}, base, { short: `${base.short} (${g.short})`, grip: cfg.grip, kops: cfg.grip === 'hoods' ? base.kops : null, torso: base.torso.map(x => x + g.torso), hipMin: base.hipMin + g.hip, hipMax: base.hipMax != null ? base.hipMax + g.hip : null, elbow: g.elbow || base.elbow, shoulder: g.shoulder || base.shoulder }) : base;
+    const { base, g, st } = styleFor(cfg);
     // kind 'skip': zdjęcie spoza analizowanej grupy (zostaje w tablicy, żeby numery się zgadzały).
     // Klatka z filmu niesie poprawki: adj — o ile średnia z obrotów różni się od tej jednej klatki, avg — rozrzut i liczbę obrotów.
     const per = photos.map(p => {
@@ -870,6 +881,6 @@
     return { w, h, pts, wheelPx: R * o.scale, headPx: 62 * o.scale };
   }
 
-  const FIT = { footTilt, DYNAMIC, EV, UNCERT, EST_MAX, ELBOW_FULL, WEIGHTS, DEADBAND, MM_PER_DEG, excess, pedalCircle, STYLES, GRIPS, WHEELS, DEFAULTS, SIDE_PTS, FRONT_PTS, PHASES, wheelRadius, fromPose, guessBike, pedalAt, WHEEL_PTS, sideMetrics, frontMetrics, analyze, cockpit, saddleShift, leg, demo, phaseOf, clock, angle, dist, N };
+  const FIT = { rangesFor, footTilt, DYNAMIC, EV, UNCERT, EST_MAX, ELBOW_FULL, WEIGHTS, DEADBAND, MM_PER_DEG, excess, pedalCircle, STYLES, GRIPS, WHEELS, DEFAULTS, SIDE_PTS, FRONT_PTS, PHASES, wheelRadius, fromPose, guessBike, pedalAt, WHEEL_PTS, sideMetrics, frontMetrics, analyze, cockpit, saddleShift, leg, demo, phaseOf, clock, angle, dist, N };
   if (typeof module !== 'undefined' && module.exports) module.exports = FIT; else root.FIT = FIT;
 })(typeof self !== 'undefined' ? self : this);

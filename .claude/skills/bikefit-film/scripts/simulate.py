@@ -20,7 +20,6 @@ import itertools, json, math, os, sys
 
 NAMES = {"kneeBottom": "kolano na dole", "kneeTop": "kolano u góry", "hipTop": "biodro u góry", "kops": "kolano względem osi pedału",
          "torso": "tułów", "shoulder": "bark", "elbow": "łokieć"}
-SU = [-10, -5, 0, 5, 10]                 # siodło: + w górę (mm wzdłuż rury); krok 5–10 mm jak w werdykcie
 SB = [-10, 0, 10]                        # siodło: + do tyłu (mm)
 BF = list(range(-30, 31, 5))             # kierownica: + dalej (mm)
 BU = list(range(-30, 31, 5))             # kierownica: + wyżej (mm)
@@ -164,7 +163,14 @@ def main():
     # Kandydaci jak w werdykcie: albo sama wysokość siodła (reszta czeka na nowy film), albo siodło przód–tył i/lub kierownica.
     # Ruch kierownicy do przodu odpada, gdy łokieć jest już prawie prosty.
     hold_f = "elbow" in now and now["elbow"] >= ELBOW_FULL
-    cand = [(su, 0, 0, 0) for su in SU] + [(0, sb, bf, bu) for sb, bf, bu in itertools.product(SB, BF, BU) if not (hold_f and bf > 0)]
+    # Wysokość siodła rozstrzyga kolano na dole — tak samo jak w werdykcie: poza zakresem i martwą strefą jeden krok 5–10 mm
+    # w stronę zakresu (tyle, ile brakuje do granicy, zaokrąglone do 5 mm), w martwej strefie albo w zakresie siodło zostaje.
+    su_c = [0]
+    if "kneeBottom" in now and M["kneeBottom"].get("range") and out_of("kneeBottom", now["kneeBottom"]) > 0:
+        lo_k, hi_k = M["kneeBottom"]["range"]; per = abs(state(5, 0, 0, 0)["kneeBottom"] - base["kneeBottom"]) / 5 or 0.4
+        low_s = now["kneeBottom"] > hi_k; need = (now["kneeBottom"] - hi_k if low_s else lo_k - now["kneeBottom"]) / per
+        su_c.append((1 if low_s else -1) * max(5, min(10, 5 * round(need / 5))))
+    cand = [(su, 0, 0, 0) for su in su_c] + [(0, sb, bf, bu) for sb, bf, bu in itertools.product(SB, BF, BU) if not (hold_f and bf > 0)]
     res = []
     for su, sb, bf, bu in dict.fromkeys(cand):
         v = pred(state(su, sb, bf, bu))
@@ -230,6 +236,11 @@ def main():
                          f"Wysokość siodła rozstrzyga kolano na dole — kolano u góry zostaje do obserwacji.")
     if hold_f:
         L.append(f"  Łokieć ma {now['elbow']:.0f}° — ruchów kierownicy do przodu nie rozważam (ręce by się wyprostowały).")
+    # Symulacja liczy jedną pozycję; „Wynik z rachunku” patrzy na wszystkie (np. biodro w najniższym chwycie). Różnicę mówię wprost.
+    vb = next((x for x in R.get("verdict", []) if x.get("key") == "bar"), None)
+    if vb and vb.get("level") == "warn" and not (best[4] or best[5]) and not best[2]:
+        L.append(f"  Uwaga: „Wynik z rachunku” ze wszystkich pozycji mówi o kierownicy: {vb['text']} ({vb.get('why', '')}). "
+                 f"Ta symulacja widzi tylko pozycję „{p['name']}” — obowiązuje wynik ze wszystkich pozycji.")
     print("\n".join(L))
     out = {"position": p["name"], "now": now, "weights": {k: wt(k) for k in keys}, "edge": edge, "sensitivity": sens,
            "best": {"move": dict(zip(("saddleUp", "saddleBack", "barFwd", "barUp"), best[2:6])), "text": move(*best[2:6]), "angles": best[6],
