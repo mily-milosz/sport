@@ -38,9 +38,20 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
    milimetry względem suportu są niepewne.
 6. **Zinterpretuj** według zasad niżej, zawsze na tle historii: co się zmieniło od ostatniego filmu i czy zmiana na
    rowerze dała to, czego się spodziewaliśmy. „Wynik z rachunku" na wydruku to podpowiedź silnika, nie gotowa odpowiedź.
-7. **Narysuj decyzję na obrazku z sylwetką:**
+7. **Policz, co dadzą siodło i kierownica:** `python3 SK/scripts/simulate.py <katalog>`
+   Symulacja bierze długości uda, goleni, ramienia i przedramienia z filmu, okrąg kostki i korbę i sprawdza ok. 5000
+   ustawień: siodło ±10 mm w pionie i −10…+20 mm przód–tył, kierownica −30…+50 mm dalej i wyżej. Model najpierw
+   dopasowuje się do zmierzonego kolana na dole i łokcia, a potem podaje zmiany kątów — te są pewne do 1–2°, liczby
+   bezwzględne mają błąd pomiaru z filmu. Wydruk: wpływ pojedynczych ruchów (5 mm siodła, 10 mm kierownicy), najmniejszy
+   ruch, który wprowadza w zakres najwięcej kątów (siodło rusza tylko wtedy, gdy kierownica nie wystarczy), a gdy
+   wszystkiego się nie da — „Dlaczego" dla każdego kąta, który zostaje poza zakresem. Kolano nad pedałem pomija, gdy stopa
+   jest rozmyta. Wariant B pokazuje, co się stanie, jeśli łokcie zostaną ugięte jak teraz, a tułów dopasuje się do
+   kierownicy. Wynik idzie też do `<katalog>/symulacja.json`. To podpowiedź do interpretacji z kroku 6, nie decyzja: zasady niżej
+   (łokieć ≥155°, jedna–dwie zmiany naraz, odczucia) wciąż obowiązują, a przekroczenia w granicach powtarzalności
+   pomiaru (2–3°) nie są powodem do ruchu.
+8. **Narysuj decyzję na obrazku z sylwetką:**
    `python3 SK/scripts/picture.py <film> <katalog> --saddle-h MM --saddle-x MM --bar-h MM --bar-x MM`
-   Milimetry to Twoja decyzja z kroku 6, nie „wynik z rachunku": plus = w górę / do przodu, minus = w dół / do tyłu,
+   Milimetry to Twoja decyzja z kroków 6–7, nie „wynik z rachunku": plus = w górę / do przodu, minus = w dół / do tyłu,
    0 = zostaw. Podawaj zawsze wszystkie cztery (pominięty parametr wyjdzie jako „nie oceniano"); zakres w rodzaju
    „1–2 mm" podaj jako środek (1.5). `--note "…"` dopisuje pod spodem jedno zdanie, np. „najpierw siodło, potem nowy
    film". Domyślnie klamki z pedałem na dole; `--frame przod|gora` i `--pos N` wybierają inną klatkę. Powstaje
@@ -55,11 +66,11 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
    `--ankle X,Y` (piksele klatek kontrolnych). Kąty na kartach to średnie z obrotów, nie z tej jednej klatki.
    **Obejrzyj go przed wysłaniem:** strzałki mają stać przy siodle i kierownicy i mówić dokładnie to samo co tekst,
    karty nie mogą zasłaniać stawów, a kostka ma leżeć na stawie.
-8. **Odpowiedz** w formacie z sekcji „Odpowiedź" i dołącz obrazek — na claude.ai wyślij `zalecenia.png` narzędziem do
+9. **Odpowiedz** w formacie z sekcji „Odpowiedź" i dołącz obrazek — na claude.ai wyślij `zalecenia.png` narzędziem do
    przekazywania plików (SendUserFile), w Claude Code podaj ścieżkę.
-9. **Zapisz liczby:** `node SK/scripts/history.js add <katalog>/result.json --changes "…" --feel "…" --note "…"`
-   i postępuj z plikiem tak, jak mówi sekcja „Historia". Zmianę na rowerze albo odczucia zgłoszone bez filmu dopisz
-   przez `history.js log --text "…"`.
+10. **Zapisz liczby:** `node SK/scripts/history.js add <katalog>/result.json --changes "…" --feel "…" --note "…"`
+    i postępuj z plikiem tak, jak mówi sekcja „Historia". Zmianę na rowerze albo odczucia zgłoszone bez filmu dopisz
+    przez `history.js log --text "…"`.
 
 Jeśli skrypt się wywróci, przeczytaj komunikat i napraw przyczynę (brak pakietu, nieczytelny film). Nie zastępuj
 pomiaru ocenianiem kątów „na oko" z klatek — dokładności 2–3° tak się nie uzyska. Gdy się nie da, powiedz, co blokuje.
@@ -76,7 +87,14 @@ Zakresy i ich źródła są w silniku: `geom.js` (`STYLES`, `GRIPS`, `DYNAMIC`, 
 
 **Kolano i biodro u góry razem.** Gdy kolano u góry jest zgięte ponad zakres i biodro u góry ciasne, a kolano na dole w
 normie, to obraz za długiej korby, nie za niskiego siodła (siodło niżej zgięłoby też kolano na dole). Zakres pracy
-kolana (góra minus dół) powyżej ok. 75° mówi to samo. To wskazówka do rozmowy o krótszej korbie, nie zmiana na teraz.
+kolana (góra minus dół) powyżej ok. 75° mówi to samo. To informacja, nie zalecenie (patrz „Tylko siodło i kierownica").
+Siodło przesuwa oba końce naraz, ale nierówno: 10 mm w górę to ok. 5° mniej zgięcia na dole i tylko ok. 1,5° u góry,
+więc kolana u góry nie naprawisz siodłem bez wyprowadzenia dołu z zakresu.
+
+**Tylko siodło i kierownica.** Zalecasz wyłącznie ruchy siodła (wysokość, przód–tył) i kierownicy (dalej–bliżej,
+wyżej–niżej) — tak ustalił użytkownik. Korby, bloków i podkładek nie zalecasz. Gdy kąta nie da się wprowadzić w zakres
+siodłem i kierownicą (symulacja mówi wtedy „Dlaczego"), powiedz to wprost jednym zdaniem; krótsza korba może paść
+najwyżej jako informacja, nie zalecenie.
 
 **Jeden rower, jedna decyzja.** Siodło i kierownica są jedne dla wszystkich pozycji, a noga pracuje w każdym chwycie
 tak samo. Nie podawaj osobnych zaleceń dla każdej pozycji — prowadzi pozycja na klamkach, pozostałe sprawdzają kierunek.
@@ -151,7 +169,7 @@ Po polsku, krótko. Mów „kierownica", nie „chwyt". Układ:
 Decyzja to konkret: „zostaw", „5 mm w dół", „najpierw X, potem nowy film". Najwyżej jedna–dwie zmiany naraz — inaczej
 nie da się ocenić, która pomogła. Tabelę liczb dawaj tylko na prośbę albo gdy uzasadnia decyzję.
 
-Do każdej odpowiedzi z decyzją dołącz obrazek z kroku 7 — użytkownik chce zobaczyć na swojej sylwetce, co i w którą
+Do każdej odpowiedzi z decyzją dołącz obrazek z kroku 8 — użytkownik chce zobaczyć na swojej sylwetce, co i w którą
 stronę przesunąć. Strzałki i podpis na obrazku muszą się zgadzać z punktami „Wynik" co do kierunku i milimetrów; gdy
 coś poprawisz w tekście, narysuj obrazek od nowa. Obrazka nie rób, gdy nie ma decyzji (nagranie do powtórki, ten sam
 film co już jest w historii).
