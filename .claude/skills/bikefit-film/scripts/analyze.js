@@ -108,7 +108,7 @@ const ptsOf = ph => { const o = {}; for (const id in ph.pts) if (!WH.includes(id
 const all = segs.map((sg, k) => { const R = F.analyze(photos.map(p => p.seg === k ? { kind: p.kind, pts: ptsOf(p), phase: p.phase, adj: p.adj, avg: p.avg, more: p.more } : { kind: 'skip' }), Object.assign({}, cfg, segCfg(sg))); R.recs = R.recs.filter(r => r.id !== 'style'); return R; });
 const segName = k => { const same = segs.filter(x => x.kind === segs[k].kind); return FM.KINDS[segs[k].kind] + (same.length > 1 ? ' ' + (same.indexOf(segs[k]) + 1) : ''); };
 const rows = segs.map((sg, k) => {
-  const mm = {}; for (const x of all[k].metrics) if (x.value != null) mm[x.id] = { value: x.value, status: x.status, range: x.range, sd: x.avg ? x.avg.sd : 0, soft: x.soft };
+  const mm = {}; for (const x of all[k].metrics) if (x.value != null) mm[x.id] = { value: x.value, status: x.status, zone: x.zone || null, range: x.range, sd: x.avg ? x.avg.sd : 0, soft: x.soft };
   const rc = id => all[k].recs.find(r => r.id === id), sh = rc('saddleH'), ck = rc('cockpit');
   return { name: segName(k), kind: sg.kind, n: sg.n, cadence: sg.cadence, noise: sg.noise, saddle: sh && sh.mm != null ? sh.mm : null, soft: !!(sh && sh.soft), camera: rc('camera') ? rc('camera').kind || 'noisy' : null, cockpit: ck ? ck.title : null, hold: !!(ck && ck.hold), move: ck && ck.move && ck.move.scaled ? { dx: ck.move.dx, dy: ck.move.dy } : null, m: mm };
 });
@@ -156,6 +156,7 @@ const positions = segs.map((s, k) => {
   const rel = (fx, fy) => c && P.length ? { x: Math.round(FM.median(P.map(fx)) * mmPx), y: Math.round(FM.median(P.map(fy)) * mmPx) } : null, R = all[k];
   return {
     kind: s.kind, name: rows[k].name, style: R.style.name, n: s.n, cadence: s.cadence, noise: s.noise, spans: s.spans,
+    kneeAt: s.stat.kneeAt || 'wyprost', kneeMinExt: s.stat.kneeMinExt != null ? +s.stat.kneeMinExt.toFixed(1) : null, // kolano „na dole”: przy korbie w dół (6:00) albo — bez okręgu korby — największy wyprost
     m: Object.fromEntries(R.metrics.filter(x => x.value != null).map(x => [x.id, { v: x.value, unit: x.unit || '', status: x.zone ? { ok: 'ok', edge: 'warn', out: 'bad' }[x.zone] : x.status, zone: x.zone || null, range: x.range || null, w: x.w || null, sd: x.avg ? x.avg.sd : null, n: x.avg ? x.avg.n : null, soft: !!x.soft, note: x.note || null }])),
     recs: R.recs.map(x => ({ id: x.id, level: x.level, title: x.title, text: x.text })),
     focus: (R.focus || []).map(f => ({ id: f.id, w: f.w, over: +f.over.toFixed(1), penalty: +f.penalty.toFixed(1), soft: f.soft })), // poza zakresem i martwą strefą, od największej kary
