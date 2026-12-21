@@ -243,16 +243,19 @@
   const SHOE_K = ['ankle', 'heel', 'toe', 'pedal'];
   const shoeSrc = (o, k) => o.pts[k] && !o.pts[k].auto ? o.pts[k] : o.raw[k];
   function shoeShots(g, ring, facing) {
+    // położenie korby: środek buta (pięta–palce) wokół osłony tarczy, zaokrąglone do pełnej godziny, gdy blisko. Nie z propozycji
+    // osi pedału — ta bywa zgadnięta z sylwetki daleko od stopy (zależnie od kolejności wczytania zdjęć).
+    const midOf = o => { const h = shoeSrc(o, 'heel'), t = shoeSrc(o, 'toe'); return { x: (h.x + t.x) / 2, y: (h.y + t.y) / 2 }; };
     const nomOf = o => {
       if (PH_DEG[o.phase] != null) return PH_DEG[o.phase];
-      const p = o.pts.pedal; if (!p) return null;
+      const p = o.pts.pedal && !o.pts.pedal.auto ? o.pts.pedal : midOf(o);
       const d = (Math.atan2(facing * (p.x - ring.x), -(p.y - ring.y)) * 180 / Math.PI + 360) % 360, q = Math.round(d / 90) * 90 % 360;
-      return Math.abs(((d - q + 540) % 360) - 180) < 25 ? q : d;
+      return Math.abs(((d - q + 540) % 360) - 180) < 35 ? q : d;
     };
     return g.map(o => {
       if (!o.E) o.E = FITS.edges(o.img.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, o.w, o.h), 0.25 * 2200 / Math.max(o.w, o.h, 1));
       const man = {}; for (const k of SHOE_K) man[k] = !!(o.pts[k] && !o.pts[k].auto);
-      return { E: o.E, P: { heel: shoeSrc(o, 'heel'), toe: shoeSrc(o, 'toe'), ankle: shoeSrc(o, 'ankle'), pedal: o.pts.pedal }, man, nom: nomOf(o) };
+      return { E: o.E, P: { heel: shoeSrc(o, 'heel'), toe: shoeSrc(o, 'toe'), ankle: shoeSrc(o, 'ankle'), pedal: man.pedal ? o.pts.pedal : midOf(o) }, man, nom: nomOf(o) };
     });
   }
   // wynik dopasowania na zdjęcia: punkty buta (tylko te nieprzesunięte ręcznie), suport, kolano z długości uda i podudzia, animacja
@@ -301,7 +304,30 @@
       const rb = S.ringAt[g[0].w + 'x' + g[0].h] || g.map(o => o.pts.bb).find(b => b && b.ring); if (!rb) continue;
       // kierunek jazdy: dłonie przed biodrem na wszystkich zdjęciach (pięta i palce z modelu bywają odwrócone, np. przy 12:00)
       const fs = g.map(o => o.pts.wrist && o.pts.hip ? Math.sign(o.pts.wrist.x - o.pts.hip.x) : Math.sign(shoeSrc(o, 'toe').x - shoeSrc(o, 'heel').x));
-      const ring = { x: rb.x, y: rb.y }, facing = fs.reduce((a, b) => a + b, 0) < 0 ? -1 : 1;
+      const facing = fs.reduce((a, b) => a + b, 0) < 0 ? -1 : 1;
+      // osłona tarczy musi być tam, gdzie suport może być: pod biodrem i trochę przed nim (rura podsiodłowa ok. 73°), niżej
+      // o ok. 0,9 długości nogi. Wykryta dalej to pomyłka — np. koło zamachowe trenażera, gdy pierwsze zdjęcie było przy 12:00
+      // i propozycja suportu wypadła źle; wtedy szukam osłony jeszcze raz wokół tego miejsca, a bez niej nie dopasowuję buta.
+      let ring = { x: rb.x, y: rb.y };
+      const lg = g.filter(o => o.pts.hip && o.pts.knee && shoeSrc(o, 'ankle'));
+      if (lg.length) {
+        const L = lg.reduce((a, o) => a + F.dist(o.pts.hip, o.pts.knee) + F.dist(o.pts.knee, shoeSrc(o, 'ankle')), 0) / lg.length, rc = 0.21 * L;
+        const hx = lg.reduce((a, o) => a + o.pts.hip.x, 0) / lg.length, hy = lg.reduce((a, o) => a + o.pts.hip.y, 0) / lg.length;
+        const E = { x: hx + facing * 0.27 * L, y: hy + 0.88 * L }; // spodziewany suport
+        const bad = r_ => !r_ || F.dist(r_, E) > 1.1 * rc || facing * (r_.x - hx) < 0;
+        if (bad(ring)) {
+          let found = null;
+          try {
+            const R2 = 2.6 * rc, x0 = Math.max(0, Math.floor(E.x - R2)), y0 = Math.max(0, Math.floor(E.y - R2));
+            const cw = Math.min(g[0].w, Math.ceil(E.x + R2)) - x0, chh = Math.min(g[0].h, Math.ceil(E.y + R2)) - y0;
+            const q = window.FITD && window.FITD.chainring && cw > 10 && chh > 10 ? window.FITD.chainring(g.map(o => o.img.getContext('2d', { willReadFrequently: true }).getImageData(x0, y0, cw, chh)), { x: E.x - x0, y: E.y - y0, r: rc }) : null;
+            if (q && q.score >= 0.6) found = { x: q.x + x0, y: q.y + y0 };
+          } catch (e) { console.error(e); }
+          if (bad(found)) { console.warn('osłony tarczy nie znalazłam tam, gdzie może być suport', { ring, found, E }); continue; }
+          ring = found; S.ringAt[g[0].w + 'x' + g[0].h] = ring;
+          for (const o of g) if (o.pts.bb && o.pts.bb.auto) o.pts.bb = { x: ring.x, y: ring.y, auto: true, ring: true };
+        }
+      }
       let R;
       try { R = FITS.fit(shoeShots(g, ring, facing), ring, { w: g[0].w, h: g[0].h }, facing); } catch (e) { console.error(e); R = null; }
       if (!R || !shoeSane(R, ring, g)) continue;
