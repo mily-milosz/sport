@@ -56,6 +56,12 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
    średnie, kolano nad osią pedału i praca kostki liczą się wtedy od nowa — to wynik do decyzji, nie poprawka z jednej
    klatki. Na filmie 5 kalibracja zmieniła kolano na dole z 33° na 41° (średnio z chwytów 42°), a kolano nad pedałem z
    −41 ± 16 mm na −9 ± 10 mm.
+   **Po skalibrowanej analizie zrób filmik nogi:** `python3 SK/scripts/anim.py <film> <katalog po kalibracji>`
+   (`--pos N` inna pozycja, `--revs` liczba obrotów, `--slow` zwolnienie). Powstają `noga.gif` i `noga.mp4`: wycinek
+   filmu z narysowaną nogą, korbą, przerywaną nogą przy 6:00 i kątem kolana na żywo (zielony w normie, pomarańczowy
+   poza nią przy dole obrotu). Obejrzyj kilka klatek (np. `ffmpeg -ss 0.5 -i noga.mp4 -frames:v 1 x.png`) — kreski mają
+   leżeć na nodze — i wyślij użytkownikowi GIF razem z wynikiem (MP4 dodatkowo, gdy GIF jest duży). Bez kalibracji też
+   działa, ale wtedy stopa bywa przesunięta.
 6. **Zinterpretuj** według zasad niżej, zawsze na tle historii: co się zmieniło od ostatniego filmu i czy zmiana na
    rowerze dała to, czego się spodziewaliśmy. „Wynik z rachunku" na wydruku to podpowiedź silnika, nie gotowa odpowiedź.
 7. **Policz, co dadzą siodło i kierownica:** `python3 SK/scripts/simulate.py <katalog>`

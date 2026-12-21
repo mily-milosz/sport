@@ -190,6 +190,22 @@ const positions = segs.map((s, k) => {
   };
 });
 
+// ── 2b. ruch nogi klatka po klatce (do filmiku anim.py): punkty po kalibracji i śledzeniu buta, w pikselach klatek kontrolnych ──
+{
+  const r1 = v => +v.toFixed(1), P2 = q => ({ x: r1(q.x * k0), y: r1(q.y * k0) });
+  const ruch = { video: V.file, w: cw, h: ch, facing: Fc, crank: c ? { cx: r1(c.cx * k0), cy: r1(c.cy * k0), r: r1(c.r * k0) } : null, crankMm: cfg.crank,
+    positions: segs.map((s, k) => ({ name: rows[k].name, kind: s.kind, spans: s.spans,
+      kneeBottom: positions[k].m.kneeBottom ? positions[k].m.kneeBottom.v : null, kneeTop: positions[k].m.kneeTop ? positions[k].m.kneeTop.v : null,
+      frames: frames.map((f, i) => ({ f, i })).filter(({ f }) => f.lm && s.spans.some(([a, b]) => f.t >= a && f.t <= b)).map(({ f, i }) => {
+        const q = BP[i], o = { t: f.t, ph: phAll[i] === phAll[i] ? +phAll[i].toFixed(4) : null };
+        for (const j of ['shoulder', 'hip', 'knee', 'ankle', 'heel', 'toe']) if (q[j]) o[j] = P2(q[j]);
+        if (c) { const pd = F.pedalAt({ ankle: q.ankle, heel: q.heel, toe: q.toe }, { x: c.cx, y: c.cy }, c.r); if (pd) o.pedal = P2(pd); }
+        o.knee_deg = +(180 - F.angle(q.hip, q.knee, q.ankle)).toFixed(1);
+        return o;
+      }) })) };
+  fs.writeFileSync(path.join(out, 'ruch.json'), JSON.stringify(ruch));
+}
+
 // ── 3. klatki kontrolne ──
 const REP = { bottom: 'dol', top: 'gora', front: 'przod', back: 'tyl' }, REPN = { bottom: 'pedal na dole', top: 'pedal u gory', front: 'korba z przodu', back: 'korba z tylu' };
 const shots = photos.map(p => ({ file: `${p.seg + 1}-${segs[p.seg].kind}-${REP[p.rep]}.png`, t: p.t, w: cw, label: `${p.seg + 1} ${segs[p.seg].kind} / ${REPN[p.rep]} / ${p.t.toFixed(1)} s`,
