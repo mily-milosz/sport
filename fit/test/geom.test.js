@@ -211,6 +211,40 @@ t('pozycja aero przy stylu szosowym: pytanie o styl zamiast zaleceń dla kierown
   for (const torso of [36, 40, 46, 55]) for (const grip of ['hoods', 'drops']) assert(!rec(F.analyze([{ kind: 'side', pts: F.demo({ torso }).pts, phase: 'auto' }], { style: 'race', grip }), 'style'), `tułów ${torso}°, ${grip}`);
 });
 
+t('zdjęcia muszą się zgadzać między sobą: kolano na dole i u góry, sylwetka, dolny chwyt', () => {
+  // Między pedałem u góry a na dole noga wydłuża się o ok. dwie długości korby. Gdy z kątów kolana wychodzi wyraźnie co innego,
+  // któreś zdjęcie jest złe (np. rozmyta klatka z filmu) — wtedy nie ma zalecenia zmiany siodła, tylko prośba o sprawdzenie zdjęć.
+  const pair = (a, b, cfg) => F.analyze([{ kind: 'side', pts: F.demo(Object.assign({ crankDeg: 175 }, a)).pts, phase: 'auto' }, { kind: 'side', pts: F.demo(Object.assign({ crankDeg: 5 }, b)).pts, phase: 'auto' }], Object.assign({ style: 'race' }, cfg));
+  const same = pair({}, {}); assert(!rec(same, 'legfit') && /^Podnieś siodło o ok\. \d+ mm$/.test(rec(same, 'saddleH').title) && rec(same, 'saddleH').mm > 0);
+  for (const cfg of [{}, { trainer: true, dynamic: true }]) for (const h of [640, 700]) assert(!rec(pair({ saddleH: h }, { saddleH: h }, cfg), 'legfit'), 'spójna para zdjęć nie budzi wątpliwości: ' + h);
+  const off = pair({ saddleH: 630 }, { saddleH: 690 }), lf = rec(off, 'legfit'), sh = rec(off, 'saddleH'), kb = met(off, 'kneeBottom');
+  assert(lf && lf.level === 'warn' && lf.ratio < 0.85 && /powinna o ok\. 345 mm/.test(lf.text), lf && lf.text);
+  assert(sh.level === 'info' && sh.unsure && sh.mm == null && /najpierw sprawdź zdjęcia/.test(sh.title) && /siodło jest za niskie/.test(sh.text) && /nie zmieniaj/.test(sh.text), sh.title + ' | ' + sh.text);
+  assert(kb.status === 'bad' && kb.soft && /niepewne/.test(kb.note));
+  assert(rec(pair({ saddleH: 720 }, { saddleH: 640 }), 'legfit').ratio > 1.2, 'za duży zakres ruchu też się nie zgadza');
+  // zdjęcie, na którym model pozy zwinął nogę w kłębek, nie trafia do pomiarów
+  const pts = F.demo({ crankDeg: 175 }).pts, odd = F.analyze([{ kind: 'side', pts: Object.assign({}, pts, { knee: { x: pts.hip.x + 6, y: pts.hip.y + 4 } }), phase: 'auto' }, { kind: 'side', pts: F.demo({ crankDeg: 5 }).pts, phase: 'auto' }], { style: 'race' });
+  assert(/^Zdjęcie 1: punkty nie układają się/.test(rec(odd, 'pose').title) && odd.per[0].odd && odd.metrics.every(m => m.value == null || m.src !== 0) && !rec(odd, 'legfit'));
+  assert(!rec(F.analyze([{ kind: 'side', pts, phase: 'auto' }], { style: 'race' }), 'pose'));
+  // dolny chwyt: ugięty łokieć to sposób jazdy, nie błąd kierownicy — bez czerwonej oceny i bez kilkunastu centymetrów „do celu”
+  const dr = F.analyze([{ kind: 'side', pts: F.demo({ torso: 27 }).pts, phase: 'auto' }], { style: 'race', grip: 'drops' });
+  assert.deepStrictEqual(met(dr, 'elbow').range, [110, 168]); assert.deepStrictEqual(met(dr, 'shoulder').range, [55, 92]);
+  assert(met(dr, 'shoulder').status === 'ok' && met(dr, 'elbow').status !== 'bad' && !(rec(dr, 'cockpit') && /od celu/.test(rec(dr, 'cockpit').title)));
+  assert.deepStrictEqual(met(F.analyze([{ kind: 'side', pts: F.demo({}).pts, phase: 'auto' }], { style: 'race' }), 'elbow').range, [145, 168], 'klamki bez zmian');
+});
+
+t('trenażer: pedał z przodu albo z tyłu po położeniu stopy; kolano nad pedałem z propozycji jest tylko przybliżone', () => {
+  const tr = { style: 'race', trainer: true }, strip = o => { const p = Object.assign({}, F.demo(o).pts); for (const k of ['bb', 'pedal', 'saddleBack', 'saddleNose', 'stemBase', 'bar', 'rearAxle', 'frontAxle', 'tire']) delete p[k]; return p; };
+  for (const [deg, want] of [[90, 'front'], [110, 'front'], [270, 'back'], [250, 'back']]) {
+    const P = strip({ crankDeg: deg }), g = F.guessBike(P, tr, null, 'auto'), r = F.analyze([{ kind: 'side', pts: Object.assign(P, g), phase: 'auto' }], tr);
+    assert.strictEqual(r.per[0].phase, want, 'korba ' + deg + '°');
+  }
+  const P = strip({ crankDeg: 90, saddleX: -60 }), r = F.analyze([{ kind: 'side', pts: Object.assign(P, F.guessBike(P, tr, null, 'auto')), phase: 'auto' }], tr), ko = met(r, 'kops'), sb = rec(r, 'setback');
+  assert(ko.value != null && ko.approx, 'środek pedału z propozycji → wartość przybliżona');
+  if (sb) assert(sb.rough && /najpierw sprawdź środek pedału/.test(sb.title), sb.title);
+  const ok = F.analyze([{ kind: 'side', pts: F.demo({ crankDeg: 90 }).pts, phase: 'auto' }], { style: 'race' }); assert(!met(ok, 'kops').approx);
+});
+
 t('pedał z tyłu: osobne położenie, kąt kolana tylko do wglądu, bez szacowania wyprostu na dole', () => {
   for (const deg of [245, 270, 277, 295]) {
     const d = F.demo({ crankDeg: deg }), r = F.analyze([{ kind: 'side', pts: d.pts, phase: 'auto' }], { style: 'race' });

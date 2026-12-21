@@ -154,6 +154,10 @@ Wszystko dzieje się w przeglądarce: zdjęcia i film nigdzie nie są wysyłane 
   kierownicy zakłada, że po jej odsunięciu tułów się pochyli, a łokieć zostanie ugięty; gdy łokieć jest już prawie
   prosty (od 155°), tego zapasu nie ma — strona nie zaleca wtedy kierownicy dalej (także na zdjęciach). Reszta jest
   zwinięta: uzasadnienie z rachunkiem każdej pozycji, tabela porównująca pozycje i wyliczenia wybranej pozycji.
+  Zdjęcia w jednym zestawie są sprawdzane między sobą: między pedałem u góry a na dole noga wydłuża się o ok. dwie
+  długości korby — gdy z kątów kolana wychodzi wyraźnie co innego (częste na rozmytych klatkach z filmu), strona
+  nie zaleca zmiany siodła, tylko prosi o sprawdzenie zdjęć; zdjęcie, na którym model pozy zwinął sylwetkę, nie trafia
+  do pomiarów. W dolnym chwycie ugięty łokieć nie jest błędem kierownicy (zakres łokcia 110–168°, barku 55–92°).
   Gdy do zakresów brakuje kilkunastu
   centymetrów, strona podaje kierunek i pierwszy krok, a nie całą liczbę. Uzasadnienie zaczyna się od tego, na ile
   filmowi można ufać (tor stopy, szum punktów), i nie mogą się wykluczać: kolano do 2,5° poza zakresem to „granica”,
