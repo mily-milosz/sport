@@ -102,11 +102,15 @@ t('wynik z filmu: jedna decyzja dla siodła i kierownicy ze wszystkich pozycji',
   const row = (name, kind, kb, st, hip, hs, extra) => Object.assign({ name, kind, n: 12, cadence: 76, m: { kneeBottom: { value: kb, status: st, range: [30, 40], sd: 2 }, hipTop: { value: hip, status: hs, range: [39, null] }, torso: { value: 40, status: 'ok' } } }, extra);
   const by = (v, k) => v.find(x => x.key === k), ck = (dx, dy) => ({ cockpit: 'Przesuń kierownicę: …', move: { dx, dy } });
   // cztery chwyty, wszystkie chcą kierownicy dalej i wyżej, biodro w niskich pozycjach na minimum: jedna linijka dla siodła, jedna dla kierownicy
+  // waga pozycji (czas jazdy): aero na klamkach ×1 z 5 — biodro 3° pod minimum to tylko 0,6°, kierownica idzie całym ruchem
   let v = M.verdict([row('Klamki', 'hoods', 35, 'ok', 63, 'ok', ck(89, 39)), row('Na kierownicy', 'tops', 38, 'ok', 70, 'ok', ck(84, 17)), row('Dolny chwyt', 'drops', 36, 'ok', 39, 'ok', ck(193, 72)), row('Aero na klamkach', 'aero', 38, 'ok', 36, 'warn')]);
+  assert.deepStrictEqual(v.map(x => x.key), ['saddle', 'bar']); assert.strictEqual(by(v, 'bar').text, '90 mm do przodu i 40 mm w górę');
+  // dopiero duży niedobór w aero (14° × 0,2 = 2,8° > martwej strefy) ogranicza ruch kierownicy
+  v = M.verdict([row('Klamki', 'hoods', 35, 'ok', 63, 'ok', ck(89, 39)), row('Na kierownicy', 'tops', 38, 'ok', 70, 'ok', ck(84, 17)), row('Dolny chwyt', 'drops', 36, 'ok', 39, 'ok', ck(193, 72)), row('Aero na klamkach', 'aero', 38, 'ok', 25, 'warn')]);
   assert.deepStrictEqual(v.map(x => x.key), ['saddle', 'bar', 'hip']);
   assert(by(v, 'saddle').text === 'zostaw' && /35–38°/.test(by(v, 'saddle').why) && by(v, 'saddle').level === 'ok');
   assert(by(v, 'bar').text === '15 mm do przodu i 5 mm w górę' && /mały krok, bo biodro w pozycji „Aero na klamkach” jest na minimum/.test(by(v, 'bar').why) && /łokcie się prostowały.*cofnij/.test(by(v, 'bar').why), JSON.stringify(by(v, 'bar')));
-  assert(/pilnuj w pozycji „Aero na klamkach”/.test(by(v, 'hip').text) && /36° przy minimum 39°/.test(by(v, 'hip').why));
+  assert(/pilnuj w pozycji „Aero na klamkach”/.test(by(v, 'hip').text) && /25° przy minimum 39°/.test(by(v, 'hip').why));
   // biodro 1° pod minimum to martwa strefa (2°): nie ogranicza kierownicy i nie dostaje własnej linijki
   v = M.verdict([row('Klamki', 'hoods', 35, 'ok', 63, 'ok', ck(89, 39)), row('Aero na klamkach', 'aero', 38, 'ok', 38, 'warn')]);
   assert(by(v, 'bar').text === '90 mm do przodu i 40 mm w górę' && by(v, 'bar').dx === 90 && !by(v, 'hip'));
@@ -157,7 +161,7 @@ t('wynik z filmu: jedna decyzja dla siodła i kierownicy ze wszystkich pozycji',
   const ks = M.summary(kp([row('Klamki', 'hoods', 35, 'ok', 63, 'ok'), row('Na kierownicy', 'tops', 36, 'ok', 66, 'ok'), row('Dolny chwyt', 'drops', 36, 'ok', 45, 'ok')], [-10, 9, null])).find(x => /^Kolano nad pedałem/.test(x.text)).text;
   assert(/Klamki −10 mm, Na kierownicy \+9 mm/.test(ks) && /łokieć zasłania tam kolano/.test(ks) && !/Dolny chwyt/.test(ks), ks);
   // uzasadnienie mówi to samo co wynik: rachunek każdej pozycji i ten sam krok
-  const s = M.summary([row('Klamki', 'hoods', 35, 'ok', 63, 'ok', ck(89, 39)), row('Dolny chwyt', 'drops', 36, 'ok', 36, 'warn', ck(193, 72))]).find(x => /^Kierownica — z rachunku/.test(x.text)).text;
+  const s = M.summary([row('Klamki', 'hoods', 35, 'ok', 63, 'ok', ck(89, 39)), row('Dolny chwyt', 'drops', 36, 'ok', 34, 'warn', ck(193, 72))]).find(x => /^Kierownica — z rachunku/.test(x.text)).text;
   assert(/Klamki: 89 mm do przodu i 39 mm w górę; Dolny chwyt: 193 mm do przodu i 72 mm w górę\. Kierownica jest jedna, więc prowadzi pozycja „Klamki”/.test(s) && /Do przestawienia: 15 mm do przodu i 5 mm w górę/.test(s) && /ograniczony do 15 mm/.test(s), s);
 });
 

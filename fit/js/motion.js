@@ -374,12 +374,15 @@
   //  · gdy łokieć w pozycji prowadzącej jest już prawie prosty, a rachunek chce kierownicy dalej (row.hold) — kierownica zostaje;
   //  · podłokietniki lemondki to osobna regulacja — liczone tak samo, z pozycji na lemondce.
   const DEAD = 2; // martwa strefa w stopniach — jak DEADBAND.deg w geom.js
+  // waga pozycji = jak często się w niej jeździ (ustalenie właściciela, 22.12.2026): klamki 5, dolny chwyt 3, na kierownicy 2,
+  // aero na klamkach 1; lemondka (osobny zestaw podłokietników) jak klamki. Względem klamek: 1 / 0,6 / 0,4 / 0,2.
+  const POS_W = { hoods: 5, drops: 3, tops: 2, aero: 1, clip: 5 }, posW = kind => kind in POS_W ? POS_W[kind] / 5 : 1; // bez rodzaju pozycji (wiersze z testów, stare wyniki) — waga 1
   function decide(rows) {
     const has = k => rows.filter(r => r.m[k] && r.m[k].value != null), D = { saddle: null, fore: null, bars: [], hip: null };
     const kb = has('kneeBottom');
     if (kb.length) {
       const r = kb[0].m.kneeBottom.range, bad = kb.filter(x => x.m.kneeBottom.status !== 'ok'), vals = kb.map(x => x.m.kneeBottom.value);
-      const w = kb.reduce((s, x) => s + x.n, 0), mu = kb.reduce((s, x) => s + x.m.kneeBottom.value * x.n, 0) / w;
+      const w = kb.reduce((s, x) => s + x.n * posW(x.kind), 0), mu = kb.reduce((s, x) => s + x.m.kneeBottom.value * x.n * posW(x.kind), 0) / w; // ważone obrotami i czasem jazdy w pozycji
       // „na granicy”: poza zakresem najwyżej o martwą strefę (2°, ta sama co w silniku: DEAD) — zalecenie pozycji jest wtedy tylko informacją (row.soft)
       const edge = !!r && bad.length > 0 && bad.every(x => x.soft || (x.m.kneeBottom.zone ? x.m.kneeBottom.zone !== 'out' : Math.max(r[0] - x.m.kneeBottom.value, x.m.kneeBottom.value - r[1]) <= DEAD));
       const state = !bad.length || !r ? 'ok' : edge ? 'edge' : mu > r[1] ? 'low' : mu < r[0] ? 'high' : 'mixed'; // low: siodło za nisko
@@ -387,9 +390,11 @@
     }
     const hp = has('hipTop');
     if (hp.length) {
-      const t = hp.reduce((a, b) => a.m.hipTop.value <= b.m.hipTop.value ? a : b), o = hp.reduce((a, b) => a.m.hipTop.value >= b.m.hipTop.value ? a : b);
-      const hmin = t.m.hipTop.range ? t.m.hipTop.range[0] : null;
-      D.hip = { t, o, n: hp.length, bad: hmin != null && t.m.hipTop.value < hmin - DEAD, severe: t.m.hipTop.status === 'bad', min: hmin };
+      // biodro prowadzi pozycja z największym niedoborem ważonym czasem jazdy w niej (aero na klamkach liczy się w 1/5)
+      const def = r => r.m.hipTop.range && r.m.hipTop.range[0] != null ? Math.max(0, r.m.hipTop.range[0] - r.m.hipTop.value) * posW(r.kind) : 0;
+      const t = hp.reduce((a, b) => def(b) > def(a) || (def(b) === def(a) && b.m.hipTop.value < a.m.hipTop.value) ? b : a), o = hp.reduce((a, b) => a.m.hipTop.value >= b.m.hipTop.value ? a : b);
+      const hmin = t.m.hipTop.range ? t.m.hipTop.range[0] : null, wd = def(t);
+      D.hip = { t, o, n: hp.length, bad: wd > DEAD, severe: wd > 2 * DEAD && t.m.hipTop.status === 'bad', min: hmin, wd, w: posW(t.kind) };
     }
     const fix = D.saddle && (D.saddle.state === 'low' || D.saddle.state === 'high');
     // siodło przód–tył: kolano nad pedałem w pozycji podstawowej (klamki). Pomiar z filmu różni się między nagraniami o 2–3 cm,
@@ -426,7 +431,7 @@
       if (D.hip && D.hip.bad && g.includes(D.hip.t) && ['ok', 'none', 'hold'].includes(b.state)) {
         const rooms = g.filter(r => r.m.torso && r.m.torso.value != null && r.m.torso.range).map(r => r.m.torso.range[1] - r.m.torso.value), room = rooms.length ? Math.min(...rooms) : 4;
         // ile w górę: tyle, ile brakuje biodru (10 mm ≈ 1°), ale nie więcej, niż tułów ma zapasu w najwyższej pozycji; 10–40 mm
-        if (room >= 1.5) { b.state = 'move'; b.sx = 0; b.sy = Math.max(10, Math.min(40, step5(Math.min(D.hip.min - D.hip.t.m.hipTop.value, room) * 10))); b.part = false; b.hip = 'up'; b.after = !!fix; } else b.noRoom = true;
+        if (room >= 1.5) { b.state = 'move'; b.sx = 0; b.sy = Math.max(10, Math.min(40, step5(Math.min(D.hip.wd, room) * 10))); b.part = false; b.hip = 'up'; b.after = !!fix; } else b.noRoom = true;
       }
       D.bars.push(b);
     }
@@ -502,7 +507,7 @@
     const kb = has('kneeBottom'); let high = false; // siodło za wysoko (zalecenie: w dół)
     if (kb.length) {
       const r = kb[0].m.kneeBottom.range, bad = kb.filter(x => x.m.kneeBottom.status !== 'ok'), vals = kb.map(x => x.m.kneeBottom.value);
-      const w = kb.reduce((s, x) => s + x.n, 0), mu = kb.reduce((s, x) => s + x.m.kneeBottom.value * x.n, 0) / w;
+      const w = kb.reduce((s, x) => s + x.n * posW(x.kind), 0), mu = kb.reduce((s, x) => s + x.m.kneeBottom.value * x.n * posW(x.kind), 0) / w; // ważone obrotami i czasem jazdy w pozycji
       let s = `Kolano na dole obrotu: ${span(vals, '°')}${r ? ` (zakres ${N(r[0])}–${N(r[1])}°)` : ''}. `, lvl = bad.length ? 'warn' : 'ok';
       // „na granicy”: poza zakresem najwyżej o 2,5° (zalecenie pozycji jest wtedy tylko informacją, row.soft) — to mniej niż dokładność pomiaru
       const edge = bad.length && bad.every(x => x.soft || (r && Math.max(r[0] - x.m.kneeBottom.value, x.m.kneeBottom.value - r[1]) <= 2.5));
@@ -579,5 +584,5 @@
     return pre.concat(out);
   }
 
-  return { KINDS, SIDE, analyze, summary, verdict, decide, crankFit, circle, phases, wave, signals, smooth, vertex, extrema, cycles, cluster, classify, facingOf, bodyPts, robust, median };
+  return { KINDS, SIDE, POS_W, posW, analyze, summary, verdict, decide, crankFit, circle, phases, wave, signals, smooth, vertex, extrema, cycles, cluster, classify, facingOf, bodyPts, robust, median };
 });
