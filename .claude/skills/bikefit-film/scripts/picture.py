@@ -137,6 +137,14 @@ def main():
         sys.exit(f"Nie ma klatki pozycji {pi + 1} ({frame}) w keyframes.json.")
     pos_r = P[pi] if pi < len(P) else {}
     M = pos_r.get("m", {})
+    # kąty po zmianach z estymacji łącznej (symulacja.json z simulate.py): cienki przerywany znacznik na pasku i „→ X°” przy wartości
+    AFTER = {}
+    try:
+        SJ = json.load(open(os.path.join(d, "symulacja.json"), encoding="utf8"))["best"]["after"]
+        AFTER.update(SJ.get("leg") or {}); AFTER.update(SJ.get(pos_r.get("name"), {}) or {})
+    except Exception:
+        pass
+    aft = lambda key: AFTER[key] if key in AFTER and key in M and M[key].get("v") is not None and abs(AFTER[key] - M[key]["v"]) >= 0.5 else None
 
     cv2 = need("cv2", "opencv-python-headless")
     np = need("numpy", "numpy")
@@ -458,6 +466,9 @@ def main():
         yy = Y(min(max(v, a_), b_))
         dr.polygon([(x_ - 11, yy - 7), (x_ - 11, yy + 7), (x_ - 1, yy)], fill=WHITE + (255,))
         dr.rectangle((x_ - 2, yy - 2, x_ + 12, yy + 2), fill=WHITE + (255,))
+        if aft(key) is not None:  # po zmianach: cienka przerywana kreska
+            ya = Y(min(max(aft(key), a_), b_))
+            for xx in range(x_ - 8, x_ + 18, 6): dr.line((xx, ya, xx + 3, ya), fill=WHITE + (255,), width=2)
 
     def rng_txt(r_, unit="°"):
         lo, hi = r_
@@ -472,6 +483,9 @@ def main():
         fn = font(19, True) if dr.textbbox((0, 0), txt(NAMES[key]), font=font(19, True))[2] <= 175 else font(16, True)  # nie wchodzi na pasek normy
         dr.text((x_ + 24, y_ + 13), txt(NAMES[key]), font=fn, fill=MUT + (255,))
         dr.text((x_ + 22, y_ + 34), txt(f"{round(v)}°"), font=font(50, True), fill=WHITE + (255,))
+        if aft(key) is not None:
+            vw = dr.textbbox((0, 0), txt(f"{round(v)}°"), font=font(50, True))[2]
+            dr.text((x_ + 30 + vw, y_ + 52), txt(f"→ {round(aft(key))}°"), font=font(24, True), fill=WHITE + (255,))
         if key in fixed:  # kąt poprawiony punktami użytkownika
             vw = dr.textbbox((0, 0), txt(f"{round(v)}°"), font=font(50, True))[2]
             dr.text((x_ + 30 + vw, y_ + 52), txt("✎"), font=font(26, True), fill=WHITE + (255,))
@@ -527,6 +541,9 @@ def main():
             dc.rectangle((X(z0), y_, X(z1), y_ + 14), fill=tuple(int(c_ * 0.85) for c_ in col))
         vx = X(min(max(v, a_), b_))
         dc.rectangle((vx - 3, y_ - 7, vx + 3, y_ + 21), fill=WHITE, outline=DARK, width=2)
+        if aft(key) is not None:  # po zmianach: cienka przerywana kreska
+            ax = X(min(max(aft(key), a_), b_))
+            for yy in range(y_ - 7, y_ + 22, 6): dc.line((ax, yy, ax, yy + 3), fill=WHITE, width=2)
 
     if rows:
         dc.text((p, y), txt("Pozostałe pomiary w tej pozycji"), font=font(26, True), fill=WHITE); y += 50
@@ -537,6 +554,8 @@ def main():
             wl = ("  ×0 — rozmyta stopa" if blur else f"  ×{m['w']:g}") if m.get("w") else ""
             dc.text((p, y), txt(lab + (" ✎" if key in fixed else " ~" if m.get("soft") else "") + wl), font=font(24), fill=(225, 228, 232))
             vt = txt(f"{'+' if round(m['v']) > 0 else ''}{sgn(round(m['v']))}{unit}") if unit != "°" else txt(f"{round(m['v'])}°")
+            if aft(key) is not None:
+                vt += txt(f" → {sgn(round(aft(key)))}{unit}")
             tw = dc.textbbox((0, 0), vt, font=font(34, True))[2]
             dc.text((OUT_W - p - tw, y - 6), vt, font=font(34, True), fill=col)
             if m.get("range"):
@@ -575,7 +594,7 @@ def main():
     for col, t in leg:
         dc.rounded_rectangle((p, y + 8, p + 44, y + 18), radius=5, fill=col); dc.text((p + 60, y), txt(t), font=font(22), fill=(205, 208, 214)); y += 36
     y += 6
-    for ln in wrap("Pasek: zielone — w normie, żółte — na granicy, czerwone — poza; biały znacznik — Ty. ~ — wynik orientacyjny.", font(19), OUT_W - 2 * p):
+    for ln in wrap("Pasek: zielone — w normie, żółte — na granicy, czerwone — poza; biały znacznik — teraz, przerywana kreska — po zmianach. ~ — wynik orientacyjny.", font(19), OUT_W - 2 * p):
         dc.text((p, y), ln, font=font(19), fill=MUT); y += 28
     y += 6
     if labels and any(c_ == OR for _, _, c_, *_ in labels):

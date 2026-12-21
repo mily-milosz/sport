@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Symulacja ustawienia roweru: estymacja łączna siodła i kierownicy na modelu zawodnika z tego filmu.
 
-  simulate.py <katalog> [--json PLIK] [--step MM] [--bike trainer|road|mtb]
+  simulate.py <katalog> [--json PLIK] [--step MM] [--bike trainer|road|mtb] [--bar off]
 
 --bike road / mtb — rower z kołami: najpierw samo siodło, kierownica (podkładki, mostek) dopiero, gdy siodłem nie da się
 wprowadzić kątów do normy. Domyślnie trainer — rama z regulowaną kierownicą, siodło i kierownica liczone razem.
@@ -211,7 +211,7 @@ def main():
             best = None
             for dv in DIRS:
                 if hold_f and dv[2] > 0: continue
-                if not bar_ok and (dv[2] or dv[3]): continue
+                if (not bar_ok or bar_off) and (dv[2] or dv[3]): continue
                 y = tuple(x[j] + dv[j] * STEP for j in range(4))
                 if any(abs(y[j]) > lim[j] for j in range(4)): continue
                 cy = cost(y, ideal)
@@ -225,6 +225,7 @@ def main():
     # rower z kołami (--bike road|mtb): najpierw samo siodło; kierownica (podkładki, mostek) dopiero, gdy coś zostaje poza
     # zakresem, i tylko do normy (bez ciągnięcia ku środkowi); potem siodło jeszcze raz. Trenażer z regulowaną ramą: razem.
     saddle_first = (opt.get("bike") or "trainer") in ("road", "mtb", "szosa")
+    bar_off = opt.get("bar") == "off"  # --bar off: kierownica zostaje (decyzja: zysk z jej ruchu za mały albo niepewny)
     bar_needed = False
     if saddle_first:
         x = descend((0.0, 0.0, 0.0, 0.0), IDEAL, False)
