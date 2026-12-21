@@ -269,7 +269,7 @@ function out(){
   const ch=changed(cur);for(const b of document.querySelectorAll('#chips button'))b.classList.toggle('ed',ch.includes(b.dataset.k));
   for(const b of document.querySelectorAll('#tabs button'))b.classList.toggle('ed',changed(b.dataset.f).length>0);
   try{localStorage.setItem(KEY(F()),JSON.stringify({pts:P[cur]}));}catch(e){}
-  hot?.snapshot?.(()=>({v:2,P,cur,sel}));
+  hot?.snapshot?.(()=>({v:3,sig:SIG,P,cur,sel}));
 }
 function tabs(){by('tabs').innerHTML=D.frames.map(f=>`<button data-f="${f.key}" class="${f.key===cur?'on':''}">${FN[f.key]}</button>`).join('');}
 function chips(){by('chips').innerHTML=D.order.filter(k=>P[cur][k]).map(k=>`<button data-k="${k}" class="${k===sel?'on':''}">${D.names[k]}</button>`).join('');
@@ -312,7 +312,9 @@ const nudge=(dx,dy)=>{if(!P[cur][sel])return;hist.push(JSON.stringify(P[cur]));P
 by('nl').onclick=()=>nudge(-.5,0);by('nr').onclick=()=>nudge(.5,0);by('nu').onclick=()=>nudge(0,-.5);by('nd').onclick=()=>nudge(0,.5);
 by('copy').onclick=async()=>{const t=by('out').value;try{await navigator.clipboard.writeText(t);by('cmsg').textContent='Skopiowane — wklej w rozmowie.';}catch(e){by('out').select();by('cmsg').textContent='Zaznaczyłem tekst — skopiuj go ręcznie.';}};
 const ro=new ResizeObserver(()=>draw());ro.observe(svg);
-const boot=d=>{if(d&&d.v===2&&d.P)for(const k in d.P)if(P[k])P[k]=d.P[k];if(d&&d.v===2&&d.cur&&P[d.cur])cur=d.cur;if(d&&d.v===2&&d.sel)sel=d.sel;show(cur);};
+const SIG=D.frames.map(f=>f.file+'@'+f.t).join('|');
+// punkty z otwartej strony wracają tylko na te same klatki — po nowej analizie klatki są inne i stare punkty by nie pasowały
+const boot=d=>{const ok=d&&d.v===3&&d.sig===SIG;if(ok&&d.P)for(const k in d.P)if(P[k])P[k]=d.P[k];if(ok&&d.cur&&P[d.cur])cur=d.cur;if(ok&&d.sel)sel=d.sel;show(cur);};
 hot?.ready?hot.ready(boot):boot(hot?.data??{});
 }
 </script>
