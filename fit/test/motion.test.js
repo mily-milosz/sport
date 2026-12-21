@@ -19,7 +19,7 @@ t('film z czterema pozycjami: dojście do roweru pominięte, pozycje rozpoznane,
   r.segs.forEach((s, k) => {
     const st = [['hoods', 25, 80], ['tops', 20, 75], ['drops', 20, 85], ['clip', 25, 90]][k], torso = synth.POSE[st[0]].torso;
     near(s.cadence, st[2], 3, s.kind + ' kadencja'); assert(s.n >= st[1] * st[2] / 60 - 4 && s.n <= st[1] * st[2] / 60 + 3, `${s.kind}: ${s.n} obrotów`);
-    near(s.stat.kneeBottom.mean, truth.kneeMin, 2.5, s.kind + ' kolano na dole'); near(s.stat.kneeTop.mean, truth.kneeMax, 2.5, s.kind + ' kolano u góry');
+    near(s.stat.kneeBottom.mean, truth.knee6, 2.5, s.kind + ' kolano na dole (6:00)'); assert.strictEqual(s.stat.kneeAt, '6:00'); near(s.stat.kneeMinExt, truth.kneeMin, 2.5, s.kind + ' największy wyprost'); near(s.stat.kneeTop.mean, truth.kneeMax, 2.5, s.kind + ' kolano u góry');
     assert(s.stat.kneeBottom.sd < 2.5, 'rozrzut ' + s.stat.kneeBottom.sd);
     near(s.stat.torso.mean, torso, 1.5, s.kind + ' tułów'); near(s.stat.hip.mean, synth.truth(torso).hipMin, 3, s.kind + ' biodro');
     for (const k of ['bottom', 'top', 'front']) { const f = s.rep[k]; assert(s.spans.some(([a, b]) => f.t >= a - 0.1 && f.t <= b + 0.1), `${s.kind}: klatka ${k} w swojej pozycji`); assert(film.frames[f.i].lm); }
@@ -59,11 +59,11 @@ t('rower w lewo, rzadkie klatki, jedna pozycja, film bez pedałowania', () => {
   // pozycje trzymane po ok. 5 s (4–6 obrotów) są rozpoznawane wszystkie — tak wygląda film nagrany „na szybko”
   const quick = synth.film([['hoods', 6, 72], ['move', 1, 72], ['tops', 5, 72], ['move', 1, 72], ['drops', 5, 72], ['move', 1.2, 72], ['clip', 5, 72]], { fps: 20, seed: 4 }), q = M.analyze(quick.frames, { w: quick.w, h: quick.h, clip: true });
   assert.deepStrictEqual(q.segs.map(x => x.kind), ['hoods', 'tops', 'drops', 'clip']); assert(q.segs.every(x => x.n >= 3 && x.n <= 8), JSON.stringify(q.segs.map(x => x.n)));
-  for (const x of q.segs) near(x.stat.kneeBottom.mean, synth.truth().kneeMin, 4, 'kolano z kilku obrotów: ' + x.kind);
+  for (const x of q.segs) near(x.stat.kneeBottom.mean, synth.truth().knee6, 4, 'kolano z kilku obrotów: ' + x.kind);
 });
 
 t('wnioski z zestawienia pozycji', () => {
-  const row = (name, n, kb, st, hip, hs, torso, sd) => ({ name, n, cadence: 80, m: { kneeBottom: { value: kb, status: st, range: [33, 43], sd: sd || 1.5 }, hipTop: { value: hip, status: hs }, torso: { value: torso, status: 'ok' } } });
+  const row = (name, n, kb, st, hip, hs, torso, sd) => ({ name, n, cadence: 80, m: { kneeBottom: { value: kb, status: st, range: [30, 40], sd: sd || 1.5 }, hipTop: { value: hip, status: hs, range: [40, null] }, torso: { value: torso, status: 'ok' } } });
   const ok = M.summary([row('Klamki', 30, 38, 'ok', 52, 'ok', 42), row('Lemondka', 28, 40, 'ok', 44, 'ok', 22)]);
   assert(/Wysokość siodła pasuje/.test(ok[0].text) && ok[0].level === 'ok');
   assert(ok.some(x => /Najciaśniejsze biodro: Lemondka, 44°/.test(x.text)) && ok.some(x => /Tułów: od 42° \(Klamki\) do 22° \(Lemondka\)/.test(x.text)) && ok.some(x => /58 obrotów w 2 pozycjach/.test(x.text)));
@@ -93,20 +93,23 @@ t('wnioski z zestawienia pozycji', () => {
   const hipL = eg.find(x => /Najciaśniejsze biodro: Lemondka, 34°/.test(x.text));
   assert(/wyżej ustawiona lemondka/.test(hipL.text) && /kłóci z innymi wnioskami: kierownica nie idzie dalej ani niżej/.test(hipL.text), hipL.text);
   // siodło faktycznie za wysoko i ciasne biodro: opuszczenie siodła też je zamyka
-  const hc = M.summary([kn('Klamki', 'hoods', 22, 46, 'bad', { saddle: -25, cockpit: 'Przesuń kierownicę: 20 mm w dół', move: { dx: 0, dy: -20 } })].map(x => { x.m.kneeBottom.status = 'bad'; return x; }));
+  const hc = M.summary([kn('Klamki', 'hoods', 22, 34, 'bad', { saddle: -25, cockpit: 'Przesuń kierownicę: 20 mm w dół', move: { dx: 0, dy: -20 } })].map(x => { x.m.kneeBottom.status = 'bad'; return x; }));
   assert(/kłóci z innymi wnioskami: opuszczenie siodła zamyka biodro jeszcze bardziej/.test(hc.find(x => /Najciaśniejsze biodro/.test(x.text)).text) && /wyżej ustawiona kierownica/.test(hc.find(x => /Najciaśniejsze biodro/.test(x.text)).text));
   assert(!/kłóci/.test(low.find(x => /poniżej minimum/.test(x.text)).text), 'siodło za nisko nie zamyka biodra — bez uwagi o sprzeczności');
 });
 
 t('wynik z filmu: jedna decyzja dla siodła i kierownicy ze wszystkich pozycji', () => {
-  const row = (name, kind, kb, st, hip, hs, extra) => Object.assign({ name, kind, n: 12, cadence: 76, m: { kneeBottom: { value: kb, status: st, range: [33, 43], sd: 2 }, hipTop: { value: hip, status: hs, range: [39, null] }, torso: { value: 40, status: 'ok' } } }, extra);
+  const row = (name, kind, kb, st, hip, hs, extra) => Object.assign({ name, kind, n: 12, cadence: 76, m: { kneeBottom: { value: kb, status: st, range: [30, 40], sd: 2 }, hipTop: { value: hip, status: hs, range: [39, null] }, torso: { value: 40, status: 'ok' } } }, extra);
   const by = (v, k) => v.find(x => x.key === k), ck = (dx, dy) => ({ cockpit: 'Przesuń kierownicę: …', move: { dx, dy } });
   // cztery chwyty, wszystkie chcą kierownicy dalej i wyżej, biodro w niskich pozycjach na minimum: jedna linijka dla siodła, jedna dla kierownicy
-  let v = M.verdict([row('Klamki', 'hoods', 35, 'ok', 63, 'ok', ck(89, 39)), row('Na kierownicy', 'tops', 38, 'ok', 70, 'ok', ck(84, 17)), row('Dolny chwyt', 'drops', 36, 'ok', 39, 'ok', ck(193, 72)), row('Aero na klamkach', 'aero', 38, 'ok', 38, 'warn')]);
+  let v = M.verdict([row('Klamki', 'hoods', 35, 'ok', 63, 'ok', ck(89, 39)), row('Na kierownicy', 'tops', 38, 'ok', 70, 'ok', ck(84, 17)), row('Dolny chwyt', 'drops', 36, 'ok', 39, 'ok', ck(193, 72)), row('Aero na klamkach', 'aero', 38, 'ok', 36, 'warn')]);
   assert.deepStrictEqual(v.map(x => x.key), ['saddle', 'bar', 'hip']);
   assert(by(v, 'saddle').text === 'zostaw' && /35–38°/.test(by(v, 'saddle').why) && by(v, 'saddle').level === 'ok');
   assert(by(v, 'bar').text === '15 mm do przodu i 5 mm w górę' && /mały krok, bo biodro w pozycji „Aero na klamkach” jest na minimum/.test(by(v, 'bar').why) && /łokcie się prostowały.*cofnij/.test(by(v, 'bar').why), JSON.stringify(by(v, 'bar')));
-  assert(/pilnuj w pozycji „Aero na klamkach”/.test(by(v, 'hip').text) && /38° przy minimum 39°/.test(by(v, 'hip').why));
+  assert(/pilnuj w pozycji „Aero na klamkach”/.test(by(v, 'hip').text) && /36° przy minimum 39°/.test(by(v, 'hip').why));
+  // biodro 1° pod minimum to martwa strefa (2°): nie ogranicza kierownicy i nie dostaje własnej linijki
+  v = M.verdict([row('Klamki', 'hoods', 35, 'ok', 63, 'ok', ck(89, 39)), row('Aero na klamkach', 'aero', 38, 'ok', 38, 'warn')]);
+  assert(by(v, 'bar').text === '30 mm do przodu i 15 mm w górę' && !by(v, 'hip'));
   // bez ciasnego biodra: pełny pierwszy krok, z rachunkiem w uzasadnieniu
   v = M.verdict([row('Klamki', 'hoods', 35, 'ok', 63, 'ok', ck(89, 39)), row('Dolny chwyt', 'drops', 36, 'ok', 45, 'ok', ck(193, 72))]);
   assert(by(v, 'bar').text === '30 mm do przodu i 15 mm w górę' && /z rachunku wychodzi 89 mm do przodu i 39 mm w górę/.test(by(v, 'bar').why) && !by(v, 'hip'));
@@ -114,7 +117,11 @@ t('wynik z filmu: jedna decyzja dla siodła i kierownicy ze wszystkich pozycji',
   v = M.verdict([row('Klamki', 'hoods', 35, 'ok', 63, 'ok', ck(60, 20)), row('Dolny chwyt', 'drops', 36, 'ok', 31, 'bad')]);
   assert(by(v, 'bar').text === '20 mm w górę' && /już za ciasne/.test(by(v, 'bar').why) && by(v, 'hip').level === 'bad', JSON.stringify(v));
   v = M.verdict([row('Klamki', 'hoods', 35, 'ok', 63, 'ok', ck(60, 0)), row('Dolny chwyt', 'drops', 36, 'ok', 31, 'bad')]);
-  assert(by(v, 'bar').text === 'zostaw' && /z rachunku wychodzi 60 mm do przodu, ale biodro/.test(by(v, 'bar').why));
+  // …a gdy nic nie zostaje i tułów ma zapas: kierownica 10 mm w górę, żeby biodro otworzyć (zamiast „zostaw”)
+  assert(by(v, 'bar').text === '10 mm w górę' && /otwiera biodro w pozycji „Dolny chwyt” \(31° przy minimum 39°\)/.test(by(v, 'bar').why) && /sprawdź ten kąt na nowym filmie/.test(by(v, 'hip').why), JSON.stringify(v));
+  // bez zapasu w tułowiu (klamki już przy górnej granicy) kierownica zostaje, a biodro dostaje uczciwą uwagę — bez rady o korbie
+  const tight = [row('Klamki', 'hoods', 35, 'ok', 63, 'ok'), row('Dolny chwyt', 'drops', 36, 'ok', 31, 'bad')]; tight[0].m.torso = { value: 54.5, status: 'ok', range: [40, 55] };
+  v = M.verdict(tight); assert(by(v, 'bar').text === 'zostaw' && /wyprostowałaby tułów ponad zakres/.test(by(v, 'hip').why) && !/korb/.test(JSON.stringify(v)), JSON.stringify(v));
   // pozycje ciągną w przeciwne strony: ten kierunek odpada; klamki w zakresach — kierownica zostaje, choć inny chwyt ma własny rachunek
   v = M.verdict([row('Klamki', 'hoods', 35, 'ok', 63, 'ok', ck(40, 20)), row('Dolny chwyt', 'drops', 36, 'ok', 50, 'ok', ck(-30, 25))]);
   assert(by(v, 'bar').text === '20 mm w górę' && /się nie zgadzają/.test(by(v, 'bar').why), JSON.stringify(by(v, 'bar')));
@@ -137,7 +144,7 @@ t('wynik z filmu: jedna decyzja dla siodła i kierownicy ze wszystkich pozycji',
   v = M.verdict([row('Klamki', 'hoods', 35, 'ok', 63, 'ok', { camera: 'flat' })]);
   assert(by(v, 'film').level === 'warn' && by(v, 'film').text === 'wynik orientacyjny' && !/w pozycji/.test(by(v, 'bar').why));
   // siodło przód–tył: tylko z pozycji na klamkach, zmiana dopiero ponad 20 mm poza zakresem i najwyżej 10 mm; najpierw wysokość
-  const kp = (rows, vals) => rows.map((x, i) => { if (vals[i] != null) x.m.kops = { value: vals[i], status: 'ok', range: i ? null : [-50, 0], sd: 20, soft: true }; return x; });
+  const kp = (rows, vals) => rows.map((x, i) => { if (vals[i] != null) x.m.kops = { value: vals[i], status: 'ok', range: i ? null : [-35, -5], sd: 20, soft: true }; return x; });
   const two = () => [row('Klamki', 'hoods', 35, 'ok', 63, 'ok'), row('Dolny chwyt', 'drops', 36, 'ok', 45, 'ok')];
   v = M.verdict(kp(two(), [-10, null])); assert(by(v, 'fore').text === 'zostaw' && by(v, 'fore').level === 'ok' && /10 mm za osią pedału/.test(by(v, 'fore').why) && by(v, 'saddle').label === 'Siodło — wysokość');
   v = M.verdict(kp(two(), [15, 44])); assert(by(v, 'fore').text === 'zostaw' && /mieści się w dokładności/.test(by(v, 'fore').why));
@@ -149,7 +156,7 @@ t('wynik z filmu: jedna decyzja dla siodła i kierownicy ze wszystkich pozycji',
   const ks = M.summary(kp([row('Klamki', 'hoods', 35, 'ok', 63, 'ok'), row('Na kierownicy', 'tops', 36, 'ok', 66, 'ok'), row('Dolny chwyt', 'drops', 36, 'ok', 45, 'ok')], [-10, 9, null])).find(x => /^Kolano nad pedałem/.test(x.text)).text;
   assert(/Klamki −10 mm, Na kierownicy \+9 mm/.test(ks) && /łokieć zasłania tam kolano/.test(ks) && !/Dolny chwyt/.test(ks), ks);
   // uzasadnienie mówi to samo co wynik: rachunek każdej pozycji i ten sam krok
-  const s = M.summary([row('Klamki', 'hoods', 35, 'ok', 63, 'ok', ck(89, 39)), row('Dolny chwyt', 'drops', 36, 'ok', 38, 'warn', ck(193, 72))]).find(x => /^Kierownica — z rachunku/.test(x.text)).text;
+  const s = M.summary([row('Klamki', 'hoods', 35, 'ok', 63, 'ok', ck(89, 39)), row('Dolny chwyt', 'drops', 36, 'ok', 36, 'warn', ck(193, 72))]).find(x => /^Kierownica — z rachunku/.test(x.text)).text;
   assert(/Klamki: 89 mm do przodu i 39 mm w górę; Dolny chwyt: 193 mm do przodu i 72 mm w górę\. Kierownica jest jedna, więc prowadzi pozycja „Klamki”/.test(s) && /Na początek: 15 mm do przodu i 5 mm w górę/.test(s) && /o połowę mniejszy/.test(s), s);
 });
 
@@ -183,7 +190,7 @@ t('stopa i kostka z filmu: średnie z obrotów trafiają do pomiarów i wnioskó
   const blind = M.analyze(film.frames, { w: film.w, h: film.h });
   assert(blind.segs.length === 2 && blind.segs[0].stat.footBottom == null && blind.segs[0].rep.bottom.adj.foot === undefined && blind.segs[0].stat.kneeBottom.n >= 25);
   // wnioski
-  const row = (name, kb, foot, fs, ar) => ({ name, n: 30, cadence: 80, m: { kneeBottom: { value: kb, status: 'ok', range: [33, 43], sd: 1.5 }, foot: { value: foot, status: fs, range: [-2, 28] }, ankleRange: { value: ar, status: 'info' } } });
+  const row = (name, kb, foot, fs, ar) => ({ name, n: 30, cadence: 80, m: { kneeBottom: { value: kb, status: 'ok', range: [30, 40], sd: 1.5 }, foot: { value: foot, status: fs, range: [-2, 28] }, ankleRange: { value: ar, status: 'info' } } });
   let s = M.summary([row('Klamki', 36, 18, 'ok', 22), row('Lemondka', 37, 20, 'ok', 25)]);
   assert(s.some(x => /Stopa na dole obrotu: 18–20°.*kostka pracuje w zakresie 22–25°.*typowe ułożenie/.test(x.text) && x.level === 'ok'), s.map(x => x.text).join(' | '));
   s = M.summary([row('Klamki', 35, 16, 'ok', 22), row('Lemondka', 42, 34, 'warn', 25)]);

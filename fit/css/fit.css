@@ -149,3 +149,7 @@ select.bf-in{appearance:auto}
 .bf-vd li.ok{border-color:var(--ok);background:var(--okBg)}.bf-vd li.warn{border-color:var(--warn);background:var(--warnBg)}.bf-vd li.bad{border-color:var(--bad);background:var(--badBg)}
 .bf-vd .bf-acts{margin-top:6px}
 .bf-mini{margin-top:8px}.bf-mini>summary{font-size:.82rem}.bf-mini .bf-note{margin:6px 0 0}
+
+/* bezruch / jazda jeszcze niewybrane */
+.bf-seg.ask{border-color:var(--warn);box-shadow:0 0 0 2px var(--warnBg)}
+.bf-met .v i.pm{font-style:normal;font-weight:400;font-size:.78em;color:var(--muted);margin-left:3px}

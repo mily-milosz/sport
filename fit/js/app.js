@@ -15,6 +15,7 @@
   const BIKE_FIXED = ['bb', 'saddleBack', 'saddleNose', 'stemBase', 'bar', 'rearAxle', 'frontAxle', 'tire']; // nie zmieniają się między ujęciami z tego samego miejsca
 
   const cfg = Object.assign({}, F.DEFAULTS, read('cfg', {}));
+  if (!cfg.dynSet) cfg.dynamic = null; // do 21.12.2026 „w bezruchu” było domyślne — nie wiadomo, czy wybrane, więc pytam jeszcze raz
   const S = { photos: [], cur: -1, sel: null, lines: true, view: { k: 1, x: 0, y: 0 }, res: null, col: [], rng: [] };
   const cur = () => S.photos[S.cur] || null;
   const wheelPt = id => F.WHEEL_PTS.includes(id);
@@ -483,33 +484,42 @@
   const SHORT = { kneeBottom: 'kolano przy 6:00', kneeTop: 'kolano przy 12:00', hipTop: 'biodro u góry', kops: 'kolano względem osi pedału przy 3:00', torso: 'tułów', shoulder: 'bark', elbow: 'łokieć' };
   function verdictRows(R) {
     const by = {}; R.metrics.forEach(m => { if (m.value != null && !(m.id in by)) by[m.id] = m; });
-    const bad = m => m && m.range && stOf(m) !== 'ok';
-    const fact = id => { const m = by[id]; if (!m) return ''; const M = R.per[m.src], h = m.est && M && M.v.crankDeg != null ? `, oszacowane ze zdjęcia przy godz. ${F.clock(M.v.crankDeg)}` : '';
-      return `${SHORT[id]} ${m.est || m.approx ? '~' : ''}${m.text}${m.target ? ` (norma ${m.target.replace('–−', ' … −')})` : ''}${h}`; };
+    const out = m => m && m.range && (m.zone ? m.zone === 'out' : stOf(m) !== 'ok'), edge = m => m && m.range && !out(m) && stOf(m) !== 'ok';
+    // jedna liczba z normą, niepewnością i tym, skąd pochodzi (przeliczona na 6:00 / 3:00 albo oszacowana z innego położenia korby)
+    const fact = id => { const m = by[id]; if (!m) return ''; const M = R.per[m.src], hr = M && M.v.crankDeg != null ? F.clock(M.v.crankDeg) : null;
+      const how = m.est && hr ? `, oszacowane ze zdjęcia przy godz. ${hr}` : m.conv && hr ? `, przeliczone ze zdjęcia przy godz. ${hr}` : '';
+      return `${SHORT[id]} ${m.est || m.approx ? '~' : ''}${m.text}${m.pm ? ` ±${F.N(m.pm)}` : ''}${m.target ? ` (norma ${m.target.replace('–−', ' … −')})` : ''}${how}`; };
     const cut = t => t.replace(/\s*\([^)]*\)\s*$/, '');
-    const rec = (...ids) => { for (const id of ids) { const r = R.recs.find(q => q.id === id); if (r) return r; } return null; };
+    const rec = id => R.recs.find(q => q.id === id);
     const lvl = r => r.level === 'info' ? 'warn' : r.level, rows = [];
     // siodło — wysokość
-    let r = rec('saddleH');
-    rows.push(r && !r.soft ? { label: 'Siodło — wysokość', text: cut(r.title), level: r.mm != null || /Podnieś|Opuść/.test(r.title) ? lvl(r) : 'info', change: /Podnieś|Opuść/.test(r.title), why: fact('kneeBottom') }
-      : by.kneeBottom ? { label: 'Siodło — wysokość', text: 'Zostaw', level: r ? 'warn' : 'ok', why: fact('kneeBottom') + (r ? ' — na granicy, w dokładności pomiaru' : '') }
-      : { label: 'Siodło — wysokość', text: 'Brak pomiaru', level: 'info', why: 'Potrzebne biodro, kolano, kostka, suport i oś pedału — najlepiej na zdjęciu z korbą na dole (6:00).' });
-    // siodło — przód–tył
-    r = rec('setback');
-    rows.push(r ? { label: 'Siodło — przód–tył', text: cut(r.title), level: /^Przesuń/.test(r.title) ? 'warn' : 'info', change: /^Przesuń/.test(r.title), why: fact('kops') }
-      : by.kops ? { label: 'Siodło — przód–tył', text: 'Zostaw', level: bad(by.kops) ? 'warn' : 'ok', why: fact('kops') }
-      : { label: 'Siodło — przód–tył', text: 'Brak pomiaru', level: 'info', why: 'Potrzebny sprawdzony suport i oś pedału — najlepiej zdjęcie z korbą poziomo z przodu (3:00).' });
-    // kierownica
-    r = rec('cockpit', 'hip', 'elbowLock');
-    const cw = ['torso', 'shoulder', 'elbow', 'hipTop'].filter(id => bad(by[id])).map(fact).slice(0, 2).join('; ');
-    const any = ['torso', 'shoulder', 'elbow'].some(id => by[id]);
-    rows.push(r && r.hold ? { label: 'Kierownica', text: 'Zostaw — łokieć jest już prawie prosty', level: 'ok', why: cw || fact('elbow') }
-      : r ? { label: 'Kierownica', text: cut(r.title), level: lvl(r), change: true, why: cw }
-      : any ? { label: 'Kierownica', text: 'Zostaw', level: cw ? 'warn' : 'ok', why: cw ? cw + ' — w dokładności pomiaru' : 'tułów, bark i łokieć w zakresie' }
-      : { label: 'Kierownica', text: 'Brak pomiaru', level: 'info', why: 'Potrzebne bark, łokieć i nadgarstek.' });
+    const md = rec('mode'), sh = rec('saddleH'), ftr = rec('foot');
+    if (md && md.split) rows.push({ label: 'Siodło — wysokość', text: 'Najpierw wybierz: zdjęcie w bezruchu czy z jazdy', level: 'info', why: cut(md.text.split('. W ruchu')[0]) + '.', actions: md.actions });
+    else if (sh && !sh.soft) { const ch = /^(Podnieś|Opuść)/.test(sh.title); rows.push({ label: 'Siodło — wysokość', text: cut(sh.title), level: ch ? lvl(sh) : 'info', change: ch, why: fact('kneeBottom') }); }
+    else if (by.kneeBottom) rows.push({ label: 'Siodło — wysokość', text: ftr ? 'Zostaw — ale sprawdź stopę' : 'Zostaw', level: sh || ftr ? 'warn' : 'ok', why: fact('kneeBottom') + (sh ? ' — na granicy, w dokładności pomiaru' : '') + (ftr ? `. ${cut(ftr.title)}` : '') });
+    else rows.push({ label: 'Siodło — wysokość', text: 'Brak pomiaru', level: 'info', why: 'Potrzebne zdjęcie z korbą w dół (6:00) albo najwyżej 2 godziny obok, ze sprawdzonym suportem i osią pedału.' });
+    if (md && !md.split && rows.length) rows[rows.length - 1].why += ' — tak samo dla zdjęcia w bezruchu i z jazdy';
+    // siodło — przód–tył: rada tylko z pomiaru przy 3:00 (także przeliczonego); szacunek z innego położenia to za mało
+    const sb = rec('setback'), ko = by.kops;
+    if (sb) { const ch = /^Przesuń/.test(sb.title); rows.push({ label: 'Siodło — przód–tył', text: cut(sb.title), level: ch ? 'warn' : 'info', change: ch, why: fact('kops') }); }
+    else if (ko && ko.est) rows.push({ label: 'Siodło — przód–tył', text: 'Brak pewnego pomiaru', level: 'info', why: fact('kops') + ' — to za daleko od 3:00, żeby radzić; dodaj zdjęcie z korbą poziomo z przodu.' });
+    else if (ko) rows.push({ label: 'Siodło — przód–tył', text: 'Zostaw', level: out(ko) || edge(ko) ? 'warn' : 'ok', why: fact('kops') + (edge(ko) ? ' — na granicy, w dokładności pomiaru' : '') });
+    else rows.push({ label: 'Siodło — przód–tył', text: 'Brak pomiaru', level: 'info', why: 'Potrzebne zdjęcie z korbą poziomo z przodu (3:00), ze sprawdzonym suportem i osią pedału.' });
+    // kierownica: najpierw konkretny ruch, potem biodro, na końcu „nie odsuwaj”
+    const ck = R.recs.filter(q => q.id === 'cockpit'), r = ck.find(q => !q.hold) || rec('hip') || rec('elbowLock') || ck[0];
+    const ids = ['torso', 'shoulder', 'elbow', 'hipTop'], bad = ids.filter(id => out(by[id])), near = ids.filter(id => edge(by[id]));
+    const cw = bad.concat(near).map(fact).slice(0, 2).join('; '), any = ['torso', 'shoulder', 'elbow'].some(id => by[id]);
+    if (r && r.hold) rows.push({ label: 'Kierownica', text: 'Zostaw — łokieć jest już prawie prosty', level: bad.length ? 'warn' : 'ok', why: cw || fact('elbow') });
+    else if (r) rows.push({ label: 'Kierownica', text: cut(r.title).replace(/^Kierownica: /, ''), level: lvl(r), change: !/^Biodro/.test(r.title), why: cw });
+    else if (any) rows.push({ label: 'Kierownica', text: 'Zostaw', level: bad.length || near.length ? 'warn' : 'ok', why: bad.length ? cw + ' — poza zakresem, ale z rachunku nie wychodzi ruch kierownicy większy niż dokładność pomiaru' : near.length ? cw + ' — na granicy, w dokładności pomiaru' : 'tułów, bark i łokieć w zakresie' });
+    else rows.push({ label: 'Kierownica', text: 'Brak pomiaru', level: 'info', why: 'Potrzebne bark, łokieć i nadgarstek.' });
+    // Jak w wyniku z filmu: gdy zmienia się wysokość siodła, reszta czeka na nowe zdjęcie — siodło przesuwa biodro i barki,
+    // więc rachunek dla przód–tył i kierownicy przestaje być aktualny. Zostaje jedna zmiana; bez zmiany wysokości najwyżej dwie.
+    if (rows[0].change) for (const k of [1, 2]) { const x = rows[k]; if (!x.change) continue;
+      x.why = `z rachunku: ${x.text[0].toLowerCase() + x.text.slice(1)}${x.why ? ` (${x.why})` : ''} — najpierw wysokość siodła, potem nowe zdjęcie`; x.text = 'Na razie zostaw'; x.level = 'info'; x.change = false; }
     // pomiar: tylko gdy coś każe najpierw sprawdzić zdjęcie albo ustawienia
-    r = R.recs.find(q => q.group === 'Pomiar');
-    if (r) rows.push({ label: 'Najpierw sprawdź', text: cut(r.title), level: 'info', actions: r.actions });
+    const pr = R.recs.find(q => q.group === 'Pomiar' && q.id !== 'mode' && q.id !== 'level');
+    if (pr) rows.push({ label: 'Najpierw sprawdź', text: cut(pr.title), level: 'info', actions: pr.actions });
     return rows;
   }
   const ARC = { kneeBottom: 'knee', kneeTop: 'knee', hipTop: 'hip' }; // pomiar → łuk na zdjęciu
@@ -578,7 +588,7 @@
             bar = `<div class="bf-bar"><i style="left:33.3%;right:33.3%"></i><b style="left:${pos.toFixed(1)}%"></b></div>`;
           }
           html += `<tr class="${m.soft && stOf(m) !== 'ok' ? 'info' : stOf(m)}"${m.src != null && S.photos.length > 1 ? ` data-src="${m.src}" title="Pokaż zdjęcie, z którego to pochodzi"` : ''}><td>${esc(m.label)}${m.w ? `<em class="bf-w" title="Waga kąta: jak mocne są dowody i co grozi, gdy jest zły">×${String(m.w).replace('.', ',')}</em>` : ''}${m.note ? `<small>${esc(m.note)}</small>` : ''}${bar}</td>` +
-            `<td><span class="v"${m.est ? ' title="Oszacowane z innego położenia korby"' : m.approx ? ' title="Przybliżone: z punktów roweru ustawionych automatycznie — sprawdź je na zdjęciu"' : ''}>${m.est || m.approx ? '~' : ''}${esc(m.text)}</span>${m.target ? `<small>${esc(m.target)}${m.ev ? `<em class="${m.ev}" title="${m.ev === 'b' ? 'Zakres potwierdzony w badaniach' : 'Umowne widełki fitterów — bez potwierdzenia w badaniach'}">${m.ev === 'b' ? 'badania' : 'praktyka'}</em>` : ''}</small>` : ''}</td></tr>`;
+            `<td><span class="v"${m.est ? ' title="Oszacowane z innego położenia korby"' : m.conv ? ' title="Przeliczone na dokładne położenie korby (zdjęcie zrobione trochę obok)"' : m.approx ? ' title="Przybliżone: z punktów roweru ustawionych automatycznie — sprawdź je na zdjęciu"' : ''}>${m.est || m.approx ? '~' : ''}${esc(m.text)}${m.pm ? `<i class="pm" title="Typowy błąd pomiaru (z filmu: rozrzut między obrotami)">±${F.N(m.pm)}</i>` : ''}</span>${m.target ? `<small>${esc(m.target)}${m.ev ? `<em class="${m.ev}" title="${m.ev === 'b' ? 'Zakres potwierdzony w badaniach' : 'Umowne widełki fitterów — bez potwierdzenia w badaniach'}">${m.ev === 'b' ? 'badania' : 'praktyka'}</em>` : ''}</small>` : ''}</td></tr>`;
         }
       }
       $('met').innerHTML = html; $('s-met').hidden = !shown;
@@ -757,7 +767,7 @@
   $('bsd').innerHTML = Object.entries(F.WHEELS).sort((a, b) => b[0] - a[0]).map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('');
   $('style').value = F.STYLES[cfg.style] ? cfg.style : (cfg.style = F.DEFAULTS.style);
   $('bsd').value = String(cfg.bsd); $('tire').value = cfg.tire; $('crank').value = cfg.crank; $('inseam').value = cfg.inseam || '';
-  const setDyn = () => { for (const b of $('dyn').children) b.setAttribute('aria-pressed', (b.dataset.v === '1') === !!cfg.dynamic); };
+  const setDyn = () => { for (const b of $('dyn').children) b.setAttribute('aria-pressed', cfg.dynamic != null && (b.dataset.v === '1') === !!cfg.dynamic); $('dyn').classList.toggle('ask', cfg.dynamic == null); };
   setDyn();
   const setMount = () => { for (const b of $('mount').children) b.setAttribute('aria-pressed', (b.dataset.v === '1') === !!cfg.trainer); $('wheel-f').hidden = !!cfg.trainer; };
   setMount();
@@ -777,7 +787,7 @@
     const ph = cur(); if (ph && S.sel && !defOf(ph, S.sel)) S.sel = nextTodo(ph);
     update();
   });
-  $('dyn').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; cfg.dynamic = b.dataset.v === '1'; setDyn(); saveCfg(); });
+  $('dyn').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; cfg.dynamic = b.dataset.v === '1'; cfg.dynSet = true; setDyn(); saveCfg(); });
 
   // ── przyciski ──
   for (const id of ['files', 'files2']) $(id).addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; addFiles(f); });
@@ -806,7 +816,9 @@
   });
   for (const el of [$('recs'), $('verdict')]) el.addEventListener('click', e => { // zalecenie z gotową zmianą ustawień (np. styl rozpoznany z pozycji)
     const b = e.target.closest('button[data-set]'); if (!b) return;
-    Object.assign(cfg, JSON.parse(b.dataset.set)); $('style').value = cfg.style; setGrip(); saveCfg();
+    const set = JSON.parse(b.dataset.set); Object.assign(cfg, set);
+    if ('dynamic' in set) { cfg.dynSet = true; setDyn(); saveCfg(); toast(cfg.dynamic ? 'Ustawione: klatka z jazdy — kolano na dole oceniam w zakresie o 8° wyższym.' : 'Ustawione: zdjęcie w bezruchu.'); return; }
+    $('style').value = cfg.style; setGrip(); saveCfg();
     toast(`Ustawione: ${F.STYLES[cfg.style].name}${F.STYLES[cfg.style].bar && cfg.grip !== 'hoods' ? ', ' + F.GRIPS[cfg.grip].name.toLowerCase() : ''}.`);
   });
   $('undo').addEventListener('click', undo);
