@@ -28,7 +28,7 @@ BOLD = ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/font
         "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf", "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
         "/Library/Fonts/Arial Bold.ttf", "C:/Windows/Fonts/arialbd.ttf"]
 REGULAR = [f.replace("-Bold", "").replace(" Bold", "").replace("arialbd", "arial") for f in BOLD]
-PL = str.maketrans("ąćęłńóśźżĄĆĘŁŃÓŚŹŻ–—·✓°↕…−", "acelnoszzACELNOSZZ--.v |.-")
+PL = str.maketrans("ąćęłńóśźżĄĆĘŁŃÓŚŹŻ–—·✓°↕…−✎", "acelnoszzACELNOSZZ--.v |.-*")
 NAMES = {"kneeBottom": "KOLANO NA DOLE", "kneeTop": "KOLANO U GÓRY", "torso": "TUŁÓW", "shoulder": "BARK", "elbow": "ŁOKIEĆ"}
 ROWS = [("kneeTop", "Kolano u góry (zgięcie)"), ("hipTop", "Biodro u góry"), ("kops", "Kolano względem osi pedału"), ("ankleRange", "Praca kostki w obrocie")]
 
@@ -156,6 +156,7 @@ def main():
     AC = pos_r.get("ankleCircle")
     CA = (AC["cx"] * k, AC["cy"] * k) if AC else None
     raw_ankle = pts["ankle"]
+    pts0 = dict(pts)  # punkty modelu na tej klatce — do porównania z poprawionymi ręcznie
     manual = set()
     if opt.get("points"):
         src_ = opt["points"]
@@ -163,6 +164,10 @@ def main():
             U = json.loads(open(src_, encoding="utf8").read() if os.path.exists(src_) else src_)
         except (ValueError, OSError):
             sys.exit("--points: podaj plik albo tekst JSON z edytora punktów.")
+        if U.get("frames"):  # edytor z trzema klatkami: biorę tę, którą rysuję
+            U = next((f for f in U["frames"] if f.get("frame") == job["file"]), None) or {}
+            if not U:
+                print(f"Uwaga: w punktach nie ma klatki {job['file']} — rysuję punkty modelu.", file=sys.stderr)
         if U.get("frame") and U["frame"] != job["file"]:
             print(f"Uwaga: punkty są z klatki {U['frame']}, a rysuję {job['file']} — wybierz tę klatkę przez --pos/--frame.", file=sys.stderr)
         ku = W / (U.get("w") or job["w"])
@@ -171,6 +176,34 @@ def main():
                 pts[n_] = (xy[0] * ku, xy[1] * ku); manual.add(n_)
         if "bb" in manual and cr:
             BB = pts["bb"]
+    # Kąty na kartach to średnie z obrotów. Gdy użytkownik poprawił punkty, różnica między jego punktami a modelem na tej
+    # klatce to błąd modelu na tym nagraniu (np. kostka przesunięta przez rozmytą stopę) — dodaję ją do średniej.
+    fixed = {}
+    if manual:
+        M = json.loads(json.dumps(M))
+        def fa(Q_, key):
+            A_ = lambda a, b, c: math.degrees(math.acos(max(-1, min(1, ((a[0] - b[0]) * (c[0] - b[0]) + (a[1] - b[1]) * (c[1] - b[1])) / (math.dist(a, b) * math.dist(c, b) or 1)))))
+            if key in ("kneeBottom", "kneeTop"):
+                return 180 - A_(Q_["hip"], Q_["knee"], Q_["ankle"])
+            if key == "torso":
+                return math.degrees(math.atan2(Q_["hip"][1] - Q_["shoulder"][1], (Q_["shoulder"][0] - Q_["hip"][0]) * (1 if Q_["wrist"][0] > Q_["hip"][0] else -1)))
+            if key == "shoulder":
+                return A_(Q_["hip"], Q_["shoulder"], Q_["elbow"])
+            if key == "elbow":
+                return A_(Q_["shoulder"], Q_["elbow"], Q_["wrist"])
+        uses = {"kneeBottom": {"hip", "knee", "ankle"}, "kneeTop": {"hip", "knee", "ankle"}, "torso": {"hip", "shoulder"},
+                "shoulder": {"hip", "shoulder", "elbow"}, "elbow": {"shoulder", "elbow", "wrist"}}
+        here = {"dol": "kneeBottom", "gora": "kneeTop"}.get(frame)
+        for key, need_ in uses.items():
+            if key not in M or (key in ("kneeBottom", "kneeTop") and key != here) or not (need_ & manual):
+                continue
+            dv = fa(pts, key) - fa(pts0, key)
+            if abs(dv) < 0.5:
+                continue
+            m_ = M[key]; m_["v"] = m_["v"] + dv; fixed[key] = dv
+            lo, hi = (m_.get("range") or [None, None])
+            ex = max((lo - m_["v"]) if lo is not None else 0, (m_["v"] - hi) if hi is not None else 0, 0)
+            m_["status"] = "ok" if ex == 0 else "warn" if ex <= 2 else "bad"
     if "ankle" in manual:
         ank_src = "wskazana ręcznie"
     elif opt.get("ankle"):
@@ -386,8 +419,12 @@ def main():
         dr.rounded_rectangle((x_, y_, x2, y2), radius=16, fill=CARD + (225,))
         dr.rounded_rectangle((x_, y_, x_ + 8, y2), radius=4, fill=col + (255,))
         wk = M[key].get("w")  # waga kąta z silnika (geom.js WEIGHTS)
-        dr.text((x_ + 24, y_ + 12), txt(NAMES[key]), font=font(19, True), fill=MUT + (255,))
+        fn = font(19, True) if dr.textbbox((0, 0), txt(NAMES[key]), font=font(19, True))[2] <= 175 else font(16, True)  # nie wchodzi na pasek normy
+        dr.text((x_ + 24, y_ + 13), txt(NAMES[key]), font=fn, fill=MUT + (255,))
         dr.text((x_ + 22, y_ + 34), txt(f"{round(v)}°"), font=font(50, True), fill=WHITE + (255,))
+        if key in fixed:  # kąt poprawiony punktami użytkownika
+            vw = dr.textbbox((0, 0), txt(f"{round(v)}°"), font=font(50, True))[2]
+            dr.text((x_ + 30 + vw, y_ + 52), txt("✎"), font=font(26, True), fill=WHITE + (255,))
         if M[key].get("range"):
             dr.text((x_ + 24, y_ + 92), txt(rng_txt(M[key]["range"]) + (f" · ×{wk:g}" if wk else "")), font=font(17), fill=col + (255,))
             gauge_v(x2 - 30, y_ + 14, 90, key)
@@ -479,7 +516,8 @@ def main():
             dc.text((p, y), ln, font=nf, fill=OR); y += 38
         y += 6
     y += 8
-    leg = [(CY, "tor kolana w obrocie"), (VI, "tor biodra — kołysanie na siodle"), (OR, f"kostka {ank_src}, krąży z pedałem po okręgu"), (CY, "stopa: kostka, pięta i palce" + (" (poprawione ręcznie)" if {"heel", "toe"} & manual else " (z modelu — przy rozmytej stopie orientacyjnie)")),
+    leg = ([(WHITE, "✎ z Twoich punktów: " + ", ".join(f"{NAMES[k_].lower()} {'+' if v_ > 0 else '−'}{abs(v_):.0f}° wobec modelu" for k_, v_ in fixed.items()))]
+           if fixed else []) + [(CY, "tor kolana w obrocie"), (VI, "tor biodra — kołysanie na siodle"), (OR, f"kostka {ank_src}, krąży z pedałem po okręgu"), (CY, "stopa: kostka, pięta i palce" + (" (poprawione ręcznie)" if {"heel", "toe"} & manual else " (z modelu — przy rozmytej stopie orientacyjnie)")),
            (PEDAL, "oś pedału na końcu korby" + (" (wskazana ręcznie)" if "pedal" in manual else "")),
            (CRANK, "okrąg korby (suport ze środka tarczy)" if (R.get("quality", {}).get("crank") or {}).get("bb") else "okrąg korby")]
     for col, t in leg:

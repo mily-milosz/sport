@@ -68,11 +68,15 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
    1,5–2 cm za wysoko. Gdy użytkownik wskaże, gdzie jest kostka, albo widzisz to na klatce, narysuj od nowa z
    `--ankle X,Y` (piksele klatek kontrolnych). Kąty na kartach to średnie z obrotów, nie z tej jednej klatki.
    **Ręczna poprawka punktów:** `python3 SK/scripts/editor.py <film> <katalog> [--pos N] [--frame dol|gora|przod]`
-   robi `<katalog>/edytor.html` — klatkę z punktami do przeciągania (działa na telefonie: wybór punktu i stuknięcie w
-   miejsce, lupa, przesuwanie o pół piksela), z kątami liczonymi na żywo i przyciskiem „Kopiuj punkty". Na claude.ai
+   robi `<katalog>/edytor.html` — trzy klatki pozycji (korba na dole, u góry, z przodu) z punktami do przeciągania
+   (działa na telefonie: wybór punktu i stuknięcie w miejsce, lupa, przesuwanie o pół piksela), z łukami kątów w kolorze
+   oceny, paskami norm z wagami (średnia z obrotów poprawiona o różnicę Twoje punkty − model) i przyciskiem „Kopiuj
+   punkty". Klatki bierze dokładnie te, na których liczył model (czytanie filmu po kolei, klatka round(t·fps)) —
+   przewijanie (ffmpeg -ss) trafia o 1–2 klatki dalej, a stopa przesuwa się wtedy o ok. 4 cm. Na claude.ai
    utwórz z niego artefakt (stronę) i podaj link; gdzie się nie da — wyślij plik. Gdy stopa jest rozmyta albo
    użytkownik mówi, że punkt jest nie tam, zaproponuj edytor od razu. Wklejony tekst zapisz do pliku i narysuj od nowa z
-   `--points <plik>`: poprawione punkty (także suport i oś pedału) zastępują model na tej klatce. Tabela w edytorze
+   `--points <plik>`: poprawione punkty (także suport i oś pedału) zastępują model na tej klatce, a karty pokazują
+   średnią z obrotów poprawioną o różnicę (znak ✎). Tabela w edytorze
    pokazuje, o ile kąty z punktów użytkownika różnią się od modelu na tej samej klatce — taka różnica przy rozmytej
    stopie jest błędem modelu na całym nagraniu, więc uwzględnij ją w ocenie średnich (np. kolano na dole).
    **Obejrzyj go przed wysłaniem:** strzałki mają stać przy siodle i kierownicy i mówić dokładnie to samo co tekst,
