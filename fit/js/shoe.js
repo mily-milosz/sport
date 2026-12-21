@@ -119,12 +119,51 @@
     return x;
   }
 
-  // shots: [{ E (edges), P: { heel, toe, ankle, pedal? } (pełne piksele), nom: kąt korby w stopniach (0 = 12:00, 90 = 3:00) albo null }]
+  // shots: [{ E (edges), P: { heel, toe, ankle, pedal? } (pełne piksele), man: { ankle, heel, toe, pedal } — punkty przesunięte
+  // ręcznie (true), nom: kąt korby w stopniach (0 = 12:00, 90 = 3:00) albo null }]
   // ring: środek osłony tarczy (pełne piksele, wspólny dla zdjęć), size: { w, h } zdjęcia, facing: 1 = jedzie w prawo, −1 w lewo
-  // Zwraca { per: [{ ankle, heel, toe, pedal, deg, match }], bb, r, m, tpl, cost } albo null.
+  // Zwraca { per: [{ ankle, heel, toe, pedal, deg, match, footRot }], bb, r, m, tpl, cost, tf, cT, shoe } albo null.
+  const mapper = (tf, cT) => ({ map: (p, j) => add(tf[j].c, rot(sub(p, cT), tf[j].th)), back: (p, j) => add(cT, rot(sub(p, tf[j].c), -tf[j].th)) });
+  // oś pedału (w układzie szablonu), suport, promień, kąty korby, powiększenie pedał/osłona: najmniejsze kwadraty;
+  // axle — oś pedału ustalona (z punktu przesuniętego ręcznie), wtedy szukam tylko suportu, promienia i kątów
+  function solve(shots, map, ring, size, facing, a0, axle) {
+    const n = shots.length, c0 = { x: size.w / 2, y: size.h / 2 }, nom = shots.map(s => s.nom), o = axle ? 0 : 2;
+    const res = x => {
+      const a = axle || { x: x[0], y: x[1] }, bb = { x: x[o], y: x[o + 1] }, r = x[o + 2], m = x[o + 3 + n], out = [];
+      for (let j = 0; j < n; j++) {
+        const A = map(a, j), d = x[o + 3 + j] / DEG, Q = { x: bb.x + r * facing * Math.sin(d), y: bb.y - r * Math.cos(d) };
+        out.push((A.x - Q.x) / 3, (A.y - Q.y) / 3);
+        if (nom[j] != null) out.push((((x[o + 3 + j] - nom[j] + 540) % 360) - 180) / 8);
+      }
+      const Bp = add(c0, mul(sub(ring, c0), m)); out.push((bb.x - Bp.x) / 4, (bb.y - Bp.y) / 4, (m - 1.05) / 0.03);
+      return out;
+    };
+    const withP = shots.filter(q => q.P.pedal), r0 = withP.length ? withP.reduce((s, q) => s + len(sub(q.P.pedal, ring)), 0) / withP.length : 100;
+    const ang0 = nom.map((v, j) => v != null ? v : Math.atan2(facing * (shots[j].P.toe.x - ring.x), -(shots[j].P.toe.y - ring.y)) * DEG);
+    const sol = lm(res, (axle ? [] : [a0.x, a0.y]).concat([ring.x, ring.y, r0], ang0, [1.05]));
+    const x = sol.x;
+    return { cost: sol.cost, axle: axle || { x: x[0], y: x[1] }, bb: { x: x[o], y: x[o + 1] }, r: x[o + 2], deg: x.slice(o + 3, o + 3 + n).map(v => ((v % 360) + 360) % 360), m: x[o + 3 + n] };
+  }
+  // punkty buta w układzie szablonu: ze zdjęć z punktem przesuniętym ręcznie (gdy są), inaczej średnia z modelu pozy ze wszystkich
+  function inShoe(shots, back, key) {
+    const man = shots.map((s, j) => [s, j]).filter(([s]) => s.man && s.man[key]), use = man.length ? man : shots.map((s, j) => [s, j]);
+    const q = use.map(([s, j]) => back(s.P[key], j));
+    return { x: q.reduce((v, p) => v + p.x, 0) / q.length, y: q.reduce((v, p) => v + p.y, 0) / q.length };
+  }
+  function finish(shots, tf, cT, ring, size, facing, tpl, a0) {
+    const { map, back } = mapper(tf, cT);
+    const fixed = shots.some(s => s.man && s.man.pedal) ? inShoe(shots, back, 'pedal') : null;
+    const S = solve(shots, map, ring, size, facing, a0, fixed);
+    if (!(S.r > 20) || S.r > 0.25 * Math.max(size.w, size.h)) return null;
+    const ank = inShoe(shots, back, 'ankle'), heel = inShoe(shots, back, 'heel'), toe = inShoe(shots, back, 'toe');
+    return {
+      tpl, cost: S.cost, bb: S.bb, r: S.r, m: S.m, tf, cT,
+      per: shots.map((s, j) => ({ ankle: map(ank, j), heel: map(heel, j), toe: map(toe, j), pedal: map(S.axle, j), deg: S.deg[j], match: tf[j].s, footRot: tf[j].th * DEG })),
+      shoe: { axle: S.axle, ankle: ank, heel, toe }, // w układzie zdjęcia-szablonu — do animacji obrotu
+    };
+  }
   function fit(shots, ring, size, facing) {
     if (shots.length < 3 || !ring) return null;
-    const c0 = { x: size.w / 2, y: size.h / 2 };
     let best = null;
     for (let ti = 0; ti < shots.length; ti++) {
       const S0 = shots[ti], E0 = S0.E, k = E0.k, T = template(E0, shoeBox(S0.P));
@@ -141,34 +180,14 @@
         tf.push({ th: b.a / DEG, c: { x: b.x / k, y: b.y / k }, s: b.s });
       }
       if (bad) continue;
-      const map = (p, j) => add(tf[j].c, rot(sub(p, cT), tf[j].th)), back = (p, j) => add(cT, rot(sub(p, tf[j].c), -tf[j].th));
-      const n = shots.length, nom = shots.map(s => s.nom);
-      const res = x => {
-        const a = { x: x[0], y: x[1] }, bb = { x: x[2], y: x[3] }, r = x[4], m = x[5 + n], out = [];
-        for (let j = 0; j < n; j++) {
-          const A = map(a, j), d = x[5 + j] / DEG, Q = { x: bb.x + r * facing * Math.sin(d), y: bb.y - r * Math.cos(d) };
-          out.push((A.x - Q.x) / 3, (A.y - Q.y) / 3);
-          if (nom[j] != null) out.push((((x[5 + j] - nom[j] + 540) % 360) - 180) / 8);
-        }
-        const Bp = add(c0, mul(sub(ring, c0), m)); out.push((bb.x - Bp.x) / 4, (bb.y - Bp.y) / 4, (m - 1.05) / 0.03);
-        return out;
-      };
-      const ped0 = S0.P.pedal || mul(add(S0.P.heel, S0.P.toe), 0.5);
-      const r0 = shots.reduce((s, q) => s + (q.P.pedal ? len(sub(q.P.pedal, ring)) : 0), 0) / Math.max(1, shots.filter(q => q.P.pedal).length) || 100;
-      const x0 = [ped0.x, ped0.y, ring.x, ring.y, r0].concat(nom.map((v, j) => v != null ? v : Math.atan2(facing * (shots[j].P.toe.x - ring.x), -(shots[j].P.toe.y - ring.y)) * DEG), [1.05]);
-      const sol = lm(res, x0);
-      if (!(sol.x[4] > 20) || sol.x[4] > 0.25 * Math.max(size.w, size.h)) continue;
-      if (!best || sol.cost < best.sol.cost) best = { ti, sol, map, back, tf };
+      const R = finish(shots, tf, cT, ring, size, facing, ti, S0.P.pedal || mul(add(S0.P.heel, S0.P.toe), 0.5));
+      if (R && (!best || R.cost < best.cost)) best = R;
     }
-    if (!best) return null;
-    const { sol, map, back, tf, ti } = best, n = shots.length, a = { x: sol.x[0], y: sol.x[1] };
-    const avg = key => { const q = shots.map((s, j) => back(s.P[key], j)); return { x: q.reduce((v, p) => v + p.x, 0) / n, y: q.reduce((v, p) => v + p.y, 0) / n }; };
-    const ank = avg('ankle'), heel = avg('heel'), toe = avg('toe');
-    return {
-      tpl: ti, cost: sol.cost, bb: { x: sol.x[2], y: sol.x[3] }, r: sol.x[4], m: sol.x[5 + n],
-      per: shots.map((s, j) => ({ ankle: map(ank, j), heel: map(heel, j), toe: map(toe, j), pedal: map(a, j), deg: ((sol.x[5 + j] % 360) + 360) % 360, match: tf[j].s, footRot: tf[j].th * DEG })),
-      shoe: { axle: a, ankle: ank, heel, toe }, // w układzie zdjęcia-szablonu — do animacji obrotu
-    };
+    return best;
+  }
+  // po ręcznej poprawce: te same dopasowania buta (bez ponownego szukania), nowe punkty buta, oś pedału i suport
+  function refit(R, shots, ring, size, facing) {
+    return finish(shots, R.tf, R.cT, ring, size, facing, R.tpl, R.shoe.axle) || R;
   }
 
   // wartość okresowa w obrocie korby z kilku ujęć: szereg Fouriera 1. rzędu (dokładnie przez 3 ujęcia, najmniejsze kwadraty przy 4)
@@ -193,5 +212,5 @@
     return { pedal: ped, ankle: A, heel: H, toe: T, knee: K, hip, flex: 180 - ang(hip, K, A) };
   }
 
-  return { edges, shoeBox, template, find, fit, legAt, periodic, lm };
+  return { edges, shoeBox, template, find, fit, refit, legAt, periodic, lm };
 });
