@@ -237,6 +237,12 @@ resztę — ten sam silnik `fit/js/geom.js` i `motion.js` uruchomiony w Node.
   okrąg korby i okrąg kostki (kostka krąży z pedałem; na klatce — przecięcie tego okręgu z okręgiem goleni wokół kolana,
   `--ankle` wskazuje ją ręcznie), strzałki przy siodle i kierownicy, a pod zdjęciem pomiary z górnego położenia korby,
   kolano nad pedałem i praca kostki.
+- `scripts/simulate.py <katalog>` — symulacja ustawienia: model 2D z długościami uda, goleni, ramienia i przedramienia
+  z filmu (`body` w `result.json`), okręgiem kostki i korbą przelicza ok. 5000 ustawień siodła (wysokość, przód–tył) i
+  kierownicy (dalej–bliżej, wyżej–niżej) i szuka najmniejszego ruchu, który wprowadza kąty w zakresy. Siodło rusza
+  tylko wtedy, gdy kierownica nie wystarczy. Gdy czegoś nie da się poprawić siodłem i kierownicą, mówi dlaczego (np.
+  kolano u góry: siodło 10 mm w górę zmienia je o ok. 1,5°, a dół o 5°). Model jest dopasowany do zmierzonego kolana na
+  dole i łokcia, więc pewne są zmiany kątów, nie liczby bezwzględne. Korby nie zaleca — tylko siodło i kierownica.
 - `scripts/history.js table|add|log|where` — historia w jednym pliku `bikefit-historia.json`: profil roweru, dziennik
   zmian i odczuć, liczby z każdego filmu, zestawienie filmów pozycja po pozycji. W repozytorium plik leży w
   `fit/history/`; w rozmowie na claude.ai — w plikach projektu (skill ma w sobie zalążek).

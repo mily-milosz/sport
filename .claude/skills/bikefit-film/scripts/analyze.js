@@ -145,6 +145,9 @@ const positions = segs.map((s, k) => {
     recs: R.recs.map(x => ({ id: x.id, level: x.level, title: x.title, text: x.text })),
     hands: rel(p => (p.wrist.x - c.cx) * Fc, p => c.cy - p.wrist.y), hip: rel(p => (c.cx - p.hip.x) * Fc, p => c.cy - p.hip.y),
     paths: pathsOf(s), ankleCircle: ankleCircleOf(s),
+    // długości odcinków ciała (mediany z klatek pozycji, mm) — do symulacji ruchów siodła i kierownicy (simulate.py)
+    body: c && P.length ? Object.fromEntries([['thigh', 'hip', 'knee'], ['shank', 'knee', 'ankle'], ['torso', 'hip', 'shoulder'], ['upperArm', 'shoulder', 'elbow'], ['forearm', 'elbow', 'wrist']]
+      .map(([n, a, b]) => [n, Math.round(FM.median(P.map(q => Math.hypot(q[a].x - q[b].x, q[a].y - q[b].y))) * mmPx)])) : null,
   };
 });
 
