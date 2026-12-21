@@ -42,9 +42,11 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
    Symulacja bierze długości uda, goleni, ramienia i przedramienia z filmu, okrąg kostki i korbę i sprawdza ok. 5000
    ustawień: siodło ±10 mm w pionie i −10…+20 mm przód–tył, kierownica −30…+50 mm dalej i wyżej. Model najpierw
    dopasowuje się do zmierzonego kolana na dole i łokcia, a potem podaje zmiany kątów — te są pewne do 1–2°, liczby
-   bezwzględne mają błąd pomiaru z filmu. Wydruk: wpływ pojedynczych ruchów (5 mm siodła, 10 mm kierownicy), najmniejszy
-   ruch, który wprowadza w zakres najwięcej kątów (siodło rusza tylko wtedy, gdy kierownica nie wystarczy), a gdy
-   wszystkiego się nie da — „Dlaczego" dla każdego kąta, który zostaje poza zakresem. Kolano nad pedałem pomija, gdy stopa
+   bezwzględne mają błąd pomiaru z filmu. Wydruk: wpływ pojedynczych ruchów (5 mm siodła, 10 mm kierownicy), ważona kara
+   teraz (waga × stopnie ponad zakres i martwą strefę, patrz „Wagi kątów"), najmniejszy ruch, który ją zeruje albo
+   zmniejsza (siodło rusza tylko wtedy, gdy kierownica nie wystarczy; kąt dziś w zakresie nie może przez ruch wyjść do
+   martwej strefy), a gdy wszystkiego się nie da — „Dlaczego" dla każdego kąta, który zostaje poza zakresem. Kolano
+   bierze jako średnią ze wszystkich pozycji filmu. Kolano nad pedałem pomija, gdy stopa
    jest rozmyta. Wariant B pokazuje, co się stanie, jeśli łokcie zostaną ugięte jak teraz, a tułów dopasuje się do
    kierownicy. Wynik idzie też do `<katalog>/symulacja.json`. To podpowiedź do interpretacji z kroku 6, nie decyzja: zasady niżej
    (łokieć ≥155°, jedna–dwie zmiany naraz, odczucia) wciąż obowiązują, a przekroczenia w granicach powtarzalności
@@ -77,13 +79,33 @@ pomiaru ocenianiem kątów „na oko" z klatek — dokładności 2–3° tak si�
 
 ## Jak czytać liczby
 
-Szosa (wyścig i endurance, na klamkach, w ruchu): kolano na dole 32–40°, u góry 104–114°, biodro u góry 60–75°,
-łokieć 145–170°, kolano 5–35 mm za osią pedału, kostka pracuje 20–30°; tułów 30–45° (wyścig) albo 40–55° (endurance),
-bark (biodro–bark–łokieć) 80–95° albo 75–92°. To część wspólna zakresów Retül, MyVeloFit i naszych (ustalone z
-użytkownikiem 21.12.2026); tułów i bark różnią się celem jazdy i definicją, więc zostały osobno dla stylu. W niższych
-chwytach tułów i biodro schodzą o tyle samo (górny +6°, aero −8°, dolny −12°). Lemondka i czasówka mają swoje zakresy
-— do ustalenia później. Wydruk oznacza przekroczenia wykrzyknikiem, a zakres i powód podaje w `result.json` → `recs`.
-Zakresy i ich źródła są w silniku: `geom.js` (`STYLES`, `GRIPS`, `DYNAMIC`, `ELBOW_FULL`).
+Szosa (wyścig i endurance, na klamkach, w ruchu): kolano na dole 30–40°, u góry 105–115°, biodro u góry 55–75°,
+łokieć 150–170°, bark (biodro–bark–łokieć) 60–93°, kolano 5–35 mm za osią pedału, kostka pracuje 20–30°; tułów 30–45°
+(wyścig) albo 40–55° (endurance). Ustalone z użytkownikiem 21.12.2026 po porównaniu 3 aplikacji (Retül, MyVeloFit,
+AiFitting) i 2 badań (Ferrer-Roca i in. 2012, Holliday i Swart 2021). Dla barku badania nie mają zaleceń — zakres jest
+szeroki celowo. W niższych chwytach tułów i biodro schodzą o tyle samo (górny +6°, aero −8°, dolny −12°). Lemondka i
+czasówka mają swoje zakresy — do ustalenia później. Zakresy i ich źródła są w silniku: `geom.js` (`STYLES`, `GRIPS`,
+`DYNAMIC`, `ELBOW_FULL`).
+
+**Wagi kątów** (`geom.js` → `WEIGHTS`) — ustalone z użytkownikiem; decydują, co jest ważniejsze, gdy kąty się kłócą:
+
+| kąt | waga | dlaczego |
+|---|---|---|
+| kolano na dole | 3 | jedyny kąt z badań — wysokość siodła |
+| biodro u góry | 2 | ciasne biodro: ból i utrata mocy |
+| kolano u góry | 1,5 | obciąża kolano, ale siodłem prawie go nie zmienisz |
+| tułów | 1,5 | aero i komfort, zależy od celu |
+| łokieć | 1 | nacisk na dłonie |
+| kolano nad osią pedału | 1 | reguła umowna |
+| praca kostki | 0,5 | tylko świadek wysokości siodła |
+| bark | 0,5 | brak zaleceń w badaniach |
+
+Martwa strefa: odchylenie do 2° (kolano nad pedałem — do 10 mm) mieści się w powtarzalności pomiaru i nie jest
+powodem do ruchu. Przy rozmytej stopie kolano nad pedałem i kostka mają wagę 0. Wydruk `analyze.js` oznacza `!` kąt
+poza zakresem i martwą strefą, `~` — tuż za granicą, w martwej strefie, a wiersz „priorytety" układa przekroczenia od
+największej kary (waga × stopnie). Decyzje bierz z góry tej listy; kąt z wagą 0,5 nie wygrywa z kątem z wagą 3.
+Kolano (dół i góra) oceniaj średnio ze wszystkich pozycji filmu — siodło jest jedno, a noga pracuje w każdym chwycie tak
+samo; pojedyncza pozycja o 1–2° za granicą to nie powód do zmiany.
 
 **Kolano i biodro u góry razem.** Gdy kolano u góry jest zgięte ponad zakres i biodro u góry ciasne, a kolano na dole w
 normie, to obraz za długiej korby, nie za niskiego siodła (siodło niżej zgięłoby też kolano na dole). Zakres pracy

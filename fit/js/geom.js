@@ -34,14 +34,17 @@
   // hipMin   najmniejszy kąt bark–biodro–kolano w górnym położeniu korby — umowny (źródła podają od 45°); hipMax — największy (szosa).
   // kops     środek kolana względem osi pedału przy korbie poziomo, mm (+ = przed osią) — reguła bez podstaw biomechanicznych, tylko wskazówka.
   // kneeTop  zgięcie kolana w górnym położeniu korby; ankle — praca kostki w obrocie (tylko film). Bez nich: kolano u góry do 115°, kostka bez zakresu.
-  // Szosa (wyścig i endurance, 21.12.2026): część wspólna zakresów Retül, MyVeloFit i naszych — kolano na dole 32–40° w ruchu
-  // (Retül 37±3, MyVeloFit 30–38), u góry 104–114° (Retül 110±3, MyVeloFit 104–116), biodro u góry 60–75° (tabela zmiennych Retül
-  // 66–76, MyVeloFit 50–75, Burt 55–65), łokieć 145–170°, kolano za osią pedału 5–35 mm, kostka 20–30° (tabela zmiennych Retül).
+  // Szosa (wyścig i endurance), ustalone z użytkownikiem 21.12.2026 po porównaniu 3 aplikacji i 2 badań (Retül — zakresy z badania
+  // Scoz i in. 2021 na kolarzach MTB; MyVeloFit — przykładowy raport szosowy; AiFitting; Ferrer-Roca i in. 2012; Holliday, Swart 2021):
+  // kolano na dole 30–40° w ruchu (Retül 32–42, MyVeloFit 30–38, Ferrer-Roca 30–40), u góry 105–115° (Retül 107–113, MyVeloFit
+  // 104–116, Holmes: najwyżej 115), biodro u góry 55–75° (MyVeloFit 50–75, Burt 55–65), tułów bez zmian, bark 60–93° (Retül-MTB 60–70,
+  // MyVeloFit 86–93 — zaleceń z badań brak), łokieć 150–170° (Burt 150–160, Holliday i Swart 161±8), kolano 5–35 mm za osią pedału
+  // i kostka 20–30° (Retül).
   // drop     siodło wyżej niż kierownica o tyle mm · tilt pochylenie siodła (− = nos w dół) · head kąt główki ramy
   // hands    rozstaw nadgarstków / rozstaw barków na zdjęciu z przodu — umowny
   const STYLES = {
-    race: { name: 'Szosa — wyścigowa', short: 'szosy wyścigowej', knee: [24, 32], kneeTop: [104, 114], torso: [30, 45], shoulder: [80, 95], elbow: [145, 170], hipMin: 60, hipMax: 75, ankle: [20, 30], kops: [-35, -5], drop: [50, 110], tilt: [-3, 0.5], head: 73, hands: [0.9, 1.3], bar: true },
-    endurance: { name: 'Szosa — endurance', short: 'szosy endurance', knee: [24, 32], kneeTop: [104, 114], torso: [40, 55], shoulder: [75, 92], elbow: [145, 170], hipMin: 60, hipMax: 75, ankle: [20, 30], kops: [-35, -5], drop: [10, 70], tilt: [-3, 0.5], head: 72.5, hands: [0.9, 1.3], bar: true },
+    race: { name: 'Szosa — wyścigowa', short: 'szosy wyścigowej', knee: [22, 32], kneeTop: [105, 115], torso: [30, 45], shoulder: [60, 93], elbow: [150, 170], hipMin: 55, hipMax: 75, ankle: [20, 30], kops: [-35, -5], drop: [50, 110], tilt: [-3, 0.5], head: 73, hands: [0.9, 1.3], bar: true },
+    endurance: { name: 'Szosa — endurance', short: 'szosy endurance', knee: [22, 32], kneeTop: [105, 115], torso: [40, 55], shoulder: [60, 93], elbow: [150, 170], hipMin: 55, hipMax: 75, ankle: [20, 30], kops: [-35, -5], drop: [10, 70], tilt: [-3, 0.5], head: 72.5, hands: [0.9, 1.3], bar: true },
     tt: { name: 'Czasówka / triathlon', short: 'czasówki', knee: [25, 35], torso: [12, 25], shoulder: [72, 90], elbow: [85, 110], hipMin: 38, kops: null, drop: [70, 160], tilt: [-9, 0], head: 73, hands: null, aero: true },
     clip: { name: 'Szosa z lemondką', short: 'szosy z lemondką', knee: [25, 35], torso: [18, 30], shoulder: [72, 92], elbow: [85, 115], hipMin: 40, kops: null, drop: [40, 120], tilt: [-6, 0], head: 73, hands: null, aero: true },
     xc: { name: 'MTB XC / maraton', short: 'MTB XC', knee: [25, 35], torso: [40, 55], shoulder: [75, 92], elbow: [140, 168], hipMin: 48, kops: [-60, -5], drop: [0, 60], tilt: [-3, 0.5], head: 69, hands: [1.6, 2.3] },
@@ -60,6 +63,12 @@
   const ELBOW_FULL = 155; // łokieć od tylu stopni jest „prawie prosty”: kierownicy nie da się już odsunąć bez prostowania rąk albo pochylenia tułowia
   const FOOT = [-2, 28]; // pochylenie stopy (pięta → palce) przy pedale na dole, + = palce niżej; widełki umowne
   const DYNAMIC = 8; // o tyle stopni kolano jest bardziej zgięte w ruchu niż w bezruchu (dolne położenie korby)
+  // Wagi kątów (21.12.2026): jak mocne są dowody i co grozi, gdy kąt jest zły. Kolano na dole — jedyny kąt z badań (wysokość
+  // siodła); bark — bez zaleceń w badaniach. Odchylenie w martwej strefie (powtarzalność pomiaru 2–3°) liczy się jako zero.
+  // Wagi porządkują decyzje (symulator siodła i kierownicy, kolejność priorytetów), nie zmieniają zakresów.
+  const WEIGHTS = { kneeBottom: 3, hipTop: 2, kneeTop: 1.5, torso: 1.5, elbow: 1, kops: 1, ankleRange: 0.5, shoulder: 0.5 };
+  const DEADBAND = { deg: 2, mm: 10 }; // kolano nad pedałem: 10 mm ≈ 2°, pomiar z filmu ma 2–3 cm
+  const MM_PER_DEG = 5; // przy sumowaniu kar milimetry przeliczam na stopnie: 5 mm = 1°
   const EV = { kneeBottom: 'b', elbow: 'b', kneeTop: 'p', hipTop: 'p', kops: 'p', foot: 'p', torso: 'p', shoulder: 'p', tilt: 'p', drop: 'p', lKnee: 'p', rKnee: 'p', pelvis: 'p', shoulders: 'p', hands: 'p' };
   const WHEELS = { 622: '700C / 29″ (622 mm)', 584: '650B / 27,5″ (584 mm)', 559: '26″ (559 mm)', 406: '20″ (406 mm)' };
   const DEFAULTS = { style: 'endurance', bsd: 622, tire: 28, crank: 172.5, inseam: null, dynamic: false, grip: 'hoods', trainer: false };
@@ -324,6 +333,12 @@
     const lo = r[0] == null ? -Infinity : r[0], hi = r[1] == null ? Infinity : r[1];
     return val >= lo && val <= hi ? 'ok' : val >= lo - tol && val <= hi + tol ? 'warn' : 'bad';
   };
+  // przekroczenie zakresu po odjęciu martwej strefy (0 = w zakresie albo w granicach powtarzalności pomiaru)
+  const excess = (val, r, unit) => {
+    if (val == null || !r) return 0;
+    const lo = r[0] == null ? -Infinity : r[0], hi = r[1] == null ? Infinity : r[1], db = unit === 'mm' ? DEADBAND.mm : DEADBAND.deg;
+    return Math.max(0, lo - val - db, val - hi - db);
+  };
   // cel po poprawce: najbliższy brzeg zakresu i jeszcze kawałek (domyślnie 30% szerokości) do środka
   const into = (val, r, k) => { const m = (k == null ? 0.3 : k) * (r[1] - r[0]); return val < r[0] ? r[0] + m : val > r[1] ? r[1] - m : val; };
   const N = (x, d) => (Math.abs(x) < 0.5 * Math.pow(10, -(d || 0)) ? 0 : x).toLocaleString('pl-PL', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }).replace('-', '−');
@@ -400,6 +415,7 @@
     const kneeR = [st.knee[0] + dyn, st.knee[1] + dyn];
     const put = (id, label, val, unit, r, tol, extra) => {
       const m = Object.assign({ id, label, value: val, unit, range: r, status: grade(val, r, tol), text: val == null ? '—' : N(val, unit === '×' ? 2 : 0) + (unit === '×' ? ' ×' : unit === '°' || unit === '%' ? unit : ' ' + unit), target: r ? rng(r, unit === '°' ? '°' : unit === '×' ? ' ×' : ' ' + unit, unit === '×' ? 1 : 0) : '', ev: r ? EV[id] : undefined }, extra);
+      if (WEIGHTS[id] != null) m.w = WEIGHTS[id];
       metrics.push(m); return m;
     };
     // wartość z właściwego zdjęcia, a gdy go nie ma — oszacowanie z innego
@@ -720,7 +736,10 @@
     const rank = { bad: 0, warn: 1, info: 2 }, order = ['Pomiar', 'Siodło', 'Kierownica', 'Korby', 'Stopy i bloki'];
     recs.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || rank[a.level] - rank[b.level]);
     const checked = metrics.filter(m => m.range && m.value != null && !m.soft && m.id !== 'crank');
-    return { metrics, recs, per, todo, style: st, allOk: checked.length >= 3 && checked.every(m => m.status === 'ok') };
+    // priorytety: kąty poza zakresem o więcej niż martwa strefa, od największej kary (waga × przekroczenie)
+    const focus = metrics.filter(m => m.w && m.value != null && m.range && !m.est).map(m => ({ id: m.id, label: m.label, w: m.w, soft: !!m.soft, over: excess(m.value, m.range, m.unit) }))
+      .filter(f => f.over > 0).map(f => Object.assign(f, { penalty: f.w * (f.over / (f.id === 'kops' ? MM_PER_DEG : 1)) })).sort((a, b) => b.penalty - a.penalty);
+    return { metrics, recs, per, todo, style: st, focus, allOk: checked.length >= 3 && checked.every(m => m.status === 'ok') };
   }
 
   // ── przykład: sylwetka na rowerze szosowym zbudowana z wymiarów (do pokazania strony bez zdjęcia i do testów) ──
@@ -753,6 +772,6 @@
     return { w, h, pts, wheelPx: R * o.scale, headPx: 62 * o.scale };
   }
 
-  const FIT = { footTilt, DYNAMIC, EV, STYLES, GRIPS, WHEELS, DEFAULTS, SIDE_PTS, FRONT_PTS, PHASES, wheelRadius, fromPose, guessBike, pedalAt, WHEEL_PTS, sideMetrics, frontMetrics, analyze, cockpit, saddleShift, leg, demo, phaseOf, clock, angle, dist, N };
+  const FIT = { footTilt, DYNAMIC, EV, WEIGHTS, DEADBAND, MM_PER_DEG, excess, STYLES, GRIPS, WHEELS, DEFAULTS, SIDE_PTS, FRONT_PTS, PHASES, wheelRadius, fromPose, guessBike, pedalAt, WHEEL_PTS, sideMetrics, frontMetrics, analyze, cockpit, saddleShift, leg, demo, phaseOf, clock, angle, dist, N };
   if (typeof module !== 'undefined' && module.exports) module.exports = FIT; else root.FIT = FIT;
 })(typeof self !== 'undefined' ? self : this);

@@ -141,8 +141,9 @@ const positions = segs.map((s, k) => {
   const rel = (fx, fy) => c && P.length ? { x: Math.round(FM.median(P.map(fx)) * mmPx), y: Math.round(FM.median(P.map(fy)) * mmPx) } : null, R = all[k];
   return {
     kind: s.kind, name: rows[k].name, style: R.style.name, n: s.n, cadence: s.cadence, noise: s.noise, spans: s.spans,
-    m: Object.fromEntries(R.metrics.filter(x => x.value != null).map(x => [x.id, { v: x.value, unit: x.unit || '', status: x.status, range: x.range || null, sd: x.avg ? x.avg.sd : null, n: x.avg ? x.avg.n : null, soft: !!x.soft, note: x.note || null }])),
+    m: Object.fromEntries(R.metrics.filter(x => x.value != null).map(x => [x.id, { v: x.value, unit: x.unit || '', status: x.status, range: x.range || null, w: x.w || null, sd: x.avg ? x.avg.sd : null, n: x.avg ? x.avg.n : null, soft: !!x.soft, note: x.note || null }])),
     recs: R.recs.map(x => ({ id: x.id, level: x.level, title: x.title, text: x.text })),
+    focus: (R.focus || []).map(f => ({ id: f.id, w: f.w, over: +f.over.toFixed(1), penalty: +f.penalty.toFixed(1), soft: f.soft })), // poza zakresem i martwą strefą, od największej kary
     hands: rel(p => (p.wrist.x - c.cx) * Fc, p => c.cy - p.wrist.y), hip: rel(p => (c.cx - p.hip.x) * Fc, p => c.cy - p.hip.y),
     paths: pathsOf(s), ankleCircle: ankleCircleOf(s),
     // długości odcinków ciała (mediany z klatek pozycji, mm) — do symulacji ruchów siodła i kierownicy (simulate.py)
@@ -175,12 +176,15 @@ const T = [`Film ${result.source.file}: ${N(V.dur)} s, ${V.w}×${V.h}, ${N(V.fps
   c ? (c.bb ? `Suport: ${c.bb === 'tarcza' ? 'środek tarczy z tła filmu' : 'podany ręcznie'} — względem toru stopy ${N(Math.abs(c.sx * mmPx))} mm ${c.sx * Fc >= 0 ? 'do przodu' : 'do tyłu'}, ${N(Math.abs(c.sy * mmPx))} mm ${c.sy <= 0 ? 'w górę' : 'w dół'}; w klatkach kontrolnych ${N(c.cx * k0)},${N(c.cy * k0)} px (sprawdź klatki/suport.png)`
     : `Suport: środek toru stopy${bbNote ? ' — ' + bbNote : ''}; bywa przesunięty o kilka cm do tyłu${opt.bb === 'off' ? '' : ' (sprawdź klatki/suport.png, popraw przez --bb X,Y)'}`) : 'Suport: brak',
   `Ustawienia: styl ${style}${opt.clipon ? ', lemondka' : ''}, korba ${cfg.crank} mm; historia: ${hist.file || 'brak'}`,
-  '', 'WYNIK Z RACHUNKU (do oceny, nie do przepisania):', ...result.verdict.map(v => `  [${v.level}] ${v.label}: ${v.text} — ${v.why}`), '', 'POZYCJE (średnia ± odchylenie z obrotów; ! = poza zakresem):'];
+  '', 'WYNIK Z RACHUNKU (do oceny, nie do przepisania):', ...result.verdict.map(v => `  [${v.level}] ${v.label}: ${v.text} — ${v.why}`), '', 'POZYCJE (średnia ± odchylenie z obrotów; ! = poza zakresem i martwą strefą 2° / 10 mm, ~ = tuż za granicą, w martwej strefie; ×N = waga):'];
 const ROWS = [['kneeBottom', 'kolano dół'], ['kneeTop', 'kolano góra'], ['hipTop', 'biodro góra'], ['torso', 'tułów'], ['shoulder', 'bark'], ['elbow', 'łokieć'], ['foot', 'stopa dół'], ['ankleRange', 'kostka zakres'], ['kops', 'kolano nad pedałem mm']];
 const col = s => String(s).padStart(18);
 T.push('  ' + 'pozycja'.padEnd(24) + positions.map(p => col(p.name.slice(0, 17))).join(''));
 T.push('  ' + 'obroty / kadencja'.padEnd(24) + positions.map(p => col(`${p.n} / ${N(p.cadence)}`)).join(''));
-for (const [id, name] of ROWS) T.push('  ' + name.padEnd(24) + positions.map(p => { const x = p.m[id]; return col(x ? `${N(x.v)}${x.sd != null ? '±' + N(x.sd) : ''}${x.range && x.status !== 'ok' ? ' !' : ''}` : '—'); }).join(''));
+const flag = x => !x.range ? '' : F.excess(x.v, x.range, x.unit) > 0 ? ' !' : x.status !== 'ok' ? ' ~' : '';
+for (const [id, name] of ROWS) T.push('  ' + (name + (F.WEIGHTS[id] ? ` ×${F.WEIGHTS[id]}` : '')).padEnd(24) + positions.map(p => { const x = p.m[id]; return col(x ? `${N(x.v)}${x.sd != null ? '±' + N(x.sd) : ''}${flag(x)}` : '—'); }).join(''));
+const foc = positions.map(p => `${p.name}: ${(p.focus || []).filter(f => !f.soft).map(f => `${f.id} ${f.over}° ×${f.w}`).join(', ') || 'nic'}`);
+T.push('  priorytety (waga × przekroczenie): ' + foc.join(' · '));
 T.push('  ' + 'dłoń przed/nad suportem'.padEnd(24) + positions.map(p => col(p.hands ? `${p.hands.x} / ${p.hands.y}` : '—')).join(''));
 T.push('  ' + 'biodro za/nad suportem'.padEnd(24) + positions.map(p => col(p.hip ? `${p.hip.x} / ${p.hip.y}` : '—')).join(''));
 T.push('', `Liczby: ${path.join(out, 'result.json')}`, `Klatki kontrolne (obejrzyj je przed oceną): ${path.join(out, 'klatki')}/`);

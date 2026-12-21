@@ -352,10 +352,11 @@ def main():
         x_, y_, x2, y2 = spot(cands, 250, 118)
         dr.rounded_rectangle((x_, y_, x2, y2), radius=16, fill=CARD + (225,))
         dr.rounded_rectangle((x_, y_, x_ + 8, y2), radius=4, fill=col + (255,))
+        wk = M[key].get("w")  # waga kąta z silnika (geom.js WEIGHTS)
         dr.text((x_ + 24, y_ + 12), txt(NAMES[key]), font=font(19, True), fill=MUT + (255,))
         dr.text((x_ + 22, y_ + 34), txt(f"{round(v)}°"), font=font(50, True), fill=WHITE + (255,))
         if M[key].get("range"):
-            dr.text((x_ + 24, y_ + 92), txt(rng_txt(M[key]["range"])), font=font(17), fill=col + (255,))
+            dr.text((x_ + 24, y_ + 92), txt(rng_txt(M[key]["range"]) + (f" · ×{wk:g}" if wk else "")), font=font(17), fill=col + (255,))
             gauge_v(x2 - 30, y_ + 14, 90, key)
 
     for name, lines, col, anchor, align, valign in labels:  # decyzje mają pierwszeństwo miejsca
@@ -412,7 +413,9 @@ def main():
         for key, lab in rows:
             m = M[key]; unit = "°" if m.get("unit", "°") in ("°", "") else " " + m["unit"]
             col = ST.get(m.get("status"), WHITE)
-            dc.text((p, y), txt(lab + (" ~" if m.get("soft") else "")), font=font(24), fill=(225, 228, 232))
+            blur = key in ("kops", "ankleRange") and ((R.get("quality") or {}).get("crank") or {}).get("rms", 0) > 0.1
+            wl = ("  ×0 — rozmyta stopa" if blur else f"  ×{m['w']:g}") if m.get("w") else ""
+            dc.text((p, y), txt(lab + (" ~" if m.get("soft") else "") + wl), font=font(24), fill=(225, 228, 232))
             vt = txt(f"{sgn(round(m['v']))}{unit}") if unit != "°" else txt(f"{round(m['v'])}°")
             tw = dc.textbbox((0, 0), vt, font=font(34, True))[2]
             dc.text((OUT_W - p - tw, y - 6), vt, font=font(34, True), fill=col)
