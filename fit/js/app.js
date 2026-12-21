@@ -301,6 +301,20 @@
   }
   // poprawka punktu buta na jednym zdjęciu przenosi się na pozostałe: ten sam but, więc kostka, pięta i palce leżą w nim
   // w tym samym miejscu, a oś pedału przesunięta ręcznie ustala oś w bucie i od nowa suport z okręgiem korby
+  // punkty, które na zdjęciach z tego samego miejsca stoją w miejscu: rower (siodło, suport, kierownica, mostek, koła),
+  // biodro na siodle i nadgarstek na kierownicy. Poprawka na jednym zdjęciu przechodzi na pozostałe (tam, gdzie punkt nie był
+  // przesunięty ręcznie) — jako poprawiony, więc dopasowanie buta go już nie rusza.
+  const SHARED = () => fixedIds().concat(['hip', 'wrist']);
+  function sharePoint(ph, id) {
+    if (ph.kind !== 'side' || !SHARED().includes(id) || !ph.pts[id] || ph.pts[id].auto) return 0;
+    let n = 0; const p = ph.pts[id];
+    for (const o of S.photos) {
+      if (o === ph || o.kind !== 'side' || o.demo || o.w !== ph.w || o.h !== ph.h) continue;
+      const q = o.pts[id]; if (q && !q.auto && !q.shared) continue; // tam poprawione ręcznie — zostaje
+      mark(o, id); o.pts[id] = { x: p.x, y: p.y, shared: true }; delete o.skip[id]; reguess(o); n++;
+    }
+    return n;
+  }
   function shoeRefit(ph, id) {
     const sh = S.shoe; if (!sh || !SHOE_K.concat(['knee', 'hip']).includes(id) || !sh.photos.includes(ph)) return false;
     const g = sh.photos.filter(o => S.photos.includes(o)); if (g.length < 3 || g.length !== sh.photos.length) return false;
@@ -903,10 +917,12 @@
     }
     if (!d.moved) {
       // klik: punkt czekający na postawienie ma pierwszeństwo (oś pedału leży tuż przy stopie), potem wybór punktu, potem powrót do kolejki
-      if (S.sel && !ph.pts[S.sel]) { const q = toImg(s.x, s.y); if (q.x >= 0 && q.y >= 0 && q.x <= ph.w && q.y <= ph.h) { const id = S.sel; mark(ph, id); ph.pts[id] = q; S.sel = nextTodo(ph); reguess(ph); shoeRefit(ph, id); } }
+      if (S.sel && !ph.pts[S.sel]) { const q = toImg(s.x, s.y); if (q.x >= 0 && q.y >= 0 && q.x <= ph.w && q.y <= ph.h) { const id = S.sel; mark(ph, id); ph.pts[id] = q; S.sel = nextTodo(ph); reguess(ph); sharePoint(ph, id); shoeRefit(ph, id); } }
       else S.sel = d.id && d.id !== S.sel ? d.id : nextTodo(ph);
     } else if (d.id && ph.pts[d.id]) { delete ph.pts[d.id].auto; delete ph.pts[d.id].guess; delete ph.pts[d.id].der; delete ph.pts[d.id].fit; delete ph.pts[d.id].shoe; delete ph.pts[d.id].ik; S.sel = nextTodo(ph) || d.id; reguess(ph);
-      if (shoeRefit(ph, d.id) && Date.now() - shoeToast > 6000) { shoeToast = Date.now(); toast('Poprawka przeniesiona na pozostałe zdjęcia — to ten sam but. Tam, gdzie przesuniesz punkt ręcznie, zostaje Twój.'); } }
+      delete ph.pts[d.id].shared;
+      const sh = sharePoint(ph, d.id), so = shoeRefit(ph, d.id);
+      if ((sh || so) && Date.now() - shoeToast > 6000) { shoeToast = Date.now(); toast(so ? 'Poprawka przeniesiona na pozostałe zdjęcia — to ten sam but. Tam, gdzie przesuniesz punkt ręcznie, zostaje Twój.' : 'Poprawka przeniesiona na pozostałe zdjęcia — ten punkt stoi w miejscu między ujęciami. Tam, gdzie przesuniesz go ręcznie, zostaje Twój.'); } }
     shareBike(); update();
   };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
@@ -917,7 +933,7 @@
     const p = S.sel && ph.pts[S.sel], step = e.shiftKey ? 5 : 1;
     const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
-    if (mv && p) { e.preventDefault(); mark(ph, S.sel, true); ph.pts[S.sel] = { x: clamp(p.x + mv[0] * step, 0, ph.w), y: clamp(p.y + mv[1] * step, 0, ph.h) }; shoeRefit(ph, S.sel); update(true); }
+    if (mv && p) { e.preventDefault(); mark(ph, S.sel, true); ph.pts[S.sel] = { x: clamp(p.x + mv[0] * step, 0, ph.w), y: clamp(p.y + mv[1] * step, 0, ph.h) }; sharePoint(ph, S.sel); shoeRefit(ph, S.sel); update(true); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && p) { e.preventDefault(); removePoint(); }
     else if (e.key === 'Escape') { S.sel = null; update(); }
   });
@@ -992,7 +1008,7 @@
       shareBike(); update();
     }
     else if (b.dataset.act === 'ok' && ph.pts[S.sel]) { // zatwierdzenie propozycji i przejście do następnej
-      mark(ph, S.sel); delete ph.pts[S.sel].auto; delete ph.pts[S.sel].guess; delete ph.pts[S.sel].der; shoeRefit(ph, S.sel);
+      mark(ph, S.sel); delete ph.pts[S.sel].auto; delete ph.pts[S.sel].guess; delete ph.pts[S.sel].der; delete ph.pts[S.sel].shared; sharePoint(ph, S.sel); shoeRefit(ph, S.sel);
       const ds = defs(ph), i = ds.findIndex(d => d.id === S.sel), nx = ds.slice(i + 1).concat(ds.slice(0, i)).find(d => ph.pts[d.id] && ph.pts[d.id].auto);
       S.sel = nx ? nx.id : nextTodo(ph); shareBike(); update();
     } else removePoint();
@@ -1031,6 +1047,6 @@
   document.addEventListener('paste', e => { const f = [...(e.clipboardData ? e.clipboardData.files : [])]; if (f.length) addFiles(f); });
 
   new ResizeObserver(() => { const had = cur(); resize(); if (had && !drag) { fit(); draw(); } }).observe(stage);
-  const BF = window.BF = { S, cfg, update, select, addFiles, addDemo, undo, hist, autoBike, shoeGroup, shoeRefit, ringBB }; // do testów w przeglądarce
+  const BF = window.BF = { S, cfg, update, select, addFiles, addDemo, undo, hist, autoBike, shoeGroup, shoeRefit, sharePoint, ringBB }; // do testów w przeglądarce
   resize(); update();
 })();
