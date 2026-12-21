@@ -241,7 +241,7 @@ function calibrate(frames, CF, facing, cw, ch, spans) {
   // z palców wskazanych ręcznie i pięty interpolowanej z innych klatek)
   const samples = n => S.filter(q => q.f.points[n]).map(q => {
     const u = q.f.points[n] ? P2(q.f.points[n]) : null, ped = { x: BB.x + r * Math.cos(q.a), y: BB.y + r * Math.sin(q.a) };
-    if (n === 'knee') return { a: q.a, x: q.f.changed.includes('knee') ? u.x - q.M.knee.x : 0, y: q.f.changed.includes('knee') ? u.y - q.M.knee.y : 0 };
+    if (n === 'knee' || n === 'hip') return { a: q.a, x: q.f.changed.includes(n) ? u.x - q.M[n].x : 0, y: q.f.changed.includes(n) ? u.y - q.M[n].y : 0 };
     return { a: q.a, x: u.x - ped.x, y: u.y - ped.y };
   }).sort((p, q) => p.a - q.a);
   const interp = (sm, a) => { // liniowo po okręgu między sąsiednimi próbkami
@@ -252,7 +252,7 @@ function calibrate(frames, CF, facing, cw, ch, spans) {
   };
   // przesunięcia fazy to kąty: interpoluję je po okręgu (bez skoku przy ±180°)
   const interpA = (sm, a) => { const u = interp(sm.map(q => ({ a: q.a, x: Math.cos(q.x), y: Math.sin(q.x) })), a); return Math.atan2(u.y, u.x); };
-  const SM = {}; for (const n of ['ankle', 'heel', 'toe', 'knee']) { const sm = samples(n); if (sm.length && (n !== 'knee' || sm.some(q => q.x || q.y))) SM[n] = sm; }
+  const SM = {}; for (const n of ['ankle', 'heel', 'toe', 'knee', 'hip']) { const sm = samples(n); if (sm.length && (!['knee', 'hip'].includes(n) || sm.some(q => q.x || q.y))) SM[n] = sm; }
   if (!SM.ankle) { console.error('Kalibracja: brak kostki wskazanej razem z osią pedału — poprawiam tylko suport.'); }
   let nFix = 0;
   frames.forEach((f, i) => {
@@ -260,7 +260,7 @@ function calibrate(frames, CF, facing, cw, ch, spans) {
     const p0 = ang(M.ankle, Ca), a = p0 + interpA(DS, p0), ped = { x: BB.x + r * Math.cos(a), y: BB.y + r * Math.sin(a) };
     const set = (n, p) => { const q = f.lm[ix[n]]; q.x = p.x / cw; q.y = p.y / ch; };
     for (const n of ['ankle', 'heel', 'toe']) if (SM[n]) { const o = interp(SM[n], a); set(n, { x: ped.x + o.x, y: ped.y + o.y }); }
-    if (SM.knee) { const o = interp(SM.knee, a); set('knee', { x: M.knee.x + o.x, y: M.knee.y + o.y }); }
+    for (const n of ['knee', 'hip']) if (SM[n]) { const o = interp(SM[n], a); set(n, { x: M[n].x + o.x, y: M[n].y + o.y }); }
     nFix++;
   });
   const off = SM.ankle ? SM.ankle.map(q => Math.hypot(q.x, q.y)) : [];
