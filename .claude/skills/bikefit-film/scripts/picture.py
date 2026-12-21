@@ -158,13 +158,17 @@ def main():
     raw_ankle = pts["ankle"]
     pts0 = dict(pts)  # punkty modelu na tej klatce — do porównania z poprawionymi ręcznie
     manual = set()
+    bb_src = None
     if opt.get("points"):
         src_ = opt["points"]
         try:
             U = json.loads(open(src_, encoding="utf8").read() if os.path.exists(src_) else src_)
         except (ValueError, OSError):
             sys.exit("--points: podaj plik albo tekst JSON z edytora punktów.")
-        if U.get("frames"):  # edytor z trzema klatkami: biorę tę, którą rysuję
+        others = []
+        if U.get("frames"):  # edytor z trzema klatkami: biorę tę, którą rysuję; pozostałe poprawiają kąty z innych położeń korby
+            others = [f for f in U["frames"] if f.get("frame") != job["file"] and f.get("frame", "").startswith(f"{pi + 1}-")]
+            allf = U["frames"]
             U = next((f for f in U["frames"] if f.get("frame") == job["file"]), None) or {}
             if not U:
                 print(f"Uwaga: w punktach nie ma klatki {job['file']} — rysuję punkty modelu.", file=sys.stderr)
@@ -176,6 +180,19 @@ def main():
                 pts[n_] = (xy[0] * ku, xy[1] * ku); manual.add(n_)
         if "bb" in manual and cr:
             BB = pts["bb"]
+        # Suport z osi pedału zaznaczonych na trzech klatkach (okrąg przez trzy punkty): pewniejszy niż środek tarczy z tła,
+        # bo oś pedału jest na końcu korby z definicji. Promień daje też skalę (długość korby).
+        peds = [f["points"]["pedal"] for f in (allf if others else []) if "pedal" in (f.get("changed") or [])]
+        if len(peds) >= 3:
+            (x1, y1), (x2, y2), (x3, y3) = peds[:3]
+            dd = 2 * (x1 * (y2 - y3) + x2 * (y3 - y1) + x3 * (y1 - y2))
+            if abs(dd) > 1e-6:
+                ux = ((x1 * x1 + y1 * y1) * (y2 - y3) + (x2 * x2 + y2 * y2) * (y3 - y1) + (x3 * x3 + y3 * y3) * (y1 - y2)) / dd
+                uy = ((x1 * x1 + y1 * y1) * (x3 - x2) + (x2 * x2 + y2 * y2) * (x1 - x3) + (x3 * x3 + y3 * y3) * (x2 - x1)) / dd
+                rr_ = math.hypot(x1 - ux, y1 - uy)
+                if cr and 0.8 < rr_ / cr["r"] < 1.25:
+                    BB, RR, bb_src = (ux * ku, uy * ku), rr_ * ku, "z osi pedału na 3 klatkach"
+                    pts["bb"] = BB
     # Kąty na kartach to średnie z obrotów. Gdy użytkownik poprawił punkty, różnica między jego punktami a modelem na tej
     # klatce to błąd modelu na tym nagraniu (np. kostka przesunięta przez rozmytą stopę) — dodaję ją do średniej.
     fixed = {}
@@ -204,6 +221,33 @@ def main():
             lo, hi = (m_.get("range") or [None, None])
             ex = max((lo - m_["v"]) if lo is not None else 0, (m_["v"] - hi) if hi is not None else 0, 0)
             m_["status"] = "ok" if ex == 0 else "warn" if ex <= 2 else "bad"
+    # pozostałe klatki tej pozycji: kolano i biodro u góry, kolano nad osią pedału z przodu
+    for f in (others if opt.get("points") else []):
+        Mj = next((j for j in Kf if j["file"] == f["frame"]), None)
+        if not Mj or not f.get("changed"):
+            continue
+        F0 = {n: (q["x"], q["y"]) for n, q in Mj["pts"].items()}
+        F1 = dict(F0); F1.update({n: tuple(f["points"][n]) for n in f["changed"] if n in f["points"]})
+        if not fixed and M is pos_r.get("m", {}):
+            M = json.loads(json.dumps(M))
+        def setv(key, v_new, d_):
+            m_ = M[key]; m_["v"] = v_new; fixed[key] = d_; m_["soft"] = False
+            lo, hi = (m_.get("range") or [None, None]); db = 10 if key == "kops" else 2
+            ex = max((lo - v_new) if lo is not None else 0, (v_new - hi) if hi is not None else 0, 0)
+            m_["status"] = "ok" if ex == 0 else "warn" if ex <= db else "bad"
+        Aa = lambda a, b, c: math.degrees(math.acos(max(-1, min(1, ((a[0] - b[0]) * (c[0] - b[0]) + (a[1] - b[1]) * (c[1] - b[1])) / (math.dist(a, b) * math.dist(c, b) or 1)))))
+        if f["frame"].endswith("-gora.png"):
+            if "kneeTop" in M and {"hip", "knee", "ankle"} & set(f["changed"]):
+                d_ = Aa(F0["hip"], F0["knee"], F0["ankle"]) - Aa(F1["hip"], F1["knee"], F1["ankle"])
+                if abs(d_) >= 0.3: setv("kneeTop", M["kneeTop"]["v"] + d_, d_)
+            if "hipTop" in M and {"hip", "knee", "shoulder"} & set(f["changed"]):
+                d_ = Aa(F1["shoulder"], F1["hip"], F1["knee"]) - Aa(F0["shoulder"], F0["hip"], F0["knee"])
+                if abs(d_) >= 0.3: setv("hipTop", M["hipTop"]["v"] + d_, d_)
+        if f["frame"].endswith("-przod.png") and "kops" in M and {"knee", "pedal"} & set(f["changed"]):
+            rr_ = (RR / ku) if bb_src else (cr["r"] if cr else None)
+            if rr_:
+                v_ = (F1["knee"][0] - F1["pedal"][0]) * fwd * R["settings"]["crank"] / rr_
+                setv("kops", v_, v_ - M["kops"]["v"])
     if "ankle" in manual:
         ank_src = "wskazana ręcznie"
     elif opt.get("ankle"):
@@ -282,7 +326,7 @@ def main():
     if BB:
         dashed_circle(T(BB), int(RR * s), CRANK, 2)
         cv2.drawMarker(im, T(BB), BGR(CRANK), cv2.MARKER_CROSS, 18, 2)
-    if CA:
+    if CA and "ankle" not in manual:  # okrąg kostki z modelu — przy kostce wskazanej ręcznie tylko by mylił
         cv2.circle(im, T(CA), int(RR * s), (10, 10, 10), 7, cv2.LINE_AA)
         cv2.circle(im, T(CA), int(RR * s), BGR(OR), 3, cv2.LINE_AA)
     if "knee" in paths:
@@ -483,10 +527,10 @@ def main():
         for key, lab in rows:
             m = M[key]; unit = "°" if m.get("unit", "°") in ("°", "") else " " + m["unit"]
             col = ST.get(m.get("status"), WHITE)
-            blur = key in ("kops", "ankleRange") and ((R.get("quality") or {}).get("crank") or {}).get("rms", 0) > 0.1
+            blur = key in ("kops", "ankleRange") and key not in fixed and ((R.get("quality") or {}).get("crank") or {}).get("rms", 0) > 0.1
             wl = ("  ×0 — rozmyta stopa" if blur else f"  ×{m['w']:g}") if m.get("w") else ""
-            dc.text((p, y), txt(lab + (" ~" if m.get("soft") else "") + wl), font=font(24), fill=(225, 228, 232))
-            vt = txt(f"{sgn(round(m['v']))}{unit}") if unit != "°" else txt(f"{round(m['v'])}°")
+            dc.text((p, y), txt(lab + (" ✎" if key in fixed else " ~" if m.get("soft") else "") + wl), font=font(24), fill=(225, 228, 232))
+            vt = txt(f"{'+' if round(m['v']) > 0 else ''}{sgn(round(m['v']))}{unit}") if unit != "°" else txt(f"{round(m['v'])}°")
             tw = dc.textbbox((0, 0), vt, font=font(34, True))[2]
             dc.text((OUT_W - p - tw, y - 6), vt, font=font(34, True), fill=col)
             if m.get("range"):
@@ -516,10 +560,12 @@ def main():
             dc.text((p, y), ln, font=nf, fill=OR); y += 38
         y += 6
     y += 8
-    leg = ([(WHITE, "✎ z Twoich punktów: " + ", ".join(f"{NAMES[k_].lower()} {'+' if v_ > 0 else '−'}{abs(v_):.0f}° wobec modelu" for k_, v_ in fixed.items()))]
+    LBL = dict(NAMES, hipTop="BIODRO U GÓRY", kops="KOLANO NAD OSIĄ PEDAŁU")
+    big_ = [(k_, v_) for k_, v_ in fixed.items() if k_ != "kops" and abs(v_) >= 1]
+    leg = ([(WHITE, "✎ poprawione Twoimi punktami" + (": " + ", ".join(f"{LBL[k_].lower()} {'+' if v_ > 0 else '−'}{abs(v_):.0f}{' mm' if k_ == 'kops' else '°'}" for k_, v_ in big_[:2]) if big_ else ""))]
            if fixed else []) + [(CY, "tor kolana w obrocie"), (VI, "tor biodra — kołysanie na siodle"), (OR, f"kostka {ank_src}, krąży z pedałem po okręgu"), (CY, "stopa: kostka, pięta i palce" + (" (poprawione ręcznie)" if {"heel", "toe"} & manual else " (z modelu — przy rozmytej stopie orientacyjnie)")),
            (PEDAL, "oś pedału na końcu korby" + (" (wskazana ręcznie)" if "pedal" in manual else "")),
-           (CRANK, "okrąg korby (suport ze środka tarczy)" if (R.get("quality", {}).get("crank") or {}).get("bb") else "okrąg korby")]
+           (CRANK, f"okrąg korby (suport {bb_src})" if bb_src else "okrąg korby (suport ze środka tarczy)" if (R.get("quality", {}).get("crank") or {}).get("bb") else "okrąg korby")]
     for col, t in leg:
         dc.rounded_rectangle((p, y + 8, p + 44, y + 18), radius=5, fill=col); dc.text((p + 60, y), txt(t), font=font(22), fill=(205, 208, 214)); y += 36
     y += 6
