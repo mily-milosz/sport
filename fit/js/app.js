@@ -253,9 +253,9 @@
       return Math.abs(((d - q + 540) % 360) - 180) < 35 ? q : d;
     };
     return g.map(o => {
-      if (!o.E) o.E = FITS.edges(o.img.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, o.w, o.h), 0.25 * 2200 / Math.max(o.w, o.h, 1));
+      if (!o.E) { const id = o.img.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, o.w, o.h); o.E = FITS.edges(id, 0.25 * 2200 / Math.max(o.w, o.h, 1)); o.G = FITS.gray(id, 0.5 * 2200 / Math.max(o.w, o.h, 1)); }
       const man = {}; for (const k of SHOE_K) man[k] = !!(o.pts[k] && !o.pts[k].auto);
-      return { E: o.E, P: { heel: shoeSrc(o, 'heel'), toe: shoeSrc(o, 'toe'), ankle: shoeSrc(o, 'ankle'), pedal: man.pedal ? o.pts.pedal : midOf(o) }, man, nom: nomOf(o) };
+      return { E: o.E, G: o.G, P: { heel: shoeSrc(o, 'heel'), toe: shoeSrc(o, 'toe'), ankle: shoeSrc(o, 'ankle'), pedal: man.pedal ? o.pts.pedal : midOf(o) }, man, nom: nomOf(o) };
     });
   }
   // wynik dopasowania na zdjęcia: punkty buta (tylko te nieprzesunięte ręcznie), suport, kolano z długości uda i podudzia, animacja

@@ -38,6 +38,30 @@
     return { w: W, h: H, k, e };
   }
 
+  // RGBA → odcienie szarości w skali k (do szukania końców buta)
+  function gray(img, k) {
+    const W = Math.max(8, Math.round(img.width * k)), H = Math.max(8, Math.round(img.height * k)), g = new Float32Array(W * H), n = new Float32Array(W * H);
+    const d = img.data, iw = img.width, ih = img.height, sx = img.width / W, sy = img.height / H;
+    for (let y = 0; y < ih; y++) { const Y = Math.min(H - 1, Math.floor(y / sy)); for (let x = 0; x < iw; x++) { const i = (y * iw + x) * 4, X = Math.min(W - 1, Math.floor(x / sx)); g[Y * W + X] += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; n[Y * W + X]++; } }
+    for (let i = 0; i < g.length; i++) g[i] /= n[i] || 1;
+    return { w: W, h: H, k, g };
+  }
+  // koniec buta: od środka buta idę wzdłuż linii pięta–palce (w przód albo w tył), dopóki obraz jest ciemny jak but;
+  // koniec to ostatni ciemny piksel przed jasnym tłem (3 jasne z rzędu). Pełne piksele; null, gdy buta nie da się odróżnić.
+  function shoeEnd(G, from, dir, maxLen) {
+    const k = G.k, at = p => { const x = Math.round(p.x * k), y = Math.round(p.y * k); return x < 0 || y < 0 || x >= G.w || y >= G.h ? null : G.g[y * G.w + x]; };
+    const u = mul(dir, 1 / (len(dir) || 1)), vals = [];
+    for (let t = -0.15 * maxLen; t <= 0.15 * maxLen; t += 1 / k) { const v = at(add(from, mul(u, t))); if (v != null) vals.push(v); }
+    if (vals.length < 3) return null;
+    vals.sort((a, b) => a - b); const shoe = vals[vals.length >> 1];
+    let last = null, bright = 0;
+    for (let t = 0; t <= maxLen; t += 1 / k) {
+      const p = add(from, mul(u, t)), v = at(p); if (v == null) break;
+      if (v < shoe + 45) { last = p; bright = 0; } else if (++bright >= 3) break;
+    }
+    return bright >= 3 ? last : null; // bez jasnego tła za butem (np. but na tle osłony) — nie wiadomo, gdzie koniec
+  }
+
   // obszar buta z punktów modelu pozy (pięta, palce, kostka): czworokąt od pięty do palców, od spodu podeszwy po kostkę
   function shoeBox(P) {
     const h = P.heel, t = P.toe, a = P.ankle, L = len(sub(t, h)), u = mul(sub(t, h), 1 / L);
@@ -155,7 +179,29 @@
     const fixed = shots.some(s => s.man && s.man.pedal) ? inShoe(shots, back, 'pedal') : null;
     const S = solve(shots, map, ring, size, facing, a0, fixed);
     if (!(S.r > 20) || S.r > 0.25 * Math.max(size.w, size.h)) return null;
-    const ank = inShoe(shots, back, 'ankle'), heel = inShoe(shots, back, 'heel'), toe = inShoe(shots, back, 'toe');
+    const ank = inShoe(shots, back, 'ankle');
+    let heel = inShoe(shots, back, 'heel'), toe = inShoe(shots, back, 'toe');
+    // palce z przodu buta (model pozy stawia je kilka cm za nisko, przy osi pedału): na każdym zdjęciu szukam końca buta wzdłuż
+    // linii pięta–palce przesuniętej o 6% długości buta w stronę kostki, przenoszę do układu szablonu i biorę medianę; punkt
+    // przesunięty ręcznie wygrywa. Na zdjęciach z 21.12.2026: palce 18/50/20 mm od punktów ręcznych (było 51/15/53), przy czym
+    // same punkty ręczne palców różnią się między zdjęciami w układzie buta o 17–35 mm.
+    const ends = (key, sign) => {
+      if (shots.some(s => s.man && s.man[key])) return null;
+      const q = [];
+      shots.forEach((s, j) => {
+        if (!s.G) return;
+        const h = map(heel, j), t = map(toe, j), L = len(sub(t, h)), A = map(ank, j);
+        let n = { x: -(t.y - h.y) / L, y: (t.x - h.x) / L }; if (n.x * (A.x - h.x) + n.y * (A.y - h.y) < 0) n = mul(n, -1); // w stronę kostki
+        const mid = add(mul(add(h, t), 0.5), mul(n, 0.06 * L)), d = mul(sub(t, h), sign);
+        const e = shoeEnd(s.G, mid, d, 1.1 * L); if (e) q.push(back(e, j));
+      });
+      if (q.length < Math.min(2, shots.length)) return null;
+      const md = a => a.slice().sort((x, y) => x - y)[a.length >> 1];
+      return { x: md(q.map(p => p.x)), y: md(q.map(p => p.y)) };
+    };
+    const t2 = ends('toe', 1); // pięta z modelu zostaje — trafia lepiej niż koniec buta (cholewka zasłania tył podeszwy)
+    const okLen = (a, b) => { const L = len(sub(a, b)); return L > 1.2 * S.r && L < 2.3 * S.r; }; // but ok. 1,5–1,9 długości korby
+    if (t2 && okLen(t2, heel)) toe = t2;
     return {
       tpl, cost: S.cost, bb: S.bb, r: S.r, m: S.m, tf, cT,
       per: shots.map((s, j) => ({ ankle: map(ank, j), heel: map(heel, j), toe: map(toe, j), pedal: map(S.axle, j), deg: S.deg[j], match: tf[j].s, footRot: tf[j].th * DEG })),
@@ -212,5 +258,5 @@
     return { pedal: ped, ankle: A, heel: H, toe: T, knee: K, hip, flex: 180 - ang(hip, K, A) };
   }
 
-  return { edges, shoeBox, template, find, fit, refit, legAt, periodic, lm };
+  return { edges, gray, shoeEnd, shoeBox, template, find, fit, refit, legAt, periodic, lm };
 });
