@@ -62,6 +62,9 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
    poza nią przy dole obrotu). Obejrzyj kilka klatek (np. `ffmpeg -ss 0.5 -i noga.mp4 -frames:v 1 x.png`) — kreski mają
    leżeć na nodze — i wyślij użytkownikowi GIF razem z wynikiem (MP4 dodatkowo, gdy GIF jest duży). Bez kalibracji też
    działa, ale wtedy stopa bywa przesunięta.
+   Na filmiku biodro idzie gładkim torem od kąta korby (ze wszystkich obrotów), a kolano wynika z długości uda i
+   podudzia między biodrem a kostką — model pozy gubi kolano, gdy udo zlewa się z ciemną nogawką. Liczby w werdykcie
+   nadal pochodzą z analizy, nie z filmiku.
 6. **Zinterpretuj** według zasad niżej, zawsze na tle historii: co się zmieniło od ostatniego filmu i czy zmiana na
    rowerze dała to, czego się spodziewaliśmy. „Wynik z rachunku" na wydruku to podpowiedź silnika, nie gotowa odpowiedź.
 7. **Policz, co dadzą siodło i kierownica:** `python3 SK/scripts/simulate.py <katalog>`

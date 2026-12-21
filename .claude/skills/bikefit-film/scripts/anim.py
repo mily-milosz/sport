@@ -76,6 +76,24 @@ def main():
     t0, t1 = S[s0]["t"], S[s1]["t"]
 
     np = need("numpy", "numpy")
+    # biodro: na siodle w każdym obrocie ten sam mały ruch — gładki tor od kąta korby (2 harmoniczne), ze wszystkich obrotów
+    # pozycji; kolano: przecięcie okręgów wokół biodra (udo) i kostki (podudzie) — model pozy gubi kolano, gdy udo zlewa się
+    # z nogawką, a długości odcinków są stałe (z ćwiartki klatek z najbardziej wyprostowaną nogą)
+    hrm = lambda dg: np.stack([np.ones_like(dg), np.cos(dg), np.sin(dg), np.cos(2 * dg), np.sin(2 * dg)], 1)
+    D_all = np.radians([f["deg"] for f in S])
+    Hc = np.linalg.lstsq(hrm(D_all), np.array([[f["hip"]["x"], f["hip"]["y"]] for f in S]), rcond=None)[0]
+    hipAt = lambda deg: (hrm(np.radians(np.atleast_1d(deg))) @ Hc)[0]
+    Hs = np.array([hipAt(f["deg"]) for f in S]); Ks = np.array([[f["knee"]["x"], f["knee"]["y"]] for f in S]); As = np.array([[f["ankle"]["x"], f["ankle"]["y"]] for f in S])
+    ha = np.linalg.norm(Hs - As, axis=1); ext = ha >= np.percentile(ha, 75)
+    L1, L2 = float(np.median(np.linalg.norm(Hs - Ks, axis=1)[ext])), float(np.median(np.linalg.norm(Ks - As, axis=1)[ext]))
+    if (ha > L1 + L2).mean() > 0.05:  # noga dłuższa niż suma odcinków — długości z całej pozycji, z zapasem
+        sc_ = float(np.percentile(ha, 98)) / (L1 + L2) * 1.01; L1, L2 = L1 * sc_, L2 * sc_
+
+    def knee_ik(Hp, Ap, Kraw):
+        d = float(np.linalg.norm(Ap - Hp)); d2 = min(max(d, abs(L1 - L2) + 1e-6), L1 + L2 - 1e-6)
+        a_ = (L1 * L1 - L2 * L2 + d2 * d2) / (2 * d2); hh = math.sqrt(max(0.0, L1 * L1 - a_ * a_))
+        u = (Ap - Hp) / (d or 1); nn = np.array([-u[1], u[0]]); c1, c2 = Hp + a_ * u + hh * nn, Hp + a_ * u - hh * nn
+        return c1 if np.linalg.norm(c1 - Kraw) < np.linalg.norm(c2 - Kraw) else c2
     pts = {j: np.array([[f[j]["x"], f[j]["y"]] for f in seg]) for j in J}
     ts = np.array([f["t"] for f in seg])
 
@@ -86,6 +104,8 @@ def main():
         o = {j: cr(*(pts[j][q] for q in ix), u) for j in J}
         # oś pedału zostaje na okręgu korby (krzywa między próbkami ścina łuk)
         v = o["pedal"] - np.array([c["cx"], c["cy"]]); o["pedal"] = np.array([c["cx"], c["cy"]]) + v / (np.linalg.norm(v) or 1) * c["r"]
+        o["hip"] = hipAt(crank_deg(c, {"x": o["pedal"][0], "y": o["pedal"][1]}, fc))
+        o["knee"] = knee_ik(o["hip"], o["ankle"], o["knee"])
         return o
 
     def ang(o):
@@ -120,6 +140,7 @@ def main():
     # sylwetka nogi przy 6:00 (próbka najbliżej 180°) — tło do porównania
     six = min(seg[1:-1], key=lambda f: abs(f["deg"] - 180))
     ghost = {j: np.array([six[j]["x"], six[j]["y"]]) for j in J}
+    ghost["hip"] = hipAt(six["deg"]); ghost["knee"] = knee_ik(ghost["hip"], ghost["ankle"], ghost["knee"])
     trail = [at(t) for t in np.linspace(t0, t1, 120)]
 
     FPS = 16
@@ -203,7 +224,7 @@ def main():
     subprocess.run(["ffmpeg", "-v", "error", "-y", *src, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
                     "-movflags", "+faststart", mp4], check=True)
     print(gif); print(mp4)
-    print(f"{k_img} klatek, {t1 - t0:.2f} s filmu, korba od {S[s0]['deg']:.0f}°", file=sys.stderr)
+    print(f"{k_img} klatek, {t1 - t0:.2f} s filmu, korba od {S[s0]['deg']:.0f}°; udo {L1:.0f} px, podudzie {L2:.0f} px", file=sys.stderr)
 
 
 if __name__ == "__main__":
