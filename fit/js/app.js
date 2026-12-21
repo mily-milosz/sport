@@ -365,8 +365,25 @@
         if (has('hip', 'knee')) line(P.hip, P.knee, COL.body, 3); if (has('knee', 'ankle')) line(P.knee, P.ankle, COL.body, 3);
         if (has('hip', 'shoulder')) line(P.hip, P.shoulder, COL.body, 3);
         if (has('shoulder', 'elbow')) line(P.shoulder, P.elbow, COL.body, 3); if (has('elbow', 'wrist')) line(P.elbow, P.wrist, COL.body, 3);
+        // Jak noga ułoży się przy 6:00 (wyprost na dole) i 3:00 (kolano nad osią pedału), gdy zdjęcie jest w innym położeniu korby:
+        // pedał obrócony wokół suportu, stopa obrócona jak u typowego kolarza, kolano z długości uda i podudzia. Przerywane linie
+        // pokazują, skąd biorą się liczby ze znakiem ~ — przesuń suport albo oś pedału, a „duch” pójdzie za nimi.
+        const G = M.ghost || {}, gc = 'rgba(255,255,255,.8)';
+        const mcol = id => { const m = S.res && S.res.metrics.find(q => q.id === id && q.src === idx && q.value != null); return m && m.range ? COL[stOf(m)] || '#fff' : '#fff'; };
+        const ghostLeg = g => {
+          line(g.bb, g.pedal, gc, 1.6, [4, 4]); line(g.hip, g.knee, gc, 2, [6, 5]); line(g.knee, g.ankle, gc, 2, [6, 5]);
+          if (g.heel && g.toe) { line(g.ankle, g.heel, gc, 1.4, [4, 4]); line(g.heel, g.toe, gc, 1.4, [4, 4]); line(g.toe, g.ankle, gc, 1.4, [4, 4]); }
+          for (const q of [g.knee, g.ankle, g.pedal]) { c.beginPath(); c.arc(q.x, q.y, 3.6 * u, 0, 7); c.fillStyle = 'rgba(14,17,22,.8)'; c.fill(); c.lineWidth = 1.6 * u; c.strokeStyle = gc; c.stroke(); }
+        };
+        if (G.bottom && M.phase !== 'bottom') { ghostLeg(G.bottom); label(G.bottom.knee, `6:00 · kolano ~${F.N(G.bottom.flex)}°`, mcol('kneeBottom'), -70 * M.facing, 0); }
+        if (G.front && M.phase !== 'front') {
+          const g = G.front; ghostLeg(g);
+          const t = (g.knee.x - g.pedal.x) * M.up.x + (g.knee.y - g.pedal.y) * M.up.y, top = { x: g.pedal.x + M.up.x * t, y: g.pedal.y + M.up.y * t };
+          line(g.pedal, top, mcol('kops'), 1.4, [3, 4]);
+          label(g.pedal, `3:00 · kolano ${g.kops > 0 ? '+' : ''}${F.N(g.kops)} mm`, mcol('kops'), 70 * M.facing, 14);
+        }
         // kąty
-        if (v.kneeFlex != null) { const ext = { x: 2 * P.knee.x - P.hip.x, y: 2 * P.knee.y - P.hip.y }, e2 = { x: P.knee.x + (ext.x - P.knee.x) * 0.3, y: P.knee.y + (ext.y - P.knee.y) * 0.3 }; line(P.knee, e2, COL.body, 1.4, [5, 5]); arc(P.knee, ext, P.ankle, 40, colOf('knee'), deg(v.kneeFlex), 'knee', M.phase === 'top' ? 'KOLANO U GÓRY' : M.phase === 'bottom' ? 'KOLANO NA DOLE' : 'KOLANO'); }
+        if (v.kneeFlex != null) { const ext = { x: 2 * P.knee.x - P.hip.x, y: 2 * P.knee.y - P.hip.y }, e2 = { x: P.knee.x + (ext.x - P.knee.x) * 0.3, y: P.knee.y + (ext.y - P.knee.y) * 0.3 }; line(P.knee, e2, COL.body, 1.4, [5, 5]); arc(P.knee, ext, P.ankle, 40, colOf('knee'), deg(v.kneeFlex), 'knee', M.phase === 'top' ? 'KOLANO U GÓRY' : M.phase === 'bottom' ? 'KOLANO NA DOLE' : 'KOLANO TERAZ'); }
         if (v.torso != null) { const hz = { x: P.hip.x + M.f.x * 84 * u, y: P.hip.y + M.f.y * 84 * u }; line(P.hip, hz, COL.body, 1.4, [5, 5]); arc(P.hip, hz, P.shoulder, 62, colOf('torso'), deg(v.torso), 'torso', 'TUŁÓW'); }
         if (v.hip != null && M.phase === 'top') arc(P.hip, P.shoulder, P.knee, 36, colOf('hip'), deg(v.hip), 'hip', 'BIODRO');
         if (v.shoulder != null) arc(P.shoulder, P.hip, P.elbow, 38, colOf('shoulder'), deg(v.shoulder), 'shoulder', 'BARK');
