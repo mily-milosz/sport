@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#f3f4f6">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../css/ironroad.css">
-<link rel="stylesheet" href="css/fit.css?v=2026-12-21n">
+<link rel="stylesheet" href="css/fit.css?v=2026-12-21o">
 <script src="../js/boot.js"></script>
 </head>
 <body class="bf-body">
@@ -53,6 +53,17 @@
         </div>
       </section>
 
+      <section class="bf-sec" id="s-recs" hidden>
+        <h2 class="bf-h">Werdykt <small id="vd-sum"></small></h2>
+        <ul class="bf-vd" id="verdict"></ul>
+        <details class="bf-box" id="recs-d">
+          <summary>Uzasadnienie i liczby</summary>
+          <div class="bf-focus" id="focus" hidden></div>
+          <ol class="bf-recs" id="recs"></ol>
+          <ul class="bf-todo" id="todo"></ul>
+        </details>
+      </section>
+
       <details class="bf-box" id="setup" open>
         <summary>Rower i styl jazdy</summary>
         <label class="bf-field"><span>Styl</span><select class="bf-in" id="style"></select></label>
@@ -74,13 +85,6 @@
         <p class="bf-note" id="wheel-t"></p>
       </details>
 
-      <section class="bf-sec" id="s-recs" hidden>
-        <h2 class="bf-h">Co zmienić</h2>
-        <div class="bf-focus" id="focus" hidden></div>
-        <ol class="bf-recs" id="recs"></ol>
-        <ul class="bf-todo" id="todo"></ul>
-      </section>
-
       <section class="bf-sec" id="s-pts" hidden>
         <h2 class="bf-h">Punkty <small id="pts-sum"></small></h2>
         <div class="bf-seg" id="kind" role="group" aria-label="Rodzaj zdjęcia">
@@ -94,13 +98,17 @@
           <button class="bf-btn" id="redetect" type="button" title="Ustaw od nowa punkty ciała i te punkty roweru, których jeszcze nie poprawiono">Wykryj od nowa</button>
           <button class="bf-btn" id="copybike" type="button" hidden title="Aparat i rower stały w tym samym miejscu? Przenieś punkty roweru z innego zdjęcia.">Rower jak na innym zdjęciu</button>
         </div>
+        <details class="bf-box bf-mini"><summary>Jak poprawiać punkty</summary>
         <p class="bf-note" id="pts-note">Puste kółka to propozycje strony: przeciągnij te, które nie trafiły, a dobre zatwierdź („Dobrze” albo „Wszystkie dobrze” u góry). Brakujący punkt: kliknij go na liście, potem miejsce na zdjęciu. Pomyłkę cofa „↶ Cofnij” pod zdjęciem, a zaznaczony punkt zdejmuje „Usuń punkt” u góry; punktu, którego nie widać, nie musisz stawiać — „Pomiń”. Z klawiatury: strzałki przesuwają o 1 piksel, Delete usuwa, Ctrl+Z cofa. Kółko myszy albo dwa palce — powiększenie.</p>
+        </details>
       </section>
 
       <section class="bf-sec" id="s-met" hidden>
         <h2 class="bf-h">Pomiary <small id="met-sum"></small></h2>
         <table class="bf-met" id="met"></table>
+        <details class="bf-box bf-mini"><summary>Co znaczą ~, wagi i kolory</summary>
         <p class="bf-note">~ to wartość oszacowana z innego położenia korby albo policzona z punktów roweru, których jeszcze nie sprawdzono. <b>badania</b> — zakres potwierdzony w publikacjach; <b>praktyka</b> — umowne widełki fitterów, bez potwierdzenia w badaniach (nie dają czerwonej oceny w zaleceniach). <b>×3 … ×0,5</b> — waga kąta: kolano na dole 3 (jedyny kąt z badań), biodro u góry 2, kolano u góry i tułów 1,5, łokieć i kolano nad osią pedału 1, kostka i bark 0,5. Do 2° (10 mm) za granicą to martwa strefa — powtarzalność pomiaru, żółty; dalej czerwony.</p>
+        </details>
       </section>
 
       <details class="bf-box">
@@ -141,8 +149,8 @@
     </div>
   </aside>
 </div>
-<script src="js/geom.js?v=2026-12-21n"></script>
-<script src="js/detect.js?v=2026-12-21n"></script>
-<script src="js/app.js?v=2026-12-21n"></script>
+<script src="js/geom.js?v=2026-12-21o"></script>
+<script src="js/detect.js?v=2026-12-21o"></script>
+<script src="js/app.js?v=2026-12-21o"></script>
 </body>
 </html>

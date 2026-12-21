@@ -193,8 +193,12 @@ i biodro schodzą o tyle samo (górny +6°, aero −8°, dolny −12°). Lemondk
 
 **Noga przy 6:00 i 3:00 z jednego zdjęcia.** Gdy zdjęcie jest w innym położeniu korby, silnik obraca pedał wokół suportu,
 stopę jak u typowego kolarza i z długości uda i podudzia szuka kolana (`sideMetrics` → `est`, `ghost`). Strona rysuje tę nogę
-przerywaną linią z opisem „6:00 · kolano ~43°” i „3:00 · kolano +10 mm” (z pionem przez oś pedału), a kartę kąta na zdjęciu
-podpisuje „KOLANO TERAZ”. Wynik zależy od suportu i osi pedału — dlatego suport jest z tarczy albo z osi pedału, a „duch”
+przerywaną linią z opisem „6:00 · kolano ~43°” (korba pionowo w dół, 180°) i „3:00 · kolano +10 mm” (korba poziomo, z pionem
+przez oś pedału), a kartę kąta na zdjęciu podpisuje „KOLANO TERAZ”.
+
+**Werdykt.** Wynik zaczyna się od trzech linijek: siodło — wysokość, siodło — przód–tył, kierownica — każda z jedną decyzją
+(„Zostaw”, „Podnieś siodło o ok. 10 mm”…) i jednym zdaniem dlaczego. Pełne zalecenia, priorytety i objaśnienia są zwinięte.
+Zalecenia zmieniają tylko siodło i kierownicę — o korbie strona nie mówi. Wynik zależy od suportu i osi pedału — dlatego suport jest z tarczy albo z osi pedału, a „duch”
 przesuwa się razem z nimi.
 
 **Strona i wagi.** Na stronie każdy kąt z wagą ma przy nazwie znak ×3 … ×0,5, kolor uwzględnia martwą strefę (do 2° /
