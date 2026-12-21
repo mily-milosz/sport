@@ -211,8 +211,10 @@
       const off = sub(Q.ankle, ped), t0 = footTilt(v.crankDeg);
       const at = deg => { const p = mul({ x: Math.sin(deg / DEG), y: Math.cos(deg / DEG) }, c); return Object.assign(leg(Q.hip, add(p, rot(off, t0 - footTilt(deg))), M.L1, M.L2), { pedal: p }); };
       const away = deg => { const d = Math.abs(wrap(v.crankDeg - deg)); return Math.min(d, 360 - d); };
-      let far = null, near = null, farD = 180, nearD = 0;
-      for (let d = 120; d <= 230; d += 1) { const r = at(d); if (!far || r.reach > far.reach) { far = r; farD = d; } }
+      // dół to godzina 6: korba pionowo w dół (180°), a nie miejsce największego wyprostu — tam mierzy się kolano przy fittingu
+      // i tam rysuję nogę; różnica między nimi to zwykle poniżej 1°
+      const far = at(180);
+      let near = null, nearD = 0;
       for (let d = 300; d <= 400; d += 1) { const r = at(d); if (!near || r.reach < near.reach) { near = r; nearD = d % 360; } }
       const fr = at(90);
       // „duch” nogi w innym położeniu korby, w pikselach zdjęcia — strona rysuje, jak noga ułoży się przy 6:00 i 3:00
@@ -223,7 +225,7 @@
       };
       M.ghost = {};
       // z pedału z tyłu (noga w drodze do góry, kolano zgięte pod kątem prostym) wyprostu nie szacuję: 2–3 cm błędu punktów daje tam kilkanaście stopni
-      if (away(175) <= 120 && M.phase !== 'back' && !far.over) { est.kneeBottom = far.flex; M.ghost.bottom = ghost(farD, far); }
+      if (away(175) <= 120 && M.phase !== 'back' && !far.over) { est.kneeBottom = far.flex; M.ghost.bottom = ghost(180, far); }
       if (away(0) <= 120 && !near.over) { est.kneeTop = near.flex; if (Q.shoulder) est.hipTop = angle(Q.shoulder, Q.hip, near.knee); M.ghost.top = ghost(nearD, near); }
       if (mm && away(90) <= 120 && !fr.over) { est.kops = (fr.knee.x - fr.pedal.x) * mm; M.ghost.front = Object.assign(ghost(90, fr), { kops: est.kops }); }
     }
@@ -716,10 +718,10 @@
         text: `Kąt w łokciu ${N(el.val)}° — wyprostowane ręce przenoszą drgania na barki i kark. Jeśli po ugięciu łokci tułów schodzi za nisko, kierownica jest za daleko albo za nisko.` });
 
       // ── korby i biodro ──
-      if (ht.val != null && mHt.status !== 'ok' && ht.val < st.hipMin) recs.push({ id: 'hip', level: 'warn', group: 'Korby', title: 'Biodro za mocno zamknięte w górnym położeniu',
-        text: `Kąt bark–biodro–kolano: ${N(ht.val)}°${ht.est ? ' (oszacowany)' : ''}, minimum dla ${st.short}: ${N(st.hipMin)}°. Pomaga: krótsza korba (o 2,5–5 mm, siodło w górę o tyle samo), wyżej kierownica` + (st.aero ? ', siodło do przodu.' : '.') });
-      if (kt.val != null && mKt.status !== 'ok' && kt.val > ktR[1] && !recs.some(r => r.id === 'saddleH' && r.up)) recs.push({ id: 'kneeTop', level: 'info', group: 'Korby', title: 'Kolano mocno zgięte w górnym położeniu',
-        text: `Zgięcie ${N(kt.val)}°${kt.est ? ' (oszacowane)' : ''} przy granicy ${N(ktR[1])}°. Jeśli wysokość siodła jest już dobra, korba jest za długa — krótsza o 2,5–5 mm odciąży przód kolana.` });
+      if (ht.val != null && mHt.status !== 'ok' && ht.val < st.hipMin) recs.push({ id: 'hip', level: 'warn', group: 'Kierownica', title: st.aero ? 'Podłokietniki wyżej albo siodło do przodu — biodro za mocno zamknięte' : 'Kierownica w górę, jeśli jest zapas na podkładkach — biodro za mocno zamknięte',
+        text: `Kąt bark–biodro–kolano: ${N(ht.val)}°${ht.est ? ' (oszacowany)' : ''}, minimum dla ${st.short}: ${N(st.hipMin)}°. Otwiera je wyżej ustawiona ${st.aero ? 'nakładka (albo siodło do przodu)' : 'kierownica: każde 10 mm w górę to ok. 1° w biodrze'}. Siodła nie opuszczaj — to zamknęłoby biodro jeszcze bardziej.` });
+      if (kt.val != null && mKt.status !== 'ok' && kt.val > ktR[1] && !recs.some(r => r.id === 'saddleH' && r.up)) recs.push({ id: 'kneeTop', level: 'info', group: 'Siodło', title: 'Kolano mocno zgięte w górnym położeniu',
+        text: `Zgięcie ${N(kt.val)}°${kt.est ? ' (oszacowane)' : ''} przy granicy ${N(ktR[1])}°. Otworzy je siodło wyżej — o ile kolano na dole ma jeszcze zapas do górnej granicy. Jeśli nie ma, zostaw: wysokość siodła rozstrzyga kolano na dole.` });
     }
 
     // ── zdjęcie z przodu ──
