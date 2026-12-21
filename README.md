@@ -196,6 +196,15 @@ stopę jak u typowego kolarza i z długości uda i podudzia szuka kolana (`sideM
 przerywaną linią z opisem „6:00 · kolano ~43°” (korba pionowo w dół, 180°) i „3:00 · kolano +10 mm” (korba poziomo, z pionem
 przez oś pedału), a kartę kąta na zdjęciu podpisuje „KOLANO TERAZ”.
 
+**Mostek z obrazu.** Propozycja mostka z sylwetki (pod dłońmi) chybiała zwykle o 1–3 cm w dół. `detect.js → stem` szuka
+górnej krawędzi mostka w okolicy propozycji (od 5 cm pod nią do 6 cm nad nią), prowadzi przez nią prostą odporną na kable i
+palce, z dolnej krawędzi bierze grubość, a z tylnego końca — oś sterów (ok. 19 mm przed nim). Punkty kładzie na osi mostka.
+Działa dla ciemnego i jasnego mostka; gdy krawędzi nie widać, zostaje propozycja.
+
+**Zdjęcia na dole i u góry.** Sprawdzenie, czy kolano na dole i u góry pasują do jednej korby, liczy oczekiwane wydłużenie nogi
+dla faktycznych położeń korby na obu zdjęciach (nie zakłada 6:00 i 12:00) i ostrzega dopiero poniżej −15% albo powyżej +20%.
+Przerywana noga przy 6:00 i 3:00 pojawia się tylko wtedy, gdy takiego zdjęcia nie ma.
+
 **Werdykt.** Wynik zaczyna się od trzech linijek: siodło — wysokość, siodło — przód–tył, kierownica — każda z jedną decyzją
 („Zostaw”, „Podnieś siodło o ok. 10 mm”…) i jednym zdaniem dlaczego. Pełne zalecenia, priorytety i objaśnienia są zwinięte.
 Zalecenia zmieniają tylko siodło i kierownicę — o korbie strona nie mówi. Wynik zależy od suportu i osi pedału — dlatego suport jest z tarczy albo z osi pedału, a „duch”

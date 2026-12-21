@@ -36,4 +36,45 @@ t('bez tarczy nie ma pewnego wyniku', () => {
   assert(!q || q.score < 0.7, 'sam pas nie jest tarczą');
 });
 
+// kokpit z boku w milimetrach (2 px/mm): mostek 110 mm pod −6° (w górę), grubość 38 mm, obejma sterów wyższa, pod nią podkładki
+// i rura sterowa, z przodu kierownica, klamka, kable w dół, nad mostkiem przedramię i dłoń. A — oś sterów na osi mostka, B — kierownica.
+function cockpit(o) {
+  o = Object.assign({ bg: 205, stem: 30, skin: 130, seed: 7 }, o);
+  const px = 2, W = 400 * px, H = 260 * px, data = new Uint8ClampedArray(W * H * 4); let s = o.seed;
+  const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  const A = { x: 120, y: 140 }, ang = 6 * Math.PI / 180, u = { x: Math.cos(ang), y: -Math.sin(ang) }, nn = { x: u.y, y: -u.x }; // nn — w górę
+  const B = { x: A.x + 110 * u.x, y: A.y + 110 * u.y }, st = { x: Math.cos(73 * Math.PI / 180), y: Math.sin(73 * Math.PI / 180) };
+  const seg = (P, a, b, r) => { const dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((P.x - a.x) * dx + (P.y - a.y) * dy) / (dx * dx + dy * dy))); return Math.hypot(P.x - a.x - t * dx, P.y - a.y - t * dy) <= r; };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const P = { x: x / px, y: y / px }, t = (P.x - A.x) * u.x + (P.y - A.y) * u.y, q = (P.x - A.x) * nn.x + (P.y - A.y) * nn.y;
+    const ts = (P.x - A.x) * st.x + (P.y - A.y) * st.y, qs = Math.abs((P.x - A.x) * st.y - (P.y - A.y) * st.x);
+    let v = o.bg + (rnd() - 0.5) * 24;
+    if (ts > 45 && qs < 25) v = 90; // rura sterowa
+    if (ts > 18 && ts <= 45 && qs < 17) v = o.stem + 5; // podkładki
+    if (seg(P, { x: 60, y: 30 }, { x: 300, y: 95 }, 30) || Math.hypot(P.x - B.x - 95, P.y - B.y + 30) < 28) v = o.skin + (rnd() - 0.5) * 20; // przedramię, dłoń
+    if (seg(P, { x: B.x - 10, y: B.y + 20 }, { x: B.x + 20, y: 260 }, 1.5) || seg(P, { x: B.x - 4, y: B.y + 18 }, { x: B.x + 30, y: 260 }, 1.5)) v = o.stem; // kable
+    if ((t >= -19 && t <= 125 && Math.abs(q) <= 19) || (Math.abs(t) <= 19 && Math.abs(q) <= 22)) v = o.stem + (rnd() - 0.5) * 10; // mostek i obejma sterów
+    if (Math.abs(t) <= 12 && q > 22 && q <= 26) v = o.stem + 20; // kapsel
+    if (Math.hypot(P.x - B.x, P.y - B.y) <= 16 || seg(P, B, { x: B.x + 70, y: B.y + 15 }, 12) || seg(P, { x: B.x + 70, y: B.y + 15 }, { x: B.x + 110, y: B.y - 10 }, 15)) v = o.stem; // kierownica, klamka
+    const i = (y * W + x) * 4; data[i] = data[i + 1] = data[i + 2] = v; data[i + 3] = 255;
+  }
+  return { img: { data, width: W, height: H }, A: { x: A.x * px, y: A.y * px }, B: { x: B.x * px, y: B.y * px }, px };
+}
+
+t('mostek: oś przesunięta w górę z propozycji za nisko i obróconej, oś sterów z tyłu mostka', () => {
+  const c = cockpit({}), a = { x: c.A.x + 20 * c.px, y: c.A.y + 25 * c.px }, b = { x: c.B.x - 5 * c.px, y: c.B.y + 22 * c.px };
+  const r = D.stem(c.img, { a, b, pxmm: c.px });
+  assert(r, 'znaleziony'); assert(r.back, 'tył mostka znaleziony');
+  near(r.a.x / c.px, c.A.x / c.px, 4, 'oś sterów x (mm)'); near(r.a.y / c.px, c.A.y / c.px, 3, 'oś sterów y (mm)');
+  near(r.b.y / c.px, c.B.y / c.px, 3, 'kierownica y (mm)'); near(r.H, 38, 5, 'grubość');
+});
+
+t('mostek: jasny na ciemnym tle; bez mostka — nic', () => {
+  const c = cockpit({ bg: 55, stem: 225, skin: 120 }), a = { x: c.A.x + 15 * c.px, y: c.A.y - 20 * c.px }, b = { x: c.B.x, y: c.B.y - 18 * c.px };
+  const r = D.stem(c.img, { a, b, pxmm: c.px });
+  assert(r && r.light, 'jasny mostek'); near(r.a.y / c.px, c.A.y / c.px, 3, 'oś sterów y (mm)'); near(r.b.y / c.px, c.B.y / c.px, 3, 'kierownica y (mm)');
+  const W = 600, H = 400, data = new Uint8ClampedArray(W * H * 4).fill(200);
+  assert(!D.stem({ data, width: W, height: H }, { a: { x: 200, y: 200 }, b: { x: 400, y: 180 }, pxmm: 2 }), 'jednolite tło');
+});
+
 console.log(`\n${n} testów OK`);

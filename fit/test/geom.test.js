@@ -219,7 +219,9 @@ t('zdjęcia muszą się zgadzać między sobą: kolano na dole i u góry, sylwet
   const same = pair({}, {}); assert(!rec(same, 'legfit') && /^Podnieś siodło o ok\. \d+ mm$/.test(rec(same, 'saddleH').title) && rec(same, 'saddleH').mm > 0);
   for (const cfg of [{}, { trainer: true, dynamic: true }]) for (const h of [640, 700]) assert(!rec(pair({ saddleH: h }, { saddleH: h }, cfg), 'legfit'), 'spójna para zdjęć nie budzi wątpliwości: ' + h);
   const off = pair({ saddleH: 630 }, { saddleH: 690 }), lf = rec(off, 'legfit'), sh = rec(off, 'saddleH'), kb = met(off, 'kneeBottom');
-  assert(lf && lf.level === 'warn' && lf.ratio < 0.85 && /powinna o ok\. 345 mm/.test(lf.text), lf && lf.text);
+  assert(lf && lf.level === 'warn' && lf.ratio < 0.85 && /powinna o ok\. 3\d\d mm/.test(lf.text), lf && lf.text);
+  // zdjęcia nie dokładnie w skrajnych położeniach (5:00 i 1:00) to nie niezgodność — oczekiwane wydłużenie liczę dla faktycznej korby
+  for (const [db, dt] of [[150, 30], [200, 340], [160, 15]]) { const P2 = F.analyze([{ kind: 'side', pts: F.demo({ crankDeg: db }).pts, phase: 'bottom' }, { kind: 'side', pts: F.demo({ crankDeg: dt }).pts, phase: 'top' }], { style: 'race' }); assert(!rec(P2, 'legfit'), `korba ${db}° i ${dt}°: ${rec(P2, 'legfit') && rec(P2, 'legfit').ratio}`); }
   assert(sh.level === 'info' && sh.unsure && sh.mm == null && /najpierw sprawdź zdjęcia/.test(sh.title) && /siodło jest za niskie/.test(sh.text) && /nie zmieniaj/.test(sh.text), sh.title + ' | ' + sh.text);
   assert(kb.status === 'bad' && kb.soft && /niepewne/.test(kb.note));
   assert(rec(pair({ saddleH: 720 }, { saddleH: 640 }), 'legfit').ratio > 1.2, 'za duży zakres ruchu też się nie zgadza');

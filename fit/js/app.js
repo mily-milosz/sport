@@ -122,6 +122,7 @@
         Object.assign(ph.pts, F.fromPose(lm, ph.w, ph.h, ph.kind));
       }
       const bike = autoBike(ph), ring = bike ? ringBB(ph) : 0;
+      if (bike) stemSnap(ph);
       if (lm && ring) toast(`Sylwetka i rower znalezione, suport — ze środka tarczy${ring > 1 ? ` (z ${S.photos.filter(o => o.kind === 'side' && o.w === ph.w && o.h === ph.h).length} zdjęć naraz)` : ''}. Puste kółka to propozycje — sprawdź zwłaszcza środek pedału.`);
       else if (!lm) toast(bike === 'wheels' ? 'Nie widzę sylwetki — zaznacz punkty ciała ręcznie; koła znalazłam.' : 'Nie widzę sylwetki — zaznacz punkty ręcznie.', true);
       else if (ph.kind === 'front') toast('Zdjęcie z przodu — sprawdź punkty.');
@@ -162,6 +163,23 @@
     const G = guessFor(ph); let n = 0;
     for (const id of bikeIds()) if (G[id] && !ph.pts[id]) { ph.pts[id] = G[id]; delete ph.skip[id]; n++; }
     return wheelsOf(ph) ? 'wheels' : n ? 'body' : false;
+  }
+  // Mostek z obrazu (detect.js): propozycja z sylwetki chybia zwykle o 1–3 cm, najczęściej za nisko. Szukam górnej krawędzi
+  // mostka w okolicy propozycji, oś mostka kładę w połowie jego grubości, oś sterów — za tylnym końcem. Poprawiam tylko propozycję;
+  // przesuniętego albo zatwierdzonego punktu nie ruszam, a gdy krawędzi nie widać (ciemny mostek na ciemnym tle) — zostaje propozycja.
+  function stemSnap(ph) {
+    const a = ph.pts.stemBase, b = ph.pts.bar;
+    if (!window.FITD || !window.FITD.stem || ph.kind !== 'side' || ph.demo || !a || !b || !a.guess || !b.guess || !(a.pxmm > 0)) return false;
+    const pad = 100 * a.pxmm, x0 = Math.max(0, Math.floor(Math.min(a.x, b.x) - pad)), y0 = Math.max(0, Math.floor(Math.min(a.y, b.y) - pad));
+    const x1 = Math.min(ph.w, Math.ceil(Math.max(a.x, b.x) + pad)), y1 = Math.min(ph.h, Math.ceil(Math.max(a.y, b.y) + pad));
+    if (x1 - x0 < 20 || y1 - y0 < 20) return false;
+    let r = null;
+    try { r = window.FITD.stem(ph.img.getContext('2d').getImageData(x0, y0, x1 - x0, y1 - y0), { a: { x: a.x - x0, y: a.y - y0 }, b: { x: b.x - x0, y: b.y - y0 }, pxmm: a.pxmm }); } catch (e) { console.error(e); return false; }
+    if (!r || r.score < 40) return false;
+    const A = { x: r.a.x + x0, y: r.a.y + y0 }, B = { x: r.b.x + x0, y: r.b.y + y0 };
+    if (F.dist(A, a) > 60 * a.pxmm || F.dist(B, b) > 60 * a.pxmm) return false;
+    ph.pts.stemBase = { x: A.x, y: A.y, auto: true, stem: true }; ph.pts.bar = { x: B.x, y: B.y, auto: true, stem: true };
+    return true;
   }
   // Suport ze środka tarczy albo osłony tarczy (detect.js) zamiast z typowej geometrii czy spod stopy — te chybiają o kilka
   // centymetrów. Przy co najmniej trzech zdjęciach z boku o tych samych wymiarach (statyw) szukam na medianie zdjęć, na której
@@ -375,8 +393,10 @@
           if (g.heel && g.toe) { line(g.ankle, g.heel, gc, 1.4, [4, 4]); line(g.heel, g.toe, gc, 1.4, [4, 4]); line(g.toe, g.ankle, gc, 1.4, [4, 4]); }
           for (const q of [g.knee, g.ankle, g.pedal]) { c.beginPath(); c.arc(q.x, q.y, 3.6 * u, 0, 7); c.fillStyle = 'rgba(14,17,22,.8)'; c.fill(); c.lineWidth = 1.6 * u; c.strokeStyle = gc; c.stroke(); }
         };
-        if (G.bottom && M.phase !== 'bottom') { ghostLeg(G.bottom); label(G.bottom.pedal, `6:00 · kolano ~${F.N(G.bottom.flex)}°`, mcol('kneeBottom'), -74 * M.facing, 16); }
-        if (G.front && M.phase !== 'front') {
+        // tylko dla położeń, których nie ma na żadnym zdjęciu — gdy jest zdjęcie z pedałem na dole albo z przodu, liczy się pomiar z niego
+        const shot = p => S.res && S.res.per.some((m, i) => m && S.photos[i] && S.photos[i].kind === 'side' && m.phase === p);
+        if (G.bottom && M.phase !== 'bottom' && !shot('bottom')) { ghostLeg(G.bottom); label(G.bottom.pedal, `6:00 · kolano ~${F.N(G.bottom.flex)}°`, mcol('kneeBottom'), -74 * M.facing, 16); }
+        if (G.front && M.phase !== 'front' && !shot('front')) {
           const g = G.front; ghostLeg(g);
           const t = (g.knee.x - g.pedal.x) * M.up.x + (g.knee.y - g.pedal.y) * M.up.y, top = { x: g.pedal.x + M.up.x * t, y: g.pedal.y + M.up.y * t };
           line(g.pedal, top, mcol('kops'), 1.4, [3, 4]);
