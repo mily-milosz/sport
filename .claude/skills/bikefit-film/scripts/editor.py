@@ -3,7 +3,7 @@
 
   editor.py <film> <katalog> [--pos N] [--frame dol|przod|gora] [--out PLIK]
 
-<katalog> to wynik analyze.js. Strona pokazuje trzy klatki pozycji (korba na dole, u góry, z przodu) z punktami modelu,
+<katalog> to wynik analyze.js. Strona pokazuje cztery klatki pozycji (korba na dole, z przodu, u góry, z tyłu) z punktami modelu,
 łuki kątów w kolorze oceny, paski norm z wagami i przycisk „Kopiuj punkty” — użytkownik wkleja wynik w rozmowie,
 a picture.py przyjmuje go przez --points. Domyślnie klamki; --frame wybiera klatkę otwieraną na start.
 Zapis: <katalog>/edytor.html (opublikuj jako artefakt albo wyślij plik).
@@ -31,7 +31,7 @@ def main():
     pi = int(opt["pos"]) - 1 if "pos" in opt else next((k for k, p in enumerate(P) if p["kind"] == "hoods"), 0)
     first = opt.get("frame", "dol")
     jobs = []
-    for fr in ("dol", "gora", "przod"):  # trzy położenia korby: na dole, u góry, z przodu
+    for fr in ("dol", "przod", "gora", "tyl"):  # cztery położenia korby: na dole, z przodu, u góry, z tyłu
         job = next((j for j in K if j["file"].startswith(f"{pi + 1}-") and j["file"].endswith(f"-{fr}.png")), None)
         if job:
             jobs.append((fr, job))
@@ -85,7 +85,7 @@ TEMPLATE = r"""<!DOCTYPE html>
 <html lang="pl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Punkty na klatce</title>
-<meta name="claude:search" content="Edytor punktów ciała na trzech klatkach z filmu z jazdy na rowerze: korba na dole, u góry i z przodu. Przeciąga się albo stawia punkty, a łuki kątów, paski norm i wagi przeliczają się na żywo, jak na obrazku z zaleceniami bike fitu. Ciemna strona z dużym zdjęciem, lupą i przyciskiem kopiowania punktów.">
+<meta name="claude:search" content="Edytor punktów ciała na czterech klatkach z filmu z jazdy na rowerze: korba na dole, z przodu, u góry i z tyłu. Przeciąga się albo stawia punkty, a łuki kątów, paski norm i wagi przeliczają się na żywo, jak na obrazku z zaleceniami bike fitu. Ciemna strona z dużym zdjęciem, lupą i przyciskiem kopiowania punktów.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--bg:#111317;--card:#1b1e24;--ink:#eceef1;--mut:#9aa0a8;--line:#2c3038;--ok:#2ec27e;--warn:#e0a800;--bad:#e5534b;--acc:#ff9f43;--sel:#4dabf7}
@@ -154,7 +154,7 @@ textarea{width:100%;height:70px;background:var(--card);color:var(--ink);border:1
   <div id="gauges"></div><div class="info" id="info"></div>
   <h2>Wyślij poprawki</h2>
   <div class="bar"><button id="copy">Kopiuj punkty</button><span id="cmsg" class="m"></span></div>
-  <p class="m">Punkty ze wszystkich trzech klatek. Wklej je w rozmowie; jeśli kopiowanie nie działa, zaznacz tekst niżej.</p>
+  <p class="m">Punkty ze wszystkich czterech klatek. Wklej je w rozmowie; jeśli kopiowanie nie działa, zaznacz tekst niżej.</p>
   <textarea id="out" readonly></textarea>
 </aside>
 </div>
@@ -165,7 +165,7 @@ const D=/*DATA*/null;
 const NS='http://www.w3.org/2000/svg',svg=document.getElementById('svg'),lp=document.getElementById('loupe'),lc=lp.getContext('2d');
 const by=id=>document.getElementById(id);
 by('ttl').textContent='Punkty na klatce — '+D.pos;
-const FN={dol:'Korba na dole',gora:'U góry',przod:'Z przodu'};
+const FN={dol:'Na dole',przod:'Z przodu',gora:'U góry',tyl:'Z tyłu'};
 const MODEL={},P={},IMG={},KEY=f=>'fitpts2:'+f.file+':'+f.t;
 for(const f of D.frames){MODEL[f.key]=JSON.parse(JSON.stringify(f.pts));P[f.key]=JSON.parse(JSON.stringify(f.pts));IMG[f.key]=Object.assign(new Image(),{src:f.img});
   try{const s=JSON.parse(localStorage.getItem(KEY(f))||'null');if(s&&s.pts)Object.assign(P[f.key],s.pts);}catch(e){}}
@@ -195,7 +195,7 @@ function angles(Q,f){
   return o;
 }
 // kąty z normą na każdej klatce: [klucz normy, nazwa, klucz kąta]
-const ROWS={dol:[['kneeBottom','Kolano na dole (zgięcie)','knee']],gora:[['kneeTop','Kolano u góry (zgięcie)','knee'],['hipTop','Biodro u góry','hip']],przod:[['kops','Kolano względem osi pedału','kops']]};
+const ROWS={dol:[['kneeBottom','Kolano na dole (zgięcie)','knee']],gora:[['kneeTop','Kolano u góry (zgięcie)','knee'],['hipTop','Biodro u góry','hip']],przod:[['kops','Kolano względem osi pedału','kops']],tyl:[]};
 const COMMON=[['torso','Tułów','torso'],['shoulder','Bark','shoulder'],['elbow','Łokieć','elbow']];
 function status(v,r,mm){if(!r||v==null||isNaN(v))return'';const lo=r[0]??-1e9,hi=r[1]??1e9,db=mm?10:2;return v>=lo&&v<=hi?'ok':(v>=lo-db&&v<=hi+db?'warn':'bad');}
 function corrected(f){const a=angles(P[f.key],f),a0=angles(MODEL[f.key],f),o={};

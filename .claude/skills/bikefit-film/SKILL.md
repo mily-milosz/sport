@@ -38,9 +38,10 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
    milimetry względem suportu są niepewne.
    **Kalibracja punktami użytkownika (zalecana przy każdym filmie, a koniecznie przy rozmytej stopie):** zrób edytor
    (`editor.py`, patrz krok 8) dla pozycji na klamkach i poproś o poprawienie kostki, pięty, palców i osi pedału na
-   trzech klatkach (korba na dole, u góry, z przodu), w razie potrzeby kolana. Wklejony tekst zapisz do pliku i policz
+   czterech klatkach (korba na dole, z przodu, u góry, z tyłu; minimum trzy z osią pedału), w razie potrzeby kolana. Wklejony tekst zapisz do pliku i policz
    film jeszcze raz: `node SK/scripts/analyze.js <film> --out <nowy katalog> --landmarks <katalog>/landmarks.json --calib <plik>`
-   (bez ponownego MediaPipe). Suport i promień korby biorą się z okręgu przez trzy osie pedału (na filmie 5 środek
+   (bez ponownego MediaPipe). Edytor rób zawsze z przebiegu bez kalibracji — kalibracja szuka klatek po czasie. Suport i
+   promień korby biorą się z okręgu przez osie pedału (mediana z trójek) (na filmie 5 środek
    tarczy był o 2,4 cm za wysoko), a kostka, pięta i palce w każdej klatce — z położenia względem osi pedału, jakie
    wskazał użytkownik (między klatkami interpolowane po kącie korby; punkt niezmieniony = zaakceptowany). Wszystkie
    średnie, kolano nad osią pedału i praca kostki liczą się wtedy od nowa — to wynik do decyzji, nie poprawka z jednej
@@ -78,7 +79,7 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
    1,5–2 cm za wysoko. Gdy użytkownik wskaże, gdzie jest kostka, albo widzisz to na klatce, narysuj od nowa z
    `--ankle X,Y` (piksele klatek kontrolnych). Kąty na kartach to średnie z obrotów, nie z tej jednej klatki.
    **Ręczna poprawka punktów:** `python3 SK/scripts/editor.py <film> <katalog> [--pos N] [--frame dol|gora|przod]`
-   robi `<katalog>/edytor.html` — trzy klatki pozycji (korba na dole, u góry, z przodu) z punktami do przeciągania
+   robi `<katalog>/edytor.html` — cztery klatki pozycji (korba na dole, z przodu, u góry, z tyłu) z punktami do przeciągania
    (działa na telefonie: wybór punktu i stuknięcie w miejsce, lupa, przesuwanie o pół piksela), z łukami kątów w kolorze
    oceny, paskami norm z wagami (średnia z obrotów poprawiona o różnicę Twoje punkty − model) i przyciskiem „Kopiuj
    punkty". Klatki bierze dokładnie te, na których liczył model (czytanie filmu po kolei, klatka round(t·fps)) —

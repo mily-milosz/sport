@@ -296,6 +296,9 @@
       const cb = near('kneeMin', st.kneeBottom.mean), ct = near('kneeMax', st.kneeTop.mean);
       const tf = (cb.top.t + cb.bottom.t) / 2; let fi = cb.top.i; // korba poziomo z przodu: w połowie drogi z góry na dół
       for (let i = cb.top.i; i <= cb.bottom.i; i++) if (S.ok[i] && Math.abs(S.t[i] - tf) < Math.abs(S.t[fi] - tf)) fi = i;
+      // korba poziomo z tyłu: w połowie drogi z dołu do góry następnego obrotu (do ręcznej kalibracji stopy, bez zakresów)
+      const nx = m.find(c => c.top.t > cb.bottom.t + 0.05), tb = nx ? (cb.bottom.t + nx.top.t) / 2 : null; let bi = cb.bottom.i;
+      if (nx) for (let i = cb.bottom.i; i <= nx.top.i; i++) if (S.ok[i] && Math.abs(S.t[i] - tb) < Math.abs(S.t[bi] - tb)) bi = i;
       const pose = i => ({ torso: st.torso.mean - raw('torso', i), shoulder: st.shoulder.mean - raw('shoulder', i), elbow: st.elbow.mean - raw('elbow', i) });
       const avg = { torso: st.torso, shoulder: st.shoulder, elbow: st.elbow };
       const footAdj = (s, i) => s ? { foot: s.mean - raw('foot', i) } : {}, footAvg = s => s ? { foot: s } : {};
@@ -304,6 +307,7 @@
         top: { i: ct.top.i, t: S.t[ct.top.i], phase: 'top', adj: Object.assign(pose(ct.top.i), { kneeFlex: st.kneeTop.mean - raw('knee', ct.top.i), hip: st.hip.mean - raw('hip', ct.top.i) }, footAdj(st.footTop, ct.top.i)), avg: Object.assign({ kneeFlex: st.kneeTop, hip: st.hip }, avg, footAvg(st.footTop)) },
         front: { i: fi, t: S.t[fi], phase: 'auto', adj: pose(fi), avg }
       };
+      if (nx && bi !== cb.bottom.i) rep.back = { i: bi, t: S.t[bi], phase: 'auto', adj: pose(bi), avg };
       // Kolano nad pedałem (korba poziomo z przodu): środek kolana względem osi pedału, w długościach korby (+ = przed osią).
       // Oś pedału biorę z dopasowanego okręgu, nie z punktów stopy na jednej klatce; kolano — z klatek, na których stopa jest do 35° od tego
       // położenia. Kolano przesuwa się w tym czasie o 2–4 mm na stopień obrotu, więc zamiast średniej dopasowuję prostą i czytam ją dokładnie
