@@ -858,7 +858,7 @@
     // priorytety: kąty poza zakresem o więcej niż martwa strefa, od największej kary (waga × przekroczenie)
     const focus = metrics.filter(m => m.w && m.value != null && m.range && !m.est).map(m => ({ id: m.id, label: m.label, w: m.w, soft: !!m.soft, over: excess(m.value, m.range, m.unit) }))
       .filter(f => f.over > 0).map(f => Object.assign(f, { penalty: f.w * (f.over / (f.id === 'kops' ? MM_PER_DEG : 1)) })).sort((a, b) => b.penalty - a.penalty);
-    const plan = sides.length ? estimate(metrics, per, st, recs) : null;
+    const plan = sides.length ? estimate(metrics, per, st, recs, cfg) : null;
     return { metrics, recs, per, todo, style: st, focus, plan, allOk: checked.length >= 3 && checked.every(m => m.status === 'ok') };
   }
 
@@ -872,7 +872,8 @@
   // kosztuje odrobinę, więc ruch pojawia się tylko tam, gdzie coś realnie zyskuje. Siodło przód–tył tylko przy kolanie nad osią pedału zmierzonym przy 3:00;
   // ruch kierownicy do przodu odpada przy łokciu od 165°. Zwraca { move: {su, sb, bf, bu} mm, now, after, out, atLimit, trace } albo null.
   const PLAN = { hard: 4, reg: 0.01, ideal: 0.3, band: 0.1, step: 1, lim: [40, 30, 80, 80], margin: { kneeBottom: 0.3 } };
-  function estimate(metrics, per, st, recs) {
+  function estimate(metrics, per, st, recs, cfg) {
+    cfg = cfg || {};
     const by = {}; metrics.forEach(m => { if (m.value != null && !(m.id in by)) by[m.id] = m; });
     const Ms = per.filter(m => m && m.kind === 'side' && !m.odd);
     const kb = by.kneeBottom, legM = [kb && per[kb.src]].concat(Ms).find(m => m && m.legAt && m.mmLeg && m.Q.hip);
@@ -929,33 +930,45 @@
     const lock = [!legM, !legM || !terms.some(t => t.id === 'kops'), !arm, !arm];
     const hold = arm && by.elbow && by.elbow.value >= ELBOW_FULL;
     const valOf = (t, mod) => t.m.value + (mod[t.id] - base[t.id]);
-    const cost = x => { const mod = model(x); let c = PLAN.reg * (Math.abs(x[0]) + Math.abs(x[1]) + (Math.abs(x[2]) + Math.abs(x[3])) / 2);
+    const costW = ideal => x => { const mod = model(x); let c = PLAN.reg * (Math.abs(x[0]) + Math.abs(x[1]) + (Math.abs(x[2]) + Math.abs(x[3])) / 2);
       for (const t of terms) { const v = valOf(t, mod); let e = Math.max(0, t.raw(v) - t.db) * PLAN.hard;
-        e += t.out0 ? t.inner(v) + PLAN.ideal * t.toIdeal(v) : PLAN.ideal * t.toIdeal(v); // poza zakresem — mocno w głąb; każdy kąt — słabiej ku środkowi
+        e += (t.out0 ? t.inner(v) : 0) + ideal * t.toIdeal(v); // poza zakresem — mocno w głąb; każdy kąt — słabiej ku środkowi
         c += t.m.w * t.sc * e; } return c; };
+    const cost = costW(PLAN.ideal);
     const penalty = x => { const mod = model(x); return terms.reduce((s, t) => s + t.m.w * t.sc * Math.max(0, t.raw(valOf(t, mod)) - t.db), 0); };
     const DIRS = [[1, 0, 0, 0], [-1, 0, 0, 0], [0, 1, 0, 0], [0, -1, 0, 0], [0, 0, 1, 0], [0, 0, -1, 0], [0, 0, 0, 1], [0, 0, 0, -1],
       [1, 1, 0, 0], [1, -1, 0, 0], [-1, 1, 0, 0], [-1, -1, 0, 0], [0, 0, 1, 1], [0, 0, 1, -1], [0, 0, -1, 1], [0, 0, -1, -1]];
-    let x = zero.slice(), c = cost(x); const trace = [];
-    for (let it = 0; it < 1500; it++) { // także gdy wszystko jest w normie: ku środkom zakresów
-      let best = null;
-      for (const d of DIRS) {
-        if (d.some((v, j) => v && lock[j]) || (hold && d[2] > 0)) continue;
-        const y = x.map((v, j) => v + d[j] * PLAN.step); if (y.some((v, j) => Math.abs(v) > PLAN.lim[j])) continue;
-        const cy = cost(y); if (!best || cy < best.c) best = { c: cy, y, d };
+    const trace = [];
+    const descend = (x, fn, barOk) => { let c = fn(x);
+      for (let it = 0; it < 1500; it++) { // także gdy wszystko jest w normie: ku środkom zakresów
+        let best = null;
+        for (const d of DIRS) {
+          if (d.some((v, j) => v && lock[j]) || (hold && d[2] > 0) || (!barOk && (d[2] || d[3]))) continue;
+          const y = x.map((v, j) => v + d[j] * PLAN.step); if (y.some((v, j) => Math.abs(v) > PLAN.lim[j])) continue;
+          const cy = fn(y); if (!best || cy < best.c) best = { c: cy, y, d };
+        }
+        if (!best || best.c > c - 1e-6) break;
+        c = best.c; x = best.y;
+        const what = best.d[0] || best.d[1] ? 'saddle' : 'bar', last = trace[trace.length - 1];
+        if (last && last.what === what) last.to = x.slice(); else trace.push({ what, to: x.slice() });
       }
-      if (!best || best.c > c - 1e-6) break;
-      c = best.c; x = best.y;
-      const what = best.d[0] || best.d[1] ? 'saddle' : 'bar', last = trace[trace.length - 1];
-      if (last && last.what === what) last.to = x.slice(); else trace.push({ what, to: x.slice() });
-    }
+      return x; };
+    // rower z kołami (szosa, MTB): kierownica jest trudna do zmiany (mostek, podkładki), więc najpierw walczy samo siodło —
+    // także o ideał. Kierownica dopiero, gdy po siodle coś zostaje poza zakresem, i tylko o tyle, by to wprowadzić do normy
+    // (bez ciągnięcia ku środkowi); na koniec siodło jeszcze raz dopasowuje się do nowej kierownicy.
+    const saddleFirst = !cfg.trainer && !lock[2];
+    let x, barNeeded = false;
+    if (saddleFirst) {
+      x = descend(zero.slice(), cost, false);
+      if (penalty(x) > 0.15) { const y = descend(x, costW(0), true); if (penalty(y) < penalty(x) - 0.3) { barNeeded = true; x = descend(y, cost, false); } }
+    } else x = descend(zero.slice(), cost, true);
     trace.forEach(t => { t.penalty = penalty(t.to); });
     const mod = model(x), now = {}, after = {};
     for (const t of terms) { now[t.id] = t.m.value; after[t.id] = valOf(t, mod); }
     const ideal = {}; for (const t of terms) if (t.mid != null) ideal[t.id] = t.mid;
     // łokieć prawie prosty, a model go nie zmienia (ugięcie to wybór zawodnika): rada — ugnij łokcie albo kierownica 10 mm bliżej
     const elbowTip = !!(arm && after.elbow != null && after.elbow >= ELBOW_FULL && x[2] > -5);
-    return { elbowTip, move: { su: x[0], sb: x[1], bf: x[2], bu: x[3] }, now, after, ideal, penaltyNow: penalty(zero), penalty: penalty(x),
+    return { elbowTip, saddleFirst, barNeeded, move: { su: x[0], sb: x[1], bf: x[2], bu: x[3] }, now, after, ideal, penaltyNow: penalty(zero), penalty: penalty(x),
       out: terms.filter(t => Math.max(0, t.raw(after[t.id]) - t.db) > 0.15).map(t => t.id), atLimit: x.map((v, j) => Math.abs(v) >= PLAN.lim[j]),
       locked: { height: lock[0], fore: lock[1], bar: lock[2] }, trace, legFrom: legM ? per.indexOf(legM) : null, armFrom: armM ? per.indexOf(armM) : null, model, cost };
   }

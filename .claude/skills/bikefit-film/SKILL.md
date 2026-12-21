@@ -185,6 +185,13 @@ siodła wydłuża drogę do pedału: na 10 mm do tyłu ok. 3 mm w dół. Oś ped
 między filmami z tym samym źródłem suportu (wiersz „suport z" w historii); kąty porównuj zawsze. Zsuwanie się na ręce
 przy kolanie daleko za osią pedału nie jest powodem do cofania siodła — sprawdź najpierw, czy nos siodła nie opada.
 
+**Rower z kołami (szosa, MTB) — najpierw siodło.** Kierownicę zmienia się tam podkładkami pod mostkiem albo innym
+mostkiem, więc to ostateczność. Gdy film jest z roweru z kołami (nie z ramy trenażera z regulowaną kierownicą),
+uruchom `simulate.py … --bike road` (albo `mtb`): model najpierw walczy samym siodłem, także o ideał, a kierownicę
+proponuje dopiero, gdy po siodle coś zostaje poza zakresem — i tylko tyle, ile trzeba do normy. Kierownicę opisuj wtedy
+jako „podkładki pod/nad mostek” i „krótszy/dłuższy mostek”. Strona robi to samo, gdy nie jest zaznaczony „Trenażer
+bez kół”.
+
 **Kierownica.** Gdy łokieć na klamkach ma 165° lub więcej (5° przed górną granicą zakresu), nie zalecaj kierownicy
 dalej: tułów się od tego nie pochyla, prostują się tylko ręce i ciężar idzie na dłonie. Ta blokada dotyczy wyłącznie
 ruchu do przodu — ruch w górę albo w dół zostaje (kierownica 10 cm za nisko przy prostym łokciu to dalej „w górę",
