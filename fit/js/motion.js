@@ -234,13 +234,15 @@
       if (far(groups[i].c, groups[j].c) < 0.08) { groups[i].m = groups[i].m.concat(groups[j].m).sort((a, b) => a.t0 - b.t0); groups[i].c = center(groups[i].m); groups.splice(j, 1); }
     return groups.filter(g => g.m.length >= minN).sort((a, b) => a.m[0].t0 - b.m[0].t0);
   }
-  // rodzaj chwytu. Lemondka: przedramiona prawie poziomo przy zgiętym łokciu. Reszta względem siebie: najniżej dłonie — dolny chwyt,
-  // z pozostałych najbliżej bioder — na kierownicy, najdalej — klamki. Jedna pozycja bez lemondki to chwyt z ustawień.
-  function classify(groups, grip) {
+  // rodzaj chwytu. Przedramiona prawie poziomo przy zgiętym łokciu to pozycja aero: na zwykłej kierownicy — „aero na klamkach”,
+  // a lemondka tylko wtedy, gdy rower ją ma (clip: styl z lemondką albo czasówka) — z samej sylwetki tych dwóch nie da się odróżnić.
+  // Reszta względem siebie: najniżej dłonie — dolny chwyt, z pozostałych najbliżej bioder — na kierownicy, najdalej — klamki.
+  // Jedna pozycja poza aero to chwyt z ustawień.
+  function classify(groups, grip, clip) {
     const d = groups.map(g => ({ g, elbow: median(g.m.map(c => c.elbow)), forearm: median(g.m.map(c => c.forearm)), wx: g.c.wx, wy: g.c.wy }));
-    for (const x of d) x.kind = x.elbow <= 130 && x.forearm >= -15 && x.forearm <= 35 ? 'clip' : null;
+    for (const x of d) x.kind = x.elbow <= 130 && x.forearm >= -15 && x.forearm <= 35 ? (clip ? 'clip' : 'aero') : null;
     let bar = d.filter(x => !x.kind);
-    if (bar.length === 1) bar[0].kind = grip && KINDS[grip] && grip !== 'clip' ? grip : 'hoods';
+    if (bar.length === 1) bar[0].kind = grip && KINDS[grip] && grip !== 'clip' && grip !== 'aero' ? grip : 'hoods';
     else if (bar.length > 1) {
       const top = Math.max(...bar.map(x => x.wy)), low = bar.slice().sort((a, b) => a.wy - b.wy)[0];
       if (top - low.wy >= 0.15) { low.kind = 'drops'; bar = bar.filter(x => x !== low); }
@@ -252,10 +254,10 @@
   }
 
   // ── całość ──
-  // opts: { w, h (piksele klatki), grip (chwyt z ustawień), minCycles }. Pozycja to co najmniej 3 obroty z rękami w jednym miejscu:
+  // opts: { w, h (piksele klatki), grip (chwyt z ustawień), clip (rower ma lemondkę), minCycles }. Pozycja to co najmniej 3 obroty z rękami w jednym miejscu:
   // przy 5 ginęły pozycje trzymane przez kilka sekund, a ręce w drodze między chwytami i tak odpadają wcześniej (moving).
   function analyze(frames, opts) {
-    opts = Object.assign({ w: 1, h: 1, grip: 'hoods', minCycles: 3 }, opts);
+    opts = Object.assign({ w: 1, h: 1, grip: 'hoods', clip: false, minCycles: 3 }, opts);
     const facing = facingOf(frames), S = signals(frames, opts.w, opts.h, facing), cyc = cycles(S);
     const found = frames.reduce((n, f) => n + (f.lm ? 1 : 0), 0);
     const res = { facing, frames: frames.length, found, cycles: cyc.length, segs: [], t0: cyc.length ? cyc[0].t0 : null, t1: cyc.length ? cyc[cyc.length - 1].t1 : null };
@@ -264,7 +266,7 @@
     const ph = phases(S, cyc);
     res.crank = crankFit(frames, ph, opts.w, opts.h, facing); // { cx, cy, r (piksele klatki), rms, ratio, n, ok } albo null
     const raw = (k, i) => S[k][i];
-    for (const x of classify(cluster(cyc, opts.minCycles), opts.grip)) {
+    for (const x of classify(cluster(cyc, opts.minCycles), opts.grip, opts.clip)) {
       const m = x.g.m, st = {
         kneeBottom: robust(m.map(c => c.kneeMin)), kneeTop: robust(m.map(c => c.kneeMax)), hip: robust(m.map(c => c.hipMin)),
         torso: robust(m.map(c => c.torso)), shoulder: robust(m.map(c => c.shoulder)), elbow: robust(m.map(c => c.elbow)),

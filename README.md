@@ -142,7 +142,8 @@ Wszystko dzieje się w przeglądarce: zdjęcia i film nigdzie nie są wysyłane 
   miejscu), a każdy kąt podaje z rozrzutem (±). Kąty kolana, biodra i stopy bierze z przebiegu uśrednionego po fazie
   obrotu (szereg Fouriera dopasowany odpornie do klatek wszystkich obrotów pozycji) — minimum z pojedynczych zaszumionych
   klatek wypada za nisko. Typowy błąd kąta kolana na jednej klatce jest miarą jakości nagrania: powyżej 4° strona ostrzega.
-  Pozycje nazywa sama (lemondka — po zgiętym łokciu i poziomym przedramieniu; pozostałe — względem siebie: najniższe dłonie
+  Pozycje nazywa sama (zgięty łokieć i poziome przedramię to „aero na klamkach”, a lemondka — tylko przy stylu z lemondką
+  albo czasówce, bo z samej sylwetki nie da się ich odróżnić; pozostałe — względem siebie: najniższe dłonie
   to dolny chwyt, najbliższe biodra — górny); nazwę można poprawić. Z każdej pozycji zostają trzy klatki (pedał na dole,
   u góry, korba z przodu) z naniesioną sylwetką; punkty roweru zaznacza się na jednej klatce i obowiązują na wszystkich.
   Wynik: zalecenia dla każdej pozycji, tabela porównująca pozycje i wnioski z całego filmu (w tym widełki milimetrów
