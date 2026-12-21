@@ -718,9 +718,9 @@
       // z filmu pomiar różni się między nagraniami o 2–3 cm: zmianę podpowiadam dopiero ponad 20 mm poza zakresem i tylko krokiem 10 mm (tak samo liczy wynik z filmu)
       const koOut = ko.val != null && st.kops ? Math.max(st.kops[0] - ko.val, ko.val - st.kops[1], 0) : 0;
       if (ko.val != null && st.kops && !aeroPose && !ko.est && (fk ? koOut > 20 : koOut > DEADBAND.mm)) {
-        const fwd = ko.val < st.kops[0], d = fk ? 10 : clamp(Math.abs(into(ko.val, st.kops) - ko.val), 3, 20);
+        const fwd = ko.val < st.kops[0], d = fk ? 10 : clamp(step(Math.abs(into(ko.val, st.kops) - ko.val), 5), 5, 10); // krok 5–10 mm, jak w wyniku z filmu
         const hFirst = fk && recs.some(r => r.id === 'saddleH' && r.mm != null && !r.soft && !r.unsure); // jak w wyniku z filmu: najpierw wysokość
-        recs.push({ id: 'setback', level: 'info', group: 'Siodło', title: koRough ? `Siodło może być za bardzo z ${fwd ? 'tyłu' : 'przodu'} — najpierw sprawdź środek pedału` : hFirst ? `Siodło może być za bardzo z ${fwd ? 'tyłu' : 'przodu'} — najpierw ustaw wysokość` : `Przesuń siodło ${fwd ? 'do przodu' : 'do tyłu'} o ok. ${N(fk ? d : step(d, 1))} mm`, rough: koRough,
+        recs.push({ id: 'setback', level: 'info', group: 'Siodło', title: koRough ? `Siodło może być za bardzo z ${fwd ? 'tyłu' : 'przodu'} — najpierw sprawdź środek pedału` : hFirst ? `Siodło może być za bardzo z ${fwd ? 'tyłu' : 'przodu'} — najpierw ustaw wysokość` : `Przesuń siodło ${fwd ? 'do przodu' : 'do tyłu'} o ${N(d)} mm`, rough: koRough,
           text: `Przy korbie poziomo środek kolana jest ${N(Math.abs(ko.val))} mm ${ko.val < 0 ? 'za' : 'przed'} osią pedału${ko.est ? ' (oszacowane)' : ''}; dla ${st.short} przyjmuję ${rng(st.kops, ' mm')}. ` +
             (fk ? 'Pomiar z filmu ma dokładność ok. 2–3 cm. ' : '') + `Reguła „kolano nad osią pedału” nie ma potwierdzenia w badaniach — to tylko punkt wyjścia; ważniejsze, żeby ręce nie dźwigały ciężaru tułowia. Pamiętaj, że ${fwd ? 'przesunięcie do przodu skraca' : 'cofnięcie wydłuża'} drogę do pedału: na każde 10 mm ${fwd ? 'podnieś' : 'opuść'} siodło o ok. 3 mm.` });
       }
