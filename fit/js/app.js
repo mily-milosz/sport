@@ -42,13 +42,13 @@
     let h; do h = hist.pop(); while (h && !S.photos.includes(h.ph));
     if (!h) return;
     for (const g of h.group || [h]) { if (g.prev) h.ph.pts[g.id] = g.prev; else delete h.ph.pts[g.id]; delete h.ph.skip[g.id]; }
-    reguess(h.ph);
+    reguess(h.ph); shoeRefit(h.ph, h.id);
     const i = S.photos.indexOf(h.ph);
     if (i !== S.cur) { S.cur = i; fit(); }
     S.sel = h.group || !defOf(h.ph, h.id) ? null : h.id; update();
     toast(h.group ? 'Cofnięte: zatwierdzenie wszystkich punktów.' : `Cofnięte: ${(defOf(h.ph, h.id) || F.SIDE_PTS.find(d => d.id === h.id)).name}${h.prev ? '' : ' — kliknij na zdjęciu, żeby postawić ponownie'}.`);
   }
-  function removePoint() { const ph = cur(); if (!ph || !S.sel || !ph.pts[S.sel]) return; mark(ph, S.sel); delete ph.pts[S.sel]; update(); }
+  function removePoint() { const ph = cur(); if (!ph || !S.sel || !ph.pts[S.sel]) return; mark(ph, S.sel); delete ph.pts[S.sel]; shoeRefit(ph, S.sel); update(); }
   function skipPoint() { const ph = cur(); if (!ph || !S.sel || ph.pts[S.sel]) return; ph.skip[S.sel] = true; S.sel = nextTodo(ph); update(); }
 
   // ── komunikaty ──
@@ -240,57 +240,73 @@
   // suport ze środka okręgu osi pedału (płaszczyzna pedału, ok. 2,5 cm niżej niż środek osłony tarczy — perspektywa),
   // kolano z długości uda i podudzia. Punkty przesunięte ręcznie zostają; ich położenie wchodzi do dopasowania. ──
   const PH_DEG = { top: 0, front: 90, bottom: 180, back: 270 };
+  const SHOE_K = ['ankle', 'heel', 'toe', 'pedal'];
+  const shoeSrc = (o, k) => o.pts[k] && !o.pts[k].auto ? o.pts[k] : o.raw[k];
+  function shoeShots(g, ring, facing) {
+    const nomOf = o => {
+      if (PH_DEG[o.phase] != null) return PH_DEG[o.phase];
+      const p = o.pts.pedal; if (!p) return null;
+      const d = (Math.atan2(facing * (p.x - ring.x), -(p.y - ring.y)) * 180 / Math.PI + 360) % 360, q = Math.round(d / 90) * 90 % 360;
+      return Math.abs(((d - q + 540) % 360) - 180) < 25 ? q : d;
+    };
+    return g.map(o => {
+      if (!o.E) o.E = FITS.edges(o.img.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, o.w, o.h), 0.25 * 2200 / Math.max(o.w, o.h, 1));
+      const man = {}; for (const k of SHOE_K) man[k] = !!(o.pts[k] && !o.pts[k].auto);
+      return { E: o.E, P: { heel: shoeSrc(o, 'heel'), toe: shoeSrc(o, 'toe'), ankle: shoeSrc(o, 'ankle'), pedal: o.pts.pedal }, man, nom: nomOf(o) };
+    });
+  }
+  // wynik dopasowania na zdjęcia: punkty buta (tylko te nieprzesunięte ręcznie), suport, kolano z długości uda i podudzia, animacja
+  function shoeApply(g, R, facing, ring) {
+    const put = (o, k, p, extra) => { if (o.pts[k] && !o.pts[k].auto) return; o.pts[k] = Object.assign({ x: p.x, y: p.y, auto: true, shoe: true }, extra || {}); delete o.skip[k]; };
+    g.forEach((o, j) => {
+      for (const k of SHOE_K) put(o, k, R.per[j][k]);
+      if (!o.pts.bb || (o.pts.bb.auto && !o.pts.bb.ped)) put(o, 'bb', R.bb, { fit: true, rr: R.r });
+    });
+    const med = a => a.slice().sort((p, q) => p - q)[a.length >> 1];
+    const okK = g.filter(o => o.pts.hip && shoeSrc(o, 'knee') && o.pts.ankle);
+    let L1 = null, L2 = null;
+    if (okK.length >= 3) {
+      L1 = med(okK.map(o => F.dist(o.pts.hip, shoeSrc(o, 'knee')))); L2 = med(okK.map(o => F.dist(shoeSrc(o, 'knee'), o.pts.ankle)));
+      for (const o of okK) {
+        if (o.pts.knee && !o.pts.knee.auto) continue;
+        const H = o.pts.hip, A = o.pts.ankle, K0 = o.raw.knee || o.pts.knee, d0 = F.dist(H, A); if (d0 < 1) continue;
+        const d = Math.min(Math.max(d0, Math.abs(L1 - L2) + 1e-6), L1 + L2 - 1e-6), a = (L1 * L1 - L2 * L2 + d * d) / (2 * d), hh = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+        const u = { x: (A.x - H.x) / d0, y: (A.y - H.y) / d0 }, m = { x: H.x + a * u.x, y: H.y + a * u.y };
+        const c1 = { x: m.x - hh * u.y, y: m.y + hh * u.x }, c2 = { x: m.x + hh * u.y, y: m.y - hh * u.x };
+        o.pts.knee = Object.assign({}, F.dist(c1, K0) < F.dist(c2, K0) ? c1 : c2, { auto: true, ik: true });
+      }
+    }
+    // biodro w obrocie: z każdego zdjęcia, interpolowane po kącie korby (przy średniej noga przy 6:00 potrafiła się wyprostować)
+    const hj = g.map((o, j) => [o.pts.hip, R.per[j].deg]).filter(q => q[0]);
+    let hip = null;
+    if (hj.length === g.length) { const fx = FITS.periodic(hj.map(q => q[1]), hj.map(q => q[0].x)), fy = FITS.periodic(hj.map(q => q[1]), hj.map(q => q[0].y)); hip = deg => ({ x: fx(deg), y: fy(deg) }); }
+    S.shoe = { R, photos: g, facing, L1, L2, hip, ring };
+  }
   function shoeGroup(now) { // now — zdjęcie właśnie wczytywane (jeszcze „busy”)
     if (!window.FITS) return 0;
     const G = {}; let n = 0;
     for (const o of S.photos) if (o.kind === 'side' && !o.demo && (!o.busy || o === now) && o.lm && o.raw) (G[o.w + 'x' + o.h] = G[o.w + 'x' + o.h] || []).push(o);
     S.shoe = null;
     for (const g of Object.values(G)) {
-      const src = (o, k) => o.pts[k] && !o.pts[k].auto ? o.pts[k] : o.raw[k];
-      if (g.length < 3 || !g.every(o => ['heel', 'toe', 'ankle'].every(k => src(o, k)))) continue;
+      if (g.length < 3 || !g.every(o => ['heel', 'toe', 'ankle'].every(k => shoeSrc(o, k)))) continue;
       const rb = S.ringAt[g[0].w + 'x' + g[0].h] || g.map(o => o.pts.bb).find(b => b && b.ring); if (!rb) continue;
-      const ring = { x: rb.x, y: rb.y }, h0 = src(g[0], 'heel'), t0 = src(g[0], 'toe'), facing = t0.x < h0.x ? -1 : 1;
-      const nomOf = o => {
-        if (PH_DEG[o.phase] != null) return PH_DEG[o.phase];
-        const p = o.pts.pedal; if (!p) return null;
-        const d = (Math.atan2(facing * (p.x - ring.x), -(p.y - ring.y)) * 180 / Math.PI + 360) % 360, q = Math.round(d / 90) * 90 % 360;
-        return Math.abs(((d - q + 540) % 360) - 180) < 25 ? q : d;
-      };
+      const ring = { x: rb.x, y: rb.y }, h0 = shoeSrc(g[0], 'heel'), t0 = shoeSrc(g[0], 'toe'), facing = t0.x < h0.x ? -1 : 1;
       let R;
-      try {
-        const shots = g.map(o => { if (!o.E) o.E = FITS.edges(o.img.getContext('2d').getImageData(0, 0, o.w, o.h), 0.25 * 2200 / Math.max(o.w, o.h, 1));
-          return { E: o.E, P: { heel: src(o, 'heel'), toe: src(o, 'toe'), ankle: src(o, 'ankle'), pedal: o.pts.pedal }, nom: nomOf(o) }; });
-        R = FITS.fit(shots, ring, { w: g[0].w, h: g[0].h }, facing);
-      } catch (e) { console.error(e); R = null; }
+      try { R = FITS.fit(shoeShots(g, ring, facing), ring, { w: g[0].w, h: g[0].h }, facing); } catch (e) { console.error(e); R = null; }
       if (!R) continue;
-      const put = (o, k, p, extra) => { if (o.pts[k] && !o.pts[k].auto) return; o.pts[k] = Object.assign({ x: p.x, y: p.y, auto: true, shoe: true }, extra || {}); delete o.skip[k]; };
-      g.forEach((o, j) => {
-        for (const k of ['ankle', 'heel', 'toe', 'pedal']) put(o, k, R.per[j][k]);
-        if (!o.pts.bb || (o.pts.bb.auto && !o.pts.bb.ped)) put(o, 'bb', R.bb, { fit: true, rr: R.r });
-      });
-      // kolano z długości uda i podudzia (mediany ze zdjęć), po stronie kolana z modelu
-      const med = a => a.slice().sort((p, q) => p - q)[a.length >> 1];
-      const okK = g.filter(o => o.pts.hip && src(o, 'knee') && o.pts.ankle);
-      let L1 = null, L2 = null;
-      if (okK.length >= 3) {
-        L1 = med(okK.map(o => F.dist(o.pts.hip, src(o, 'knee')))); L2 = med(okK.map(o => F.dist(src(o, 'knee'), o.pts.ankle)));
-        for (const o of okK) {
-          if (o.pts.knee && !o.pts.knee.auto) continue;
-          const H = o.pts.hip, A = o.pts.ankle, K0 = src(o, 'knee'), d0 = F.dist(H, A); if (d0 < 1) continue;
-          const d = Math.min(Math.max(d0, Math.abs(L1 - L2) + 1e-6), L1 + L2 - 1e-6), a = (L1 * L1 - L2 * L2 + d * d) / (2 * d), hh = Math.sqrt(Math.max(0, L1 * L1 - a * a));
-          const u = { x: (A.x - H.x) / d0, y: (A.y - H.y) / d0 }, m = { x: H.x + a * u.x, y: H.y + a * u.y };
-          const c1 = { x: m.x - hh * u.y, y: m.y + hh * u.x }, c2 = { x: m.x + hh * u.y, y: m.y - hh * u.x };
-          o.pts.knee = Object.assign({}, F.dist(c1, K0) < F.dist(c2, K0) ? c1 : c2, { auto: true, ik: true });
-        }
-      }
-      // biodro w obrocie: z każdego zdjęcia, interpolowane po kącie korby (przy średniej noga przy 6:00 potrafiła się wyprostować)
-      const hj = g.map((o, j) => [o.pts.hip, R.per[j].deg]).filter(q => q[0]);
-      let hip = null;
-      if (hj.length === g.length) { const fx = FITS.periodic(hj.map(q => q[1]), hj.map(q => q[0].x)), fy = FITS.periodic(hj.map(q => q[1]), hj.map(q => q[0].y)); hip = deg => ({ x: fx(deg), y: fy(deg) }); }
-      S.shoe = { R, photos: g, facing, L1, L2, hip };
+      shoeApply(g, R, facing, ring);
       n += g.length;
     }
     return n;
+  }
+  // poprawka punktu buta na jednym zdjęciu przenosi się na pozostałe: ten sam but, więc kostka, pięta i palce leżą w nim
+  // w tym samym miejscu, a oś pedału przesunięta ręcznie ustala oś w bucie i od nowa suport z okręgiem korby
+  function shoeRefit(ph, id) {
+    const sh = S.shoe; if (!sh || !SHOE_K.concat(['knee', 'hip']).includes(id) || !sh.photos.includes(ph)) return false;
+    const g = sh.photos.filter(o => S.photos.includes(o)); if (g.length < 3 || g.length !== sh.photos.length) return false;
+    try { shoeApply(g, FITS.refit(sh.R, shoeShots(g, sh.ring, sh.facing), sh.ring, { w: g[0].w, h: g[0].h }, sh.facing), sh.facing, sh.ring); }
+    catch (e) { console.error(e); return false; }
+    return true;
   }
   // Suport z osi pedału: gdy na co najmniej trzech zdjęciach z boku z tego samego miejsca (te same wymiary) oś pedału jest
   // ustawiona ręcznie (przesunięta albo zatwierdzona), suport to środek okręgu przez te osie — pewniejszy niż środek tarczy.
@@ -836,7 +852,7 @@
 
   // ── mysz, dotyk, klawiatura ──
   const ptrs = new Map();
-  let drag = null, pinch = null;
+  let drag = null, pinch = null, shoeToast = 0;
   const at = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   function hit(s, tol) {
     const ph = cur(); if (!ph) return null;
@@ -887,9 +903,10 @@
     }
     if (!d.moved) {
       // klik: punkt czekający na postawienie ma pierwszeństwo (oś pedału leży tuż przy stopie), potem wybór punktu, potem powrót do kolejki
-      if (S.sel && !ph.pts[S.sel]) { const q = toImg(s.x, s.y); if (q.x >= 0 && q.y >= 0 && q.x <= ph.w && q.y <= ph.h) { mark(ph, S.sel); ph.pts[S.sel] = q; S.sel = nextTodo(ph); reguess(ph); } }
+      if (S.sel && !ph.pts[S.sel]) { const q = toImg(s.x, s.y); if (q.x >= 0 && q.y >= 0 && q.x <= ph.w && q.y <= ph.h) { const id = S.sel; mark(ph, id); ph.pts[id] = q; S.sel = nextTodo(ph); reguess(ph); shoeRefit(ph, id); } }
       else S.sel = d.id && d.id !== S.sel ? d.id : nextTodo(ph);
-    } else if (d.id && ph.pts[d.id]) { delete ph.pts[d.id].auto; delete ph.pts[d.id].guess; delete ph.pts[d.id].der; delete ph.pts[d.id].fit; S.sel = nextTodo(ph) || d.id; reguess(ph); }
+    } else if (d.id && ph.pts[d.id]) { delete ph.pts[d.id].auto; delete ph.pts[d.id].guess; delete ph.pts[d.id].der; delete ph.pts[d.id].fit; delete ph.pts[d.id].shoe; delete ph.pts[d.id].ik; S.sel = nextTodo(ph) || d.id; reguess(ph);
+      if (shoeRefit(ph, d.id) && Date.now() - shoeToast > 6000) { shoeToast = Date.now(); toast('Poprawka przeniesiona na pozostałe zdjęcia — to ten sam but. Tam, gdzie przesuniesz punkt ręcznie, zostaje Twój.'); } }
     shareBike(); update();
   };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
@@ -900,7 +917,7 @@
     const p = S.sel && ph.pts[S.sel], step = e.shiftKey ? 5 : 1;
     const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
-    if (mv && p) { e.preventDefault(); mark(ph, S.sel, true); ph.pts[S.sel] = { x: clamp(p.x + mv[0] * step, 0, ph.w), y: clamp(p.y + mv[1] * step, 0, ph.h) }; update(true); }
+    if (mv && p) { e.preventDefault(); mark(ph, S.sel, true); ph.pts[S.sel] = { x: clamp(p.x + mv[0] * step, 0, ph.w), y: clamp(p.y + mv[1] * step, 0, ph.h) }; shoeRefit(ph, S.sel); update(true); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && p) { e.preventDefault(); removePoint(); }
     else if (e.key === 'Escape') { S.sel = null; update(); }
   });
@@ -975,7 +992,7 @@
       shareBike(); update();
     }
     else if (b.dataset.act === 'ok' && ph.pts[S.sel]) { // zatwierdzenie propozycji i przejście do następnej
-      mark(ph, S.sel); delete ph.pts[S.sel].auto; delete ph.pts[S.sel].guess; delete ph.pts[S.sel].der;
+      mark(ph, S.sel); delete ph.pts[S.sel].auto; delete ph.pts[S.sel].guess; delete ph.pts[S.sel].der; shoeRefit(ph, S.sel);
       const ds = defs(ph), i = ds.findIndex(d => d.id === S.sel), nx = ds.slice(i + 1).concat(ds.slice(0, i)).find(d => ph.pts[d.id] && ph.pts[d.id].auto);
       S.sel = nx ? nx.id : nextTodo(ph); shareBike(); update();
     } else removePoint();
@@ -1014,6 +1031,6 @@
   document.addEventListener('paste', e => { const f = [...(e.clipboardData ? e.clipboardData.files : [])]; if (f.length) addFiles(f); });
 
   new ResizeObserver(() => { const had = cur(); resize(); if (had && !drag) { fit(); draw(); } }).observe(stage);
-  const BF = window.BF = { S, cfg, update, select, addFiles, addDemo, undo, hist, autoBike, shoeGroup, ringBB }; // do testów w przeglądarce
+  const BF = window.BF = { S, cfg, update, select, addFiles, addDemo, undo, hist, autoBike, shoeGroup, shoeRefit, ringBB }; // do testów w przeglądarce
   resize(); update();
 })();
