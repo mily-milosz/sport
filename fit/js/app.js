@@ -20,10 +20,13 @@
   const cur = () => S.photos[S.cur] || null;
   const wheelPt = id => F.WHEEL_PTS.includes(id);
   // na trenażerze bez kół punktów kół nie ma ani na liście, ani w rachunku
-  const defs = ph => ph.kind === 'front' ? F.FRONT_PTS : cfg.trainer ? F.SIDE_PTS.filter(d => !wheelPt(d.id)) : F.SIDE_PTS;
-  const ptsOf = ph => { if (!cfg.trainer || ph.kind !== 'side') return ph.pts; const o = {}; for (const id in ph.pts) if (!wheelPt(id)) o[id] = ph.pts[id]; return o; };
-  const bikeIds = () => cfg.trainer ? BIKE_ALL.filter(id => !wheelPt(id)) : BIKE_ALL;
-  const fixedIds = () => cfg.trainer ? BIKE_FIXED.filter(id => !wheelPt(id)) : BIKE_FIXED;
+  // Trenażer bez kół (rama trenażera, np. Zwift Ride): bez kół i bez mostka — taka rama nie ma klasycznego mostka, a rada o kierownicy
+  // jest w milimetrach od dłoni. Zostaje punkt kierownicy (do wysokości siodło–kierownica).
+  const noTr = id => wheelPt(id) || id === 'stemBase';
+  const defs = ph => ph.kind === 'front' ? F.FRONT_PTS : cfg.trainer ? F.SIDE_PTS.filter(d => !noTr(d.id)) : F.SIDE_PTS;
+  const ptsOf = ph => { if (!cfg.trainer || ph.kind !== 'side') return ph.pts; const o = {}; for (const id in ph.pts) if (!noTr(id)) o[id] = ph.pts[id]; return o; };
+  const bikeIds = () => cfg.trainer ? BIKE_ALL.filter(id => !noTr(id)) : BIKE_ALL;
+  const fixedIds = () => cfg.trainer ? BIKE_FIXED.filter(id => !noTr(id)) : BIKE_FIXED;
   const defOf = (ph, id) => defs(ph).find(d => d.id === id);
   const nextTodo = ph => { const d = defs(ph).find(d => !ph.pts[d.id] && !ph.skip[d.id]); return d ? d.id : null; };
 
@@ -123,7 +126,7 @@
         Object.assign(ph.pts, F.fromPose(lm, ph.w, ph.h, ph.kind));
       }
       const bike = autoBike(ph), ring = bike ? ringBB(ph) : 0;
-      if (bike) stemSnap(ph);
+      if (bike && !cfg.trainer) stemSnap(ph);
       if (lm && ring) toast(`Sylwetka i rower znalezione, suport — ze środka tarczy${ring > 1 ? ` (z ${S.photos.filter(o => o.kind === 'side' && o.w === ph.w && o.h === ph.h).length} zdjęć naraz)` : ''}. Puste kółka to propozycje — sprawdź zwłaszcza środek pedału.`);
       else if (!lm) toast(bike === 'wheels' ? 'Nie widzę sylwetki — zaznacz punkty ciała ręcznie; koła znalazłam.' : 'Nie widzę sylwetki — zaznacz punkty ręcznie.', true);
       else if (ph.kind === 'front') toast('Zdjęcie z przodu — sprawdź punkty.');
@@ -488,7 +491,8 @@
   // Werdykt: estymacja łączna z silnika (R.plan — siodło i kierownica naraz, krok po kroku co 1 mm na modelu ze zdjęć). Na wierzchu
   // tylko „Siodło” i „Kierownica” w milimetrach; fakty, kąty po zmianach i przebieg liczenia — w „Szczegółach”. Gdzie modelu nie ma
   // (brak sprawdzonego suportu i pedału, brak skali), zostaje rachunek jednym rzutem (verdictOne).
-  const mvTxt = (a, b, pa, na, pb, nb) => [a ? `${F.N(Math.abs(a))} mm ${a > 0 ? pa : na}` : '', b ? `${F.N(Math.abs(b))} mm ${b > 0 ? pb : nb}` : ''].filter(Boolean).join(', ');
+  // ruchy poniżej 3 mm pomijam w opisie — to mniej niż dokładność ustawienia i pomiaru
+  const mvTxt = (a, b, pa, na, pb, nb) => [Math.abs(a) >= 3 ? `${F.N(Math.abs(a))} mm ${a > 0 ? pa : na}` : '', Math.abs(b) >= 3 ? `${F.N(Math.abs(b))} mm ${b > 0 ? pb : nb}` : ''].filter(Boolean).join(', ');
   const PLN = { kneeBottom: 'kolano na dole', kneeTop: 'kolano u góry', hipTop: 'biodro u góry', kops: 'kolano wzgl. osi pedału', torso: 'tułów', shoulder: 'bark', elbow: 'łokieć' };
   function verdictRows(R) {
     const one = verdictOne(R), P = R.plan, rows = [], det = [];

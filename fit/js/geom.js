@@ -448,14 +448,15 @@
       if (p.kind === 'skip') return { kind: 'skip' };
       if (p.kind === 'front') return Object.assign(frontMetrics(p.pts), { kind: 'front' });
       const M = Object.assign(sideMetrics(p.pts, cfg, p.phase), { kind: 'side', avg: p.avg || null, more: p.more || null });
-      // Skala z samej korby (trenażer bez kół, jedno zdjęcie) zależy od dwóch punktów odległych o kilkanaście centymetrów: 2 cm błędu
-      // suportu albo pedału to kilkanaście procent na wszystkich milimetrach (siodło „933 mm”). Sprawdzam, czy wychodzi z niej człowiek
-      // i rower: noga (udo + podudzie) 700–1000 mm albo ±12% od przekroku, siodło 550–850 mm. Gdy nie — zostają same kąty.
+      // Skala z samej korby (trenażer bez kół) zależy od dwóch punktów odległych o kilkanaście centymetrów: 2 cm błędu suportu albo pedału
+      // to kilkanaście procent na wszystkich milimetrach. Sprawdzam tylko to, co pewne: noga (udo + podudzie) ma 650–1050 mm, a przy
+      // wpisanym przekroku najwyżej ±15% od niego. Siodła do tego nie biorę, dopóki jego punkty są propozycją (jest zgadywane z biodra).
       if (cfg.trainer && !p.avg && M.mm && M.scaleFrom !== 'wheel' && M.Q && M.Q.hip && M.Q.knee && M.Q.ankle) {
         const legMm = (dist(M.Q.hip, M.Q.knee) + dist(M.Q.knee, M.Q.ankle)) * M.mm, exp = cfg.inseam ? cfg.inseam * 10 + 10 : null;
-        const offLeg = exp ? Math.abs(legMm / exp - 1) > 0.12 : legMm < 700 || legMm > 1000, offSad = M.v.saddleH != null && (M.v.saddleH < 550 || M.v.saddleH > 850);
+        const offLeg = exp ? Math.abs(legMm / exp - 1) > 0.15 : legMm < 650 || legMm > 1050;
+        const offSad = !M.rough.saddle && M.v.saddleH != null && (M.v.saddleH < 500 || M.v.saddleH > 900);
         if (offLeg || offSad) {
-          M.scaleBad = { legMm, saddleH: M.v.saddleH }; M.mm = 0;
+          M.scaleBad = { legMm, exp, saddleH: offSad ? M.v.saddleH : null, crankPx: M.crankPx, why: offLeg ? 'leg' : 'saddle' }; M.mm = 0;
           for (const k of ['saddleH', 'setback', 'drop', 'cockpit', 'kops', 'stemLen', 'crankSeen']) if (k in M.v) M.v[k] = null;
           if (M.est) delete M.est.kops; if (M.ghost) delete M.ghost.front;
         }
@@ -582,7 +583,9 @@
         text: 'Bez osi obu kół za poziom biorę krawędź zdjęcia — kąt tułowia i pochylenie siodła mogą być przekłamane o przechył aparatu. Jeśli rower stoi na trenażerze bez kół, wybierz to w ustawieniach.' });
       const sbad = sides.map(e => e.m.scaleBad).find(Boolean);
       if (sbad) recs.push({ id: 'scalebad', level: 'warn', group: 'Pomiar', title: 'Skala niewiarygodna — pokazuję same kąty',
-        text: `Ze skali liczonej z korby (${N(cfg.crank, 1)} mm) wychodzi noga ${N(sbad.legMm)} mm${sbad.saddleH != null ? ` i siodło ${N(sbad.saddleH)} mm nad suportem` : ''} — takich wymiarów nie ma. Suport albo oś pedału stoją nie tam, gdzie trzeba (2 cm błędu to kilkanaście procent skali). Popraw oba punkty albo dodaj kilka zdjęć ze statywu — z trzech osi pedału wyznaczę suport sam. Do tego czasu nie podaję milimetrów.` });
+        text: `Milimetry liczę z korby (${N(cfg.crank, 1)} mm = odległość suport–oś pedału na zdjęciu, ${N(sbad.crankPx)} px). Wychodzi z tego ` +
+          (sbad.why === 'leg' ? `noga (biodro–kolano–kostka) ${N(sbad.legMm)} mm, a ${sbad.exp ? `z przekroku ${N(cfg.inseam, 1)} cm powinno ok. ${N(sbad.exp)} mm` : 'u dorosłego to zwykle 750–950 mm'}` : `siodło ${N(sbad.saddleH)} mm nad suportem`) +
+          '. Najczęściej to suport albo oś pedału postawione kilka centymetrów obok (2 cm to kilkanaście procent skali) — popraw te dwa punkty. Do tego czasu pokazuję same kąty, bez milimetrów.' });
       else if (!main.mm) recs.push({ id: 'noscale', level: 'info', group: 'Pomiar', title: 'Brak skali',
         text: cfg.trainer ? 'Ustaw suport i środek pedału — z długości korby policzę zmiany w milimetrach, a nie tylko kierunek.' : 'Zaznacz oś przedniego koła i krawędź opony (albo suport i środek pedału) — wtedy podam zmiany w milimetrach, a nie tylko kierunek.' });
 
@@ -860,10 +863,11 @@
   // z siodłem wzdłuż rury podsiodłowej (wysokość) i poziomo (przód–tył); ręce — tułów obraca się wokół biodra za dłońmi, łokieć
   // zostaje ugięty jak teraz (to wybór zawodnika, kierownica go nie zmienia — łokieć poza zakresem zostaje do poprawy rękami). W każdym kroku sprawdzam
   // ruchy siodła i kierownicy o 1 mm (i pary w obrębie jednego elementu), biorę ten, który najbardziej poprawia ważony wynik, i liczę
-  // od nowa — aż nic nie pomaga. Kąt poza zakresem ciągnę w głąb zakresu (kolano na dole 30% szerokości, reszta 10%), kąt w zakresie
-  // nie może z niego wyjść ani bez potrzeby zbliżać się do granicy, każdy milimetr kosztuje odrobinę. Siodło przód–tył tylko przy kolanie nad osią pedału zmierzonym przy 3:00;
+  // od nowa — aż nic nie pomaga. Kąt poza zakresem ciągnę mocno w głąb zakresu (kolano na dole 30% szerokości, reszta 10%), a każdy kąt —
+  // słabiej — ku środkowi zakresu (±10% szerokości): ideał, nie tylko „w normie”. Kąt w zakresie nie może z niego wyjść, każdy milimetr
+  // kosztuje odrobinę, więc ruch pojawia się tylko tam, gdzie coś realnie zyskuje. Siodło przód–tył tylko przy kolanie nad osią pedału zmierzonym przy 3:00;
   // ruch kierownicy do przodu odpada przy łokciu od 165°. Zwraca { move: {su, sb, bf, bu} mm, now, after, out, atLimit, trace } albo null.
-  const PLAN = { hard: 4, reg: 0.01, drift: 0.3, step: 1, lim: [40, 30, 80, 80], margin: { kneeBottom: 0.3 } };
+  const PLAN = { hard: 4, reg: 0.01, ideal: 0.3, band: 0.1, step: 1, lim: [40, 30, 80, 80], margin: { kneeBottom: 0.3 } };
   function estimate(metrics, per, st, recs) {
     const by = {}; metrics.forEach(m => { if (m.value != null && !(m.id in by)) by[m.id] = m; });
     const Ms = per.filter(m => m && m.kind === 'side' && !m.odd);
@@ -913,7 +917,9 @@
       const raw = v => Math.max(m.range[0] != null ? m.range[0] - v : 0, m.range[1] != null ? v - m.range[1] : 0, 0);
       const db0 = (id === 'kops' ? DEADBAND.mm : DEADBAND.deg) * (m.est ? 2 : 1), over0 = raw(m.value), wd = m.range[0] != null && m.range[1] != null ? m.range[1] - m.range[0] : 25;
       const mg = (PLAN.margin[id] || 0.1) * wd, inner = v => Math.max(m.range[0] != null ? m.range[0] + mg - v : 0, m.range[1] != null ? v - m.range[1] + mg : 0, 0);
-      terms.push({ id, m, raw, inner, in0: inner(m.value), db: over0 > 0 ? db0 : 0, out0: over0 > db0, mg, sc: id === 'kops' ? 1 / MM_PER_DEG : 1 });
+      // „ideał”: środek zakresu ±10% szerokości — kąt w normie też ciągnę ku środkowi, słabiej niż kąt spoza normy
+      const mid = m.range[0] != null && m.range[1] != null ? (m.range[0] + m.range[1]) / 2 : null, toIdeal = v => mid == null ? 0 : Math.max(0, Math.abs(v - mid) - PLAN.band * wd);
+      terms.push({ id, m, raw, inner, toIdeal, mid, db: over0 > 0 ? db0 : 0, out0: over0 > db0, mg, sc: id === 'kops' ? 1 / MM_PER_DEG : 1 });
     }
     if (!terms.length) return null;
     const lock = [!legM, !legM || !terms.some(t => t.id === 'kops'), !arm, !arm];
@@ -921,13 +927,13 @@
     const valOf = (t, mod) => t.m.value + (mod[t.id] - base[t.id]);
     const cost = x => { const mod = model(x); let c = PLAN.reg * (Math.abs(x[0]) + Math.abs(x[1]) + (Math.abs(x[2]) + Math.abs(x[3])) / 2);
       for (const t of terms) { const v = valOf(t, mod); let e = Math.max(0, t.raw(v) - t.db) * PLAN.hard;
-        if (t.out0) e += t.inner(v); else e += PLAN.drift * Math.max(0, t.inner(v) - t.in0); // poza zakresem — w głąb; w zakresie — bez dryfu ku granicy
+        e += t.out0 ? t.inner(v) + PLAN.ideal * t.toIdeal(v) : PLAN.ideal * t.toIdeal(v); // poza zakresem — mocno w głąb; każdy kąt — słabiej ku środkowi
         c += t.m.w * t.sc * e; } return c; };
     const penalty = x => { const mod = model(x); return terms.reduce((s, t) => s + t.m.w * t.sc * Math.max(0, t.raw(valOf(t, mod)) - t.db), 0); };
     const DIRS = [[1, 0, 0, 0], [-1, 0, 0, 0], [0, 1, 0, 0], [0, -1, 0, 0], [0, 0, 1, 0], [0, 0, -1, 0], [0, 0, 0, 1], [0, 0, 0, -1],
       [1, 1, 0, 0], [1, -1, 0, 0], [-1, 1, 0, 0], [-1, -1, 0, 0], [0, 0, 1, 1], [0, 0, 1, -1], [0, 0, -1, 1], [0, 0, -1, -1]];
     let x = zero.slice(), c = cost(x); const trace = [];
-    if (terms.some(t => t.out0)) for (let it = 0; it < 1500; it++) {
+    for (let it = 0; it < 1500; it++) { // także gdy wszystko jest w normie: ku środkom zakresów
       let best = null;
       for (const d of DIRS) {
         if (d.some((v, j) => v && lock[j]) || (hold && d[2] > 0)) continue;
@@ -942,7 +948,8 @@
     trace.forEach(t => { t.penalty = penalty(t.to); });
     const mod = model(x), now = {}, after = {};
     for (const t of terms) { now[t.id] = t.m.value; after[t.id] = valOf(t, mod); }
-    return { move: { su: x[0], sb: x[1], bf: x[2], bu: x[3] }, now, after, penaltyNow: penalty(zero), penalty: penalty(x),
+    const ideal = {}; for (const t of terms) if (t.mid != null) ideal[t.id] = t.mid;
+    return { move: { su: x[0], sb: x[1], bf: x[2], bu: x[3] }, now, after, ideal, penaltyNow: penalty(zero), penalty: penalty(x),
       out: terms.filter(t => Math.max(0, t.raw(after[t.id]) - t.db) > 0.15).map(t => t.id), atLimit: x.map((v, j) => Math.abs(v) >= PLAN.lim[j]),
       locked: { height: lock[0], fore: lock[1], bar: lock[2] }, trace, legFrom: legM ? per.indexOf(legM) : null, armFrom: armM ? per.indexOf(armM) : null, model, cost };
   }
