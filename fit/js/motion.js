@@ -298,6 +298,27 @@
         top: { i: ct.top.i, t: S.t[ct.top.i], phase: 'top', adj: Object.assign(pose(ct.top.i), { kneeFlex: st.kneeTop.mean - raw('knee', ct.top.i), hip: st.hip.mean - raw('hip', ct.top.i) }, footAdj(st.footTop, ct.top.i)), avg: Object.assign({ kneeFlex: st.kneeTop, hip: st.hip }, avg, footAvg(st.footTop)) },
         front: { i: fi, t: S.t[fi], phase: 'auto', adj: pose(fi), avg }
       };
+      // Kolano nad pedałem (korba poziomo z przodu): środek kolana względem osi pedału, w długościach korby (+ = przed osią).
+      // Oś pedału biorę z dopasowanego okręgu, nie z punktów stopy na jednej klatce; kolano — z klatek, na których stopa jest do 35° od tego
+      // położenia. Kolano przesuwa się w tym czasie o 2–4 mm na stopień obrotu, więc zamiast średniej dopasowuję prostą i czytam ją dokładnie
+      // przy korbie poziomo. Tylko gdy tor stopy nie jest spłaszczony: skośna kamera skraca wszystko, co poziome.
+      const ck = res.crank;
+      if (ck && ck.ratio >= 0.9 && ck.ratio <= 1.1) {
+        const ix = SIDE[facing >= 0 ? 'r' : 'l'], xs = [], ys = [];
+        for (let i = 0; i < frames.length; i++) {
+          if (inSeg[i] !== inSeg[i] || !frames[i].lm || Math.min(...[ix.heel, ix.toe, ix.knee].map(j => frames[i].lm[j].v == null ? 1 : frames[i].lm[j].v)) < 0.2) continue;
+          const P = bodyPts(frames[i].lm, opts.w, opts.h, facing), fx = P.toe.x - P.heel.x, fy = P.toe.y - P.heel.y, L = Math.hypot(fx, fy); if (L < 1) continue;
+          let nx = -fy / L, ny = fx / L; if ((P.ankle.x - P.heel.x) * nx + (P.ankle.y - P.heel.y) * ny > 0) { nx = -nx; ny = -ny; } // oś pedału: 28 mm pod linią pięta–palce, jak w crankFit
+          const bx = P.heel.x + 0.7 * fx + nx * ck.r * 28 / 172.5, by = P.heel.y + 0.7 * fy + ny * ck.r * 28 / 172.5;
+          const a = Math.atan2((bx - ck.cx) * facing, ck.cy - by) * 180 / Math.PI - 90;
+          if (Math.abs(a) <= 35) { xs.push(a); ys.push((P.knee.x - (ck.cx + facing * ck.r)) * facing / ck.r); }
+        }
+        if (xs.length >= 10) {
+          const n = xs.length, mx = mean(xs), my = mean(ys); let sxx = 0, sxy = 0;
+          for (let i = 0; i < n; i++) { sxx += (xs[i] - mx) * (xs[i] - mx); sxy += (xs[i] - mx) * (ys[i] - my); }
+          if (sxx > n * 25) { const b = sxy / sxx, a0 = my - b * mx; rep.front.more = { kops: { mean: a0, sd: Math.sqrt(ys.reduce((s, y, i) => s + (y - a0 - b * xs[i]) * (y - a0 - b * xs[i]), 0) / (n - 2)), n } }; }
+        }
+      }
       // odcinki filmu, w których trwała ta pozycja
       const spans = []; for (const c of m) { const l = spans[spans.length - 1]; if (l && c.t0 - l[1] < 2.5 * c.period) l[1] = c.t1; else spans.push([c.t0, c.t1]); }
       res.segs.push({ kind: x.kind, n: m.length, cadence: 60 / median(m.map(c => c.period)), spans, stat: st, rep, wx: x.wx, wy: x.wy, forearm: x.forearm, noise });
@@ -320,7 +341,7 @@
   //  · gdy łokieć w pozycji prowadzącej jest już prawie prosty, a rachunek chce kierownicy dalej (row.hold) — kierownica zostaje;
   //  · podłokietniki lemondki to osobna regulacja — liczone tak samo, z pozycji na lemondce.
   function decide(rows) {
-    const has = k => rows.filter(r => r.m[k] && r.m[k].value != null), D = { saddle: null, bars: [], hip: null };
+    const has = k => rows.filter(r => r.m[k] && r.m[k].value != null), D = { saddle: null, fore: null, bars: [], hip: null };
     const kb = has('kneeBottom');
     if (kb.length) {
       const r = kb[0].m.kneeBottom.range, bad = kb.filter(x => x.m.kneeBottom.status !== 'ok'), vals = kb.map(x => x.m.kneeBottom.value);
@@ -336,6 +357,13 @@
       D.hip = { t, o, n: hp.length, bad: t.m.hipTop.status !== 'ok', severe: t.m.hipTop.status === 'bad', min: t.m.hipTop.range ? t.m.hipTop.range[0] : null };
     }
     const fix = D.saddle && (D.saddle.state === 'low' || D.saddle.state === 'high');
+    // siodło przód–tył: kolano nad pedałem w pozycji podstawowej (klamki). Pomiar z filmu różni się między nagraniami o 2–3 cm,
+    // a sama reguła jest umowna — dlatego zmiana dopiero ponad 20 mm poza zakresem i tylko krokiem 10 mm (tak samo liczy geom.js w szczegółach pozycji).
+    const kr = rows.find(r => r.kind === 'hoods' && r.m.kops && r.m.kops.value != null && r.m.kops.range) || (rows.some(r => r.kind === 'hoods') ? null : rows.find(r => r.m.kops && r.m.kops.value != null && r.m.kops.range));
+    if (kr) {
+      const v = kr.m.kops.value, r = kr.m.kops.range, over = v > r[1] ? v - r[1] : v < r[0] ? r[0] - v : 0;
+      D.fore = { row: kr, v, r, over, back: v > r[1], step: over > 20 ? 10 : 0, wait: !!fix };
+    }
     for (const pads of [false, true]) {
       const g = rows.filter(r => (r.kind === 'clip') === pads); if (!g.length) continue;
       const lead = (!pads && g.find(r => r.kind === 'hoods')) || g.find(r => r.cockpit) || g[0];
@@ -368,15 +396,21 @@
     const D = decide(rows), out = [], N = x => String(Math.round(x));
     if (D.saddle) {
       const s = D.saddle, kn = `kolano na dole ${spanT(s.vals, '°')}`, rg = s.r ? `${N(s.r[0])}–${N(s.r[1])}°` : '';
-      if (s.state === 'ok') out.push({ key: 'saddle', label: 'Siodło', level: 'ok', text: 'zostaw', why: `${kn}${rg ? ` — w zakresie ${rg}` : ''}` });
-      else if (s.state === 'edge') out.push({ key: 'saddle', label: 'Siodło', level: 'ok', text: 'zostaw', why: `${kn} — na granicy zakresu ${rg}, różnica mniejsza niż dokładność pomiaru` });
-      else if (s.state === 'mixed') out.push({ key: 'saddle', label: 'Siodło', level: 'info', text: 'zostaw', why: `${kn}: średnio w zakresie ${rg}, poza nim tylko ${s.bad.map(x => `„${x.name}”`).join(', ')}` });
-      else if (!s.mm.length) out.push({ key: 'saddle', label: 'Siodło', level: 'warn', text: 'na razie zostaw', why: `${kn} przy zakresie ${rg}, ale wynik zależy od ustawienia stopy — zobacz uzasadnienie` });
+      if (s.state === 'ok') out.push({ key: 'saddle', label: 'Siodło — wysokość', level: 'ok', text: 'zostaw', why: `${kn}${rg ? ` — w zakresie ${rg}` : ''}` });
+      else if (s.state === 'edge') out.push({ key: 'saddle', label: 'Siodło — wysokość', level: 'ok', text: 'zostaw', why: `${kn} — na granicy zakresu ${rg}, różnica mniejsza niż dokładność pomiaru` });
+      else if (s.state === 'mixed') out.push({ key: 'saddle', label: 'Siodło — wysokość', level: 'info', text: 'zostaw', why: `${kn}: średnio w zakresie ${rg}, poza nim tylko ${s.bad.map(x => `„${x.name}”`).join(', ')}` });
+      else if (!s.mm.length) out.push({ key: 'saddle', label: 'Siodło — wysokość', level: 'warn', text: 'na razie zostaw', why: `${kn} przy zakresie ${rg}, ale wynik zależy od ustawienia stopy — zobacz uzasadnienie` });
       else {
         const st = Math.max(5, Math.min(10, step5(Math.min(...s.mm))));
-        out.push({ key: 'saddle', label: 'Siodło', level: s.bad.some(x => x.m.kneeBottom.status === 'bad') ? 'bad' : 'warn', text: `${st} mm ${s.state === 'low' ? 'w górę' : 'w dół'}`,
+        out.push({ key: 'saddle', label: 'Siodło — wysokość', level: s.bad.some(x => x.m.kneeBottom.status === 'bad') ? 'bad' : 'warn', text: `${st} mm ${s.state === 'low' ? 'w górę' : 'w dół'}`,
           why: `${kn} przy zakresie ${rg}` + (Math.max(...s.mm) > st + 2 ? `; z rachunku ${spanT(s.mm, ' mm')}, ale zmieniaj krokami` : '') + ' — potem nagraj nowy film' });
       }
+    }
+    if (D.fore) {
+      const f = D.fore, where = `kolano przy korbie poziomo ${N(Math.abs(f.v))} mm ${f.v < 0 ? 'za' : 'przed'} osią pedału (umowny zakres: od ${N(Math.abs(f.r[0]))} mm za osią do ${f.r[1] ? `${N(Math.abs(f.r[1]))} mm ${f.r[1] < 0 ? 'za osią' : 'przed osią'}` : 'równo nad osią'})`, lab = 'Siodło — przód–tył';
+      if (f.wait && f.step) out.push({ key: 'fore', label: lab, level: 'info', text: 'na razie zostaw', why: `${where}; najpierw wysokość siodła, bo zmienia też to położenie` });
+      else if (f.step) out.push({ key: 'fore', label: lab, level: 'info', text: `${f.step} mm do ${f.back ? 'tyłu' : 'przodu'}`, why: `${where}; reguła jest umowna, a pomiar z filmu ma dokładność ok. 2–3 cm — po zmianie popraw wysokość siodła (${f.back ? 'ok. 1–3 mm w dół' : 'ok. 1–3 mm w górę'}) i nagraj nowy film` });
+      else out.push({ key: 'fore', label: lab, level: 'ok', text: 'zostaw', why: where + (f.over ? ' — różnica mieści się w dokładności pomiaru z filmu' : '') });
     }
     for (const b of D.bars) {
       const label = b.pads ? 'Podłokietniki' : 'Kierownica', key = b.pads ? 'pads' : 'bar', at = b.rows.length > 1 ? ` w pozycji „${b.lead.name}”` : '', hipAt = D.hip ? `biodro w pozycji „${D.hip.t.name}”` : 'biodro';
@@ -457,6 +491,12 @@
         : heel.length ? `Pięta opada poniżej palców (${heel.map(x => x.name).join(', ')}) — to prostuje kolano, więc siodło może być niżej, niż pokazuje sam kąt kolana.`
         : 'To typowe ułożenie — kąt kolana dobrze opisuje wysokość siodła.';
       out.push({ level: toes.length ? 'warn' : heel.length ? 'info' : 'ok', text: s });
+    }
+    const kp = has('kops');
+    if (kp.length) {
+      const sg = v => (v > 0 ? '+' : v < 0 ? '−' : '') + N(Math.abs(v));
+      out.push({ level: 'info', text: `Kolano nad pedałem (korba poziomo z przodu): ${kp.map(x => `${x.name} ${sg(x.m.kops.value)} mm`).join(', ')} — plus to kolano przed osią pedału. Oceniam tylko pozycję na klamkach` +
+        (kp.length < rows.length ? ', a w niskich chwytach nie mierzę wcale: łokieć zasłania tam kolano i pomiar się rozjeżdża. ' : '. ') + 'Reguła jest umowna, a pomiar z filmu ma dokładność ok. 2–3 cm.' });
     }
     // kierownica: wyliczenia wszystkich pozycji obok siebie i jedna decyzja (decide) — kierownica jest na rowerze jedna
     for (const b of D.bars) {
