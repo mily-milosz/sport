@@ -26,7 +26,7 @@
   // Co stoi za liczbami (EV niżej: 'b' = badania, 'p' = praktyka fitterów, bez potwierdzenia w badaniach):
   // knee     zgięcie kolana w dolnym położeniu, zdjęcie w bezruchu: 25–35° (Holmes, Pruitt, Whalen 1994; przegląd Bini, Hume, Croft 2011
   //          zaleca 25–30°). W ruchu kolano jest zgięte o ok. 8° bardziej (Bini, Hume 2016: 8,2 ± 5°), stąd 33–43° dla klatki z jazdy
-  //          (Ferrer-Roca i in. 2012 podają 30–40°). Zakres nie zależy od stylu.
+  //          (Ferrer-Roca i in. 2012 podają 30–40°). Zakres zależy od roweru (niżej).
   // elbow    kąt bark–łokieć–nadgarstek (180° = wyprost). U 50 wytrenowanych kolarzy w swobodnie wybranej pozycji zgięcie 19 ± 8°
   //          (Holliday, Swart 2021), czyli ok. 153–169°; zalecenie praktyków to 20–30° zgięcia na klamkach.
   // torso    tułów (biodro → bark) względem poziomu, ręce na klamkach — umowne widełki fitterów (ok. 30–45° szybka szosa, 40–55° rekreacja).
@@ -34,22 +34,26 @@
   // hipMin   najmniejszy kąt bark–biodro–kolano w górnym położeniu korby — umowny (źródła podają od 45°); hipMax — największy (szosa).
   // kops     środek kolana względem osi pedału przy korbie poziomo, mm (+ = przed osią) — reguła bez podstaw biomechanicznych, tylko wskazówka.
   // kneeTop  zgięcie kolana w górnym położeniu korby; ankle — praca kostki w obrocie (tylko film). Bez nich: kolano u góry do 115°, kostka bez zakresu.
-  // Szosa (wyścig i endurance), ustalone z użytkownikiem 21.12.2026 po porównaniu 3 aplikacji i 2 badań (Retül — zakresy z badania
-  // Scoz i in. 2021 na kolarzach MTB; MyVeloFit — przykładowy raport szosowy; AiFitting; Ferrer-Roca i in. 2012; Holliday, Swart 2021):
-  // kolano na dole 30–40° w ruchu (Retül 32–42, MyVeloFit 30–38, Ferrer-Roca 30–40), u góry 105–115° (Retül 107–113, MyVeloFit
-  // 104–116, Holmes: najwyżej 115), biodro u góry 55–75° (MyVeloFit 50–75, Burt 55–65), tułów bez zmian, bark 60–93° (Retül-MTB 60–70,
-  // MyVeloFit 86–93 — zaleceń z badań brak), łokieć 150–170° (Burt 150–160, Holliday i Swart 161±8), kolano 5–35 mm za osią pedału
-  // i kostka 20–30° (Retül).
+  // Zakresy dla rowerów ustalone przez właściciela 22.12.2026 na podstawie zestawienia 22 źródeł (literatura, fitterzy, aplikacje,
+  // przeliczone na konwencje strony): https://claude.ai/artifact/JfhkGXSQ4VQpy4fSuxt9fU. Punkt wyjścia: przedział, który mieści
+  // ponad połowa źródeł; dalej poprawki właściciela. Kolano na dole w ruchu (w STYLES w bezruchu, czyli o DYNAMIC mniej):
+  //   szosa endurance 33–43° (Holmes, Ferrer-Roca, Swart i Holliday, Velogic, Motionysis, Physiosports, BikeFittr, AiFitting),
+  //   szosa wyścig 33–40°, tri 32–45° (pracownie Retül 35–43, aplikacje 20–35), MTB endurance 30–40°, MTB wyścig 32–42°.
+  // Kolano u góry: szosa i tri do 112° (Velogic, Motionysis), MTB 107–113° (Retül). Biodro u góry: szosa 55–65° (Burt, Motionysis),
+  // tri 35–55°, MTB 48–76° i 50–76° (Retül 66–76, BikeFittr 50–65). Tułów: szosa 40–50° i 30–45° (Pruitt i Matheny, Burt, Velogic),
+  // tri 15–25° (Velogic, Motionysis, Nick Harris — długi dystans), MTB 50–65° i 45–65° (Retül, BikeFittr). Bark: szosa 75–93°
+  // (Velogic), tri 75–90°, MTB 60–70° i 60–90° (Retül). Łokieć: szosa 140–160° i 150–160° (Burt, Velogic, Williams i in.),
+  // tri 90–100° (PedPowerPerform Lab), MTB 140–168° (bez źródeł). Kolano nad osią pedału: szosa −40…0 mm (Velogic), MTB −35…−5 mm (Retül).
+  // Bark, biodro i łokieć to praktyka fitterów — przegląd Swart i Holliday 2019: te stawy prawie nie są zbadane.
   // drop     siodło wyżej niż kierownica o tyle mm · tilt pochylenie siodła (− = nos w dół) · head kąt główki ramy
   // hands    rozstaw nadgarstków / rozstaw barków na zdjęciu z przodu — umowny
   const STYLES = {
-    race: { name: 'Szosa — wyścigowa', short: 'szosy wyścigowej', knee: [22, 32], kneeTop: [105, 115], torso: [30, 45], shoulder: [60, 93], elbow: [150, 170], hipMin: 55, hipMax: 75, ankle: [20, 30], kops: [-35, -5], drop: [50, 110], tilt: [-3, 0.5], head: 73, hands: [0.9, 1.3], bar: true },
-    endurance: { name: 'Szosa — endurance', short: 'szosy endurance', knee: [22, 32], kneeTop: [105, 115], torso: [40, 55], shoulder: [60, 93], elbow: [150, 170], hipMin: 55, hipMax: 75, ankle: [20, 30], kops: [-35, -5], drop: [10, 70], tilt: [-3, 0.5], head: 72.5, hands: [0.9, 1.3], bar: true },
-    tt: { name: 'Czasówka / triathlon', short: 'czasówki', knee: [25, 35], torso: [12, 25], shoulder: [72, 90], elbow: [85, 110], hipMin: 38, kops: null, drop: [70, 160], tilt: [-9, 0], head: 73, hands: null, aero: true },
+    race: { name: 'Szosa — wyścigowa', short: 'szosy wyścigowej', knee: [25, 32], kneeTop: [null, 112], torso: [30, 45], shoulder: [75, 93], elbow: [150, 160], hipMin: 55, hipMax: 65, ankle: [20, 30], kops: [-40, 0], drop: [50, 110], tilt: [-3, 0.5], head: 73, hands: [0.9, 1.3], bar: true },
+    endurance: { name: 'Szosa — endurance', short: 'szosy endurance', knee: [25, 35], kneeTop: [null, 112], torso: [40, 50], shoulder: [75, 93], elbow: [140, 160], hipMin: 55, hipMax: 65, ankle: [20, 30], kops: [-40, 0], drop: [10, 70], tilt: [-3, 0.5], head: 72.5, hands: [0.9, 1.3], bar: true },
+    tt: { name: 'Czasówka / triathlon', short: 'czasówki', knee: [24, 37], kneeTop: [null, 112], torso: [15, 25], shoulder: [75, 90], elbow: [90, 100], hipMin: 35, hipMax: 55, kops: null, drop: [70, 160], tilt: [-9, 0], head: 73, hands: null, aero: true },
     clip: { name: 'Szosa z lemondką', short: 'szosy z lemondką', knee: [25, 35], torso: [18, 30], shoulder: [72, 92], elbow: [85, 115], hipMin: 40, kops: null, drop: [40, 120], tilt: [-6, 0], head: 73, hands: null, aero: true },
-    xc: { name: 'MTB XC / maraton', short: 'MTB XC', knee: [25, 35], torso: [40, 55], shoulder: [75, 92], elbow: [140, 168], hipMin: 48, kops: [-60, -5], drop: [0, 60], tilt: [-3, 0.5], head: 69, hands: [1.6, 2.3] },
-    // MTB endurance: na razie te same zakresy co XC — osobne normy czekają na decyzję (zestawienie źródeł z 22.12.2026)
-    mtb: { name: 'MTB — endurance', short: 'MTB endurance', knee: [25, 35], torso: [40, 55], shoulder: [75, 92], elbow: [140, 168], hipMin: 48, kops: [-60, -5], drop: [0, 60], tilt: [-3, 0.5], head: 69, hands: [1.6, 2.3] },
+    xc: { name: 'MTB XC / maraton', short: 'MTB XC', knee: [24, 34], kneeTop: [107, 113], torso: [45, 65], shoulder: [60, 90], elbow: [140, 168], hipMin: 50, hipMax: 76, kops: [-35, -5], drop: [0, 60], tilt: [-3, 0.5], head: 69, hands: [1.6, 2.3] },
+    mtb: { name: 'MTB — endurance', short: 'MTB endurance', knee: [22, 32], kneeTop: [107, 113], torso: [50, 65], shoulder: [60, 70], elbow: [140, 168], hipMin: 48, hipMax: 76, kops: [-35, -5], drop: [0, 60], tilt: [-3, 0.5], head: 69, hands: [1.6, 2.3] },
   };
   // Chwyt na zdjęciu (tylko kierownica szosowa). Zakresy tułowia, barku i łokcia w STYLES opisują jazdę na klamkomanetkach;
   // z dłońmi na górze kierownicy siedzi się o kilka stopni wyżej; w dolnym chwycie tułów schodzi o ok. 10–15°, a w pozycji aero na klamkach (przedramiona poziomo) łokieć jest zgięty prawie jak na lemondce.
@@ -63,7 +67,9 @@
     aero: { name: 'Aero na klamkach', short: 'aero na klamkach', torso: -8, hip: -8, elbow: [90, 125], shoulder: [60, 85] }
   };
   const POSE_ANKLE = 0.045; // przesunięcie kostki z modelu pozy w dół goleni (ułamek długości kolano–kostka)
-  const ELBOW_FULL = 165; // łokieć „prawie prosty”: 5° przed górną granicą zakresu 150–170° — dalsza kierownica wyprostowałaby ręce
+  // Łokieć „prawie prosty”: 5° przed górną granicą zakresu łokcia dla roweru (szosa 155°) — dalsza kierownica wyprostowałaby ręce.
+  // ELBOW_FULL to wartość dla zakresu bez górnej granicy.
+  const ELBOW_FULL = 165, elbowFull = r => (r && r[1] != null ? r[1] - 5 : ELBOW_FULL);
   // Typowy błąd jednej liczby ze zdjęcia przy punktach postawionych z dokładnością ok. 1 cm (symulacja na silniku); z filmu zastępuje go rozrzut z obrotów.
   const UNCERT = { kneeBottom: 3, kneeTop: 3, hipTop: 2, torso: 2, shoulder: 3, elbow: 5, kops: 12 };
   // Jak daleko (w stopniach obrotu korby) wolno szacować z innego położenia: kolano na dole i u góry do 60° (błąd modelu do ok. 4°),
@@ -788,7 +794,7 @@
         const now = up.Q[c.at], px = up.mm || 1;
         let dx = c.scaled ? c.dx : (c.to.x - now.x), dy = c.scaled ? c.dy : (c.to.y - now.y); // bez skali: w pikselach, tylko kierunek
         const lim = c.scaled ? 10 : 2, notes = [];
-        const holdF = !st.aero && el.val != null && el.val >= ELBOW_FULL && dx > lim;
+        const holdF = !st.aero && el.val != null && el.val >= elbowFull(st.elbow) && dx > lim;
         if (holdF) { dx = 0; notes.push(`Ruch do przodu pomijam: łokieć ma już ${N(el.val)}°, dalsza kierownica wyprostowałaby ręce i przeniosła ciężar na dłonie.`); }
         if (hipShut && (dy < 0 || dx > 0)) { if (dy < 0) dy = 0; if (dx > 0) dx = 0; notes.push(`Ruchy w dół i do przodu pomijam: biodro u góry obrotu ma ${N(ht.val)}° przy minimum ${N(st.hipMin)}°, a one zamknęłyby je bardziej.`); }
         const far = c.scaled ? Math.hypot(dx, dy) : 0;
@@ -966,7 +972,7 @@
     }
     if (!terms.length) return null;
     const lock = [!legM, !legM || !terms.some(t => t.id === 'kops'), !arm, !arm];
-    const hold = arm && by.elbow && by.elbow.value >= ELBOW_FULL;
+    const hold = arm && by.elbow && by.elbow.value >= elbowFull(by.elbow.range);
     const valOf = (t, mod) => t.m.value + (mod[t.id] - base[t.id]);
     const costW = ideal => x => { const mod = model(x); let c = PLAN.reg * (Math.abs(x[0]) + Math.abs(x[1]) + (Math.abs(x[2]) + Math.abs(x[3])) / 2);
       for (const t of terms) { const v = valOf(t, mod); let e = Math.max(0, t.raw(v) - t.db) * PLAN.hard;
@@ -1018,7 +1024,7 @@
     for (const t of terms) { now[t.id] = t.m.value; after[t.id] = valOf(t, mod); }
     const ideal = {}; for (const t of terms) if (t.mid != null) ideal[t.id] = t.mid;
     // łokieć prawie prosty, a model go nie zmienia (ugięcie to wybór zawodnika): rada — ugnij łokcie albo kierownica 10 mm bliżej
-    const elbowTip = !!(arm && after.elbow != null && after.elbow >= ELBOW_FULL && x[2] > -5);
+    const elbowTip = !!(arm && after.elbow != null && after.elbow >= elbowFull(by.elbow && by.elbow.range) && x[2] > -5);
     return { barDropped, elbowTip, saddleFirst, barNeeded, move: { su: x[0], sb: x[1], bf: x[2], bu: x[3] }, now, after, ideal, penaltyNow: penalty(zero), penalty: penalty(x),
       out: terms.filter(t => Math.max(0, t.raw(after[t.id]) - t.db) > 0.15).map(t => t.id), atLimit: x.map((v, j) => Math.abs(v) >= PLAN.lim[j]),
       locked: { height: lock[0], fore: lock[1], bar: lock[2] }, trace, legFrom: legM ? per.indexOf(legM) : null, armFrom: armM ? per.indexOf(armM) : null, model, cost };
@@ -1054,6 +1060,6 @@
     return { w, h, pts, wheelPx: R * o.scale, headPx: 62 * o.scale };
   }
 
-  const FIT = { rangesFor, footTilt, DYNAMIC, EV, UNCERT, EST_MAX, ELBOW_FULL, WEIGHTS, DEADBAND, MM_PER_DEG, excess, pedalCircle, POSE_ANKLE, STYLES, GRIPS, WHEELS, DEFAULTS, SIDE_PTS, FRONT_PTS, PHASES, wheelRadius, fromPose, guessBike, pedalAt, WHEEL_PTS, sideMetrics, frontMetrics, analyze, cockpit, saddleShift, leg, demo, phaseOf, clock, angle, dist, N };
+  const FIT = { rangesFor, footTilt, DYNAMIC, EV, UNCERT, EST_MAX, ELBOW_FULL, elbowFull, WEIGHTS, DEADBAND, MM_PER_DEG, excess, pedalCircle, POSE_ANKLE, STYLES, GRIPS, WHEELS, DEFAULTS, SIDE_PTS, FRONT_PTS, PHASES, wheelRadius, fromPose, guessBike, pedalAt, WHEEL_PTS, sideMetrics, frontMetrics, analyze, cockpit, saddleShift, leg, demo, phaseOf, clock, angle, dist, N };
   if (typeof module !== 'undefined' && module.exports) module.exports = FIT; else root.FIT = FIT;
 })(typeof self !== 'undefined' ? self : this);

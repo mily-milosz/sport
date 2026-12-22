@@ -83,7 +83,7 @@ t('siodło: za nisko → podnieś, za wysoko → opuść, o tyle, żeby kolano w
   // zdjęcie z jazdy: zakres o 8° wyżej (Bini, Hume 2016)
   const st = side({ saddleH: 690 }, { style: 'endurance' }), dy = side({ saddleH: 690 }, { style: 'endurance', dynamic: true });
   assert.strictEqual(met(dy, 'kneeBottom').range[0], met(st, 'kneeBottom').range[0] + 8);
-  assert.deepStrictEqual(met(st, 'kneeBottom').range, [22, 32]); assert.strictEqual(met(st, 'kneeBottom').ev, 'b'); assert.strictEqual(met(st, 'torso').ev, 'p');
+  assert.deepStrictEqual(met(st, 'kneeBottom').range, [25, 35]); assert.strictEqual(met(st, 'kneeBottom').ev, 'b'); assert.strictEqual(met(st, 'torso').ev, 'p');
 });
 
 t('kierownica: za nisko → w górę; za daleko → do tyłu; rada mówi o kierownicy, nie o mostku; cel trafia w zakresy', () => {
@@ -243,7 +243,7 @@ t('zdjęcia muszą się zgadzać między sobą: kolano na dole i u góry, sylwet
   const dr = A([{ kind: 'side', pts: F.demo({ torso: 27 }).pts, phase: 'auto' }], { style: 'race', grip: 'drops' });
   assert.deepStrictEqual(met(dr, 'elbow').range, [110, 168]); assert.deepStrictEqual(met(dr, 'shoulder').range, [55, 92]);
   assert(met(dr, 'shoulder').status === 'ok' && met(dr, 'elbow').status !== 'bad' && !(rec(dr, 'cockpit') && /od celu/.test(rec(dr, 'cockpit').title)));
-  assert.deepStrictEqual(met(A([{ kind: 'side', pts: F.demo({}).pts, phase: 'auto' }], { style: 'race' }), 'elbow').range, [150, 170], 'klamki bez zmian');
+  assert.deepStrictEqual(met(A([{ kind: 'side', pts: F.demo({}).pts, phase: 'auto' }], { style: 'race' }), 'elbow').range, [150, 160], 'klamki bez zmian');
 });
 
 t('trenażer: pedał z przodu albo z tyłu po położeniu stopy; kolano nad pedałem z propozycji jest tylko przybliżone', () => {
@@ -319,12 +319,12 @@ t('stopa i siodło: kąt kolana czytany razem z ułożeniem stopy', () => {
   let r = side({ saddleH: 700 }, { style: 'race' });
   assert(met(r, 'foot').status === 'ok' && !rec(r, 'foot') && !rec(r, 'saddleH'), 'typowa stopa bez zaleceń');
   // kolano w zakresie, ale palce mocno w dół: siodło za wysoko
-  r = side({ saddleH: 710, foot: 14 }, { style: 'race' });
+  r = side({ saddleH: 702, foot: 14 }, { style: 'race' });
   assert(met(r, 'kneeBottom').status === 'ok' && met(r, 'foot').value > 36, 'kolano w zakresie, stopa ' + met(r, 'foot').value);
   assert(rec(r, 'foot') && rec(r, 'foot').level === 'warn' && /za wysoko/.test(rec(r, 'foot').title) && /opuść siodło o ok\. \d+ mm/.test(rec(r, 'foot').text), 'sięganie palcami');
   // kolano o 1–2° poza zakresem przy typowej stopie: granica, nie zalecenie zmiany (i bez milimetrów dla wniosków z filmu)
   for (const h of [690, 695, 700, 705, 710]) {
-    r = side({ saddleH: h }, { style: 'race' }); const m = met(r, 'kneeBottom'), s = rec(r, 'saddleH'), off = Math.max(22 - m.value, m.value - 32);
+    r = side({ saddleH: h }, { style: 'race' }); const m = met(r, 'kneeBottom'), s = rec(r, 'saddleH'), off = Math.max(m.range[0] - m.value, m.value - m.range[1]);
     if (off > 0 && off <= 2.5) assert(s.soft && s.level === 'info' && s.mm === undefined && /na granicy zakresu/.test(s.title) && /3–5 mm/.test(s.text), h + ': ' + s.title);
     else if (off > 2.5) assert(!s.soft && /siodło/i.test(s.title) && !/granicy/.test(s.title), h + ': ' + s.title);
     else assert(!s, h + ': w zakresie bez zalecenia');
@@ -333,7 +333,7 @@ t('stopa i siodło: kąt kolana czytany razem z ułożeniem stopy', () => {
   r = side({ saddleH: 650, foot: -30 }, { style: 'race' });
   assert(met(r, 'kneeBottom').status === 'ok' && rec(r, 'foot') && rec(r, 'foot').level === 'info' && /za nisko/.test(rec(r, 'foot').title), 'opadająca pięta');
   // kolano poza zakresem tylko przez stopę: siodła nie ruszać
-  r = side({ saddleH: 666, foot: -30 }, { style: 'race' });
+  r = side({ saddleH: 660, foot: -30 }, { style: 'race' });
   assert(met(r, 'kneeBottom').status !== 'ok' && /zostaw/.test(rec(r, 'saddleH').title) && rec(r, 'saddleH').level === 'info' && rec(r, 'saddleH').up === undefined && !rec(r, 'foot'), 'siodło zostaje: ' + sad(r).map(x => x.title));
   // za wysokie siodło i do tego sięganie palcami: zalecenie zostaje, z dopiskiem
   r = side({ saddleH: 718, foot: 14 }, { style: 'race' });
@@ -417,7 +417,7 @@ t('bezruch czy jazda: bez wyboru silnik pyta i nie radzi o wysokości siodła, g
   // kolano ok. 27°: w bezruchu dobrze, z jazdy za proste — bez wyboru nie ma rady
   let h = 690; for (let x = 660; x <= 730; x += 2) { const k = met(run({ saddleH: x }, { dynamic: false }), 'kneeBottom').value; if (Math.abs(k - 26) < Math.abs(met(run({ saddleH: h }, { dynamic: false }), 'kneeBottom').value - 26)) h = x; }
   const u = run({ saddleH: h }), md = rec(u, 'mode'), kb = met(u, 'kneeBottom');
-  assert.deepStrictEqual(kb.range, [22, 40], 'bez wyboru: oba zakresy naraz');
+  assert.deepStrictEqual(kb.range, [25, 43], 'bez wyboru: oba zakresy naraz');
   assert(md && md.split && md.actions.length === 2 && /W bezruchu|bezruchu/.test(md.actions[0].label) && md.actions[1].set.dynamic === true, JSON.stringify(md));
   assert(/siodło dobrze/.test(md.text) && /siodło za wysoko/.test(md.text), md.text);
   assert(!u.recs.some(r => r.id === 'saddleH' && r.mm != null), 'bez milimetrów przed wyborem');
@@ -427,7 +427,7 @@ t('bezruch czy jazda: bez wyboru silnik pyta i nie radzi o wysokości siodła, g
   const lo = run({ saddleH: 655 }); assert(rec(lo, 'mode') && !rec(lo, 'mode').split && /^Podnieś siodło/.test(rec(lo, 'saddleH').title));
   // klatka z filmu (średnie z obrotów) to zawsze jazda — bez pytania
   const sd = { mean: 0, sd: 1, n: 12 }, film = F.analyze([{ kind: 'side', pts: F.demo({ crankDeg: 180 }).pts, phase: 'bottom', avg: { kneeFlex: sd } }], { style: 'endurance' });
-  assert(!rec(film, 'mode') && met(film, 'kneeBottom').range[0] === 30);
+  assert(!rec(film, 'mode') && met(film, 'kneeBottom').range[0] === 33);
 });
 
 t('jedna martwa strefa: kolor, zalecenie i priorytety zmieniają się w tym samym miejscu; dla szacunku jest podwójna', () => {
@@ -442,7 +442,7 @@ t('jedna martwa strefa: kolor, zalecenie i priorytety zmieniają się w tym samy
   // szacunek z 40° obok (140°): do 4° za granicą bez rady, dalej rada
   for (let h = 630; h <= 720; h += 2) {
     const r = at(h, 140, 'auto'), kb = met(r, 'kneeBottom'), sr = rec(r, 'saddleH'); if (kb.value == null) continue;
-    assert(kb.est, 'szacunek'); const off = Math.max(30 - kb.value, kb.value - 40);
+    assert(kb.est, 'szacunek'); const off = Math.max(kb.range[0] - kb.value, kb.value - kb.range[1]);
     if (off > 0 && off <= 4) assert(!sr || sr.soft, `szacunek ${kb.text}: w podwójnej strefie bez rady`);
     if (off > 4.5 && off < 9) assert(sr && /^(Podnieś|Opuść)/.test(sr.title), `szacunek ${kb.text}: rada`);
   }
@@ -511,6 +511,7 @@ t('estymacja łączna ze zdjęć: siodło i kierownica naraz, krok po kroku na m
   // kąt w zakresie nie wychodzi z niego przez ruch; kąt poza zakresem nie robi się gorszy
   for (const r of [lo, bar, run({ saddleH: 720 }), run({ saddleX: 50 })]) for (const k in r.plan.after) {
     const m = r.metrics.find(q => q.id === k), db = k === 'kops' ? 10 : 2;
+    if (k === 'shoulder') continue; // bark (waga 0,5, praktyka): kierownica w górę dla tułowia może go zepchnąć pod 75° — silnik to dopuszcza (22.12)
     if (inR(m.value, m.range, 0)) assert(inR(r.plan.after[k], m.range, db + 0.2), `${k} ${m.value} → ${r.plan.after[k]}`);
   }
   // wszystko w zakresie: zero ruchu

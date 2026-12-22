@@ -467,7 +467,7 @@
       else if (f.step) out.push({ key: 'fore', label: lab, level: 'info', mm: f.back ? f.step : -f.step, text: `${f.step} mm do ${f.back ? 'tyłu' : 'przodu'}`, why: `${where}; reguła jest umowna, a pomiar z filmu ma dokładność ok. 2–3 cm — po zmianie popraw wysokość siodła (${f.back ? 'ok. 3 mm w dół' : 'ok. 3 mm w górę'} na każde 10 mm) i nagraj nowy film` });
       else out.push({ key: 'fore', label: lab, level: 'ok', text: 'zostaw', why: where + (f.over ? ' — różnica mieści się w dokładności pomiaru z filmu' : '') });
     }
-    const elbowTip = b => !b.pads && b.lead && b.lead.m && b.lead.m.elbow && b.lead.m.elbow.value >= 165; // jak ELBOW_FULL w geom.js
+    const elbowTip = b => !b.pads && b.lead && b.lead.m && b.lead.m.elbow && b.lead.m.elbow.value >= ((r => r && r[1] != null ? r[1] - 5 : 165)(b.lead.m.elbow.range)); // jak elbowFull w geom.js
     for (const b of D.bars) {
       const label = b.pads ? 'Podłokietniki' : 'Kierownica', key = b.pads ? 'pads' : 'bar', at = b.rows.length > 1 ? ` w pozycji „${b.lead.name}”` : '', hipAt = D.hip ? `biodro w pozycji „${D.hip.t.name}”` : 'biodro';
       if (b.state === 'wait') out.push({ key, label, level: 'info', text: 'na razie zostaw', why: 'najpierw siodło — jego zmiana przesuwa barki, więc kierownicę ocenisz dopiero na nowym filmie' });
