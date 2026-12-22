@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#f3f4f6">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../css/ironroad.css">
-<link rel="stylesheet" href="css/fit.css?v=2026-12-22m">
+<link rel="stylesheet" href="css/fit.css?v=2026-12-22n">
 <script src="../js/boot.js"></script>
 </head>
 <body class="bf-body">
@@ -107,8 +107,10 @@
       <section class="bf-sec" id="s-anim" hidden>
         <h2 class="bf-h">Ruch nogi <small id="anim-sum">z dopasowania buta</small></h2>
         <canvas class="bf-anim" id="anim" aria-label="Animacja nogi na cały obrót korby"></canvas>
+        <p class="bf-note" id="anim-why"></p>
+        <div class="bf-row"><button type="button" class="bf-btn" id="anim-gen">Generuj animację z punktów</button></div>
         <details class="bf-box bf-mini"><summary>Skąd ta animacja</summary>
-        <p class="bf-note">Z trzech albo czterech zdjęć z boku: ten sam but znaleziony na każdym zdjęciu wyznacza oś pedału, suport i kąt stopy przy każdym położeniu korby. Między zdjęciami kąt stopy jest interpolowany, kolano wynika z długości uda i podudzia, a biodro to średnia ze zdjęć. To przybliżenie ruchu, nie pomiar — liczby do decyzji są w „Kątach i normach”. Przerywana noga to położenie przy 6:00. Stuknij, żeby zatrzymać albo puścić.</p>
+        <p class="bf-note">Z trzech albo czterech zdjęć z boku: ten sam but znaleziony na każdym zdjęciu wyznacza oś pedału, suport i kąt stopy przy każdym położeniu korby. Gdy buta nie da się dopasować albo po ręcznych poprawkach, przycisk „Generuj animację z punktów” buduje ten sam ruch wprost z punktów na zdjęciach (oś pedału, kostka, pięta, palce, biodro, kolano). Między zdjęciami kąt stopy jest interpolowany, kolano wynika z długości uda i podudzia, a biodro to średnia ze zdjęć. To przybliżenie ruchu, nie pomiar — liczby do decyzji są w „Kątach i normach”. Przerywana noga to położenie przy 6:00. Stuknij, żeby zatrzymać albo puścić.</p>
         </details>
       </section>
 
@@ -159,9 +161,9 @@
     </div>
   </aside>
 </div>
-<script src="js/geom.js?v=2026-12-22m"></script>
-<script src="js/detect.js?v=2026-12-22m"></script>
-<script src="js/shoe.js?v=2026-12-22m"></script>
-<script src="js/app.js?v=2026-12-22m"></script>
+<script src="js/geom.js?v=2026-12-22n"></script>
+<script src="js/detect.js?v=2026-12-22n"></script>
+<script src="js/shoe.js?v=2026-12-22n"></script>
+<script src="js/app.js?v=2026-12-22n"></script>
 </body>
 </html>

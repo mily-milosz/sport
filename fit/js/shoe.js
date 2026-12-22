@@ -92,19 +92,23 @@
     return si > 0 ? st / (T.norm * Math.sqrt(si)) : 0;
   }
   const offsets = (T, th) => { const c = Math.cos(th), s = Math.sin(th); return T.pts.map(p => [c * p.dx - s * p.dy, s * p.dx + c * p.dy]); };
-  // szukanie: zgrubnie (krok kąta 3°, położenia co 2 px w ±R), potem dokładniej wokół najlepszego (0,5° i 1 px)
-  function find(T, E, guess, a0, span, R) {
-    let best = { s: -1 };
+  // szukanie: zgrubnie (krok kąta 3°, położenia co 2 px w ±R), potem dokładniej wokół najlepszego (0,5° i 1 px).
+  // L — długość buta w pikselach E: zgodność minus kara za odejście od miejsca, gdzie stopę widzi model pozy (lam·(d/L)²).
+  // Czarny but na ciemnej macie ma słabe krawędzie i bez kary szablon wolał mocne krawędzie ramy albo osłony o długość buta
+  // dalej (zdjęcia z 22.12: pedał przy 6:00 znaleziony przy 2:00, korba 1,5 raza za długa).
+  function find(T, E, guess, a0, span, R, L, lam) {
+    const pen = (x, y) => L ? (lam || 0) * ((x - guess.x) ** 2 + (y - guess.y) ** 2) / (L * L) : 0;
+    let best = { s: -1, v: -Infinity };
     for (let a = a0 - span; a <= a0 + span + 1e-9; a += 3) {
       const th = a / DEG, off = offsets(T, th);
       for (let dy = -R; dy <= R; dy += 2) for (let dx = -R; dx <= R; dx += 2) {
-        const s = score(T, E, th, guess.x + dx, guess.y + dy, off); if (s > best.s) best = { s, a, x: guess.x + dx, y: guess.y + dy };
+        const x = guess.x + dx, y = guess.y + dy, s = score(T, E, th, x, y, off), v = s - pen(x, y); if (v > best.v) best = { s, v, a, x, y };
       }
     }
     const b0 = best;
     for (let a = b0.a - 3; a <= b0.a + 3 + 1e-9; a += 0.5) {
       const th = a / DEG, off = offsets(T, th);
-      for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const s = score(T, E, th, b0.x + dx, b0.y + dy, off); if (s > best.s) best = { s, a, x: b0.x + dx, y: b0.y + dy }; }
+      for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const x = b0.x + dx, y = b0.y + dy, s = score(T, E, th, x, y, off), v = s - pen(x, y); if (v > best.v) best = { s, v, a, x, y }; }
     }
     return best;
   }
@@ -208,7 +212,7 @@
       shoe: { axle: S.axle, ankle: ank, heel, toe }, // w układzie zdjęcia-szablonu — do animacji obrotu
     };
   }
-  function fit(shots, ring, size, facing) {
+  function fit(shots, ring, size, facing) { // fit.lam — siła kary za odejście od stopy z modelu pozy (zob. find)
     if (shots.length < 3 || !ring) return null;
     let best = null;
     for (let ti = 0; ti < shots.length; ti++) {
@@ -221,15 +225,29 @@
         if (j === ti) { tf.push({ th: 0, c: cT, s: 1 }); continue; }
         const Sj = shots[j], dA = Math.atan2(Sj.P.toe.y - Sj.P.heel.y, Sj.P.toe.x - Sj.P.heel.x) - Math.atan2(S0.P.toe.y - S0.P.heel.y, S0.P.toe.x - S0.P.heel.x);
         const guess = mul(add(cT, mul(sub(add(Sj.P.heel, Sj.P.toe), add(S0.P.heel, S0.P.toe)), 0.5)), k);
-        const b = find(T, Sj.E, guess, Math.round(((dA * DEG + 540) % 360) - 180), 30, Math.round(90 * k / 0.5 / 2) * 2);
+        const Lj = len(sub(Sj.P.toe, Sj.P.heel)) * k;
+        const b = find(T, Sj.E, guess, Math.round(((dA * DEG + 540) % 360) - 180), 30, Math.round(90 * k / 0.5 / 2) * 2, Lj, fit.lam);
         if (b.s < 0.45) { bad = true; break; }
         tf.push({ th: b.a / DEG, c: { x: b.x / k, y: b.y / k }, s: b.s });
       }
       if (bad) continue;
-      const R = finish(shots, tf, cT, ring, size, facing, ti, S0.P.pedal || mul(add(S0.P.heel, S0.P.toe), 0.5));
+      const R0 = finish(shots, tf, cT, ring, size, facing, ti, S0.P.pedal || mul(add(S0.P.heel, S0.P.toe), 0.5)), why = R0 ? implausible(R0, shots) : 'solve';
+      const R = why ? null : R0;
+      if (fit.debug) fit.debug.push({ ti, why, tf: tf.map(t => ({ s: +t.s.toFixed(3), th: +(t.th * DEG).toFixed(1), c: [Math.round(t.c.x), Math.round(t.c.y)] })), R: R0 && { cost: +R0.cost.toFixed(2), r: +R0.r.toFixed(1), bb: [Math.round(R0.bb.x), Math.round(R0.bb.y)], deg: R0.per.map(q => Math.round(q.deg)), map: R0.per.map(q => ({ a: [Math.round(q.ankle.x), Math.round(q.ankle.y)], h: [Math.round(q.heel.x), Math.round(q.heel.y)], t: [Math.round(q.toe.x), Math.round(q.toe.y)] })) } });
       if (R && (!best || R.cost < best.cost)) best = R;
     }
     return best;
+  }
+  // Wynik niewiarygodny, gdy na którymś zdjęciu dopasowany but odchodzi od stopy z modelu pozy (pięta albo kostka dalej niż
+  // 0,3 długości buta; dobre dopasowania: do 0,16) albo korba stoi ponad 45° od położenia wynikającego ze środka buta wokół
+  // osłony tarczy (dobre: do 26°). Złe dopasowania na zdjęciach z 22.12 odchodziły o 0,4–1,4 długości buta i o 40–115°.
+  function implausible(R, shots) {
+    for (let j = 0; j < shots.length; j++) {
+      const P = shots[j].P, q = R.per[j], L = Math.max(len(sub(P.toe, P.heel)), 0.8 * R.r);
+      if (len(sub(q.heel, P.heel)) > 0.3 * L || len(sub(q.ankle, P.ankle)) > 0.3 * L) return 'stopa ' + j;
+      if (shots[j].nom != null && Math.abs(((q.deg - shots[j].nom + 540) % 360) - 180) > 45) return 'korba ' + j;
+    }
+    return null;
   }
   // po ręcznej poprawce: te same dopasowania buta (bez ponownego szukania), nowe punkty buta, oś pedału i suport
   function refit(R, shots, ring, size, facing) {
@@ -258,5 +276,6 @@
     return { pedal: ped, ankle: A, heel: H, toe: T, knee: K, hip, flex: 180 - ang(hip, K, A) };
   }
 
-  return { edges, gray, shoeEnd, shoeBox, template, find, fit, refit, legAt, periodic, lm };
+  fit.lam = 0.25;
+  return { edges, gray, shoeEnd, shoeBox, template, find, fit, refit, legAt, periodic, lm, implausible };
 });

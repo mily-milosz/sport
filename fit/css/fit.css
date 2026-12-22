@@ -186,3 +186,4 @@ select.bf-in{appearance:auto}
 .bf-anim{display:block;width:100%;max-width:560px;border-radius:10px;background:#111;margin:6px 0 4px;cursor:pointer}
 .bf-photo.oth{opacity:.45}
 .bf-photo.oth:hover{opacity:.8}
+.bf-anim[hidden]{display:none}
