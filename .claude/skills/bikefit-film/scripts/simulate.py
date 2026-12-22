@@ -40,6 +40,7 @@ NAMES = {"kneeBottom": "kolano na dole", "kneeTop": "kolano u góry", "hipTop": 
 POS_W = {"hoods": 5, "drops": 3, "tops": 2, "aero": 1, "clip": 5}  # waga pozycji = czas jazdy w niej (jak POS_W w motion.js)
 WD = {"kneeBottom": 3, "hipTop": 2, "kneeTop": 1.5, "torso": 1.5, "elbow": 1, "kops": 1, "shoulder": 0.5}  # jak WEIGHTS w geom.js
 LEG, ARM = ("kneeBottom", "kneeTop", "kops"), ("hipTop", "torso", "shoulder", "elbow")
+INFO_K = ("shoulder", "elbow")  # tylko do wglądu: nie wchodzą do rachunku (ustalenie właściciela 22.12)
 MARGIN = {"kneeBottom": 0.3}      # jak głęboko w zakres ciągnę kąt, który dziś jest poza nim (część szerokości zakresu); reszta 0,1
 ELBOW_FULL = 165                  # jak w geom.js: dla zakresu bez górnej granicy; inaczej górna granica łokcia − 5°
 HARD, REG, IDEAL, BAND = 4.0, 0.01, 0.3, 0.1  # kara twarda za wyjście z zakresu; koszt 1 mm ruchu; ciągnięcie ku środkowi zakresu (±10% szerokości i martwa strefa)
@@ -196,6 +197,7 @@ def main():
     def cost(x, ideal=IDEAL, ts=None):
         c = REG * (abs(x[0]) + abs(x[1]) + (abs(x[2]) + abs(x[3])) / 2)
         for t in (terms if ts is None else ts):
+            if t["k"] in INFO_K: continue  # bark i łokieć tylko do wglądu: nie ruszają siodła ani kierownicy (22.12)
             v = val(t, x); e = out_of(t, v) * HARD
             lo, hi = t["r"]
             inner = max((lo + t["mg"] - v) if lo is not None else 0, (v - hi + t["mg"]) if hi is not None else 0, 0)
@@ -208,7 +210,7 @@ def main():
             c += t["w"] * t["pw"] * t["scale"] * e
         return c
     def penalty(x):  # jak na wydruku analyze.js: waga × przekroczenie ponad martwą strefę (bez marginesu), pozycje z wagą czasu jazdy
-        return sum(t["w"] * t["pw"] * t["scale"] * out_of(t, val(t, x)) for t in terms)
+        return sum(t["w"] * t["pw"] * t["scale"] * out_of(t, val(t, x)) for t in terms if t["k"] not in INFO_K)
 
     el = next((t for t in terms if t["m"] is lead and t["k"] == "elbow"), None)
     elbow_full = el["r"][1] - 5 if el and el["r"] and el["r"][1] is not None else ELBOW_FULL

@@ -34,7 +34,8 @@ const out = path.resolve(opt.out || path.join(os.tmpdir(), 'bikefit-' + path.bas
 fs.mkdirSync(path.join(out, 'klatki'), { recursive: true });
 const hist = H.read(opt.history), profile = hist.data.profile || {};
 const style = opt.style || profile.style || 'endurance';
-const cfg = Object.assign({}, F.DEFAULTS, { style: opt.clipon ? 'clip' : style, trainer: true, crank: +opt.crank || profile.crank || 172.5 });
+// lemondka (--clipon): pozycja na podłokietnikach liczona zakresami tri, pozostałe pozycje — stylem roweru z profilu
+const cfg = Object.assign({}, F.DEFAULTS, { style, trainer: true, crank: +opt.crank || profile.crank || 172.5 });
 
 // ── 1. punkty ciała ──
 const py = (a, quiet) => {
@@ -52,7 +53,7 @@ const SH = L.shoe && L.shoe.used ? L.shoe : null;
 const frames = L.frames.map(f => ({ t: f.t, lm: f.lm && f.lm.map(q => ({ x: q[0], y: q[1], v: q[2] })) }));
 
 // ── 2. obroty, pozycje, klatki reprezentatywne (motion.js) i pomiary każdej pozycji (geom.js) — tak samo jak app.js na stronie ──
-const aOpts = { w, h, grip: cfg.grip, clip: cfg.style === 'clip' || cfg.style === 'tt' };
+const aOpts = { w, h, grip: cfg.grip, clip: !!opt.clipon || cfg.style === 'tt' };
 let resOpts = aOpts, res = FM.analyze(frames, aOpts);
 // ── 1b. kalibracja punktami użytkownika ──
 let calib = null;
@@ -115,7 +116,7 @@ if (!res.segs.length) {
 }
 const kf = Math.min(1, 1280 / Math.max(V.w, V.h)), cw = Math.round(V.w * kf), ch = Math.round(V.h * kf);
 const segs = res.segs.map(sg => ({ kind: sg.kind, n: sg.n, cadence: sg.cadence, spans: sg.spans, stat: sg.stat, noise: sg.noise }));
-const segCfg = seg => seg.kind === 'clip' ? { style: cfg.style === 'tt' ? 'tt' : 'clip', dynamic: true } : { style: F.STYLES[cfg.style].bar ? cfg.style : 'endurance', grip: seg.kind, dynamic: true };
+const segCfg = seg => seg.kind === 'clip' ? { style: 'tt', dynamic: true } : { style: F.STYLES[cfg.style].bar ? cfg.style : 'endurance', grip: seg.kind, dynamic: true };
 const photos = [];
 for (let g = 0; g < res.segs.length; g++) for (const key of ['bottom', 'top', 'front', 'back']) {
   const f = res.segs[g].rep[key]; if (!f) continue;

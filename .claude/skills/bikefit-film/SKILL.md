@@ -25,7 +25,7 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
    odczycie filmu (krok 6 i „Analiza niezależna od prognoz").
 3. **Policz film** (ok. pół minuty na minutę nagrania):
    `node SK/scripts/analyze.js <film> --out <katalog roboczy>`
-   Dodaj `--clipon`, gdy na rowerze jest lemondka (wtedy najniższa pozycja to podłokietniki, nie „aero na klamkach").
+   Dodaj `--clipon`, gdy na rowerze jest lemondka (wtedy najniższa pozycja to podłokietniki, nie „aero na klamkach"; liczona zakresami tri).
    Styl i długość korby biorą się z profilu w historii; `--style race|endurance` i `--crank MM` je zmieniają.
    Stopę liczy `shoe.py`: but śledzony na całym filmie jako sztywny kształt zastępuje kostkę, piętę i palce z modelu pozy
    (model myli się na bucie o 5–8 cm, zawsze w tę samą stronę w danym miejscu obrotu), a suport i oś pedału biorą się ze
@@ -93,7 +93,7 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
    0,5; wagi kątów jak w „Wagi kątów"), i liczy od nowa — aż żaden ruch nie pomaga. Kąt, który dziś jest poza zakresem,
    ciągnie w głąb zakresu (kolano na dole 30% szerokości, reszta 10%); kąt, który jest w zakresie, nie może z niego wyjść.
    W głąb zakresu i ku środkowi ciągnie tylko noga (kolano na dole, kolano u góry, kolano nad pedałem), i dopiero poza
-   martwą strefą i rozrzutem; tułów, biodro, bark i łokieć mają tylko karę za wyjście z normy (22.12: zysk kąta, który
+   martwą strefą i rozrzutem; tułów i biodro mają tylko karę za wyjście z normy, a bark i łokieć nie liczą się wcale (22.12: zysk kąta, który
    już jest w normie, nie uzasadnia ruchu — tułów 42° obniżał siodło o 16 mm). Kolano nad pedałem z filmu liczy się
    dopiero ponad 20 mm poza zakresem;
    ruch kierownicy do przodu odpada przy łokciu 5° przed górną granicą jego zakresu (szosa: 155°). Wydruk: stan teraz, wpływ pojedynczych ruchów o 10 mm, etapy
@@ -193,7 +193,10 @@ na podstawie zestawienia 22 źródeł (literatura, fitterzy, aplikacje). W ruchu
 
 Kostka na szosie pracuje 20–30°. Na zdjęciu w bezruchu kolano na dole ma o 8° mniej. Dla barku, biodra i łokcia badania
 nie mają zaleceń — to praktyka fitterów. W niższych chwytach tułów i biodro schodzą o tyle samo (górny +6°, aero −8°,
-dolny −12°). Szosa z lemondką (`--clipon`, styl `clip`) ma jeszcze stare zakresy.
+dolny −12°). Pozycja na lemondce (`--clipon`) liczy się zakresami tri — osobnego stylu „szosa z lemondką” już nie ma.
+
+Bark i łokieć są tylko do wglądu: nie ruszają kierownicy ani siodła (ustalenie właściciela 22.12 — rada liczona także dla nich
+dawała „kierownica 90 mm do przodu i 100 mm w górę”). Gdy są poza zakresem, najwyżej podpowiedź o trzymaniu rąk.
 
 **Wagi kątów** (`geom.js` → `WEIGHTS`) — ustalone z użytkownikiem; decydują, co jest ważniejsze, gdy kąty się kłócą:
 
@@ -227,7 +230,7 @@ wyżej–niżej), w milimetrach — tak ustalił użytkownik. O korbie, blokach,
 i kierownicą (symulacja mówi wtedy „Dlaczego"), powiedz to wprost jednym zdaniem i zostaw.
 
 **Waga pozycji = jak często jeździ się w niej na co dzień, w terenie i na zawodach — nie długość ujęcia na filmie** (ustalenie właściciela, 22.12.2026): klamki 5, dolny chwyt 3, na kierownicy 2,
-aero na klamkach 1. Kolano na dole to średnia ważona, a biodro, tułów, bark i łokieć danej pozycji liczą się z tą wagą —
+aero na klamkach 1. Kolano na dole to średnia ważona, a biodro i tułów danej pozycji liczą się z tą wagą —
 w aero na klamkach kąt musi wyjść ok. 10° za granicę, żeby ruszać kierownicę (motion.js `POS_W`, simulate.py `POS_W`).
 
 **Jeden rower, jedna decyzja.** Siodło i kierownica są jedne dla wszystkich pozycji, a noga pracuje w każdym chwycie
