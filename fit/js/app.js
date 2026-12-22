@@ -107,7 +107,7 @@
     for (const g of h.group || [h]) { if (g.prev) h.ph.pts[g.id] = g.prev; else delete h.ph.pts[g.id]; delete h.ph.skip[g.id]; }
     reguess(h.ph); shoeRefit(h.ph, h.id);
     const i = S.photos.indexOf(h.ph);
-    if (i !== S.cur) { S.cur = i; fit(); }
+    if (i !== S.cur) { const prev = cur(), v0 = S.view; S.cur = i; if (!keepView(prev, cur(), v0)) fit(); }
     S.sel = h.group || !defOf(h.ph, h.id) ? null : h.id; update();
     toast(h.group ? 'Cofnięte: zatwierdzenie wszystkich punktów.' : `Cofnięte: ${(defOf(h.ph, h.id) || F.SIDE_PTS.find(d => d.id === h.id)).name}${h.prev ? '' : ' — kliknij na zdjęciu, żeby postawić ponownie'}.`);
   }
@@ -583,10 +583,21 @@
     const G = guessFor(ph);
     for (const id of BIKE_ALL) if (ph.pts[id] && ph.pts[id].guess && G[id]) ph.pts[id] = G[id];
   }
-  function select(i) {
+  // keep — przejście między zdjęciami przez użytkownika: powiększenie i miejsce zostają (keepView); nowe albo usunięte zdjęcie — całość
+  function select(i, keep) {
+    const prev = cur(), v0 = S.view;
     S.cur = clamp(i, -1, S.photos.length - 1);
     const ph = cur(); S.sel = ph ? nextTodo(ph) : null;
-    fit(); update();
+    if (!(keep && keepView(prev, ph, v0))) fit(); update();
+  }
+  // Przy przeskakiwaniu między zdjęciami zostaje powiększenie i miejsce (prośba właściciela 22.12): ten sam punkt kadru na środku
+  // ekranu i to samo powiększenie względem „Całości”. Klatki z jednego ustawienia aparatu mają ten sam kadr, więc to to samo miejsce.
+  function keepView(prev, ph, v0) {
+    if (!prev || !ph || !v0 || prev === ph || !prev.w || !ph.w) return false;
+    const W = stage.clientWidth, H = stage.clientHeight, f0 = Math.min(W / prev.w, H / prev.h) * 0.97, f1 = Math.min(W / ph.w, H / ph.h) * 0.97;
+    const cx = (W / 2 - v0.x) / v0.k / prev.w, cy = (H / 2 - v0.y) / v0.k / prev.h, k = f1 * (v0.k / f0); // środek ekranu w ułamkach kadru
+    S.view = { k, x: W / 2 - cx * ph.w * k, y: H / 2 - cy * ph.h * k };
+    return true;
   }
   function removePhoto(i) {
     S.photos.splice(i, 1);
@@ -651,7 +662,8 @@
   }
 
   // ── rysowanie (to samo na ekranie i w zapisywanym obrazie; u = ile pikseli zdjęcia ma jeden piksel ekranu) ──
-  function paint(c, ph, M, u, idx, sel) {
+  // region — gdzie wolno położyć karty opisów (współrzędne zdjęcia): na ekranie widoczna część sceny, w zapisie zdjęcie z pasami
+  function paint(c, ph, M, u, idx, sel, region) {
     const P = ptsOf(ph), has = (...ids) => ids.every(i => P[i]);
     const colOf = id => COL[(S.col[idx] || {})[id]] || '#fff';
     const line = (a, b, color, w, dash) => {
@@ -667,58 +679,111 @@
       if (c.roundRect) c.roundRect(x, y, w, h, 6 * u); else c.rect(x, y, w, h);
       c.fill(); c.fillStyle = color || '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, x + w / 2, y + h / 2 + 0.5 * u);
     };
-    // karta z wartością kąta: nazwa, liczba i pionowy pasek normy (zielone — w zakresie, żółte — granica, czerwone — poza; biały znacznik — wynik)
-    const placedCards = [];
-    const card = (p, name, text, color, inf) => {
-      const F1 = `700 ${9.5 * u}px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`, F2 = `700 ${19 * u}px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`;
-      c.font = F1; const w1 = c.measureText(name).width; c.font = F2; const w2 = c.measureText(text).width;
-      const gw = inf && inf.range ? 22 * u : 0, w = Math.max(w1, w2) + 22 * u + gw, h = 46 * u;
-      // Karta nie może przykrywać innej karty ani punktu (punkt kolana zasłaniał liczbę na karcie „Biodro”, karta „Bark” — kartę
-      // „Tułów”). Z miejsc wokół łuku wybieram to z najmniejszą karą: nachodzenie na kartę, punkt pod kartą, wyjście poza zdjęcie,
-      // odległość od łuku — żeby karta nie uciekła daleko od kąta, który opisuje.
-      const pad = 12 * u, gap = 5 * u, dots = Object.values(P).filter(q => q && q.x != null);
-      const cost = (x, y) => {
-        let e = Math.hypot(x + w / 2 - p.x, y + h / 2 - p.y) / u;
-        for (const q of placedCards) { const ox = Math.min(x + w + gap, q.x + q.w) - Math.max(x - gap, q.x), oy = Math.min(y + h + gap, q.y + q.h) - Math.max(y - gap, q.y); if (ox > 0 && oy > 0) e += 2000 + 4 * ox * oy / (u * u); }
-        for (const q of dots) if (q.x > x - pad && q.x < x + w + pad && q.y > y - pad && q.y < y + h + pad) e += 400;
-        const out = Math.max(0, -x) + Math.max(0, -y) + Math.max(0, x + w - ph.w) + Math.max(0, y + h - ph.h); if (out > 0) e += 150 + out / u;
-        return e;
-      };
-      let x = p.x - w / 2, y = p.y - h / 2, best = cost(x, y);
-      if (best > 0.5) for (const sx of [0, 0.5, -0.5, 1, -1, 1.5, -1.5]) for (const sy of [0, -0.6, 0.6, -1.2, 1.2, -1.8, 1.8, -2.4, 2.4]) {
-        const xx = p.x - w / 2 + sx * (w + 12 * u), yy = p.y - h / 2 + sy * (h + 8 * u), e = cost(xx, yy);
-        if (e < best) { best = e; x = xx; y = yy; }
-      }
-      placedCards.push({ x, y, w, h });
-      c.fillStyle = 'rgba(12,14,18,.88)'; c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, 8 * u); else c.rect(x, y, w, h); c.fill();
-      c.fillStyle = color; c.beginPath(); if (c.roundRect) c.roundRect(x, y, 4 * u, h, 2 * u); else c.rect(x, y, 4 * u, h); c.fill();
+    // ── opisy (prośba właściciela 22.12): na sylwetce tylko czyste łuki z kropką, a karty z nazwą, wartością i normą — z dala od
+    // sylwetki, w pasach nad i pod nią (na ekranie najlepiej poza zdjęciem, w zapisie — w dołożonych pasach), połączone cienką linią.
+    // Karta: nazwa, liczba (→ po zmianach z werdyktu), norma tekstem i pionowy pasek normy (zielone — w zakresie, żółte — granica,
+    // czerwone — poza; biały znacznik — teraz, przerywana kreska — po zmianach).
+    const FF = 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
+    const F1 = `700 ${9.5 * u}px ${FF}`, F2 = `700 ${19 * u}px ${FF}`, F2s = `700 ${12 * u}px ${FF}`, F3 = `600 ${9.5 * u}px ${FF}`;
+    const notes = []; // { p — kotwica na łuku, name, text, color, inf, row: 'top' | 'bottom' | null, sub — linia pod liczbą, arc — punkty łuku }
+    let bodyLines = () => {};
+    const note = (p, name, text, color, inf, row, sub, arcPts) => notes.push({ p, name, text, color, inf, row, sub, arc: arcPts });
+    const rngTxt = inf => {
+      if (!inf || !inf.range) return '';
+      const [lo, hi] = inf.range, un = inf.unit === 'mm' ? ' mm' : '°';
+      return 'norma ' + (lo == null ? `do ${F.N(hi)}${un}` : hi == null ? `od ${F.N(lo)}${un}` : `${F.N(lo)}${un === '°' ? '' : ''}–${F.N(hi)}${un}`).replace('–−', ' … −');
+    };
+    const sizeNote = n => {
+      if (n.sub == null) n.sub = rngTxt(n.inf);
+      n.aft = n.inf && n.inf.after != null ? '→ ' + F.N(n.inf.after) + (n.inf.unit === 'mm' ? ' mm' : '°') : '';
+      c.font = F1; const w1 = c.measureText(n.name).width; c.font = F2; const w2v = c.measureText(n.text).width; c.font = F2s; const w2a = n.aft ? c.measureText(n.aft).width + 6 * u : 0;
+      c.font = F3; const w3 = n.sub ? c.measureText(n.sub).width : 0;
+      n.gw = n.inf && n.inf.range ? 22 * u : 0; n.w = Math.max(w1, w2v + w2a, w3) + 22 * u + n.gw; n.h = (n.sub ? 58 : 46) * u;
+    };
+    const drawNote = n => {
+      const { x, y, w, h } = n;
+      c.fillStyle = 'rgba(12,14,18,.9)'; c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, 8 * u); else c.rect(x, y, w, h); c.fill();
+      c.fillStyle = n.color; c.beginPath(); if (c.roundRect) c.roundRect(x, y, 4 * u, h, 2 * u); else c.rect(x, y, 4 * u, h); c.fill();
       c.textAlign = 'left'; c.textBaseline = 'alphabetic';
-      c.font = F1; c.fillStyle = '#9aa0aa'; c.fillText(name, x + 11 * u, y + 15 * u);
-      c.font = F2; c.fillStyle = '#fff'; c.fillText(text, x + 10 * u, y + 37 * u);
-      if (gw) {
-        const [lo0, hi0] = inf.range, lo = lo0 != null ? lo0 : hi0 - 25, hi = hi0 != null ? hi0 : lo0 + 25, span = Math.max(3, 0.3 * (hi - lo)), tol = F.DEADBAND.deg; // żółte = martwa strefa, jak w zaleceniach
+      c.font = F1; c.fillStyle = '#9aa0aa'; c.fillText(n.name, x + 11 * u, y + 15 * u);
+      c.font = F2; c.fillStyle = '#fff'; c.fillText(n.text, x + 10 * u, y + 37 * u);
+      if (n.aft) { const tw = (c.font = F2, c.measureText(n.text).width); c.font = F2s; c.fillStyle = '#c9ced6'; c.fillText(n.aft, x + 10 * u + tw + 6 * u, y + 37 * u); }
+      if (n.sub) { c.font = F3; c.fillStyle = '#9aa0aa'; c.fillText(n.sub, x + 11 * u, y + 51 * u); }
+      if (n.gw) {
+        const inf = n.inf, [lo0, hi0] = inf.range, lo = lo0 != null ? lo0 : hi0 - 25, hi = hi0 != null ? hi0 : lo0 + 25, span = Math.max(3, 0.3 * (hi - lo)), tol = inf.unit === 'mm' ? F.DEADBAND.mm : F.DEADBAND.deg; // żółte = martwa strefa, jak w zaleceniach
         const val = inf.value, aft = inf.after, A = Math.min(lo - 2 * span, val - 2, aft != null ? aft - 2 : Infinity), B = Math.max(hi + 2 * span, val + 2, aft != null ? aft + 2 : -Infinity), gx = x + w - 14 * u, gy = y + 5 * u, gh = h - 10 * u;
         const Y = t => gy + gh - (t - A) / (B - A) * gh;
         for (const [z0, z1, zc] of [[A, lo - tol, lo0 == null ? COL.ok : COL.bad], [lo - tol, lo, lo0 == null ? COL.ok : COL.warn], [lo, hi, COL.ok], [hi, hi + tol, hi0 == null ? COL.ok : COL.warn], [hi + tol, B, hi0 == null ? COL.ok : COL.bad]]) {
           c.fillStyle = zc; c.fillRect(gx, Y(z1), 7 * u, Y(z0) - Y(z1));
         }
-        if (aft != null) { const ya = Y(aft); c.setLineDash([2.5 * u, 2 * u]); c.lineCap = 'butt'; for (const [col, lw] of [['#0c0e12', 3.6], ['#fff', 1.8]]) { c.strokeStyle = col; c.lineWidth = lw * u; c.beginPath(); c.moveTo(gx - 3 * u, ya); c.lineTo(gx + 10 * u, ya); c.stroke(); } c.setLineDash([]); } // po zmianach z werdyktu — przerywana
-        // teraz — wyraźny znacznik: biała belka w czarnej obwódce przez cały pasek i trójkąt obok
+        if (aft != null) { const ya = Y(aft); c.setLineDash([2.5 * u, 2 * u]); c.lineCap = 'butt'; for (const [col, lw] of [['#0c0e12', 3.6], ['#fff', 1.8]]) { c.strokeStyle = col; c.lineWidth = lw * u; c.beginPath(); c.moveTo(gx - 3 * u, ya); c.lineTo(gx + 10 * u, ya); c.stroke(); } c.setLineDash([]); }
         const yy = Y(Math.min(Math.max(val, A), B));
         c.fillStyle = '#0c0e12'; c.fillRect(gx - 2.5 * u, yy - 3 * u, 12 * u, 6 * u);
         c.fillStyle = '#fff'; c.fillRect(gx - 1.5 * u, yy - 1.8 * u, 10 * u, 3.6 * u);
         c.beginPath(); c.moveTo(gx - 9 * u, yy - 5 * u); c.lineTo(gx - 9 * u, yy + 5 * u); c.lineTo(gx - 2.5 * u, yy); c.closePath(); c.lineWidth = 1.6 * u; c.strokeStyle = '#0c0e12'; c.stroke(); c.fill();
       }
     };
-    // łuk przy wierzchołku v między kierunkami do a i do b (krótszą drogą): wypełniony klin w kolorze oceny i karta na dwusiecznej
-    const arc = (v, a, b, r, color, text, id, name) => {
+    // Układ: wiersz górny i dolny (z wyboru przy łuku albo po wysokości kotwicy względem środka sylwetki), w wierszu kolejność jak
+    // kotwice od lewej (linie się nie krzyżują), każda karta jak najbliżej nad / pod swoją kotwicą. Przepełniony wiersz oddaje kartę
+    // drugiemu, a gdy oba są pełne — dochodzi drugi rząd bliżej sylwetki. Wiersze stoją przy krawędziach obszaru: na ekranie to
+    // widoczna część sceny (pasy nad i pod zdjęciem, gdy są), w zapisie — zdjęcie z pasami.
+    const placeNotes = redraw => {
+      if (!notes.length) return;
+      const R = region || { x0: 0, y0: 0, x1: ph.w, y1: ph.h }, m = 8 * u, gap = 7 * u, Wd = R.x1 - R.x0 - 2 * m;
+      notes.forEach(sizeNote);
+      const body = ['shoulder', 'elbow', 'wrist', 'hip', 'knee', 'ankle', 'heel', 'toe'].map(k => P[k]).filter(Boolean);
+      const mid = body.length ? (Math.min(...body.map(q => q.y)) + Math.max(...body.map(q => q.y))) / 2 : (R.y0 + R.y1) / 2;
+      const width = L => L.reduce((a, n) => a + n.w + gap, -gap);
+      const side = { top: notes.filter(n => n.row === 'top' || (n.row == null && n.p.y < mid)) }; side.bottom = notes.filter(n => !side.top.includes(n));
+      for (let it = 0; it < notes.length; it++) { // przepełniony wiersz oddaje kartę bez wskazanego wiersza, z kotwicą najbliżej drugiego
+        const [a, b] = width(side.top) > Wd ? ['top', 'bottom'] : width(side.bottom) > Wd ? ['bottom', 'top'] : [null];
+        if (!a) break;
+        const n = side[a].filter(q => q.row == null).sort((p, q) => a === 'top' ? q.p.y - p.p.y : p.p.y - q.p.y)[0];
+        if (!n || width(side[b].concat(n)) > Wd) break; // drugi wiersz też pełny — zostaje drugi rząd
+        side[a] = side[a].filter(q => q !== n); side[b] = side[b].concat(n);
+      }
+      for (const k of ['top', 'bottom']) {
+        const L = side[k].sort((p, q) => p.p.x - q.p.x), rows = [[]];
+        for (const n of L) { const r = rows[rows.length - 1]; if (r.length && width(r.concat(n)) > Wd) rows.push([n]); else r.push(n); }
+        const hMax = Math.max(...L.map(n => n.h), 0);
+        rows.forEach((r, ri) => {
+          if (!r.length) return;
+          const y = k === 'top' ? R.y0 + m + ri * (hMax + gap) : R.y1 - m - hMax - ri * (hMax + gap);
+          // każda karta nad swoją kotwicą, potem rozsunięcie bez nakładania i w granicach obszaru
+          for (const n of r) { n.x = n.p.x - n.w / 2; n.y = k === 'top' ? y : y + hMax - n.h; n.side = k; }
+          for (let i = 1; i < r.length; i++) r[i].x = Math.max(r[i].x, r[i - 1].x + r[i - 1].w + gap);
+          const over = r[r.length - 1].x + r[r.length - 1].w - (R.x1 - m); if (over > 0) r[r.length - 1].x -= over;
+          for (let i = r.length - 2; i >= 0; i--) r[i].x = Math.min(r[i].x, r[i + 1].x - r[i].w - gap);
+          const under = R.x0 + m - r[0].x; if (under > 0) for (const n of r) n.x += under;
+        });
+      }
+      // Linia od łuku do karty: zaczyna się w tym punkcie łuku, który jest najbliżej karty (krótsza linia, mniej przecina sylwetkę),
+      // idzie pod szkieletem i punktami (rysuję je jeszcze raz), a kropka na łuku i karty są na wierzchu.
+      for (const n of notes) {
+        const at = q => ({ x: clamp(q.x, n.x + 10 * u, n.x + n.w - 10 * u), y: n.side === 'top' ? n.y + n.h : n.y });
+        if (n.arc) n.p = n.arc.reduce((b, q) => F.dist(q, at(q)) < F.dist(b, at(b)) ? q : b, n.p);
+        n.t = at(n.p);
+        c.lineCap = 'round'; c.setLineDash([]);
+        c.beginPath(); c.moveTo(n.p.x, n.p.y); c.lineTo(n.t.x, n.t.y); c.strokeStyle = 'rgba(10,12,16,.55)'; c.lineWidth = 3.2 * u; c.stroke();
+        c.strokeStyle = n.color; c.globalAlpha = 0.9; c.lineWidth = 1.3 * u; c.stroke(); c.globalAlpha = 1;
+      }
+      if (redraw) redraw();
+      for (const n of notes) { c.beginPath(); c.arc(n.p.x, n.p.y, 3.6 * u, 0, 7); c.fillStyle = n.color; c.fill(); c.lineWidth = 1.6 * u; c.strokeStyle = 'rgba(10,12,16,.85)'; c.stroke(); }
+      notes.forEach(drawNote);
+    };
+    // łuk przy wierzchołku v między kierunkami do a i do b (krótszą drogą): cienki łuk w kolorze oceny i lekko wypełniony klin; opis — karta
+    // z dala od sylwetki (row: wiersz, null — po wysokości). dashed — kąt tylko do wglądu (bez wypełnienia, przerywany).
+    const arc = (v, a, b, r, color, text, id, name, row, dashed) => {
       const a1 = Math.atan2(a.y - v.y, a.x - v.x); let d = Math.atan2(b.y - v.y, b.x - v.x) - a1;
       while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
-      c.beginPath(); c.moveTo(v.x, v.y); c.arc(v.x, v.y, r * u, a1, a1 + d, d < 0); c.closePath();
-      c.globalAlpha = 0.28; c.fillStyle = color; c.fill(); c.globalAlpha = 1;
+      if (!dashed) { c.beginPath(); c.moveTo(v.x, v.y); c.arc(v.x, v.y, r * u, a1, a1 + d, d < 0); c.closePath(); c.globalAlpha = 0.16; c.fillStyle = color; c.fill(); c.globalAlpha = 1; }
+      c.setLineDash(dashed ? [4 * u, 3.5 * u] : []); c.lineCap = 'butt';
       c.beginPath(); c.arc(v.x, v.y, r * u, a1, a1 + d, d < 0);
-      c.strokeStyle = 'rgba(10,12,16,.55)'; c.lineWidth = 5 * u; c.stroke(); c.strokeStyle = color; c.lineWidth = 2.8 * u; c.stroke();
-      if (text) { const m = a1 + d / 2, inf = (S.rng[idx] || {})[id]; card({ x: v.x + Math.cos(m) * (r + 44) * u, y: v.y + Math.sin(m) * (r + 44) * u }, name, text, color, inf); }
+      c.strokeStyle = 'rgba(10,12,16,.6)'; c.lineWidth = 4.6 * u; c.stroke(); c.strokeStyle = color; c.lineWidth = 2.4 * u; c.stroke(); c.setLineDash([]);
+      // na zdjęciu, z którego nie pochodzi ocena kąta, karta i tak pokazuje normę i miejsce tej klatki na pasku (bez koloru oceny)
+      const own = (S.rng[idx] || {})[id], mm = !own && S.res && S.res.metrics.find(q => q.id === id && q.range), vNow = M && M.v[id];
+      if (text) { const mA = a1 + d / 2, inf = own || (mm && vNow != null ? { range: mm.range, value: vNow, unit: mm.unit, after: null } : null), pts = []; for (let i = 1; i < 10; i++) { const t = a1 + d * i / 10; pts.push({ x: v.x + Math.cos(t) * r * u, y: v.y + Math.sin(t) * r * u }); }
+        note({ x: v.x + Math.cos(mA) * r * u, y: v.y + Math.sin(mA) * r * u }, name, text, color, inf, row, null, pts); }
     };
     const deg = x => F.N(x) + '°';
 
@@ -734,13 +799,15 @@
           if (ap) { c.setLineDash([3 * u, 5 * u]); c.strokeStyle = 'rgba(255,170,70,.85)'; c.lineWidth = 1.6 * u; c.beginPath(); ap.forEach((q, i) => i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)); c.closePath(); c.stroke(); c.setLineDash([]); } }
         if (has('saddleBack', 'saddleNose')) line(P.saddleBack, P.saddleNose, COL.bike, 2.6);
         if (has('stemBase', 'bar')) line(P.stemBase, P.bar, COL.bike, 2.6);
-        if (has('bb', 'saddleBack', 'saddleNose')) { const m = { x: (P.saddleBack.x + P.saddleNose.x) / 2, y: (P.saddleBack.y + P.saddleNose.y) / 2 }; line(P.bb, m, COL.bike, 1.6, [7, 6]); if (v.saddleH != null) label({ x: (P.bb.x + m.x) / 2, y: (P.bb.y + m.y) / 2 }, F.N(v.saddleH) + ' mm', COL.bike, -34 * M.facing, 0); }
-        if (has('stemBase', 'bar') && v.stemLen != null) label({ x: (P.stemBase.x + P.bar.x) / 2, y: (P.stemBase.y + P.bar.y) / 2 }, F.N(v.stemLen) + ' mm', COL.bike, 0, -18);
+        if (has('bb', 'saddleBack', 'saddleNose')) { const m = { x: (P.saddleBack.x + P.saddleNose.x) / 2, y: (P.saddleBack.y + P.saddleNose.y) / 2 }; line(P.bb, m, COL.bike, 1.6, [7, 6]); } // wysokość siodła i mostek — na liście pomiarów (mniej opisów na zdjęciu)
         // ciało
-        if (has('ankle', 'heel')) line(P.ankle, P.heel, COL.body, 2); if (has('heel', 'toe')) line(P.heel, P.toe, COL.body, 2); if (has('ankle', 'toe')) line(P.ankle, P.toe, COL.body, 2);
-        if (has('hip', 'knee')) line(P.hip, P.knee, COL.body, 3); if (has('knee', 'ankle')) line(P.knee, P.ankle, COL.body, 3);
-        if (has('hip', 'shoulder')) line(P.hip, P.shoulder, COL.body, 3);
-        if (has('shoulder', 'elbow')) line(P.shoulder, P.elbow, COL.body, 3); if (has('elbow', 'wrist')) line(P.elbow, P.wrist, COL.body, 3);
+        bodyLines = () => {
+          if (has('ankle', 'heel')) line(P.ankle, P.heel, COL.body, 2); if (has('heel', 'toe')) line(P.heel, P.toe, COL.body, 2); if (has('ankle', 'toe')) line(P.ankle, P.toe, COL.body, 2);
+          if (has('hip', 'knee')) line(P.hip, P.knee, COL.body, 3); if (has('knee', 'ankle')) line(P.knee, P.ankle, COL.body, 3);
+          if (has('hip', 'shoulder')) line(P.hip, P.shoulder, COL.body, 3);
+          if (has('shoulder', 'elbow')) line(P.shoulder, P.elbow, COL.body, 3); if (has('elbow', 'wrist')) line(P.elbow, P.wrist, COL.body, 3);
+        };
+        bodyLines();
         // Jak noga ułoży się przy 6:00 (wyprost na dole) i 3:00 (kolano nad osią pedału), gdy zdjęcie jest w innym położeniu korby:
         // pedał obrócony wokół suportu, stopa obrócona jak u typowego kolarza, kolano z długości uda i podudzia. Przerywane linie
         // pokazują, skąd biorą się liczby ze znakiem ~ — przesuń suport albo oś pedału, a „duch” pójdzie za nimi.
@@ -753,25 +820,28 @@
         };
         // tylko dla położeń, których nie ma na żadnym zdjęciu — gdy jest zdjęcie z pedałem na dole albo z przodu, liczy się pomiar z niego
         const shot = p => S.res && S.res.per.some((m, i) => m && S.photos[i] && S.photos[i].kind === 'side' && m.phase === p);
-        if (G.bottom && M.phase !== 'bottom' && !shot('bottom')) { ghostLeg(G.bottom); label(G.bottom.pedal, `6:00 · kolano ~${F.N(G.bottom.flex)}°`, mcol('kneeBottom'), -74 * M.facing, 16); }
+        const rngOf = (id, val) => { const m = S.res && S.res.metrics.find(q => q.id === id && q.range); return m ? { range: m.range, value: val, after: null, unit: m.unit } : null; };
+        if (G.bottom && M.phase !== 'bottom' && !shot('bottom')) { ghostLeg(G.bottom); note(G.bottom.knee, 'KOLANO PRZY 6:00 · SZACUNEK', `~${F.N(G.bottom.flex)}°`, mcol('kneeBottom'), rngOf('kneeBottom', G.bottom.flex), 'bottom'); }
         if (G.front && M.phase !== 'front' && !shot('front')) {
           const g = G.front; ghostLeg(g);
           const t = (g.knee.x - g.pedal.x) * M.up.x + (g.knee.y - g.pedal.y) * M.up.y, top = { x: g.pedal.x + M.up.x * t, y: g.pedal.y + M.up.y * t };
           line(g.pedal, top, mcol('kops'), 1.4, [3, 4]);
-          label(g.pedal, `3:00 · kolano ${g.kops > 0 ? '+' : ''}${F.N(g.kops)} mm`, mcol('kops'), 70 * M.facing, 14);
+          note(top, 'KOLANO PRZY 3:00 · SZACUNEK', `~${g.kops > 0 ? '+' : ''}${F.N(g.kops)} mm`, mcol('kops'), rngOf('kops', g.kops), 'bottom');
         }
-        // kąty
-        if (v.kneeFlex != null) { const ext = { x: 2 * P.knee.x - P.hip.x, y: 2 * P.knee.y - P.hip.y }, e2 = { x: P.knee.x + (ext.x - P.knee.x) * 0.3, y: P.knee.y + (ext.y - P.knee.y) * 0.3 }; line(P.knee, e2, COL.body, 1.4, [5, 5]); arc(P.knee, ext, P.ankle, 40, colOf('knee'), deg(v.kneeFlex), 'knee', M.phase === 'top' ? 'KOLANO U GÓRY' : M.phase === 'bottom' ? 'KOLANO NA DOLE' : 'KOLANO TERAZ'); }
-        if (v.torso != null) { const hz = { x: P.hip.x + M.f.x * 84 * u, y: P.hip.y + M.f.y * 84 * u }; line(P.hip, hz, COL.body, 1.4, [5, 5]); arc(P.hip, hz, P.shoulder, 62, colOf('torso'), deg(v.torso), 'torso', 'TUŁÓW'); }
-        if (v.hip != null && M.phase === 'top') arc(P.hip, P.shoulder, P.knee, 36, colOf('hip'), deg(v.hip), 'hip', 'BIODRO');
-        if (v.shoulderWrist != null) arc(P.shoulder, P.hip, P.wrist, 60, colOf('shoulderWrist'), deg(v.shoulderWrist), 'shoulderWrist', 'BARK–NADGARSTEK');
-        if (v.shoulder != null) arc(P.shoulder, P.hip, P.elbow, 34, colOf('shoulder'), deg(v.shoulder), 'shoulder', 'BARK–ŁOKIEĆ');
-        if (v.elbow != null) arc(P.elbow, P.shoulder, P.wrist, 32, colOf('elbow'), deg(v.elbow), 'elbow', 'ŁOKIEĆ');
+        // kąty: promień łuku najwyżej ok. 1/3 krótszego z ramion kąta — łuki nie wchodzą na sąsiednie stawy ani na siebie (na małym ekranie
+        // zdjęcie jest drobne, a łuki mają stały rozmiar w pikselach ekranu)
+        const rr = (r, f, ...ab) => Math.min(r, ...ab.map(([a, b]) => f * F.dist(a, b) / u));
+        if (v.kneeFlex != null) { const ext = { x: 2 * P.knee.x - P.hip.x, y: 2 * P.knee.y - P.hip.y }, e2 = { x: P.knee.x + (ext.x - P.knee.x) * 0.3, y: P.knee.y + (ext.y - P.knee.y) * 0.3 }; line(P.knee, e2, COL.body, 1.4, [5, 5]); arc(P.knee, ext, P.ankle, rr(40, 0.35, [P.hip, P.knee], [P.knee, P.ankle]), colOf('knee'), deg(v.kneeFlex), 'knee', M.phase === 'top' ? 'KOLANO U GÓRY' : M.phase === 'bottom' ? 'KOLANO NA DOLE' : 'KOLANO TERAZ', 'bottom'); }
+        if (v.torso != null) { const L = Math.min(84 * u, 0.5 * F.dist(P.hip, P.shoulder)), hz = { x: P.hip.x + M.f.x * L, y: P.hip.y + M.f.y * L }; line(P.hip, hz, COL.body, 1.4, [5, 5]); arc(P.hip, hz, P.shoulder, rr(62, 0.33, [P.hip, P.shoulder]), colOf('torso'), deg(v.torso), 'torso', 'TUŁÓW', 'top'); }
+        if (v.hip != null && M.phase === 'top') arc(P.hip, P.shoulder, P.knee, rr(36, 0.25, [P.hip, P.shoulder], [P.hip, P.knee]), colOf('hip'), deg(v.hip), 'hip', 'BIODRO U GÓRY', null);
+        if (v.shoulderWrist != null) arc(P.shoulder, P.hip, P.wrist, rr(60, 0.42, [P.shoulder, P.hip], [P.shoulder, P.wrist]), colOf('shoulderWrist'), deg(v.shoulderWrist), 'shoulderWrist', 'BARK DO NADGARSTKA', 'top');
+        // bark do łokcia — tylko do wglądu, na zdjęciu go nie rysuję (prośba o mniej zamieszania 22.12); jest na liście pomiarów
+        if (v.elbow != null) arc(P.elbow, P.shoulder, P.wrist, rr(32, 0.4, [P.elbow, P.shoulder], [P.elbow, P.wrist]), colOf('elbow'), deg(v.elbow), 'elbow', 'ŁOKIEĆ', 'top');
         // pion przez oś pedału, gdy korba jest poziomo z przodu
         if (v.kops != null && M.phase === 'front') {
           const t = (P.knee.x - P.pedal.x) * M.up.x + (P.knee.y - P.pedal.y) * M.up.y, top = { x: P.pedal.x + M.up.x * t, y: P.pedal.y + M.up.y * t };
           line(P.pedal, top, colOf('kops'), 1.6, [6, 5]); line(top, P.knee, colOf('kops'), 2.4);
-          label(top, (v.kops > 0 ? '+' : '') + F.N(v.kops) + ' mm', colOf('kops'), 0, -18);
+          note({ x: (top.x + P.knee.x) / 2, y: (top.y + P.knee.y) / 2 }, 'KOLANO NAD OSIĄ PEDAŁU', (v.kops > 0 ? '+' : '') + F.N(v.kops) + ' mm', colOf('kops'), (S.rng[idx] || {}).kops, 'bottom');
         }
         // dokąd przesunąć dłonie
         // cel z werdyktu (estymacja łączna), a bez niego — z zalecenia jednym rzutem
@@ -806,14 +876,17 @@
       }
     }
     // punkty: pewne — pełne, z modelu i jeszcze nietknięte — puste w środku
-    for (const d of defs(ph)) {
+    const drawPoints = () => { for (const d of defs(ph)) {
       const p = P[d.id]; if (!p) continue;
       const col = COL[d.g], r = (d.id === sel ? 8.5 : 6) * u;
       c.beginPath(); c.arc(p.x, p.y, r, 0, 7);
       c.fillStyle = p.auto ? 'rgba(14,17,22,.75)' : col; c.fill();
       c.lineWidth = (p.auto ? 2.4 : 1.8) * u; c.strokeStyle = p.auto ? col : '#fff'; c.stroke();
       if (d.id === sel) { c.beginPath(); c.arc(p.x, p.y, r + 4 * u, 0, 7); c.lineWidth = 1.6 * u; c.strokeStyle = '#fff'; c.stroke(); label(p, d.name, '#fff', 0, 26); }
-    }
+    } };
+    drawPoints();
+    // opisy z dala od sylwetki: linie odnośników pod szkieletem i punktami (rysuję je jeszcze raz), karty na wierzchu
+    placeNotes(() => { bodyLines(); drawPoints(); });
   }
   function draw() {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
@@ -822,7 +895,10 @@
     ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * x, dpr * y);
     ctx.imageSmoothingQuality = 'high'; ctx.drawImage(ph.img, 0, 0);
     S.target = null;
-    paint(ctx, ph, S.res && S.res.per[S.cur], (stage.clientWidth < 520 ? 0.8 : 1) / k, S.cur, S.sel); // na wąskim ekranie drobniejsze opisy
+    const W = stage.clientWidth, H = stage.clientHeight, hint = $('hint'), tools = $('tools');
+    const t0 = hint && !hint.hidden && hint.offsetHeight ? hint.offsetTop + hint.offsetHeight + 4 : 0, b0 = tools && !tools.hidden && tools.offsetHeight ? H - tools.offsetTop + 4 : 0;
+    const region = { x0: -x / k, y0: (t0 - y) / k, x1: (W - x) / k, y1: (H - b0 - y) / k };
+    paint(ctx, ph, S.res && S.res.per[S.cur], (W < 520 ? 0.8 : 1) / k, S.cur, S.sel, region); // na wąskim ekranie drobniejsze opisy
   }
   const loupeEl = $('loupe'), lctx = loupeEl.getContext('2d');
   function loupe(p, sx) {
@@ -1121,7 +1197,7 @@
     for (const m of S.res.metrics) if (m.src != null && !m.est && m.value != null && m.range) S.col[m.src][ARC[m.id] || m.id] = m.soft ? 'info' : stOf(m);
     S.rng = S.photos.map(() => ({})); // zakres do paska normy przy łuku
     const PA = S.res.plan ? S.res.plan.after : {};
-    for (const m of S.res.metrics) if (m.src != null && !m.est && m.value != null && m.range) S.rng[m.src][ARC[m.id] || m.id] = { range: m.range, value: m.value, after: PA[m.id] != null && Math.abs(PA[m.id] - m.value) >= 0.5 ? PA[m.id] : null };
+    for (const m of S.res.metrics) if (m.src != null && !m.est && m.value != null && m.range) S.rng[m.src][ARC[m.id] || m.id] = { range: m.range, value: m.value, unit: m.unit, after: PA[m.id] != null && Math.abs(PA[m.id] - m.value) >= 0.5 ? PA[m.id] : null };
     if (light) { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { renderPanel(); draw(); animSetup(); }); }
     else { renderPanel(); draw(); animSetup(); }
   }
@@ -1285,9 +1361,11 @@
   // ── zapis: obraz z liniami, raport tekstem ──
   function savePng() {
     const ph = cur(); if (!ph) return;
-    const c = document.createElement('canvas'); c.width = ph.w; c.height = ph.h;
-    const x = c.getContext('2d'); x.drawImage(ph.img, 0, 0);
-    paint(x, ph, S.res.per[S.cur], Math.max(ph.w, ph.h) / 1100, S.cur, null);
+    // pasy nad i pod zdjęciem na karty opisów (dwa rzędy kart), tło jak scena
+    const u = Math.max(ph.w, ph.h) / 1100, band = ph.kind === 'side' ? Math.round(2 * 58 * u + 30 * u) : 0;
+    const c = document.createElement('canvas'); c.width = ph.w; c.height = ph.h + 2 * band;
+    const x = c.getContext('2d'); x.fillStyle = '#15181d'; x.fillRect(0, 0, c.width, c.height); x.translate(0, band); x.drawImage(ph.img, 0, 0);
+    paint(x, ph, S.res.per[S.cur], u, S.cur, null, { x0: 0, y0: -band, x1: ph.w, y1: ph.h + band });
     c.toBlob(b => {
       const a = document.createElement('a'), url = URL.createObjectURL(b);
       a.href = url; a.download = `bikefit-${ph.kind === 'front' ? 'przod' : 'bok'}-${S.cur + 1}.png`; document.body.appendChild(a); a.click(); a.remove();
@@ -1336,7 +1414,7 @@
   $('demo').addEventListener('click', () => addDemo());
   $('photos').addEventListener('click', e => {
     const x = e.target.closest('[data-x]'); if (x) { e.stopPropagation(); removePhoto(+x.dataset.x); return; }
-    const b = e.target.closest('[data-i]'); if (b) select(+b.dataset.i);
+    const b = e.target.closest('[data-i]'); if (b) select(+b.dataset.i, true);
   });
   $('kind').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setKind(b.dataset.v); });
   $('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.sel = S.sel === b.dataset.id ? null : b.dataset.id; const ph = cur(); if (ph && S.sel) delete ph.skip[S.sel]; update(); });
@@ -1379,7 +1457,7 @@
     copyBike(o, ph, false); reguess(ph);
     S.sel = nextTodo(ph); update(); toast('Punkty roweru przeniesione — sprawdź, czy leżą na miejscu, zwłaszcza środek pedału.');
   });
-  $('met').addEventListener('click', e => { const r = e.target.closest('[data-src]'); if (r && +r.dataset.src !== S.cur) select(+r.dataset.src); });
+  $('met').addEventListener('click', e => { const r = e.target.closest('[data-src]'); if (r && +r.dataset.src !== S.cur) select(+r.dataset.src, true); });
   $('z-in').addEventListener('click', () => zoomAt(stage.clientWidth / 2, stage.clientHeight / 2, 1.4));
   $('z-out').addEventListener('click', () => zoomAt(stage.clientWidth / 2, stage.clientHeight / 2, 1 / 1.4));
   $('z-fit').addEventListener('click', () => { fit(); draw(); });
