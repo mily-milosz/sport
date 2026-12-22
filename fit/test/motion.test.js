@@ -236,4 +236,13 @@ t('okrąg korby z toru stopy: suport, promień, spłaszczenie przy skośnej kame
   near(M.circle([0, 1, 2, 3, 4, 5, 6, 7].map(i => ({ x: 10 + 5 * Math.cos(i), y: -3 + 5 * Math.sin(i) }))).r, 5, 1e-9, 'okrąg przez punkty');
 });
 
+t('ten sam chwyt trzymany trochę inaczej to jedna pozycja, nie „Klamki 2”', () => {
+  // film 6 (22.12.2026): klamki, dolny chwyt i dwa ułożenia dłoni na górze kierownicy; drugie z nich dostawało nazwę „Klamki”
+  const cyc = (t0, n, wx, wy, torso, elbow, forearm) => ({ c: { wx, wy, torso }, m: Array.from({ length: n }, (_, i) => ({ t0: t0 + i, wx, wy, torso, elbow, forearm })) });
+  const kinds = g => M.classify(g, 'hoods', false).map(x => x.kind + ':' + x.g.m.length);
+  assert.deepStrictEqual(kinds([cyc(0, 8, 1.4, -0.03, 50, 151, -32), cyc(10, 12, 1.24, -0.31, 36, 124, -34), cyc(30, 5, 1.12, -0.15, 53, 148, -43), cyc(40, 5, 1.17, -0.09, 56, 160, -45)]), ['hoods:8', 'drops:12', 'tops:10']);
+  // dwa wyraźnie różne ułożenia na klamkach zostają osobno
+  assert.deepStrictEqual(kinds([cyc(0, 8, 1.45, 0, 55, 160, -40), cyc(10, 8, 1.42, -0.02, 42, 121, -18), cyc(20, 6, 1.1, -0.1, 55, 150, -43)]), ['hoods:8', 'hoods:8', 'tops:6']);
+});
+
 console.log(`\n${n} testów OK`);

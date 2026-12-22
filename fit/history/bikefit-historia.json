@@ -10,7 +10,11 @@
   { "date": "2026-12-21", "text": "Zasada (21.12.2026): rower z kołami (szosa, MTB) — najpierw samo siodło, także o ideał; kierownicę (podkładki, mostek) proponować dopiero, gdy samym siodłem nie da się wprowadzić kątów do normy. Trenażer z regulowaną kierownicą — siodło i kierownica razem." },
   { "date": "2026-12-21", "text": "Od 21.12.2026 suport z filmu ze środka osłony tarczy (gdy blisko okręgu osi pedału z buta); okrąg z buta był ok. 26 mm za nisko. Biodro nad suportem w nowych wpisach ok. 26 mm mniejsze niż w starszych przy tym samym rowerze; kąty bez zmian." },
   { "date": "2026-12-21", "text": "Sprostowanie (21.12.2026): suport z filmu wraca do środka okręgu osi pedału z buta. Okrąg leży ok. 2,5 cm niżej niż środek osłony tarczy z powodu perspektywy (pedał bliżej aparatu niż osłona) — to samo wyszło z osi pedału wskazanych ręcznie na zdjęciach. Wpis o suporcie z osłony tarczy jest nieaktualny." },
-  { "date": "2026-12-21", "text": "Od 21.12.2026 film liczony domyślnie dużym modelem pozy z kolanem z długości uda i podudzia (spójny stosunek uda do podudzia 0,96 we wszystkich chwytach; użytkownik ocenił kolano na filmiku nogi jako trafione). Film 5 przeliczony tak: kolano na dole 47/49/48/47° (wcześniej 43/46/42/43°), werdykt siodło 30 mm w górę (wcześniej 20). Starsze wpisy kolana są o 4–6° mniej zgięte." }
+  { "date": "2026-12-21", "text": "Od 21.12.2026 film liczony domyślnie dużym modelem pozy z kolanem z długości uda i podudzia (spójny stosunek uda do podudzia 0,96 we wszystkich chwytach; użytkownik ocenił kolano na filmiku nogi jako trafione). Film 5 przeliczony tak: kolano na dole 47/49/48/47° (wcześniej 43/46/42/43°), werdykt siodło 30 mm w górę (wcześniej 20). Starsze wpisy kolana są o 4–6° mniej zgięte." },
+  { "date": "2026-12-22", "text": "Po filmie 6 właściciel przestawił (inaczej niż rada 15 mm w górę): siodło 20 mm w górę i 10 mm do przodu, kierownica 10 mm w dół i 10 mm do siebie. Model dla tego ustawienia: kolano na dole 34°, u góry 112°, kolano 18 mm za osią pedału, tułów na klamkach 48°, biodro 68° (dolny chwyt 52°), łokieć 151–163° — w normie. Do sprawdzenia na filmie 7; pilnować nacisku na dłonie (kierownica 3 cm niżej względem siodła) i kołysania bioder." },
+  { "date": "2026-12-22", "text": "Zdjęcia w bezruchu po zmianie z filmu 6 (strona /fit/, 4 zdjęcia z boku): kolano na dole 26° (norma w bezruchu 22–32°; zgodne z przewidywanymi 34° w jeździe), tułów 48°, bark 71°, łokieć 145°. Strona: wysokość siodła zostaje, siodło 4 mm do tyłu, kierownica 5 mm w górę i 20 mm do przodu — wszystko w normie, ruch kierownicy to dociąganie barku do środka normy (waga 0,5). Zalecenie: nie przestawiać przed filmem 7 (po filmie 5 kierownica dalej dawała zablokowane łokcie i ucisk na dłonie; 4 mm to mniej niż dokładność kolana nad pedałem ze zdjęć)." },
+  { "date": "2026-12-22", "text": "PROGNOZA do filmu 7 a pomiar: kolano na dole 34 → 35,6° (średnia ważona), u góry 112 → 111°, biodro w dolnym chwycie 52 → 57°; na klamkach tułów 48 → 42°, biodro 68 → 65°, łokieć 151–163 → 121°, kolano za pedałem 18 → 53 mm. Noga trafiona, klamki nietrafione: model zakłada niezmienioną pozycję ciała, a zawodnik usiadł bardziej z tyłu i ugiął łokcie." },
+  { "date": "2026-12-22", "text": "Po filmie 7: na klamkach zawodnik zszedł nisko i ugiął łokcie (121°), bo tak było mu wygodnie — nie z braku miejsca. Ustawienie zostaje; łokieć na klamkach poza normą nie jest powodem do ruszania kierownicy." }
  ],
  "films": [
   {
@@ -543,6 +547,196 @@
     { "level": "ok", "label": "Kierownica", "text": "zostaw", "why": "łokieć w pozycji „Klamki” jest już prawie prosty (159°) — dalej oznaczałoby wyprostowane ręce i ciężar na dłoniach; niższą pozycję daje obniżanie kierownicy, nie odsuwanie" },
     { "level": "bad", "label": "Biodro", "text": "pilnuj w pozycji „Aero na klamkach”", "why": "37° przy minimum 44°; jeśli przeszkadza — kierownica wyżej albo krótsza korba" },
     { "level": "info", "label": "Film", "text": "kierunek pewny, milimetry orientacyjne", "why": "stopa na nagraniu jest rozmyta — pomoże mocniejsze światło na rower" }
+   ]
+  },
+  {
+   "id": "film-06",
+   "date": "2026-12-22",
+   "changes": "Po filmie 5 przestawione siodło i kierownica; dokładnych milimetrów właściciel nie pamięta. Z filmów: dłonie względem biodra ok. 4–7 cm wyżej i ok. 1 cm bliżej niż na filmie 5.",
+   "feel": "",
+   "note": "Kamera prosto (0,98), but ostry (rozrzut 0,010) — pierwszy pewny film. Kadencja niska (54–62). Bez pozycji aero. Dwa ostatnie fragmenty (26,8–36,5 s) to jeden chwyt — na kierownicy; silnik nazwał drugi „Klamki”, poprawione. Decyzja: siodło 15 mm w górę, przód–tył i kierownica zostają. Estymacja łączna chciała kierownicy 80 mm do przodu i 62 mm w górę (granica modelu) tylko dla barku w chwycie na kierownicy (waga 0,5) — odrzucone.",
+   "engine": "2026-12-22m",
+   "source": { "file": "film6.mp4", "dur": 36.86, "fps": 30, "w": 1920, "h": 1080 },
+   "settings": { "style": "endurance", "clipon": false, "crank": 172.5, "sampleFps": 20 },
+   "quality": {
+    "frames": 737,
+    "found": 737,
+    "cycles": 33,
+    "crank": {
+     "ratio": 0.984,
+     "rms": 0.01,
+     "ok": true,
+     "bb": { "src": "but", "fwd": -8, "up": -7 }
+    },
+    "shoe": { "used": true, "rms": 0.0147, "why": null, "frames": 726, "src": "but+tarcza" },
+    "model": "heavy",
+    "kneeIK": { "used": true, "why": null },
+    "stem": { "used": true, "conf": 0.92 },
+    "calib": null
+   },
+   "positions": [
+    {
+     "kind": "hoods",
+     "name": "Klamki",
+     "n": 8,
+     "cadence": 54.2,
+     "noise": 2.3,
+     "hands": { "x": 523, "y": 752 },
+     "hip": { "x": 180, "y": 769 },
+     "m": {
+      "kneeBottom": { "v": 41.7, "sd": 0.6, "status": "warn" },
+      "kneeTop": { "v": 114.1, "sd": 0.4 },
+      "hipTop": { "v": 66.9, "sd": 0.5 },
+      "torso": { "v": 49.6, "sd": 0.3 },
+      "shoulder": { "v": 70.2, "sd": 0.2 },
+      "elbow": { "v": 151, "sd": 0.7 },
+      "foot": { "v": 7, "sd": 1.2 },
+      "footTop": { "v": 24.7, "sd": 1.2 },
+      "ankleRange": { "v": 22.4, "sd": 1.4 },
+      "kops": { "v": -13.3, "sd": 6.9 }
+     }
+    },
+    {
+     "kind": "drops",
+     "name": "Dolny chwyt",
+     "n": 12,
+     "cadence": 60,
+     "noise": 2.3,
+     "hands": { "x": 444, "y": 608 },
+     "hip": { "x": 173, "y": 764 },
+     "m": {
+      "kneeBottom": { "v": 42.4, "sd": 2.2, "status": "bad" },
+      "kneeTop": { "v": 115.7, "sd": 0.9, "status": "warn" },
+      "hipTop": { "v": 52.1, "sd": 1.2 },
+      "torso": { "v": 36.3, "sd": 1.5 },
+      "shoulder": { "v": 55.4, "sd": 0.9 },
+      "elbow": { "v": 123.6, "sd": 3.7 },
+      "foot": { "v": 4.6, "sd": 2.5 },
+      "footTop": { "v": 24.3, "sd": 2.1 },
+      "ankleRange": { "v": 19.9, "sd": 2.2, "status": "warn" }
+     }
+    },
+    {
+     "kind": "tops",
+     "name": "Na kierownicy",
+     "n": 10,
+     "cadence": 62,
+     "noise": 2,
+     "hands": { "x": 402, "y": 715 },
+     "hip": { "x": 177, "y": 764 },
+     "m": {
+      "kneeBottom": { "v": 43.2, "sd": 2, "status": "bad" },
+      "kneeTop": { "v": 114.5, "sd": 0.9 },
+      "hipTop": { "v": 71.6, "sd": 2 },
+      "torso": { "v": 54.7, "sd": 1.8 },
+      "shoulder": { "v": 54.4, "sd": 4.1, "status": "bad" },
+      "elbow": { "v": 154, "sd": 7.1 },
+      "foot": { "v": 5.7, "sd": 1 },
+      "footTop": { "v": 24.1, "sd": 2.4 },
+      "ankleRange": { "v": 20, "sd": 1.3 },
+      "kops": { "v": -19.5, "sd": 6.9 }
+     }
+    }
+   ],
+   "verdict": [
+    { "level": "warn", "label": "Siodło — wysokość", "text": "15 mm w górę", "why": "kolano na dole 42–43° przy zakresie 30–40°; z rachunku 13–16 mm w pozycjach — przestaw od razu, potem nagraj nowy film i dokoryguj mniejszym krokiem" },
+    { "level": "ok", "label": "Siodło — przód–tył", "text": "zostaw", "why": "kolano przy korbie poziomo 13 mm za osią pedału (umowny zakres: od 35 mm za osią do 5 mm za osią)" },
+    { "level": "ok", "label": "Kierownica", "text": "zostaw", "why": "tułów, bark i łokieć w pozycji „Klamki” mieszczą się w zakresach" }
+   ]
+  },
+  {
+   "id": "film-07",
+   "date": "2026-12-22",
+   "changes": "Siodło 20 mm w górę i 10 mm do przodu, kierownica 10 mm w dół i 10 mm do siebie (zgłoszone; tło filmów 6 i 7 potwierdza: tył siodła ok. 24 mm wyżej, kierownica ok. 10–15 mm bliżej i 8 mm niżej).",
+   "feel": "",
+   "note": "Nagranie pewne (okrąg 0,99, rozrzut 0,008). Bez pozycji aero. Pierwszy przebieg odrzucony: szablon buta szukany na rzadkich klatkach nie powstał i stopa z modelu leżała obok buta; po przeszukaniu wszystkich klatek but śledzony na 773 klatkach. Na klamkach siedzi bardziej z tyłu siodła i ma mocno ugięte łokcie (121°, na filmie 6: 151°). Decyzja: wszystko zostaje.",
+   "engine": "2026-12-22m",
+   "source": { "file": "film7.mp4", "dur": 40.63, "fps": 30, "w": 1920, "h": 1080 },
+   "settings": { "style": "endurance", "clipon": false, "crank": 172.5, "sampleFps": 20 },
+   "quality": {
+    "frames": 812,
+    "found": 812,
+    "cycles": 38,
+    "crank": {
+     "ratio": 0.992,
+     "rms": 0.008,
+     "ok": true,
+     "bb": { "src": "but", "fwd": 2, "up": -7 }
+    },
+    "shoe": { "used": true, "rms": 0.0099, "why": null, "frames": 773, "src": "but+tarcza" },
+    "model": "heavy",
+    "kneeIK": { "used": true, "why": null },
+    "stem": { "used": true, "conf": 1 },
+    "calib": null
+   },
+   "positions": [
+    {
+     "kind": "hoods",
+     "name": "Klamki",
+     "n": 15,
+     "cadence": 57.3,
+     "noise": 2.3,
+     "hands": { "x": 491, "y": 740 },
+     "hip": { "x": 191, "y": 794 },
+     "m": {
+      "kneeBottom": { "v": 34.5, "sd": 1.3 },
+      "kneeTop": { "v": 110.1, "sd": 1.2 },
+      "hipTop": { "v": 65.3, "sd": 2.8 },
+      "torso": { "v": 42.4, "sd": 1 },
+      "shoulder": { "v": 60.3, "sd": 0.5 },
+      "elbow": { "v": 121.4, "sd": 3.7, "status": "bad" },
+      "foot": { "v": 5.5, "sd": 1.5 },
+      "footTop": { "v": 21.2, "sd": 2.5 },
+      "ankleRange": { "v": 29.8, "sd": 5.5 },
+      "kops": { "v": -52.8, "sd": 12.8, "status": "bad" }
+     }
+    },
+    {
+     "kind": "drops",
+     "name": "Dolny chwyt",
+     "n": 11,
+     "cadence": 65,
+     "noise": 2.2,
+     "hands": { "x": 417, "y": 605 },
+     "hip": { "x": 177, "y": 785 },
+     "m": {
+      "kneeBottom": { "v": 35.5, "sd": 0.8 },
+      "kneeTop": { "v": 113.4, "sd": 0.6 },
+      "hipTop": { "v": 56.6, "sd": 1.6 },
+      "torso": { "v": 37, "sd": 0.6 },
+      "shoulder": { "v": 53.9, "sd": 0.6, "status": "warn" },
+      "elbow": { "v": 129.9, "sd": 4.6 },
+      "foot": { "v": 7.7, "sd": 1.5 },
+      "footTop": { "v": 26.7, "sd": 2 },
+      "ankleRange": { "v": 22, "sd": 1.7 }
+     }
+    },
+    {
+     "kind": "tops",
+     "name": "Na kierownicy",
+     "n": 10,
+     "cadence": 66.5,
+     "noise": 1.9,
+     "hands": { "x": 388, "y": 722 },
+     "hip": { "x": 182, "y": 782 },
+     "m": {
+      "kneeBottom": { "v": 38.6, "sd": 1.5 },
+      "kneeTop": { "v": 112, "sd": 0.7 },
+      "hipTop": { "v": 75.1, "sd": 1.7 },
+      "torso": { "v": 54.8, "sd": 0.4 },
+      "shoulder": { "v": 51.4, "sd": 1.2, "status": "bad" },
+      "elbow": { "v": 148, "sd": 2.2, "status": "warn" },
+      "foot": { "v": 6.8, "sd": 1.9 },
+      "footTop": { "v": 26.4, "sd": 1 },
+      "ankleRange": { "v": 22.1, "sd": 3.3 },
+      "kops": { "v": -23.6, "sd": 8 }
+     }
+    }
+   ],
+   "verdict": [
+    { "level": "ok", "label": "Siodło — wysokość", "text": "zostaw", "why": "kolano na dole 34–39° — w zakresie 30–40°" },
+    { "level": "ok", "label": "Siodło — przód–tył", "text": "zostaw", "why": "kolano przy korbie poziomo 53 mm za osią pedału (umowny zakres: od 35 mm za osią do 5 mm za osią) — różnica mieści się w dokładności pomiaru z filmu" },
+    { "level": "warn", "label": "Kierownica", "text": "45 mm do przodu", "why": "w drugim kierunku pozycje się nie zgadzają; gdyby po zmianie łokcie się prostowały albo ciążyło na dłoniach — cofnij; potem nagraj nowy film" }
    ]
   }
  ]

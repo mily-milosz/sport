@@ -50,9 +50,9 @@ def main():
     R = json.load(open(os.path.join(d, "ruch.json"), encoding="utf8"))
     res = json.load(open(os.path.join(d, "result.json"), encoding="utf8"))
     try:
-        SJ = json.load(open(os.path.join(d, "symulacja.json"), encoding="utf8"))["best"]
+        SIM = json.load(open(os.path.join(d, "symulacja.json"), encoding="utf8")); SJ = SIM["best"]
     except Exception:
-        SJ = None
+        SIM = SJ = None
     C = R["crank"]
     if not C:
         sys.exit("Brak okręgu korby w analizie — filmik potrzebuje suportu i osi pedału.")
@@ -70,7 +70,15 @@ def main():
     bu, bx = num("bar-h", mv.get("barUp", 0.0)), num("bar-x", mv.get("barFwd", 0.0))
     after = {}
     if SJ:
-        after.update(SJ.get("after", {}).get("leg") or {}); after.update(SJ.get("after", {}).get(Pp["name"]) or {})
+        # Pasek pokazuje kąt TEJ pozycji, a noga w symulacji to średnia ze wszystkich pozycji — dlatego dodaję samą zmianę,
+        # nie wartość po zmianie (inaczej przy „zostaw” wychodziło np. 34° → 36°).
+        for part in ("leg", Pp["name"]):
+            A_, N_ = SJ.get("after", {}).get(part) or {}, SIM.get("now", {}).get(part) or {}
+            after.update({k: M[k]["v"] + v - N_[k] for k, v in A_.items() if v is not None and N_.get(k) is not None and M.get(k)})
+        same = all(abs(a - b) < 0.6 for a, b in zip((su, sx, bu, bx), (mv.get("saddleUp", 0), -mv.get("saddleBack", 0), mv.get("barUp", 0), mv.get("barFwd", 0))))
+        if not same:
+            after = {}
+            print("Uwaga: symulacja.json jest dla innego ustawienia — paski bez „po zmianie”. Policz je: simulate.py <katalog> z tymi samymi --saddle-h … --bar-x.", file=sys.stderr)
 
     # ── próbki pozycji i gładkie tory od kąta korby ──
     J = ["shoulder", "elbow", "wrist", "hip", "knee", "ankle", "heel", "toe", "pedal"]

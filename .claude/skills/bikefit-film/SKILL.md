@@ -20,8 +20,9 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
    `/root/.claude/uploads/<id sesji>/`. Jeśli filmu tam nie ma, poszukaj po rozszerzeniu (`find / -name "*.mp4" -mmin -60`);
    archiwum zip rozpakuj. Nie blokuj się pytaniami — o to, co zmieniono na rowerze od poprzedniego filmu i jak się
    jechało, zapytaj razem z wynikiem.
-2. **Przeczytaj historię:** `node SK/scripts/history.js table` — profil roweru, wszystkie dotychczasowe filmy pozycja po
-   pozycji, dziennik zmian i odczuć. Pierwsza linia mówi, z którego pliku pochodzi (patrz „Historia").
+2. **Historii i prognoz jeszcze nie czytaj.** Sprawdź tylko `node SK/scripts/history.js where`, czy plik historii jest na
+   miejscu (patrz „Historia") — korbę i styl `analyze.js` bierze z niego sam. Porównania i prognozy dopiero po własnym
+   odczycie filmu (krok 6 i „Analiza niezależna od prognoz").
 3. **Policz film** (ok. pół minuty na minutę nagrania):
    `node SK/scripts/analyze.js <film> --out <katalog roboczy>`
    Dodaj `--clipon`, gdy na rowerze jest lemondka (wtedy najniższa pozycja to podłokietniki, nie „aero na klamkach").
@@ -30,8 +31,11 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
    (model myli się na bucie o 5–8 cm, zawsze w tę samą stronę w danym miejscu obrotu), a suport i oś pedału biorą się ze
    środka okręgu, po którym krąży oś pedału pod butem (poziomo: z tarczy na tle). Na filmie 5 bez żadnych kliknięć dało to
    kolano na dole 43° (z ręczną kalibracją 43–44°, sam model 33°) i suport 4 mm od wskazanego ręcznie. Wydruk mówi w
-   wierszu „Punkty:", skąd jest stopa; gdy but nie odcina się od tła albo tor jest poszarpany, skrypt sam wraca do
-   punktów modelu i pisze dlaczego. `--shoe off` wymusza punkty modelu. Domyślnie (od 21.12.2026) liczy duży model pozy
+   wierszu „Punkty:", skąd jest stopa. Wzoru buta skrypt szuka na co kilku klatkach, a gdy ich nie starczy — na
+   wszystkich, z tym samym progiem (film 7: bez tego wracał do modelu). Gdy but nie odcina się od tła albo tor jest
+   poszarpany, wraca do punktów modelu i pisze dlaczego. Takiego filmu nie porównuj z filmem liczonym z buta: na filmie 7
+   punkty modelu dały kolano na dole 29–33° i okrąg korby 67 px, a but 34–39° i 76 px. Obejrzyj wtedy stopę na klatkach
+   i zrób kalibrację punktami (krok 5), zamiast podawać te liczby jako pewne. `--shoe off` wymusza punkty modelu. Domyślnie (od 21.12.2026) liczy duży model pozy
    (pobierany raz do `~/.cache/bikefit-film`) i kolano z długości uda i podudzia: na filmie 5 stosunek uda do podudzia
    wyszedł z niego taki sam we wszystkich chwytach (0,96), a z dołączonego modelu pływał 0,78–0,96, i użytkownik ocenił
    kolano z długości odcinków na filmiku nogi jako trafione. Kolano na dole wychodzi o 4–6° bardziej zgięte niż w starszych
@@ -76,8 +80,11 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
    Na filmiku biodro idzie gładkim torem od kąta korby (ze wszystkich obrotów), a kolano wynika z długości uda i
    podudzia między biodrem a kostką — model pozy gubi kolano, gdy udo zlewa się z ciemną nogawką. Liczby w werdykcie
    nadal pochodzą z analizy, nie z filmiku.
-6. **Zinterpretuj** według zasad niżej, zawsze na tle historii: co się zmieniło od ostatniego filmu i czy zmiana na
-   rowerze dała to, czego się spodziewaliśmy. „Wynik z rachunku" na wydruku to podpowiedź silnika, nie gotowa odpowiedź.
+6. **Zinterpretuj** według zasad niżej, najpierw tylko z tego filmu: zapisz do `<katalog>/odczyt.md` kąty, ocenę nagrania
+   i decyzję z kroków 6–7. Dopiero potem otwórz historię (`node SK/scripts/history.js table` — profil, filmy pozycja po
+   pozycji, dziennik) i powiedz, co się zmieniło od ostatniego filmu i czy prognoza się sprawdziła. Zapisanych kątów
+   historia nie zmienia; gdy zmienia decyzję (np. odczucia z jazdy), powiedz to wprost i podaj powód.
+   „Wynik z rachunku" na wydruku to podpowiedź silnika, nie gotowa odpowiedź.
 7. **Policz, co dadzą siodło i kierownica:** `python3 SK/scripts/simulate.py <katalog>`
    To jest ESTYMACJA ŁĄCZNA — z niej bierzesz liczby do przestawienia. Symulacja buduje model 2D każdej pozycji z filmu
    (długości odcinków ciała, okrąg kostki, korba; kolano na dole przy 6:00; tułów idzie za kierownicą) i szuka ustawienia
@@ -88,10 +95,15 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
    ruch kierownicy do przodu odpada przy łokciu od 165°. Wydruk: stan teraz, wpływ pojedynczych ruchów o 10 mm, etapy
    dojścia i wiersz „ESTYMACJA ŁĄCZNA" — suma ruchów do przestawienia naraz, kąty po zmianie w każdej pozycji i to, co
    zostaje poza zakresem. Gdy któryś ruch dojdzie do granicy modelu (siodło 40/30 mm, kierownica 80 mm), wydruk mówi to
-   wprost: to znaczy „ile się da", a nie dokładna liczba — powiedz to użytkownikowi. Właściciel chce przestawiać od razu
-   całość z estymacji, a potem korygować mniejszymi krokami na nowym filmie; nie dziel zmian na etapy i nie każ czekać
+   wprost: to znaczy „ile się da", a nie dokładna liczba — powiedz to użytkownikowi. Duży ruch kierownicy, który
+   poprawia tylko bark (waga 0,5) albo goni łokieć ugięty z wyboru zawodnika, odrzuć i powiedz dlaczego (filmy 6 i 7:
+   76–80 mm do przodu). Właściciel chce przestawiać od razu całość z estymacji, a potem korygować mniejszymi krokami na nowym filmie; nie dziel zmian na etapy i nie każ czekać
    z kierownicą na siodło. „Wynik z rachunku" z analyze.js liczy jednym strzałem i bez modelu — gdy się różni, powiedz to
-   jednym zdaniem i podaj estymację. Wynik idzie też do `<katalog>/symulacja.json` (z niego korzysta edytor).
+   jednym zdaniem i podaj estymację. Wynik idzie też do `<katalog>/symulacja.json` (z niego korzystają edytor i filmiki).
+   **Gdy decyzja jest inna niż estymacja** (także „zostaw") albo użytkownik przestawił rower po swojemu, policz to
+   ustawienie przed edytorem i filmikami: `simulate.py <katalog> --saddle-h MM --saddle-x MM --bar-h MM --bar-x MM` —
+   paski „po zmianie" pokazują wtedy kąty dla decyzji. Model zakłada, że zawodnik siedzi i trzyma ręce tak jak na filmie,
+   więc prognoza nogi jest pewniejsza niż łokcia, tułowia i kolana nad pedałem (film 7: noga ±2°, łokieć −30°).
 8. **Narysuj decyzję na obrazku z sylwetką:**
    `python3 SK/scripts/picture.py <film> <katalog> --saddle-h MM --saddle-x MM --bar-h MM --bar-x MM`
    Milimetry to Twoja decyzja z kroków 6–7, nie „wynik z rachunku": plus = w górę / do przodu, minus = w dół / do tyłu,
@@ -138,10 +150,27 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
    prosi.
 11. **Zapisz liczby:** `node SK/scripts/history.js add <katalog>/result.json --changes "…" --feel "…" --note "…"`
     i postępuj z plikiem tak, jak mówi sekcja „Historia". Zmianę na rowerze albo odczucia zgłoszone bez filmu dopisz
-    przez `history.js log --text "…"`.
+    przez `history.js log --text "…"`. Prognozę zapisuj osobnym wpisem zaczynającym się od „PROGNOZA:".
 
 Jeśli skrypt się wywróci, przeczytaj komunikat i napraw przyczynę (brak pakietu, nieczytelny film). Nie zastępuj
 pomiaru ocenianiem kątów „na oko" z klatek — dokładności 2–3° tak się nie uzyska. Gdy się nie da, powiedz, co blokuje.
+
+## Analiza niezależna od prognoz
+
+Ustalenie właściciela (22.12.2026): każdy film oceniasz od zera, z tego, co na nim widać. Prognoza z modelu i wcześniejsze
+liczby służą tylko do porównania po fakcie — prognoza jest po to, żeby sprawdzić model, więc dopasowany do niej pomiar
+niczego nie sprawdza.
+
+- **Kąty bierzesz ze skryptu takie, jakie wyszły.** Nie zaokrąglaj ich w stronę prognozy i nie uśredniaj z nią.
+- **Ten sam sposób liczenia, niezależnie od wyniku.** Drugi przebieg, `--bb`, `--shoe off`, `--model`, inny podział na
+  pozycje albo poprawka punktu są dozwolone tylko z powodu widocznego na klatkach (punkt poza stawem, okrąg nie na
+  korbie, źle nazwany chwyt) — nigdy dlatego, że liczba nie zgadza się z prognozą. Klatki sprawdzaj tak samo dokładnie,
+  gdy wynik się zgadza.
+- **Prognoza znana z tej samej rozmowy** też nie wchodzi do oceny: najpierw zapisz odczyt (krok 6), potem zestaw liczby.
+- **W odpowiedzi** po „Wyniku" dodaj „Prognoza a pomiar": kąt, prognoza, pomiar, różnica. Różnica do 2–3° (kolano nad osią
+  pedału do 10 mm) mieści się w powtarzalności. Większą podaj wprost, bez tłumaczenia na siłę; możliwe przyczyny (inne
+  przestawienie roweru, kadencja, kamera, błąd modelu) nazwij przypuszczeniami, dopóki klatki ich nie potwierdzą.
+- **Decyzja wynika z pomiaru.** Gdy pomiar przeczy prognozie albo poprzedniej radzie, wygrywa pomiar z pewnego nagrania.
 
 ## Jak czytać liczby
 
@@ -214,7 +243,9 @@ różnych chwytach różni się wtedy o 10–18°. Przy dobrej wysokości pozycj
 nowy film i korekty mniejszymi krokami.
 
 **Siodło — przód–tył.** Kolano nad osią pedału przy korbie poziomo — tylko z pozycji na klamkach, z dokładnością 2–3 cm,
-a sama reguła jest umowna. Zmianę podpowiadaj dopiero ponad 20 mm poza zakresem. W niskich chwytach łokieć zasłania
+a sama reguła jest umowna. Zmianę podpowiadaj dopiero ponad 20 mm poza zakresem, a najpierw porównaj z pozycją
+na kierownicy i z biodrem za suportem: gdy tylko na klamkach kolano jest daleko za pedałem, a biodro bardziej z tyłu,
+zawodnik po prostu usiadł dalej na siodle (film 7). W niskich chwytach łokieć zasłania
 kolano z przodu obrotu i pomiar jest fałszywy. Odczucie „zsuwam się na ręce" waży tu więcej niż milimetry. Cofnięcie
 siodła wydłuża drogę do pedału: na 10 mm do tyłu ok. 3 mm w dół. Oś pedału liczy się od suportu: suport przesunięty o
 4 cm do tyłu daje kolano o 4 cm „za bardzo z przodu". Dlatego tę liczbę i milimetry względem suportu porównuj tylko

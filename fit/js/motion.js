@@ -248,7 +248,13 @@
       if (top - low.wy >= 0.15) { low.kind = 'drops'; bar = bar.filter(x => x !== low); }
       const fwd = Math.max(...bar.map(x => x.wx)), near = bar.slice().sort((a, b) => a.wx - b.wx)[0];
       if (bar.length > 1 && fwd - near.wx >= 0.1) near.kind = 'tops';
-      for (const x of bar) if (!x.kind) x.kind = 'hoods';
+      // więcej niż dwa ułożenia: każde dostaje nazwę tego krańca (na kierownicy / klamki), do którego ma bliżej dłońmi
+      for (const x of bar) if (!x.kind) x.kind = near.kind === 'tops' && x.wx - near.wx < 0.4 * (fwd - near.wx) ? 'tops' : 'hoods';
+      // ten sam chwyt trzymany trochę inaczej to jedna pozycja
+      for (let i = 0; i < d.length; i++) for (let j = d.length - 1; j > i; j--) if (d[i].kind === d[j].kind && far(d[i].g.c, d[j].g.c) < 0.16) {
+        const m = d[i].g.m.concat(d[j].g.m).sort((a, b) => a.t0 - b.t0), md = k => median(m.map(c => c[k]));
+        d[i] = { g: { m, c: { wx: md('wx'), wy: md('wy'), torso: md('torso') } }, elbow: md('elbow'), forearm: md('forearm'), wx: md('wx'), wy: md('wy'), kind: d[i].kind }; d.splice(j, 1);
+      }
     }
     return d;
   }
