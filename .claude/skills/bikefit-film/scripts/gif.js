@@ -52,12 +52,13 @@ class Gif {
     this.first = new Int16Array(4096); this.next = new Int16Array(4096); this.suf = new Uint8Array(4096);
   }
   // idx: indeksy prostokąta (x, y, w, h), w kolejności wierszy; delay — setne sekundy; loss — inna niż domyślna strata dla tej klatki;
-  // keep — piksele (1), w których strata ma być znikoma: napisy na kafelkach
-  add(idx, x, y, w, h, delay, loss, keep) {
+  // keep — piksele (1), w których strata ma być znikoma: napisy na kafelkach; under — kolory, które już są na ekranie: piksel prawie w tym
+  // samym kolorze może zostać „bez zmian”. Do idx wraca to, co naprawdę zapisano (255 — zostaje under).
+  add(idx, x, y, w, h, delay, loss, keep, under) {
     const u16 = v => [v & 255, v >> 8];
-    this.out.push(Buffer.from([0x21, 0xF9, 4, 0x05, ...u16(Math.round(delay)), this.T, 0, 0x2C, ...u16(x), ...u16(y), ...u16(w), ...u16(h), 0]), this.lzw(idx, loss == null ? this.loss : loss, keep)); this.n++;
+    this.out.push(Buffer.from([0x21, 0xF9, 4, 0x05, ...u16(Math.round(delay)), this.T, 0, 0x2C, ...u16(x), ...u16(y), ...u16(w), ...u16(h), 0]), this.lzw(idx, loss == null ? this.loss : loss, keep, under)); this.n++;
   }
-  lzw(px, loss, keep) {
+  lzw(px, loss, keep, under) {
     const CLR = 256, END = 257, { first, next, suf, D, T } = this, N = px.length; let buf = Buffer.allocUnsafe(Math.max(1024, N >> 1)), o = 0, acc = 0, nb = 0, size = 9, free = 258;
     const byte = b => { if (o >= buf.length) { const q = Buffer.allocUnsafe(buf.length * 2); buf.copy(q, 0, 0, o); buf = q; } buf[o++] = b; };
     const emit = c => { acc |= c << nb; nb += size; while (nb >= 8) { byte(acc & 255); acc >>>= 8; nb -= 8; } };
@@ -65,8 +66,8 @@ class Gif {
     reset(); emit(CLR); let cur = px[0];
     for (let i = 1; i < N; i++) {
       const c = px[i]; let k = first[cur], hit = -1, best = keep && keep[i] ? Math.min(loss, 2) : loss;
-      const row = c * 256; while (k >= 0) { const s = suf[k]; if (s === c) { hit = k; break; } if (loss && c !== T && s !== T) { const d = D[row + s]; if (d < best) { best = d; hit = k; } } k = next[k]; }
-      if (hit >= 0) { cur = hit; continue; }
+      const real = c === T && under ? under[i] : c, row = real * 256; while (k >= 0) { const s = suf[k]; if (s === c) { hit = k; break; } if (loss && real !== T) { const d = s !== T ? D[row + s] : under ? D[row + under[i]] : 1e9; if (d < best) { best = d; hit = k; } } k = next[k]; }
+      if (hit >= 0) { cur = hit; px[i] = suf[hit]; continue; }
       emit(cur);
       if (free < 4096) { suf[free] = c; next[free] = first[cur]; first[cur] = free; first[free] = -1; free++; if (free - 1 === 1 << size && size < 12) size++; }
       else { emit(CLR); reset(); }

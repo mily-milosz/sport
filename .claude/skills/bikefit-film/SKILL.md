@@ -53,7 +53,22 @@ obrazka z wynikiem (`wynik.js`; ok. 35 MB, raz, do `~/.cache/bikefit-film/node`)
    37,2°, pozostałe kąty do 0,7°). Starsze wpisy historii (bez „mirror" w `quality`) mogą się od nowych różnić o 2–5° w kolanie
    na dole, zależnie od strony, z której stała kamera — film 7 zmienił się z 34 na 36°. Przy porównaniu powiedz to wprost.
    Obok `landmarks.json` powstaje `tlo.gray` (tło filmu bez kolarza — z niego jest tarcza i mostek).
-4. **Oceń nagranie, zanim uwierzysz liczbom** — pierwsze linie wydruku: okrąg korby, liczba obrotów i skąd jest suport.
+4. **Oceń nagranie i sprawdź je drugi raz w lustrze, zanim uwierzysz liczbom.** Najpierw pierwsze linie wydruku: okrąg korby,
+   liczba obrotów i skąd jest suport. Potem **za każdym razem** (ustalenie właściciela, 22.12.2026) podwójne sprawdzenie:
+   `node SK/scripts/lustro.js <film> <katalog>`
+   Liczy od nowa ten sam film odbity w lustrze, z tymi samymi opcjami (trwa tyle co pierwszy przebieg; daj limit 10 minut), i
+   porównuje kąty w każdym chwycie oraz estymację siodła i kierownicy. Odbity kolarz ma te same kąty, więc każda różnica to błąd
+   pomiaru. Zgodne: kąty z wagą do 2°, kolano nad pedałem do 10 mm, ruchy do 5 mm, te same chwyty. Film 7 po poprawce: różnica
+   0,4° i ta sama decyzja; przed poprawką kolano na dole 34,5° i 38,7° — taki błąd widać dopiero w lustrze.
+   Zgodność nie znaczy, że kąty są dokładne: błędu jednakowego po obu stronach (punkt obok stawu, rozmyty but) lustro nie pokaże —
+   klatki z kroku 5 oglądasz zawsze.
+   - „ZGODNE” — idź dalej; wynik zapisuje się w `lustro.json` i w `result.json` (`quality.mirrorCheck`), a stąd w historii.
+   - „NIE ZGADZA SIĘ” — nie podawaj decyzji i nie wybieraj ładniejszego przebiegu. Porównaj `klatki/` i `lustro/klatki/` (a także oba
+     `suport.png`), znajdź, który punkt leży źle, popraw przyczynę (`--bb`, kalibracja punktami, lepsze nagranie) i powtórz oba przebiegi.
+     Gdy się nie da, powiedz wprost, które liczby są niepewne.
+   - Kalibrację punktami (krok 5) rób po tym sprawdzeniu; na katalogu po kalibracji nie trzeba go powtarzać.
+   Bez zgodnego sprawdzenia `wynik.js` nie zrobi GIF-a. Nie obchodź tego (`--bez-lustra`, `--mimo-lustra` są do prób skryptu i do
+   sytuacji, gdy przyczyna różnicy jest znana i opisana w odpowiedzi).
 5. **Obejrzyj klatki kontrolne** z `<katalog>/klatki/` (co najmniej `…-dol.png` i `…-przod.png` każdej pozycji): czy
    szkielet leży na ciele, czy kolano, kostka i biodro są tam, gdzie trzeba. Model czasem gubi stopę albo myli kolano z
    łokciem — wtedy powiedz to wprost i nie opieraj na tej pozycji decyzji.
@@ -153,13 +168,15 @@ obrazka z wynikiem (`wynik.js`; ok. 35 MB, raz, do `~/.cache/bikefit-film/node`)
 9. **Zrób wynik jako jeden GIF w formie strony `/fit/` (to jest główny wynik analizy — ustalenie właściciela, 22.12.2026):**
    `node SK/scripts/wynik.js <film> <katalog> --saddle-h MM --saddle-x MM --bar-h MM --bar-x MM [--note "Hasło: zdanie"]` (te same
    milimetry co w kroku 8; po kalibracji punktami — na katalogu po kalibracji; ok. 20 s). Powstaje `<katalog>/wynik.gif` (ok. 4 MB, pół
-   minuty, zapętlony; większy niż 4,6 MB rysuje się sam jeszcze raz w mniejszej skali — 5 MB nie otwierało się w telefonie) i `wynik.mp4`
+   minuty, przy wielu czerwonych kątach ponad minutę, zapętlony; większy niż 4,6 MB rysuje się sam jeszcze raz w mniejszej skali — 5 MB nie otwierało się w telefonie) i `wynik.mp4`
    z tych samych klatek. Układ jak na stronie: u góry chwyty z filmu (z wagą), pod nimi film z liniami, łukami i kafelkami
    z paskiem normy, niżej werdykt (siodło, kierownica), rekomendacje oraz kąty i normy — najpierw te poza normą.
-   - W każdym chwycie są trzy kolejne obroty (życzenie właściciela; `--revs N` zmienia): dwa płynne i trzeci zwolniony, z zatrzymaniem
-     tam, gdzie mierzę kąt: pedał na dole, kolano najmocniej zgięte, korba z przodu. Na kafelkach stoją średnie ze wszystkich obrotów
-     chwytu, kąt kolana w ruchu — na żywo. W „Kąty i normy”
-     kolano to średnia ważona ze wszystkich chwytów (ta do decyzji), więc może się różnić o 1–2° od kafelka na zdjęciu.
+   - Ruch (życzenia właściciela, 22.12.2026): w każdym chwycie **pięć kolejnych obrotów** (`--revs N` zmienia). Film staje tylko tam,
+     gdzie kąt jest poza normą, w tym miejscu obrotu, w którym go widać: **żółty na 1 s** z żółtą ramką kafelka, **czerwony na 3 s** z
+     czerwoną ramką i paskiem z rekomendacją na zdjęciu. Każdy czerwony kąt ma własne zatrzymanie, żółte z tego samego miejsca stoją
+     razem; kąt w normie nie zatrzymuje. Żółty = do 2° za granicą (kolano nad pedałem do 20 mm, bo tyle wynosi dokładność z filmu).
+   - Na kafelkach stoją średnie ze wszystkich obrotów chwytu, kąt kolana w ruchu — na żywo. W „Kąty i normy” kolano to średnia ważona
+     ze wszystkich chwytów (ta do decyzji), więc może się różnić o 1–2° od kafelka na zdjęciu.
    - Gdy coś zmieniasz, dochodzi obraz „Po zmianach” (model po przestawieniu siodła i kierownicy na zdjęciu, obecna pozycja
      przerywaną), a na paskach obok grubej kreski (teraz) stoi cienka przerywana (po zmianach). Kąty „po zmianach” są z
      symulacja.json: gdy decyzja jest inna niż estymacja, policz najpierw `simulate.py` z tymi samymi milimetrami.
@@ -167,6 +184,8 @@ obrazka z wynikiem (`wynik.js`; ok. 35 MB, raz, do `~/.cache/bikefit-film/node`)
      ustawienie roweru, uwaga o nagraniu — dopisz przez `--note` (można kilka razy, jedno–dwa krótkie zdania każda).
    - Rysuje ten sam kod co strona (`look.js`, `tiles.js`), więc zmiana wyglądu strony zmienia też wynik z filmu — nie poprawiaj wyglądu
      tylko w skrypcie.
+   Wydruk „Zatrzymania:” wymienia każdy kąt poza normą z rekomendacją, którą zobaczy użytkownik — sprawdź, czy nie przeczy Twojej
+   decyzji i odpowiedzi.
    **Obejrzyj przed wysłaniem** klatki z `<katalog>/wynik-klatki/` (po jednej z każdego zatrzymania): kreski na ciele, kafelki nie
    zasłaniają sylwetki, werdykt i milimetry zgodne z krokami 6–7. Wydruk podaje kolano, tułów i łokieć z linii przy 6:00 obok
    pomiaru — różnica do 2–3° to jeden obrót wobec średniej, większa znaczy, że linie nie leżą na ciele.
@@ -276,6 +295,8 @@ tak samo. Nie podawaj osobnych zaleceń dla każdej pozycji — prowadzi pozycja
   różnił się między modelami o 3–5°: ocenę wysokości dawaj tylko wtedy, gdy wszystkie pozycje wypadają po tej samej
   stronie zakresu. Na klatkach kontrolnych sprawdzaj, czy kostka leży na stawie (kostka boczna), a palce na czubku buta.
 - Mniej niż 4 obroty w pozycji = za mało na średnią.
+- Film i jego odbicie różnią się o więcej niż 2° albo dają inną decyzję (krok 4) = jeden z przebiegów jest błędny; dopóki nie wiesz
+  który, nie ma decyzji.
 - Powtarzalność kątów między przebiegami i filmami to 2–3°. Mniejsza różnica nie jest zmianą.
 
 **Siodło — wysokość.** Z kolana przy korbie pionowo w dół (6:00), średnio ze wszystkich pozycji — tak samo liczy strona
@@ -346,7 +367,8 @@ Po polsku, krótko. Mów „kierownica", nie „chwyt". Układ:
 
 **Co się zmieniło od poprzedniego filmu** — 2–4 punkty z liczbami
 
-**Nagranie** — jedno zdanie: czemu wolno wierzyć i co poprawić przy następnym
+**Nagranie** — jedno zdanie: czemu wolno wierzyć (z wynikiem podwójnego sprawdzenia: „film i jego odbicie zgodne do 0,4°, decyzja
+ta sama”) i co poprawić przy następnym
 ```
 
 Decyzja to konkret w milimetrach z estymacji łącznej: „siodło 18 mm w górę i 12 mm do przodu, kierownica 40 mm w górę",

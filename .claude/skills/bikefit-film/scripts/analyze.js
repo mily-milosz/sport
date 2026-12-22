@@ -246,7 +246,8 @@ const engine = (() => { try { return fs.readFileSync(path.join(ENG, 'VERSION'), 
 const result = {
   engine, analyzed: new Date().toISOString().slice(0, 10),
   source: { file: V.file || path.basename(film), dur: V.dur, fps: Math.round(V.fps), w: V.w, h: V.h },
-  settings: { style, clipon: !!opt.clipon, crank: cfg.crank, sampleFps: L.sampleFps || null },
+  // args: opcje tego przebiegu, lustro: film czytany w odbiciu (podwójne sprawdzenie, lustro.js)
+  settings: Object.assign({ style, clipon: !!opt.clipon, crank: cfg.crank, sampleFps: L.sampleFps || null }, ['shoe', 'model', 'elbow', 'bb', 'fps'].some(k => opt[k] != null) ? { args: Object.fromEntries(['shoe', 'model', 'elbow', 'bb', 'fps'].filter(k => opt[k] != null).map(k => [k, opt[k]])) } : {}, process.env.BIKEFIT_LUSTRO === '1' ? { lustro: true } : {}),
   quality: { frames: frames.length, found: res.found, cycles: res.cycles, crank: c && { ratio: +c.ratio.toFixed(3), rms: +c.rms.toFixed(3), ok: c.ok,
     bb: c.bb ? { src: c.bb, fwd: Math.round(c.sx * mmPx * Fc), up: Math.round(-c.sy * mmPx) } : null },
     shoe: L.shoe ? { used: !!L.shoe.used, rms: L.shoe.rms == null ? null : L.shoe.rms, why: L.shoe.used ? null : L.shoe.why || null, frames: L.shoe.frames || 0, src: L.shoe.src || null } : null,

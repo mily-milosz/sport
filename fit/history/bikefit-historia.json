@@ -670,7 +670,8 @@
     "mirror": true,
     "kneeIK": { "used": true, "why": null },
     "stem": { "used": true, "conf": 1 },
-    "calib": null
+    "calib": null,
+    "mirrorCheck": { "ok": true, "deg": 0.4, "mm": 2, "decision": true }
    },
    "positions": [
     {

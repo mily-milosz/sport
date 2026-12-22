@@ -3,7 +3,7 @@
 // nimi film z liniami, łukami i kafelkami z normą, niżej werdykt, rekomendacje oraz kąty i normy.
 //
 //   node wynik.js <film> <katalog> [--saddle-h MM] [--saddle-x MM] [--bar-h MM] [--bar-x MM] [--note "Hasło: zdanie"]… [--pos 1,2]
-//                 [--revs 3] [--slow 2.4] [--width 412] [--scale 1.85] [--loss 18] [--mp4 0]
+//                 [--revs 5] [--fast 1.3] [--width 412] [--scale 1.85] [--loss 20] [--mp4 0]
 //
 // <katalog> to wynik analyze.js (ruch.json, result.json, keyframes.json) i simulate.py (symulacja.json). Milimetry to decyzja: plus =
 // w górę / do przodu, minus = w dół / do tyłu, 0 = zostaw; bez nich — ruchy z estymacji łącznej. Gdy decyzja jest inna niż estymacja,
@@ -11,9 +11,9 @@
 // Powstaje <katalog>/wynik.gif (i wynik.mp4 z tych samych klatek) oraz <katalog>/wynik-klatki/*.png — po jednej klatce z każdego
 // zatrzymania, do obejrzenia przed wysłaniem.
 //
-// Ruch: w każdym chwycie trzy kolejne typowe obroty (najbliższe średniej): dwa płynne, a trzeci wolniejszy, z zatrzymaniem tam, gdzie
-// mierzę kąt — pedał na dole, kolano najmocniej zgięte, korba z przodu. Na kafelkach stoją średnie ze wszystkich obrotów chwytu (kąt
-// kolana w ruchu — na żywo).
+// Ruch (życzenia właściciela, 22.12.2026): w każdym chwycie pięć kolejnych typowych obrotów (najbliższych średniej). Film staje tylko
+// tam, gdzie kąt jest poza normą: żółty na 1 s, z żółtą ramką kafelka, czerwony na 3 s, z czerwoną ramką i rekomendacją na zdjęciu.
+// Kąt w normie nie zatrzymuje. Na kafelkach stoją średnie ze wszystkich obrotów chwytu (kąt kolana w ruchu — na żywo).
 // Przy zmianach dochodzi czwarty obraz „Po zmianach”: model po przestawieniu siodła i kierownicy na zdjęciu z filmu.
 // Rysuje ten sam kod co strona (look.js, tiles.js). Potrzebne: ffmpeg i @napi-rs/canvas (instaluje się samo do ~/.cache/bikefit-film).
 'use strict';
@@ -32,8 +32,13 @@ const [film, dir] = files.map(f => path.resolve(f)), num = (k, d) => opt[k] != n
 const load = (f, need) => { try { return JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch (e) { if (need) die(`Brak ${f} w ${dir} — ${need}`); return null; } };
 const RU = load('ruch.json', 'najpierw analyze.js'), RES = load('result.json', 'najpierw analyze.js'), KF = load('keyframes.json', 'najpierw analyze.js'), SIM = load('symulacja.json', 'najpierw simulate.py <katalog>'), LM = load('landmarks.json');
 if (!RU.crank) die('Brak okręgu korby w analizie — wynik potrzebuje suportu i osi pedału.');
+// Bez podwójnego sprawdzenia na filmie odbitym w lustrze nie ma wyniku (ustalenie właściciela, 22.12.2026). Po kalibracji punktami
+// sprawdzenie zostaje na katalogu sprzed kalibracji. --bez-lustra 1: tylko próby skryptu; --mimo-lustra 1: przyczyna różnicy znana i opisana.
+const CHK = load('lustro.json');
+if (!CHK && !(RES.quality && RES.quality.calib) && opt['bez-lustra'] == null) die(`Najpierw podwójne sprawdzenie na filmie odbitym w lustrze:\n  node ${path.join(__dirname, 'lustro.js')} "${film}" "${dir}"`);
+if (CHK && !CHK.ok && opt['mimo-lustra'] == null) die(`Film i jego odbicie lustrzane nie zgadzają się: ${CHK.problems.join('; ')}.\nNajpierw znajdź przyczynę na klatkach (klatki/ i lustro/klatki/), potem rób wynik.`);
 const W = num('width', 412), Q = 2 * Math.round(W * num('scale', 1.85) / 2) / W, // parzysta szerokość (MP4)
-  SLOW = num('slow', 2.4), LOSS = num('loss', 18), REVS = Math.max(1, Math.round(num('revs', 3)));
+  FAST = num('fast', 1.3), REVS = Math.max(1, Math.round(num('revs', 5)));
 
 // data filmu: z nazwy pliku, potem z nagrania; bez niej — data analizy
 const DATE = (() => {
@@ -119,44 +124,29 @@ function revolutions(M, want) {
   return { R, m, a0: from.a0, shift, mean };
 }
 
-// ── klatki: obroty płynne (co kilka klatek filmu, szybciej), ostatni wolno i z zatrzymaniami ──
+// ── chwyty: model, obroty i poprawka kąta kolana na żywo ──
 const val = (m, id) => m[id] && m[id].v != null ? m[id].v : null;
-const many = PI.length + (showAfter ? 1 : 0) > 3, SEG = [], MAXF = many ? 21 : 31, FLOW = many ? 14 : 17, FAST = 1.5, base = 100 / srcFps * SLOW, HOLD = { bottom: 170, top: 170, front: 130 }; // FLOW — ok. tyle klatek na płynny obrót
+const many = PI.length + (showAfter ? 1 : 0) > 3, SEG = [], FLOW = many ? 12 : 17, LOSS = num('loss', many ? 26 : 20); // FLOW — ok. tyle klatek na obrót; przy wielu chwytach rzadziej i z większą stratą, żeby plik się zmieścił
 for (const pi of PI) {
   const M = model(pi); if (!M) continue; const R = revolutions(M, REVS); if (!R) { console.error(`Pozycja „${RES.positions[pi].name}”: brak pełnego, ciągłego obrotu — pomijam ją na obrazku.`); continue; }
   const m = RES.positions[pi].m, B = (d, n) => M.body(d, { shift: n == null ? R.mean : R.shift(n) });
   let dTop = 0, fm = -1; for (let d = -40; d <= 40; d += 1) { const f = B((d + 360) % 360).flex; if (f > fm) { fm = f; dTop = (d + 360) % 360; } }
   // poprawka kąta na żywo: przy 6:00 i w najmocniejszym zgięciu ma być średnia z pomiaru
   const kb = val(m, 'kneeBottom'), kt = val(m, 'kneeTop'), K = M.knee || (d => B(d).flex), kM = Math.max(...Array.from({ length: 81 }, (_, i) => K((i + 320) % 360))), cb = kb != null ? kb - K(180) : 0, ct = kt != null ? kt - kM : cb, flex = d => { const w = (1 - Math.cos(d * D2R)) / 2; return K(d) + w * cb + (1 - w) * ct; };
-  const keys = [{ k: 'bottom', a: 180, on: kb != null }, { k: 'top', a: dTop < 180 ? 360 + dTop : dTop, on: kt != null || val(m, 'hipTop') != null }, { k: 'front', a: 450, on: !!(m.kops && m.kops.v != null && m.kops.range) }].filter(x => x.on);
-  const n0 = R.R[0].n, n1 = R.R[R.R.length - 1].n, at = n => { let i = 1; while (i < R.R.length - 1 && R.R[i].n < n) i++; const p = R.R[i - 1], q = R.R[i]; return p.a + (q.a - p.a) * (n - p.n) / Math.max(1, q.n - p.n) - R.a0 + 180; };
-  const src = []; for (let n = n0; n <= n1; n++) { const a = at(n); if (a > 180 - 6 && a < 180 + 360 * R.m - 4) src.push({ n, a }); }
-  const last = 360 * (R.m - 1), near = a => src.reduce((p, q) => Math.abs(q.a - a) < Math.abs(p.a - a) ? q : p, src[0]), cutAt = near(180 + last), step = Math.max(1, Math.round((n1 - n0) / R.m / FLOW));
-  // ostatni obrót: przy zatrzymaniach każda klatka filmu (ruch zwalnia), dalej od nich co druga; film 60 kl./s i wolna kadencja — rzadziej
-  let slow = src.filter(f => f.n >= cutAt.n); for (const k of keys) near(k.a + last).hold = k.k; const sp = Math.max(1, Math.round(slow.length / MAXF));
-  { const at = slow.map((f, i) => f.hold ? i : -1).filter(i => i >= 0); slow = slow.filter((f, i) => { const b = at.filter(j => j <= i).pop() ?? 0, e = Math.min(...at.filter(j => j > i), slow.length), u = i - b, v = e - i; if (!u) return true; f.near = Math.min(u, v) / sp; return f.near <= 3 ? Math.min(u, v) % sp === 0 : (u - 3 * sp) % (2 * sp) === 0; }); }
-  slow.forEach(f => { f.d = f.hold ? HOLD[f.hold] : base * sp * (f.near <= 1 ? 1.7 : f.near <= 2 ? 1.35 : f.near <= 3 ? 1.15 : 1); });
-  // wcześniejsze: równy krok liczony od tyłu (żeby płynnie dojść do ostatniego); pierwsza klatka chwilę stoi
-  const flow = []; for (let n = cutAt.n - step; n >= src[0].n; n -= step) { const f = src.find(q => q.n === n); if (f) flow.unshift(Object.assign({}, f, { flow: true, hold: null, d: step * 100 / srcFps * FAST })); } if (flow.length) { flow[0].d = 80; if (Math.abs(flow[0].a - 180) < 14) flow[0].start = true; }
-  const fr = flow.concat(slow); fr.forEach(f => { f.a = ((f.a % 360) + 360) % 360; });
-  if (opt.debug) console.error(RES.positions[pi].name, fr.map(f => (f.flow ? 'p' : f.hold ? 'S' : 'w') + Math.round(f.a)).join(' '));
-  SEG.push({ pi, M, R, B, flex, dTop, fr, m, kind: RES.positions[pi].kind, name: RES.positions[pi].name });
+  SEG.push({ pi, M, R, B, flex, dTop, m, kind: RES.positions[pi].kind, name: RES.positions[pi].name });
 }
 if (!SEG.length) die('Żadna pozycja nie ma pełnego obrotu z całą sylwetką — obrazka nie da się złożyć.');
 const LS = SEG.find(s => s.pi === lead) || SEG[0];
 // noga pracuje w każdym chwycie tak samo, a siodło jest jedno: do decyzji średnia z chwytów z wagą chwytu (jak simulate.py)
 const legMean = id => { let s = 0, w = 0; for (const p of RES.positions) { const v = val(p.m, id); if (v != null) { s += v * wOf(p.kind); w += wOf(p.kind); } } return w ? s / w : null; };
 // ocena według liczby, która stoi na kafelku (65,3° pokazane jako „65°” przy normie 55–65° jest w normie)
-const lvl = (v, q) => { const z = F.zoneOf(Math.round(v), q.range, q.unit); return z === 'ok' ? 'ok' : q.soft ? 'info' : z === 'edge' ? 'warn' : 'bad'; };
+const lvl = (v, q, id) => { const z = F.zoneOf(Math.round(v), q.range, q.unit); if (z === 'ok') return 'ok'; if (id === 'kops') return F.excess(v, q.range, 'mm', 20) > 0 ? 'bad' : 'warn'; // z filmu ma dokładność 2–3 cm
+  return q.soft ? 'info' : z === 'edge' ? 'warn' : 'bad'; };
 
 // po zmianach: model na zdjęciu z filmu
 const seat = (() => { const h = LS.B(180).hip, v = { x: h.x - C.cx, y: h.y - C.cy }; return V.mul(v, 1 / V.len(v)); })(), dH = { x: (seat.x * move.su + fc * move.sx) / mmpx, y: seat.y * move.su / mmpx }, dW = { x: fc * move.bx / mmpx, y: -move.bu / mmpx };
 const aft = id => { const g = best.after || {}, f = (best.afterAsFilmed || {})[LP.name] || {}, x = f[id] != null ? f[id] : g.leg && g.leg[id] != null ? g.leg[id] : (g[LP.name] || {})[id]; return showAfter && x != null ? x : null; };
-if (showAfter) {
-  const fr = [], n = LS.fr[0].n; for (let r = 1; r < REVS; r++) for (let i = 0; i < FLOW; i++) fr.push({ n, a: (180 + i * 360 / FLOW) % 360, flow: true, start: r === 1 && !i, d: r === 1 && !i ? 80 : 150 / FLOW });
-  for (let i = 0, m = MAXF - 3, st = 360 / m; i < m; i++) { const a = (180 + i * st) % 360, hold = i === 0 ? 'bottom' : Math.abs(dA(a, LS.dTop)) <= st / 2 && !fr.some(f => f.hold === 'top') ? 'top' : null; fr.push({ n, a, hold, d: hold ? HOLD[hold] : 240 / m }); }
-  SEG.push({ after: true, pi: LS.pi, M: LS.M, B: d => LS.M.body(d, { shift: LS.R.mean, dH, dW }), now: d => LS.B(d), fr, m: LS.m, kind: 'after', name: 'Po zmianach', dTop: LS.dTop });
-}
+if (showAfter) SEG.push({ after: true, pi: LS.pi, M: LS.M, B: d => LS.M.body(d, { shift: LS.R.mean, dH, dW }), now: d => LS.B(d), m: LS.m, kind: 'after', name: 'Po zmianach', dTop: LS.dTop });
 
 // ── kadr: cała sylwetka z głową, po bokach miejsce na kafelki ──
 const bikePts = (KF.find(k => k.file.startsWith(`${lead + 1}-`)) || KF[0]).pts, headOf = P => { const t = F.dist(P.hip, P.shoulder), u = V.mul(V.sub(P.shoulder, P.hip), 1 / t); return { x: P.shoulder.x + u.x * 0.32 * t + fc * 0.14 * t, y: P.shoulder.y + u.y * 0.32 * t, r: 0.24 * t }; };
@@ -169,26 +159,60 @@ const SW = Math.round(W * Q), SH = Math.round(HS * Q), TS = 1.06, U = TS / k; //
 
 // ── kąty na obrazie ──
 const SLOT = {}; // miejsca kafelków
-const infOf = (s, id) => { const q = s.m[id]; if (!q || q.v == null || !q.range) return null; const a = aft(id), base = s.after || s.pi !== lead ? null : a; return { range: q.range, value: s.after && a != null ? a : q.v, unit: q.unit, after: base != null && Math.abs(base - q.v) >= 0.5 ? base : null }; };
+const chg = (a, b) => a != null && Math.abs(a - b) >= 0.5 && Math.round(a) !== Math.round(b);
+const infOf = (s, id) => { const q = s.m[id]; if (!q || q.v == null || !q.range) return null; const a = aft(id), base = s.after || s.pi !== lead ? null : a; return { range: q.range, value: s.after && a != null ? a : q.v, unit: q.unit, after: chg(base, q.v) ? base : null }; };
 const legAft = (s, id) => { const q = s.m[id], a = aft(id), n = SIM.now && SIM.now.leg ? SIM.now.leg[id] : null; return q && q.v != null && a != null && n != null ? q.v + a - n : null; }; // noga: zmiana z symulacji (liczonej na średniej z chwytów) dodana do kąta tego chwytu
-const colOf = (s, id) => { const q = s.m[id]; if (!q || !q.range) return '#fff'; if (s.after) { const i = infOf(s, id), v = id.startsWith('knee') ? legAft(s, id) : i && i.value; if (v != null) return COL[lvl(v, q)]; } return COL[lvl(q.v, q)]; };
+const colOf = (s, id) => { const q = s.m[id]; if (!q || !q.range) return '#fff'; if (s.after) { const i = infOf(s, id), v = id.startsWith('knee') ? legAft(s, id) : i && i.value; if (v != null) return COL[lvl(v, q, id)]; } return COL[lvl(q.v, q, id)]; };
+
+// ── klatki: płynne obroty; film staje tylko przy kącie poza normą ──
+const STOP = { warn: 100, bad: 300 }, AT = { kneeBottom: 'bottom', kneeTop: 'top', hipTop: 'top', kops: 'front', torso: 'bottom', shoulderWrist: 'bottom', elbow: 'bottom' }; // setne sekundy; gdzie w obrocie widać dany kąt
+const shown = (s, id) => { const q = s.m[id]; if (!q || q.v == null || !q.range) return null; if (!s.after) return q.v; const v = id.startsWith('knee') ? legAft(s, id) : aft(id); return v != null ? v : q.v; };
+// czerwone po kolei (od najważniejszego kąta, każdy ze swoją rekomendacją), potem żółte — razem te, które widać w tym samym miejscu obrotu
+function stopsOf(s) {
+  const bad = [], warn = {};
+  for (const id of ['kneeBottom', 'hipTop', 'kneeTop', 'torso', 'shoulderWrist', 'kops', 'elbow']) {
+    const v = shown(s, id); if (v == null || (s.after && id === 'kops')) continue; const l = lvl(v, s.m[id], id), at = AT[id];
+    if (l === 'bad') bad.push({ level: l, at, ids: [id] }); else if (l === 'warn') { if (warn[at]) warn[at].ids.push(id); else warn[at] = { level: l, at, ids: [id] }; }
+  }
+  return bad.concat(Object.values(warn));
+}
+for (const s of SEG) {
+  const top = s.dTop < 180 ? 360 + s.dTop : s.dTop, ang = { bottom: 180, top, front: 450 }; let fr = [], m = REVS;
+  if (s.after) { const n = LS.R.R[0].n; for (let i = 0; i <= REVS * FLOW; i++) fr.push({ n, a: 180 + i * 360 / FLOW, d: 100 * FAST / FLOW }); }
+  else {
+    const R = s.R, Z = R.R, n0 = Z[0].n, n1 = Z[Z.length - 1].n, at = n => { let i = 1; while (i < Z.length - 1 && Z[i].n < n) i++; const p = Z[i - 1], q = Z[i]; return p.a + (q.a - p.a) * (n - p.n) / Math.max(1, q.n - p.n) - R.a0 + 180; }; m = R.m;
+    s.src = []; for (let n = n0; n <= n1; n++) { const a = at(n); if (a > 180 - 6 && a < 180 + 360 * m - 4) s.src.push({ n, a }); }
+    const step = Math.max(1, Math.round((n1 - n0) / m / FLOW)); for (let i = 0; i < s.src.length; i += step) fr.push(Object.assign({ d: step * 100 / srcFps * FAST }, s.src[i]));
+  }
+  fr.forEach(f => { f.flow = true; }); fr[0].d = 80; if (Math.abs(fr[0].a - 180) < 14) fr[0].start = true;
+  // pierwszy obrót bez zatrzymań, potem po jednym na obrót
+  s.stops = stopsOf(s); s.stops.forEach((q, i) => {
+    const a = ang[q.at] + 360 * (m > 1 ? 1 + i % (m - 1) : 0), src = s.src || fr, near = src.reduce((p, f) => Math.abs(f.a - a) < Math.abs(p.a - a) ? f : p, src[0]); let j = 0; fr.forEach((f, t) => { if (!f.stop && Math.abs(f.a - near.a) < Math.abs(fr[j].a - near.a) || fr[j].stop && f.a >= near.a && !f.stop && fr[j].a < near.a) j = t; });
+    const f = { n: near.n, a: near.a, stop: q, d: STOP[q.level] }; if (fr[j].stop || fr[j].start) fr.splice(j + 1, 0, f); else fr[j] = f;
+  });
+  fr.forEach((f, i) => { if (f.stop || i === 0) return; const u = Math.min(...[1, 2].filter(t => fr[i + t] && fr[i + t].stop || fr[i - t] && fr[i - t].stop), 9); f.d *= u === 1 ? 1.7 : u === 2 ? 1.3 : 1; }); // ruch zwalnia przed zatrzymaniem i rusza po nim
+  fr.forEach(f => { f.a = ((f.a % 360) + 360) % 360; }); s.fr = fr;
+  if (opt.debug) console.error(s.name, fr.map(f => (f.stop ? 'S:' : '') + Math.round(f.a)).join(' '));
+}
 const vis = (d, a, on, off) => clamp((off - Math.abs(dA(d, a))) / (off - on), 0, 1);
 // opis kątów przy kącie korby d; hold — zatrzymanie (na kafelku kolana stoi wtedy zmierzona średnia); f — klatka filmu: w płynnych
 // obrotach (f.flow) bez biodra i kolana nad pedałem, które migałyby raz na obrót
 function notesAt(s, d, hold, f) {
-  const P = f ? steady(s, s.B(d, s.after ? null : f.n)) : s.B(d), N = [], calm = f && f.flow, rr = (r, f, ...ab) => L.arcR(U, r, f, ...ab), deg = v => F.N(v) + '°', m = s.m;
+  const P = f ? steady(s, s.B(d, s.after ? null : f.n)) : s.B(d), N = [], calm = f && !f.stop, rr = (r, f, ...ab) => L.arcR(U, r, f, ...ab), deg = v => F.N(v) + '°', m = s.m;
   if (f && f.start) hold = 'bottom';
-  const legNow = id => s.after ? legAft(s, id) : val(m, id), aftLeg = id => { if (s.after || s.pi !== lead) return null; const a = legAft(s, id); return a != null && Math.abs(a - val(m, id)) >= 0.5 ? a : null; };
+  const legNow = id => s.after ? legAft(s, id) : val(m, id), aftLeg = id => { if (s.after || s.pi !== lead) return null; const a = legAft(s, id); return chg(a, val(m, id)) ? a : null; };
   { const low = Math.abs(dA(d, 180)) < 90, id = low ? 'kneeBottom' : 'kneeTop', q = m[id], at = hold === (low ? 'bottom' : 'top') || Math.abs(dA(d, low ? 180 : s.dTop)) < (low ? 10 : 20), // tuż przed 6:00 noga jest o 2–3° prostsza niż na dole, więc „na dole” tylko przy samym dole
        live = s.after ? P.flex : s.flex(d), v = hold === (low ? 'bottom' : 'top') && legNow(id) != null ? legNow(id) : live;
-    if (q && q.range) N.push({ id: 'knee', name: at ? (low ? 'Kolano na dole' : 'Kolano u góry') : 'Kolano', text: deg(v), color: at ? COL[lvl(v, q)] : '#fff', inf: { range: q.range, value: v, unit: '°', after: aftLeg(id) }, a: 1, arc: [P.knee, V.add(P.knee, V.mul(V.sub(P.knee, P.hip), 0.3)), P.ankle, rr(40, 0.35, [P.hip, P.knee], [P.knee, P.ankle])], soft: [true, false], ref: [P.knee, V.add(P.knee, V.mul(V.sub(P.knee, P.hip), 0.3))] }); }
+    if (q && q.range) N.push({ id: 'knee', name: at ? (low ? 'Kolano na dole' : 'Kolano u góry') : 'Kolano', text: deg(v), color: at ? COL[lvl(v, q, id)] : '#fff', inf: { range: q.range, value: v, unit: '°', after: aftLeg(id) }, a: 1, arc: [P.knee, V.add(P.knee, V.mul(V.sub(P.knee, P.hip), 0.3)), P.ankle, rr(40, 0.35, [P.hip, P.knee], [P.knee, P.ankle])], soft: [true, false], ref: [P.knee, V.add(P.knee, V.mul(V.sub(P.knee, P.hip), 0.3))] }); }
   const add = (id, name, arc, soft, ref, a) => { const q = m[id], i = infOf(s, id); if (!i || !(a > 0)) return; N.push({ id, name, text: q.unit === 'mm' ? F.N(i.value) + ' mm' : deg(i.value), color: colOf(s, id), inf: i, arc, soft, ref, a }); };
   { const l = Math.min(84 * U, 0.5 * F.dist(P.hip, P.shoulder)), hz = { x: P.hip.x + fc * l, y: P.hip.y }; add('torso', 'Tułów', [P.hip, hz, P.shoulder, rr(62, 0.33, [P.hip, P.shoulder])], [true, false], [P.hip, hz], 1); }
   add('shoulderWrist', 'Bark do nadgarstka', [P.shoulder, P.hip, P.wrist, rr(60, 0.42, [P.shoulder, P.hip], [P.shoulder, P.wrist])], [false, true], [P.shoulder, P.wrist], 1);
   add('elbow', 'Łokieć', [P.elbow, P.shoulder, P.wrist, rr(32, 0.4, [P.elbow, P.shoulder], [P.elbow, P.wrist])], null, null, 1);
-  add('hipTop', 'Biodro u góry', [P.hip, P.shoulder, P.knee, rr(36, 0.25, [P.hip, P.shoulder], [P.hip, P.knee])], null, null, calm ? 0 : vis(d, s.dTop, 24, 48));
+  add('hipTop', 'Biodro u góry', [P.hip, P.shoulder, P.knee, rr(36, 0.25, [P.hip, P.shoulder], [P.hip, P.knee])], null, null, 1); // kafelek stoi cały czas, łuk i odnośnik tylko przy zatrzymaniu u góry
+  { const h = N.find(n => n.id === 'hipTop'); if (h && f && !(f.stop && f.stop.at === 'top')) h.bare = true; }
   if (!s.after && !calm && m.kops && m.kops.range) { const a = vis(d, 90, 14, 34), top = { x: P.pedal.x, y: P.knee.y }; if (a > 0) N.push({ id: 'kops', name: 'Kolano nad pedałem', text: (m.kops.v > 0 ? '+' : '') + F.N(m.kops.v) + ' mm', color: colOf(s, 'kops'), inf: Object.assign(infOf(s, 'kops'), { after: null }), a, p: V.mul(V.add(top, P.knee), 0.5), plumb: [P.pedal, top, P.knee] }); }
   { const kn = N.find(n => n.id === 'knee'), ko = N.find(n => n.id === 'kops'); if (kn && ko && SLOT.kops) kn.a = 1 - ko.a; }
+  if (f && f.stop) for (const id of f.stop.ids) { const n = N.find(q => q.id === (id.startsWith('knee') ? 'knee' : id)); if (n) n.hl = COL[f.stop.level]; }
   for (const n of N) if (n.arc) { const [v, a, b, r] = n.arc, a1 = Math.atan2(a.y - v.y, a.x - v.x); let dd = Math.atan2(b.y - v.y, b.x - v.x) - a1; while (dd > Math.PI) dd -= 2 * Math.PI; while (dd < -Math.PI) dd += 2 * Math.PI; const u = p => ({ x: p.x / U, y: p.y / U });
     n.p = { x: v.x + Math.cos(a1 + dd / 2) * r * U, y: v.y + Math.sin(a1 + dd / 2) * r * U }; n.wedge = { v: u(v), a1, d: dd, r, arms: [[u(a), !!(n.soft && n.soft[0])], [u(b), !!(n.soft && n.soft[1])]] }; }
   return { P, N: N.filter(n => n.a > 0.001) };
@@ -220,7 +244,9 @@ for (const s of SEG) {
   }
 }
 const tileCache = new Map();
-function tileImg(n) { let t = tileCache.get(n.key); if (t) return t; const q = Q * TS, M = 14, c = createCanvas(Math.ceil((n.w + 2 * M) * q), Math.ceil((n.h + 2 * M) * q)), x = c.getContext('2d'); x.scale(q, q); x.translate(M, M); L.drawTile(x, n); if (tileCache.size > 200) tileCache.clear(); t = { c, M, q }; tileCache.set(n.key, t); return t; }
+function tileImg(n) { let t = tileCache.get(n.key); if (t) return t; const q = Q * TS, M = 14, c = createCanvas(Math.ceil((n.w + 2 * M) * q), Math.ceil((n.h + 2 * M) * q)), x = c.getContext('2d'); x.scale(q, q); x.translate(M, M); if (n.hl) { x.save(); x.shadowColor = n.hl; x.shadowBlur = 26; x.fillStyle = n.hl; x.beginPath(); x.roundRect(0, 0, n.w, n.h, 4); x.fill(); x.restore(); x.save(); x.beginPath(); x.roundRect(0, 0, n.w, n.h, 4); x.clip(); x.clearRect(0, 0, n.w, n.h); x.restore(); }
+  L.drawTile(x, n); const e = n.hl || (n.color === COL.warn || n.color === COL.bad ? n.color : null); if (e) { if (n.hl) { x.fillStyle = e; x.globalAlpha = 0.16; x.beginPath(); x.roundRect(0, 0, n.w, n.h, 4); x.fill(); x.globalAlpha = 1; } const lw = n.hl ? 2.4 : 1.1; x.strokeStyle = e; x.lineWidth = lw; x.beginPath(); x.roundRect(lw / 2, lw / 2, n.w - lw, n.h - lw, 4 - lw / 3); x.stroke(); } // ramka: cienka — kąt poza normą, gruba z poświatą — film na nim stoi
+  if (tileCache.size > 200) tileCache.clear(); t = { c, M, q }; tileCache.set(n.key, t); return t; }
 
 // Biodro, bark, łokieć i nadgarstek prawie stoją: rysuję je w ostatnim miejscu, dopóki nie odejdą o więcej niż piksel z kawałkiem —
 // inaczej linie co klatkę drgałyby o ułamek piksela i cały ich brzeg trafiałby od nowa do pliku
@@ -229,7 +255,7 @@ function steady(s, P) { if (keepOf !== s) { keepOf = s; for (const j in KEEPP) d
 
 // klatka: zdjęcie już leży na płótnie c (SW × SH), tu linie, łuki, odnośniki, sylwetka i kafelki — kolejność jak na stronie
 function drawStage(c, s, f) {
-  const { P, N } = notesAt(s, f.a, f.hold, f), pen = L.pen(c, U), { ref } = TL;
+  const { P, N: N0 } = notesAt(s, f.a, f.stop ? f.stop.at : null, f), pen = L.pen(c, U), { ref } = TL, bn = f.stop && f.stop.level === 'bad' ? banner(s, f.stop.ids[0], N0) : null, N = bn ? N0.filter(n => n.hl || !bn.hides(n)) : N0;
   c.save(); c.beginPath(); c.rect(0, 0, SW, SH); c.clip(); c.setTransform(k * Q, 0, 0, k * Q, -X0 * k * Q, -Y0 * k * Q); c.lineCap = 'round'; c.lineJoin = 'round';
   c.globalAlpha = 0.7; pen.ring(P.bb, C.r, ref, 0.9, [3, 5]); c.globalAlpha = 1; pen.line(P.bb, P.pedal, COL.bike, 1.3);
   if (!s.path) { s.path = []; for (let d = 0; d < 360; d += 6) s.path.push(s.B(d).ankle); } pen.path(s.path, TL.ankle, 1, [2, 5]);
@@ -237,20 +263,23 @@ function drawStage(c, s, f) {
   const segs = b => { const o = []; if (b.saddleBack && b.saddleNose) o.push(b.saddleBack, b.saddleNose); if (b.stemBase && b.bar) o.push(b.stemBase, b.bar); return o; }, bk = segs(bike);
   if (s.after) { const g = s.now(f.a); pen.ln([...segs(bikePts), g.hip, g.knee, g.knee, g.ankle, g.hip, g.shoulder, g.shoulder, g.elbow, g.elbow, g.wrist], ref, 1, [4, 4]); } // obecna pozycja — przerywaną
   if (bk.length) pen.ln(bk, COL.bike, 1.5); if (bike.saddleBack && bike.saddleNose) pen.line(P.bb, V.mul(V.add(bike.saddleBack, bike.saddleNose), 0.5), COL.bike, 0.9, [5, 5]);
+  const thin = [TL.arcW, TL.leaderW];
   for (const n of N) {
+    if (n.bare) continue; TL.arcW = thin[0] * (n.hl ? 2 : 1); TL.leaderW = thin[1] * (n.hl ? 1.6 : 1); // kąt, na którym film stoi — grubiej
     c.globalAlpha = n.a; if (n.ref) pen.line(n.ref[0], n.ref[1], ref, 0.9, [3, 3]);
     if (n.arc) pen.arc(n.arc[0], n.arc[1], n.arc[2], n.arc[3], n.color);
     if (n.plumb) { pen.line(n.plumb[0], n.plumb[1], n.color, 0.9, [3, 3]); pen.line(n.plumb[1], n.plumb[2], n.color, 1.3); }
     const t = SLOT[n.id], A = s.aim[n.id]; if (A) { const w = n.wedge, th = Math.abs(w.d), rc = clamp(th > 0.02 ? 4 * w.r * Math.sin(th / 2) / (3 * th) : 2 * w.r / 3, 0.45 * w.r, 0.7 * w.r) * A.t, an = w.a1 + w.d * A.f; n.end = { x: (w.v.x + Math.cos(an) * rc) * U, y: (w.v.y + Math.sin(an) * rc) * U }; pen.leader(A.B, A.kx, n.end, n.color); }
     else { const B = T.attach({ p: { x: n.p.x / U, y: n.p.y / U }, w: t.w, h: t.h }, t.x, t.y); n.end = n.p; pen.leader(B, T.stub(B), n.end, n.color); }
   }
-  c.globalAlpha = 1;
+  [TL.arcW, TL.leaderW] = thin; c.globalAlpha = 1;
   pen.ln([P.ankle, P.heel, P.heel, P.toe, P.ankle, P.toe], COL.body, TL.bodyW * 0.8, null, TL.halo2); pen.ln([P.hip, P.knee, P.knee, P.ankle, P.hip, P.shoulder, P.shoulder, P.elbow, P.elbow, P.wrist], COL.body, TL.bodyW, null, TL.halo2);
   for (const j of ['saddleBack', 'saddleNose', 'stemBase', 'bar']) if (bike[j]) pen.point(bike[j], COL.bike); pen.point(P.bb, COL.bike); pen.point(P.pedal, COL.bike);
   for (const j of ['shoulder', 'elbow', 'wrist', 'hip', 'knee', 'ankle', 'heel', 'toe']) pen.point(P[j], COL.body);
-  for (const n of N) { c.globalAlpha = n.a; pen.leaderDot(n.end, n.color); }
+  for (const n of N) if (!n.bare) { c.globalAlpha = n.a; pen.leaderDot(n.end, n.color); }
   c.setTransform(1, 0, 0, 1, 0, 0);
-  for (const n of N) { L.sizeTile(n); const t = SLOT[n.id]; n.w = t.w; n.h = Math.max(n.h, t.h); n.key += '|' + n.w.toFixed(1); const { c: im, M, q } = tileImg(n); c.globalAlpha = n.a; c.drawImage(im, Math.round((t.x * U - X0) * k * Q - M * q), Math.round((t.y * U - Y0) * k * Q - M * q)); }
+  for (const n of N) { L.sizeTile(n); const t = SLOT[n.id]; n.w = t.w; n.h = Math.max(n.h, t.h); n.key += '|' + n.w.toFixed(1) + (n.hl ? '|stop' : ''); const { c: im, M, q } = tileImg(n); c.globalAlpha = n.a; c.drawImage(im, Math.round((t.x * U - X0) * k * Q - M * q), Math.round((t.y * U - Y0) * k * Q - M * q)); }
+  if (bn) { c.globalAlpha = 1; bn.draw(c); }
   c.globalAlpha = 1; c.restore();
 }
 
@@ -278,9 +307,9 @@ function drawStrip(c, cur) {
 const PAN = [['elbow', 'Łokieć'], ['hipTop', 'Biodro u góry'], ['kops', 'Kolano nad pedałem'], ['shoulder', 'Bark do łokcia'], ['kneeBottom', 'Kolano na dole'], ['kneeTop', 'Kolano u góry'], ['torso', 'Tułów'], ['shoulderWrist', 'Bark do nadgarstka'], ['ankleRange', 'Praca kostki']];
 const nPos = RES.positions.filter(p => p.m.kneeBottom).length, pl = n => n === 1 ? 'chwytu' : 'chwytów';
 const ANG = PAN.map(([id, name]) => {
-  const q = LM_[id]; if (!q || q.v == null || !q.range) return null; const leg = id === 'kneeBottom' || id === 'kneeTop' ? legMean(id) : null, v = leg != null ? leg : q.v, a = aft(id), st = lvl(v, q);
+  const q = LM_[id]; if (!q || q.v == null || !q.range) return null; const leg = id === 'kneeBottom' || id === 'kneeTop' ? legMean(id) : null, v = leg != null ? leg : q.v, a = aft(id), st = lvl(v, q, id);
   const w = q.w ? `waga ×${String(q.w).replace('.', ',')}` : '', note = id === 'elbow' ? 'sposób trzymania rąk' : id === 'shoulder' ? 'tylko do wglądu' : leg != null && nPos > 1 ? `${w} · z ${nPos} ${pl(nPos)}` : id === 'kops' && q.sd ? `±${F.N(q.sd)} mm · ${w}` : id === 'ankleRange' ? w : `${w} · ${F.EV[id] === 'b' ? 'badania' : 'praktyka'}`;
-  return { id, name, v, inf: { range: q.range, value: v, unit: q.unit, after: a != null && Math.abs(a - v) >= 0.5 ? a : null }, st, note, txt: F.N(v) + (q.unit === 'mm' ? ' mm' : '°') };
+  return { id, name, v, inf: { range: q.range, value: v, unit: q.unit, after: chg(a, v) ? a : null }, st, note, txt: F.N(v) + (q.unit === 'mm' ? ' mm' : '°') };
 }).filter(Boolean).sort((a, b) => ['bad', 'warn', 'info', 'ok'].indexOf(a.st) - ['bad', 'warn', 'info', 'ok'].indexOf(b.st));
 function gauge(c, g, x, w, y) { // pasek z normą: gruba kreska — teraz, cienka przerywana — po zmianach (jak .gb w css/fit.css)
   const { lo0, hi0, lo, hi, tol, A, B } = L.scale(g.inf), XX = t => x + (clamp(t, A, B) - A) / (B - A) * w, z = (a, b, col, h, al) => { c.globalAlpha = al; c.fillStyle = col; c.fillRect(XX(a), y - h / 2, XX(b) - XX(a), h); c.globalAlpha = 1; };
@@ -336,6 +365,34 @@ function panel(c, y0, dry) { // dry — tylko wysokość
 }
 const HP = panel(mctx, 0, true), H = Math.ceil((YS + HS + HP) / 2) * 2, GW = SW, GH = 2 * Math.round(H * Q / 2);
 
+// Rekomendacja do czerwonego kąta, na dole zdjęcia, gdy film na nim stoi: co zrobić (pogrubione) i jedno zdanie dlaczego
+const NAME = { kneeBottom: 'Kolano na dole', kneeTop: 'Kolano u góry', hipTop: 'Biodro u góry', torso: 'Tułów', shoulderWrist: 'Bark do nadgarstka', kops: 'Kolano nad pedałem', elbow: 'Łokieć' };
+function tip(s, id) {
+  const q = s.m[id], leg = id.startsWith('knee'), un = q.unit === 'mm' ? ' mm' : '°', cap = t => t[0].toUpperCase() + t.slice(1), v = shown(s, id), high = q.range[1] != null && v > q.range[1];
+  if (id === 'elbow') return high ? ['Ugnij łokcie.', 'Jeśli się nie da, kierownica 10 mm do tyłu.'] : [bTxt ? 'To nie wina roweru.' : 'Kierownica zostaje.', 'To sposób trzymania rąk, nie błąd.'];
+  if (s.after) { const t = leg ? aft(id) : null; return t != null && F.zoneOf(Math.round(t), q.range, '°') !== 'out' ? ['Tak zostaje.', `Średnio z chwytów ${F.N(t)}°, a siodło jest jedno.`] : ['Tyle da się zrobić.', 'Dalszy ruch zepsułby ważniejsze kąty.']; }
+  const nm = RES.positions[s.pi].name, a = !showAfter ? null : leg ? legAft(s, id) : id === 'kops' ? (best.after.leg || {}).kops : ((best.afterAsFilmed || {})[nm] || best.after[nm] || {})[id];
+  const mv = [sTxt && `siodło ${sTxt}`, bTxt && !leg && id !== 'kops' && `kierownica ${bTxt}`].filter(Boolean).join(', '), better = a != null && F.excess(a, q.range, q.unit, 0) < F.excess(v, q.range, q.unit, 0) - 0.5;
+  if (mv && (better || a == null)) return [cap(mv) + '.', better ? `Po zmianie ${F.N(a)}${un}.` : 'Kąt po zmianie pokaże następny film.'];
+  const keep = mv ? 'Zmiana tego nie poprawi.' : leg || id === 'kops' ? 'Siodło zostaje.' : 'Zostaw.';
+  if (id === 'kneeBottom') { const t = legMean(id); return [keep, F.zoneOf(Math.round(t), q.range, '°') !== 'out' ? `Średnio z chwytów ${F.N(t)}°, a siodło jest jedno.` : 'Sprawdź klatki i nagraj film jeszcze raz.']; }
+  if (id === 'kneeTop') return [keep, 'O wysokości siodła decyduje kolano na dole.'];
+  if (id === 'kops') return [keep, 'To reguła umowna, ważniejsze są kąty.'];
+  return [keep, s.pi !== lead ? (mv ? 'To rzadszy chwyt.' : 'To rzadszy chwyt, nie zmienia decyzji.') : 'Poprawka zepsułaby ważniejsze kąty.'];
+}
+// Pasek z rekomendacją stoi na dole zdjęcia; gdy zasłoniłby mierzony kąt albo jego kafelek (kolano na dole, oś pedału) — u góry.
+// Inne kafelki, na które by zaszedł, znikają na czas zatrzymania (hides).
+function banner(s, id, N) {
+  const q = s.m[id], v = shown(s, id), un = q.unit === 'mm' ? ' mm' : '°', [b, t] = tip(s, id), PXB = 5, w = W - 2 * PXB, head = `${NAME[id]} ${F.N(v)}${un}`, norm = `norma ${rg(q.range, q.unit)}`, wd = (t, b) => glue(t).split(' ').map(x => ({ t: x.replace(/\u00A0/g, ' '), b }));
+  const Ls = wrap([...wd(b, true), ...wd(t)], w - 26), h = 36 + Ls.length * 16, Y = y => (y - Y0) * k, tile = n => { const z = SLOT[n.id]; return { y0: Y(z.y * U), y1: Y((z.y + Math.max(n.h || 0, z.h)) * U) }; };
+  const own = N.find(n => n.hl), need = own ? [...(own.arc ? own.arc.slice(0, 3) : own.plumb || []).map(p => ({ y0: Y(p.y) - 5, y1: Y(p.y) + 5 })), tile(own)] : [], hit = y => need.filter(r => r.y1 > y - 3 && r.y0 < y + h + 3).length, low = HS - h - PXB, y = hit(low) > hit(PXB) ? PXB : low;
+  return { hides: n => { const z = tile(n); return z.y1 > y - PXB && z.y0 < y + h + PXB; }, draw: c => {
+    c.save(); c.setTransform(Q, 0, 0, Q, 0, 0); c.fillStyle = UI.bg; c.fillRect(0, y - PXB, W, h + 2 * PXB); // tło jak panel, żeby spod paska nic nie wystawało
+    c.strokeStyle = COL.bad; c.lineWidth = 2; c.beginPath(); c.roundRect(PXB + 1, y + 1, w - 2, h - 2, 4.5); c.stroke(); c.fillStyle = COL.bad; c.fillRect(PXB + 1, y + 4, 5, h - 8);
+    text(c, head, PXB + 15, y + 23, 700, 19, '#fff', { cond: true }); text(c, norm, PXB + 15 + tw(font(700, 19, true), head) + 9, y + 23, 400, 12.4, UI.muted);
+    Ls.forEach((ln, i) => ln.forEach(x => text(c, x.t, PXB + 15 + x.x, y + 41 + i * 16, x.b ? 600 : 400, 12.4, x.b ? UI.fg : UI.name))); c.restore(); } };
+}
+
 // ── klatki z filmu: ffmpeg czyta po kolei (te same numery klatek, na których liczył model) i zapisuje wycinek do pliku roboczego ──
 function frames() {
   const need = [...new Set(SEG.flatMap(s => s.fr.map(f => f.n)))].sort((a, b) => a - b), kw = RES.source.w / RU.w, even = v => Math.round(v), x = even(X0 * kw), y = even(Y0 * kw), w = even(cw * kw), h = even(ch * kw), pad = x < 0 || y < 0 || x + w > RES.source.w || y + h > RES.source.h;
@@ -389,34 +446,36 @@ function settleFrame(cur, bg, prev, moving, soft) {
   // rozpraszanie w stałym wzorze (nie migocze) tylko na nieruchomym tle; na kafelkach, w panelu i na tym, co się rusza, bez niego
   const tileMask = new Uint8Array(SW * SH); for (const t of Object.values(SLOT)) { const x0 = Math.floor((t.x * U - X0) * k * Q), y0 = Math.floor((t.y * U - Y0) * k * Q); for (let y = Math.max(0, y0); y < Math.min(SH, y0 + t.h * TS * Q); y++) for (let x = Math.max(0, x0); x < Math.min(SW, x0 + t.w * TS * Q); x++) tileMask[y * SW + x] = 1; }
   const AMP = num('dither', 6), index = (d, w, h, dith) => { const o = new Uint8Array(w * h); for (let y = 0, i = 0, j = 0; y < h; y++) for (let x = 0; x < w; x++, i++, j += 4) { if (dith && !tileMask[i] && !moving[i]) { const q = (BAY[(y & 7) << 3 | x & 7] - 31.5) / 64 * AMP, r = d[j] + q, g = d[j + 1] + q, b = d[j + 2] + q; o[i] = map(r < 0 ? 0 : r > 255 ? 255 : r | 0, g < 0 ? 0 : g > 255 ? 255 : g | 0, b < 0 ? 0 : b > 255 ? 255 : b | 0); } else o[i] = map(d[j], d[j + 1], d[j + 2]); } return o; };
-  const scr = index(page, GW, GH, false), sy = Math.round(YS * Q), gif = new Gif(GW, GH, pal, LOSS), kd = path.join(dir, 'wynik-klatki'); fs.rmSync(kd, { recursive: true, force: true }); fs.mkdirSync(kd, { recursive: true });
+  const scr = index(page, GW, GH, false), seenC = new Uint8Array(GW * GH), sy = Math.round(YS * Q), gif = new Gif(GW, GH, pal, LOSS), kd = path.join(dir, 'wynik-klatki'); fs.rmSync(kd, { recursive: true, force: true }); fs.mkdirSync(kd, { recursive: true });
   let mp4 = null, flow = () => {}; if (opt.mp4 !== '0') { mp4 = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${GW}x${GH}`, '-r', '25', '-i', '-', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', path.join(dir, 'wynik.mp4')], { stdio: ['pipe', 'inherit', 'inherit'] }); mp4.stdin.on('error', () => flow()); mp4.stdin.on('drain', () => flow()); mp4.on('close', () => flow()); }
-  let cur = 0, clock = 0, sent = 0, n = 0;
+  let cur = 0, clock = 0, sent = 0, n = 0, wasStop = false;
   for (const g of stages) {
     g.px = shot(g); if (g.si !== cur) { cur = g.si; c.setTransform(Q, 0, 0, Q, 0, 0); drawStrip(c, cur); }
     { const im = c.createImageData(SW, SH); im.data.set(g.px); c.putImageData(im, 0, sy); }
     // zmienione piksele: pasek chwytów przy zmianie, scena zawsze
     const reg = n === 0 ? null : { y0: g.f === SEG[g.si].fr[0] ? Math.round(HEAD * Q) : sy, y1: sy + SH }, ix = index(g.px, SW, SH, true);
-    if (!reg) { scr.set(ix, sy * GW); gif.add(scr, 0, 0, GW, GH, g.f.d, LOSS / 3); } // pierwsza klatka zostaje pod spodem do końca — dokładniej
+    if (!reg) { scr.set(ix, sy * GW); seenC.set(scr); gif.add(seenC, 0, 0, GW, GH, g.f.d, LOSS / 3); } // pierwsza klatka zostaje pod spodem do końca — dokładniej
     else {
       let part = ix, py = sy; if (reg.y0 < sy) { const s2 = index(c.getImageData(0, reg.y0, GW, sy - reg.y0).data, GW, sy - reg.y0, false); part = new Uint8Array(s2.length + ix.length); part.set(s2); part.set(ix, s2.length); py = reg.y0; }
       const ph = part.length / GW; let x0 = GW, x1 = -1, yA = ph, yB = -1; for (let y = 0, i = 0; y < ph; y++) for (let x = 0; x < GW; x++, i++) if (part[i] !== scr[(py + y) * GW + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < yA) yA = y; yB = y; }
-      if (x1 < 0) { x0 = x1 = 0; yA = yB = 0; } const w = x1 - x0 + 1, h = yB - yA + 1, o = new Uint8Array(w * h), kp = new Uint8Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = part[(yA + y) * GW + x0 + x], q = (py + yA + y) * GW + x0 + x, t = (py + yA + y - sy) * GW + x0 + x; if (t < 0 || tileMask[t]) kp[y * w + x] = 1; if (v === scr[q]) o[y * w + x] = 255; else { o[y * w + x] = v; scr[q] = v; } }
-      gif.add(o, x0, py + yA, w, h, g.f.d, reg.y0 < sy ? LOSS / 3 : g.f.hold ? LOSS / 2 : g.f.flow ? LOSS * 1.4 : LOSS, kp); // dokładniej to, co zostaje na dłużej: tło nowego chwytu i zatrzymania
+      if (x1 < 0) { x0 = x1 = 0; yA = yB = 0; } const w = x1 - x0 + 1, h = yB - yA + 1, o = new Uint8Array(w * h), kp = new Uint8Array(w * h), un = new Uint8Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, v = part[(yA + y) * GW + x0 + x], q = (py + yA + y) * GW + x0 + x, t = (py + yA + y - sy) * GW + x0 + x; if (t < 0 || tileMask[t]) kp[i] = 1; un[i] = seenC[q]; if (v === scr[q]) o[i] = 255; else { o[i] = v; scr[q] = v; } }
+      gif.add(o, x0, py + yA, w, h, g.f.d, reg.y0 < sy || wasStop ? LOSS / 3 : g.f.stop ? LOSS / 2 : LOSS * 1.4, kp, un); // dokładniej to, co zostaje na dłużej: tło nowego chwytu, zatrzymanie i obraz zaraz po nim
+      for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) if (o[i] !== 255) seenC[(py + yA + y) * GW + x0 + x] = o[i]; // seenC — kolory naprawdę na ekranie, scr — te, które miały być
     }
-    if (g.f.hold) fs.writeFileSync(path.join(kd, `${g.si + 1}-${SEG[g.si].kind}-${{ bottom: 'dol', top: 'gora', front: 'przod' }[g.f.hold]}.png`), cv.toBuffer('image/png'));
+    if (g.f.stop || (g.f === SEG[g.si].fr[0] && !SEG[g.si].stops.length)) fs.writeFileSync(path.join(kd, `${g.si + 1}-${SEG[g.si].kind}-${g.f.stop ? `${g.f.stop.level === 'bad' ? 'czerwony' : 'zolty'}-${g.f.stop.ids.join('+')}` : 'w-normie'}.png`), cv.toBuffer('image/png'));
     if (mp4) { clock += g.f.d; const need = Math.round(clock / 4) - sent, raw = Buffer.from(c.getImageData(0, 0, GW, GH).data.buffer); for (let i = 0; i < need && mp4.exitCode == null; i++) if (!mp4.stdin.write(raw)) await new Promise(r => { flow = r; }); sent += need; }
-    n++; g.px = null;
+    n++; g.px = null; wasStop = !!g.f.stop;
   }
   FR.close(); const buf = gif.end(), dst = path.join(dir, 'wynik.gif'); fs.writeFileSync(dst, buf); if (mp4) { mp4.stdin.end(); await new Promise(r => mp4.on('close', r)); }
   // Telefon nie otwierał GIF-a 5,1 MB, a 3,3 i 4,2 MB otwierał: przy wielu chwytach rysuję jeszcze raz, odpowiednio mniejszy.
   if (buf.length > 4.6e6 && opt.scale == null) {
-    const s = Math.max(1.3, 1.85 * Math.sqrt(4.1e6 / buf.length)).toFixed(2); console.error(`(${(buf.length / 1e6).toFixed(1)} MB to za dużo na telefon — rysuję jeszcze raz w skali ${s})`);
+    const s = Math.max(1.3, 1.85 * Math.pow(4.3e6 / buf.length, 2 / 3)).toFixed(2); console.error(`(${(buf.length / 1e6).toFixed(1)} MB to za dużo na telefon — rysuję jeszcze raz w skali ${s})`);
     process.exitCode = require('child_process').spawnSync(process.execPath, [__filename, ...process.argv.slice(2), '--scale', s], { stdio: 'inherit' }).status || 0; return;
   }
   const dur = stages.reduce((a, g) => a + g.f.d, 0) / 100;
   console.log(`${dst}  ${(buf.length / 1e6).toFixed(1)} MB, ${GW}×${GH}, ${n} klatek, ${dur.toFixed(1)} s${mp4 ? '\n' + path.join(dir, 'wynik.mp4') + '  ' + (fs.statSync(path.join(dir, 'wynik.mp4')).size / 1e6).toFixed(1) + ' MB' : ''}\nDo obejrzenia przed wysłaniem: ${kd}/`);
   console.log(`Decyzja: siodło ${sTxt || 'zostaw'}; kierownica ${bTxt || 'zostaw'}`);
+  console.log(`Zatrzymania: ${SEG.map(s => `${s.name} — ${s.stops.map(q => `${q.ids.map(id => `${NAME[id].toLowerCase()} ${F.N(shown(s, id))}${s.m[id].unit === 'mm' ? ' mm' : '°'}`).join(' i ')} (${q.level === 'bad' ? 'czerwony, 3 s: ' + tip(s, q.ids[0]).join(' ') : 'żółty, 1 s'})`).join('; ') || 'brak, wszystko w normie'}`).join(' | ')}`);
   for (const s of SEG) { const a = s.B(180), b = s.B(s.dTop); console.log(`  ${s.name}: ${s.after ? '' : `${s.R.m} ${s.R.m === 1 ? 'obrót' : s.R.m < 5 ? 'obroty' : 'obrotów'} od ${(s.fr[0].n / srcFps).toFixed(1)} s filmu; `}linie przy 6:00 — kolano ${a.flex.toFixed(1)}°${s.after ? '' : ` (pomiar ${val(s.m, 'kneeBottom') == null ? '—' : val(s.m, 'kneeBottom').toFixed(1)}°)`}, u góry ${b.flex.toFixed(1)}°${s.after ? '' : ` (${val(s.m, 'kneeTop') == null ? '—' : val(s.m, 'kneeTop').toFixed(1)}°)`}, tułów ${(Math.atan2(-(a.shoulder.y - a.hip.y), fc * (a.shoulder.x - a.hip.x)) / D2R).toFixed(1)}°, łokieć ${F.angle(a.shoulder, a.elbow, a.wrist).toFixed(1)}°`); }
   console.error(`(${((Date.now() - t0) / 1000).toFixed(1)} s)`);
 })().catch(e => die(e.stack || String(e)));
