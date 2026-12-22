@@ -11,6 +11,16 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const MAX_SIDE = 2200; // dłuższy bok zdjęcia po wczytaniu, px
   const COL = { body: '#5cc8ff', bike: '#c9a0ff', ok: '#3ddc84', warn: '#ffc233', bad: '#ff5c5c', info: '#ffffff', na: '#ffffff' };
+  // Wygląd rysunku na zdjęciu (wybór właściciela 22.12: „Telemetria”): cienkie linie, przydymione kafelki, kroje Saira i Saira Condensed
+  // (css/fonts.css, SIL OFL). Te same kolory ma panel (css/fit.css). fonts: [grubość, rozmiar w px ekranu, krój].
+  const THEMES = {
+    telemetria: {
+      col: { body: '#eef6fb', bike: '#bcaef0', ok: '#7fd8b5', warn: '#f3c969', bad: '#ff8f80', info: '#b4bfca', na: '#b4bfca' },
+      halo: 'rgba(6,10,16,.45)', ref: 'rgba(238,246,251,.65)', bodyW: 1.5, arcW: 1.5, arcFill: 0.14, leader: 'elbow', leaderW: 1.1, leaderCol: null,
+      box: { bg: 'rgba(16,22,30,.62)', r: 4, shadow: 'rgba(0,0,0,.22)', under: true }, rangeBar: true, dot: false, padX: 7, padY: 4, lineH: [11, 18, 11],
+      ink: { name: '#c5cfd9', val: '#ffffff', sub: '#a3afbb' },
+      fonts: { name: [500, 9, 'Saira'], val: [700, 17, '"Saira Condensed"'], sub: [500, 8.6, 'Saira'] } }
+  };
   const BIKE_ALL = ['bb', 'pedal', 'saddleBack', 'saddleNose', 'stemBase', 'bar', 'rearAxle', 'frontAxle', 'tire'];
   const BIKE_FIXED = ['bb', 'saddleBack', 'saddleNose', 'stemBase', 'bar', 'rearAxle', 'frontAxle', 'tire']; // nie zmieniają się między ujęciami z tego samego miejsca
 
@@ -30,7 +40,7 @@
   const bikeName = () => `${BIKE[cfg.cat].name} — ${SUB_NAME[cfg.sub]}`;
   const acts = a => (a || []).filter(x => !('grip' in x.set)); // strona nie ma wyboru chwytu
   if (!cfg.dynSet) cfg.dynamic = null; // do 21.12.2026 „w bezruchu” było domyślne — nie wiadomo, czy wybrane, więc pytam jeszcze raz
-  const S = { photos: [], cur: -1, sel: null, lines: true, view: { k: 1, x: 0, y: 0 }, res: null, col: [], rng: [], ringAt: {}, shoes: {}, shoeWhyAt: {}, anims: {}, lastCam: null };
+  const S = { photos: [], cur: -1, sel: null, hover: null, layout: null, lines: true, view: { k: 1, x: 0, y: 0 }, res: null, col: [], rng: [], ringAt: {}, shoes: {}, shoeWhyAt: {}, anims: {}, lastCam: null };
   const cur = () => S.photos[S.cur] || null;
   // ── ustawienie aparatu ──
   // Zdjęcia z jednego miejsca (statyw) mają to samo tło. Same wymiary to za mało: dwie sesje z tego samego telefonu mają te same
@@ -667,123 +677,235 @@
     const P = ptsOf(ph), has = (...ids) => ids.every(i => P[i]);
     const colOf = id => COL[(S.col[idx] || {})[id]] || '#fff';
     const line = (a, b, color, w, dash) => {
+      const th = THEMES.telemetria;
       c.setLineDash(dash ? dash.map(d => d * u) : []); c.lineCap = 'round';
       c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y);
-      c.strokeStyle = 'rgba(10,12,16,.55)'; c.lineWidth = (w + 2.4) * u; c.stroke();
+      c.strokeStyle = th.halo; c.lineWidth = (w + 1.6) * u; c.stroke();
       c.strokeStyle = color; c.lineWidth = w * u; c.stroke(); c.setLineDash([]);
     };
     const label = (p, text, color, dx, dy) => {
-      c.font = `600 ${12.5 * u}px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`;
-      const w = c.measureText(text).width + 12 * u, h = 20 * u, x = p.x + (dx || 0) * u - w / 2, y = p.y + (dy || 0) * u - h / 2;
-      c.fillStyle = 'rgba(14,17,22,.86)'; c.beginPath();
-      if (c.roundRect) c.roundRect(x, y, w, h, 6 * u); else c.rect(x, y, w, h);
+      c.font = `600 ${10.5 * u}px Saira,system-ui,sans-serif`;
+      const w = c.measureText(text).width + 12 * u, h = 18 * u, x = p.x + (dx || 0) * u - w / 2, y = p.y + (dy || 0) * u - h / 2;
+      c.fillStyle = 'rgba(16,22,30,.78)'; c.beginPath();
+      if (c.roundRect) c.roundRect(x, y, w, h, 4 * u); else c.rect(x, y, w, h);
       c.fill(); c.fillStyle = color || '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, x + w / 2, y + h / 2 + 0.5 * u);
     };
-    // ── opisy (prośba właściciela 22.12): na sylwetce tylko czyste łuki z kropką, a karty z nazwą, wartością i normą — z dala od
-    // sylwetki, w pasach nad i pod nią (na ekranie najlepiej poza zdjęciem, w zapisie — w dołożonych pasach), połączone cienką linią.
-    // Karta: nazwa, liczba (→ po zmianach z werdyktu), norma tekstem i pionowy pasek normy (zielone — w zakresie, żółte — granica,
-    // czerwone — poza; biały znacznik — teraz, przerywana kreska — po zmianach).
-    const FF = 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
-    const F1 = `700 ${9.5 * u}px ${FF}`, F2 = `700 ${19 * u}px ${FF}`, F2s = `700 ${12 * u}px ${FF}`, F3 = `600 ${9.5 * u}px ${FF}`;
-    const notes = []; // { p — kotwica na łuku, name, text, color, inf, row: 'top' | 'bottom' | null, sub — linia pod liczbą, arc — punkty łuku }
+    // ── wygląd (prośby właściciela 22.12): delikatnie i lekko — cienkie linie, małe punkty (większe pod myszą i przy przesuwaniu),
+    // łuki dokładnie między liniami, z których liczę kąt (brakujące ramię kąta — przerywaną linią), a opisy z wartością i normą na
+    // zdjęciu obok sylwetki, nie na niej, z cienkim odnośnikiem. Trzy motywy do wyboru (THEMES): studio, telemetria, atlas.
+    const TH = Object.assign({}, THEMES.telemetria); Object.assign(COL, TH.col);
+    const notes = []; // { p — kotwica na łuku, name, text, color, inf, sub — norma, arc — punkty łuku }
+    const extra = []; // dodatkowe przeszkody dla kafelków: znacznik „cel: dłonie tutaj”
     let bodyLines = () => {};
-    const note = (p, name, text, color, inf, row, sub, arcPts) => notes.push({ p, name, text, color, inf, row, sub, arc: arcPts });
+    const stOfCol = col => Object.keys(TH.col).find(k => ['ok', 'warn', 'bad', 'info'].includes(k) && TH.col[k] === col) || 'info';
+    const note = (p, name, text, color, inf, row, sub, arcPts) => notes.push({ p, name, text, color, inf, sub, arc: arcPts, st: stOfCol(color) });
     const rngTxt = inf => {
       if (!inf || !inf.range) return '';
       const [lo, hi] = inf.range, un = inf.unit === 'mm' ? ' mm' : '°';
-      return 'norma ' + (lo == null ? `do ${F.N(hi)}${un}` : hi == null ? `od ${F.N(lo)}${un}` : `${F.N(lo)}${un === '°' ? '' : ''}–${F.N(hi)}${un}`).replace('–−', ' … −');
+      return 'norma ' + (lo == null ? `do ${F.N(hi)}${un}` : hi == null ? `od ${F.N(lo)}${un}` : `${F.N(lo)}–${F.N(hi)}${un}`).replace('–−', ' … −');
     };
+    const font = (w, px, fam, it) => `${it ? 'italic ' : ''}${w} ${px * u}px ${fam},system-ui,sans-serif`;
+    TH.f = { name: font(...TH.fonts.name), val: font(...TH.fonts.val), sub: font(...TH.fonts.sub) };
+    const tw = (f, t) => { c.font = f; return c.measureText(t).width; };
+    // wymiary opisu w danym motywie
     const sizeNote = n => {
       if (n.sub == null) n.sub = rngTxt(n.inf);
-      n.aft = n.inf && n.inf.after != null ? '→ ' + F.N(n.inf.after) + (n.inf.unit === 'mm' ? ' mm' : '°') : '';
-      c.font = F1; const w1 = c.measureText(n.name).width; c.font = F2; const w2v = c.measureText(n.text).width; c.font = F2s; const w2a = n.aft ? c.measureText(n.aft).width + 6 * u : 0;
-      c.font = F3; const w3 = n.sub ? c.measureText(n.sub).width : 0;
-      n.gw = n.inf && n.inf.range ? 22 * u : 0; n.w = Math.max(w1, w2v + w2a, w3) + 22 * u + n.gw; n.h = (n.sub ? 58 : 46) * u;
+      n.aft = n.inf && n.inf.after != null ? F.N(n.inf.after) + (n.inf.unit === 'mm' ? ' mm' : '°') : '';
+      const f = TH.f;
+      n.wName = tw(f.name, n.name); n.wVal = tw(f.val, n.text); n.wSub = n.sub ? tw(f.sub, n.sub) : 0; n.wAft = n.aft ? tw(f.sub, '→ ' + n.aft) + 5 * u : 0;
+      const line2 = n.wVal + n.wAft;
+      // pasek zakresu na dole kafelka (motyw z paskiem): linia z normą i liczbami granic
+      n.bar = !!(TH.rangeBar && n.inf && n.inf.range && n.inf.value != null);
+      const noSub = n.bar; // granice normy stoją pod paskiem zamiast linii „norma …”
+      n.w = Math.max(n.wName, line2, noSub ? 0 : n.wSub) + 2 * TH.padX * u; n.h = (TH.lineH[0] + TH.lineH[1] + (n.sub && !noSub ? TH.lineH[2] : 0)) * u + 2 * TH.padY * u;
+      if (n.bar) { n.w = Math.max(n.w, 2 * TH.padX * u + 78 * u); n.h += 20 * u; n.noSub = noSub; }
     };
-    const drawNote = n => {
-      const { x, y, w, h } = n;
-      c.fillStyle = 'rgba(12,14,18,.9)'; c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, 8 * u); else c.rect(x, y, w, h); c.fill();
-      c.fillStyle = n.color; c.beginPath(); if (c.roundRect) c.roundRect(x, y, 4 * u, h, 2 * u); else c.rect(x, y, 4 * u, h); c.fill();
-      c.textAlign = 'left'; c.textBaseline = 'alphabetic';
-      c.font = F1; c.fillStyle = '#9aa0aa'; c.fillText(n.name, x + 11 * u, y + 15 * u);
-      c.font = F2; c.fillStyle = '#fff'; c.fillText(n.text, x + 10 * u, y + 37 * u);
-      if (n.aft) { const tw = (c.font = F2, c.measureText(n.text).width); c.font = F2s; c.fillStyle = '#c9ced6'; c.fillText(n.aft, x + 10 * u + tw + 6 * u, y + 37 * u); }
-      if (n.sub) { c.font = F3; c.fillStyle = '#9aa0aa'; c.fillText(n.sub, x + 11 * u, y + 51 * u); }
-      if (n.gw) {
-        const inf = n.inf, [lo0, hi0] = inf.range, lo = lo0 != null ? lo0 : hi0 - 25, hi = hi0 != null ? hi0 : lo0 + 25, span = Math.max(3, 0.3 * (hi - lo)), tol = inf.unit === 'mm' ? F.DEADBAND.mm : F.DEADBAND.deg; // żółte = martwa strefa, jak w zaleceniach
-        const val = inf.value, aft = inf.after, A = Math.min(lo - 2 * span, val - 2, aft != null ? aft - 2 : Infinity), B = Math.max(hi + 2 * span, val + 2, aft != null ? aft + 2 : -Infinity), gx = x + w - 14 * u, gy = y + 5 * u, gh = h - 10 * u;
-        const Y = t => gy + gh - (t - A) / (B - A) * gh;
-        for (const [z0, z1, zc] of [[A, lo - tol, lo0 == null ? COL.ok : COL.bad], [lo - tol, lo, lo0 == null ? COL.ok : COL.warn], [lo, hi, COL.ok], [hi, hi + tol, hi0 == null ? COL.ok : COL.warn], [hi + tol, B, hi0 == null ? COL.ok : COL.bad]]) {
-          c.fillStyle = zc; c.fillRect(gx, Y(z1), 7 * u, Y(z0) - Y(z1));
+    // przeszkody: sylwetka jako „kapsuły” wokół odcinków ciała i głowa (z długości tułowia), korba ze stopą
+    const obstacles = () => {
+      const T = P.hip && P.shoulder ? F.dist(P.hip, P.shoulder) : P.hip && P.knee ? 1.2 * F.dist(P.hip, P.knee) : 300 * u, pad = 5 * u, caps = [];
+      const cap = (a, b, r, w) => { if (P[a] && P[b]) caps.push({ a: P[a], b: P[b], r: r * T + pad, core: r * T, w: w || 1 }); };
+      cap('hip', 'shoulder', 0.23); cap('shoulder', 'elbow', 0.09); cap('elbow', 'wrist', 0.08); cap('hip', 'knee', 0.16); cap('knee', 'ankle', 0.12); cap('heel', 'toe', 0.07); cap('ankle', 'heel', 0.07); cap('wrist', 'wrist', 0.09);
+      if (P.hip && P.shoulder && M && M.f) { const ux = (P.shoulder.x - P.hip.x) / T, uy = (P.shoulder.y - P.hip.y) / T, hc = { x: P.shoulder.x + ux * 0.32 * T + M.f.x * 0.14 * T, y: P.shoulder.y + uy * 0.32 * T + M.f.y * 0.14 * T }; caps.push({ a: hc, b: hc, r: 0.22 * T + pad, core: 0.2 * T, w: 1 }); }
+      if (P.bb && P.pedal) { const rc = F.dist(P.bb, P.pedal); caps.push({ a: P.bb, b: P.bb, r: rc + 0.05 * T + pad, core: rc, w: 0.5 }); }
+      return caps;
+    };
+    const dSeg = (q, a, b) => { const vx = b.x - a.x, vy = b.y - a.y, l2 = vx * vx + vy * vy, t = l2 ? clamp(((q.x - a.x) * vx + (q.y - a.y) * vy) / l2, 0, 1) : 0; return Math.hypot(q.x - a.x - t * vx, q.y - a.y - t * vy); };
+    const inR = (q, R) => q.x >= R.x && q.x <= R.x + R.w && q.y >= R.y && q.y <= R.y + R.h;
+    const dPtR = (q, R) => Math.hypot(Math.max(R.x - q.x, 0, q.x - R.x - R.w), Math.max(R.y - q.y, 0, q.y - R.y - R.h));
+    const cross = (a, b, p, q) => { const d = (b.x - a.x) * (q.y - p.y) - (b.y - a.y) * (q.x - p.x); if (Math.abs(d) < 1e-9) return false; const t = ((p.x - a.x) * (q.y - p.y) - (p.y - a.y) * (q.x - p.x)) / d, s2 = ((p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x)) / d; return t > 0 && t < 1 && s2 > 0 && s2 < 1; };
+    const corners = R => [{ x: R.x, y: R.y }, { x: R.x + R.w, y: R.y }, { x: R.x + R.w, y: R.y + R.h }, { x: R.x, y: R.y + R.h }];
+    const segHitsR = (a, b, R) => inR(a, R) || inR(b, R) || corners(R).some((q, i, A) => cross(a, b, q, A[(i + 1) % 4]));
+    const dSegR = (a, b, R) => segHitsR(a, b, R) ? 0 : Math.min(dPtR(a, R), dPtR(b, R), ...corners(R).map(q => dSeg(q, a, b)));
+    // punkt zaczepienia odnośnika: środek boku opisu bliższego kotwicy (dla opisu nad / pod kotwicą — środek dolnej / górnej krawędzi)
+    const attach = (n, R) => {
+      const cx = R.x + R.w / 2, cy = R.y + R.h / 2, p = n.wedge ? n.wedge.c : n.p;
+      if (p.x < R.x - 14 * u || p.x > R.x + R.w + 14 * u) return { x: p.x < R.x ? R.x : R.x + R.w, y: cy, side: p.x < R.x ? 'l' : 'r' };
+      return { x: clamp(p.x, R.x + 8 * u, R.x + R.w - 8 * u), y: p.y < cy ? R.y : R.y + R.h, side: p.y < cy ? 't' : 'b' };
+    };
+    // Odnośnik to jedna prosta od kafelka w pole kąta — bez załamania na łuku (prośba właściciela 22.12). Punkt końcowy: jak najbliżej
+    // środka pola, ale taki, żeby prosta nie przecinała ramion kąta (przecięcie linii pomocniczej jest tańsze niż linii ciała).
+    const stub = B => B.side === 'l' ? { x: B.x - 10 * u, y: B.y } : B.side === 'r' ? { x: B.x + 10 * u, y: B.y } : B;
+    const aim = (n, B) => {
+      const W = n.wedge; if (!W) return { q: n.p, e: 0 };
+      const K = stub(B); let b = null;
+      for (const f of [0.5, 0.38, 0.62, 0.27, 0.73]) for (const t of [1, 0.8, 1.2]) {
+        const q = W.at(f, W.rc * t); let e = F.dist(q, W.c) / u * 1.2;
+        for (const [a, soft] of W.arms) if (cross(K, q, W.v, a)) e += soft ? 14 : 130;
+        for (const id in P) if (P[id] && P[id].x != null) { const dd = dSeg(P[id], K, q) / u; if (dd < 8) e += 40 + 5 * (8 - dd); }
+        if (!b || e < b.e) b = { q, e };
+      }
+      return b;
+    };
+    // Układ: każdy opis szuka miejsca na zdjęciu (w widocznej części) obok sylwetki — jak najbliżej swojego łuku, nie na ciele, bez
+    // nakładania na inne opisy i bez krzyżowania odnośników. Siatka miejsc, kara za: długość odnośnika, wejście opisu na sylwetkę,
+    // odnośnik przez ciało, nakładanie, krzyżowanie. Dwa przebiegi (drugi poprawia kolejność). Przy przesuwaniu punktu układ zostaje.
+    const placeAll = () => {
+      const V = region || { x0: 0, y0: 0, x1: ph.w, y1: ph.h }, m = 6 * u;
+      const Rg = { x0: Math.max(V.x0, 0), y0: Math.max(V.y0, 0), x1: Math.min(V.x1, ph.w), y1: Math.min(V.y1, ph.h) };
+      const key = [idx, Math.round(Rg.x0), Math.round(Rg.y0), Math.round(Rg.x1), Math.round(Rg.y1), ...notes.map(n => n.name + Math.round(n.w))].join('|');
+      const old = S.layout && S.layout.key === key && S.layout;
+      if (old && drag && drag.moved && old.pos.length === notes.length) { notes.forEach((n, i) => Object.assign(n, old.pos[i])); return; }
+      const caps = obstacles().concat(extra), gx = 26, gy = 18;
+      // koszt miejsca bez innych kafelków (sylwetka, długość i droga odnośnika) liczę raz na kafelek; posortowane miejsca przeglądam tylko do
+      // pierwszego, którego sam ten koszt przekracza najlepszy wynik — kara za sąsiadów może go tylko podnieść
+      const spots = n => {
+        const L0 = [];
+        for (let i = 0; i <= gx; i++) for (let j = 0; j <= gy; j++) {
+          const R = { x: Rg.x0 + m + (Rg.x1 - Rg.x0 - 2 * m - n.w) * i / gx, y: Rg.y0 + m + (Rg.y1 - Rg.y0 - 2 * m - n.h) * j / gy, w: n.w, h: n.h };
+          if (R.x < Rg.x0 + m - 1e-6 || R.y < Rg.y0 + m - 1e-6) continue;
+          let e = 0;
+          for (const k of caps) { const dd = k.a === k.b ? dPtR(k.a, R) : dSegR(k.a, k.b, R); if (dd < k.r) e += 70 * k.w * (k.r - dd) / u + 60 * k.w; }
+          const B = attach(n, R), am = aim(n, B), A = am.q, L = F.dist(A, B), steps = Math.max(4, Math.round(L / (6 * u))); e += am.e + L / u;
+          for (let q0 = 1; q0 < steps; q0++) { const q = { x: A.x + (B.x - A.x) * q0 / steps, y: A.y + (B.y - A.y) * q0 / steps }; if (F.dist(q, A) < (n.wedge ? n.wedge.r * 0.6 : 10 * u)) continue; for (const k of caps) if ((k.a === k.b ? F.dist(q, k.a) : dSeg(q, k.a, k.b)) < k.core) { e += 2.5 * L / steps / u; break; } }
+          L0.push({ e, R, A, B });
         }
-        if (aft != null) { const ya = Y(aft); c.setLineDash([2.5 * u, 2 * u]); c.lineCap = 'butt'; for (const [col, lw] of [['#0c0e12', 3.6], ['#fff', 1.8]]) { c.strokeStyle = col; c.lineWidth = lw * u; c.beginPath(); c.moveTo(gx - 3 * u, ya); c.lineTo(gx + 10 * u, ya); c.stroke(); } c.setLineDash([]); }
-        const yy = Y(Math.min(Math.max(val, A), B));
-        c.fillStyle = '#0c0e12'; c.fillRect(gx - 2.5 * u, yy - 3 * u, 12 * u, 6 * u);
-        c.fillStyle = '#fff'; c.fillRect(gx - 1.5 * u, yy - 1.8 * u, 10 * u, 3.6 * u);
-        c.beginPath(); c.moveTo(gx - 9 * u, yy - 5 * u); c.lineTo(gx - 9 * u, yy + 5 * u); c.lineTo(gx - 2.5 * u, yy); c.closePath(); c.lineWidth = 1.6 * u; c.strokeStyle = '#0c0e12'; c.stroke(); c.fill();
+        return L0.sort((a, b) => a.e - b.e);
+      };
+      const SP = new Map(notes.map(n => [n, spots(n)]));
+      const best = (n, placed) => {
+        let b = null;
+        for (const s0 of SP.get(n)) {
+          if (b && s0.e >= b.e) break;
+          const { R, A, B } = s0; let e = s0.e;
+          for (const q of placed) {
+            const ox = Math.min(R.x + R.w, q.R.x + q.R.w) - Math.max(R.x, q.R.x) + 6 * u, oy = Math.min(R.y + R.h, q.R.y + q.R.h) - Math.max(R.y, q.R.y) + 6 * u;
+            if (ox > 0 && oy > 0) { e = Infinity; break; }
+            if (cross(A, B, q.A, q.B)) e += 160; if (segHitsR(A, B, q.R)) e += 400; if (segHitsR(q.A, q.B, R)) e += 400;
+          }
+          if (e < (b ? b.e : Infinity)) b = { e, R };
+        }
+        if (!b) b = { e: Infinity, R: { x: clamp(n.p.x - n.w / 2, Rg.x0 + m, Math.max(Rg.x0 + m, Rg.x1 - m - n.w)), y: Rg.y0 + m, w: n.w, h: n.h } }; // nie ma miejsca: przy górnej krawędzi
+        return b;
+      };
+      const put = n => { const B = attach(n, n.R); return { R: n.R, A: aim(n, B).q, B }; };
+      let win = null; const N = notes.length, orders = [notes.map((_, q) => q), notes.map((_, q) => N - 1 - q), notes.map((_, q) => (q + 1) % N), notes.map((_, q) => (q + 2) % N)];
+      for (const ord of orders) {
+        const placed = []; let sum = 0;
+        for (const q of ord) { notes[q].R = best(notes[q], placed.filter(Boolean)).R; placed[q] = put(notes[q]); }
+        for (let pass = 0; pass < 2; pass++) { sum = 0; for (const q of ord) { const b = best(notes[q], placed.filter((_, z) => z !== q)); notes[q].R = b.R; placed[q] = put(notes[q]); sum += Math.min(b.e, 1e5); } }
+        if (!win || sum < win.sum) win = { sum, R: notes.map(n => n.R) };
+      }
+      notes.forEach((n, q) => { n.R = win.R[q]; });
+      S.layout = { key, pos: notes.map(n => ({ R: n.R })) };
+    };
+    // odnośnik: cienka linia od łuku do opisu — w motywie studio z poziomym „ramieniem”, w telemetrii z ukosem, w atlasie łuk krzywej
+    const leader = n => {
+      const B = attach(n, n.R), col = TH.leaderCol || n.color, k = B.side === 'l' ? -1 : B.side === 'r' ? 1 : 0;
+      if (n.wedge) {
+        const K = stub(B), Q = aim(n, B).q, pts = K === B ? [B, Q] : [B, K, Q], l = F.dist(K, Q) || 1;
+        n.end = Q; n.endDir = { x: (Q.x - K.x) / l, y: (Q.y - K.y) / l };
+        c.setLineDash([]); c.lineCap = 'round'; c.lineJoin = 'round';
+        const path = () => { c.beginPath(); pts.forEach((q, i) => i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)); };
+        path(); c.strokeStyle = TH.halo; c.lineWidth = (TH.leaderW + 1.6) * u; c.stroke();
+        path(); c.strokeStyle = col; c.lineWidth = TH.leaderW * u; c.stroke();
+        return;
+      }
+      const A = n.p;
+      c.setLineDash([]); c.lineCap = 'round'; c.lineJoin = 'round';
+      const path = () => { c.beginPath(); c.moveTo(A.x, A.y);
+        if (k) { const K = { x: B.x + k * 12 * u, y: B.y }; c.lineTo(K.x, K.y); c.lineTo(B.x, B.y); }
+        else c.lineTo(B.x, B.y); };
+      path(); c.strokeStyle = TH.halo; c.lineWidth = (TH.leaderW + 1.6) * u; c.stroke();
+      path(); c.strokeStyle = col; c.lineWidth = TH.leaderW * u; c.stroke();
+    };
+    const anchorDot = n => {
+      if (n.wedge && n.end) {
+        const e = n.end;
+        c.beginPath(); c.arc(e.x, e.y, 2.8 * u, 0, 7); c.fillStyle = TH.halo; c.fill(); c.beginPath(); c.arc(e.x, e.y, 2 * u, 0, 7); c.fillStyle = n.color; c.fill();
+        return;
+      }
+      c.beginPath(); c.arc(n.p.x, n.p.y, 2.6 * u, 0, 7); c.fillStyle = TH.halo; c.fill();
+      c.beginPath(); c.arc(n.p.x, n.p.y, 1.8 * u, 0, 7); c.fillStyle = n.color; c.fill();
+    };
+    // opis w motywie
+    // Pasek zakresu na dole kafelka (prośba właściciela 22.12): gdzie jest wartość względem normy.
+    // Skala: norma w środku, po obu stronach martwa strefa (2° / 10 mm) i „poza”.
+    const rangeBar = n => {
+      const inf = n.inf, R = n.R, [lo0, hi0] = inf.range, lo = lo0 != null ? lo0 : hi0 - 25, hi = hi0 != null ? hi0 : lo0 + 25;
+      const tol = inf.unit === 'mm' ? F.DEADBAND.mm : F.DEADBAND.deg, span = Math.max(tol * 2.5, 0.45 * (hi - lo));
+      const A = lo - span, B = hi + span, x0 = R.x + TH.padX * u, x1 = R.x + R.w - TH.padX * u, X = t => x0 + (clamp(t, A, B) - A) / (B - A) * (x1 - x0);
+      const C = { ok: TH.col.ok, warn: TH.col.warn, bad: TH.col.bad };
+      const zones = [[A, lo - tol, lo0 == null ? C.ok : C.bad], [lo - tol, lo, lo0 == null ? C.ok : C.warn], [lo, hi, C.ok], [hi, hi + tol, hi0 == null ? C.ok : C.warn], [hi + tol, B, hi0 == null ? C.ok : C.bad]];
+      const v = inf.value, aft = inf.after;
+      {
+        const y = R.y + R.h - TH.padY * u - 13 * u;
+        c.fillStyle = 'rgba(200,210,220,.35)'; c.fillRect(x0, y - 0.5 * u, x1 - x0, 1 * u);
+        for (const [z0, z1, col] of zones) if (col !== C.ok || (z0 === lo && z1 === hi)) { const a = X(z0), b = X(z1); c.fillStyle = col; c.globalAlpha = col === C.bad ? 0.55 : 1; const hh = col === C.ok ? 3 : col === C.warn ? 2 : 1.2; c.fillRect(a, y - hh / 2 * u, b - a, hh * u); c.globalAlpha = 1; }
+        for (const t of [lo0, hi0]) if (t != null) { c.fillStyle = 'rgba(230,238,245,.85)'; c.fillRect(X(t) - 0.5 * u, y - 3 * u, 1 * u, 6 * u); }
+        c.font = TH.f.sub; c.fillStyle = TH.ink.sub; c.textBaseline = 'alphabetic';
+        const un = inf.unit === 'mm' ? '' : '°';
+        if (lo0 != null) { c.textAlign = 'center'; c.fillText(F.N(lo0) + un, X(lo0), y + 11.5 * u); }
+        if (hi0 != null) { c.textAlign = 'center'; c.fillText(F.N(hi0) + un, X(hi0), y + 11.5 * u); }
+        c.textAlign = 'left';
+        // kreski w poprzek paska (prośba właściciela 22.12): gruba pełna — teraz, cienka przerywana — po poprawkach ustawienia
+        const mark = (t, w, h, dash) => { const x = X(t); c.lineCap = 'butt';
+          c.setLineDash([]); c.beginPath(); c.moveTo(x, y - h * u); c.lineTo(x, y + h * u); c.strokeStyle = 'rgba(8,12,18,.85)'; c.lineWidth = (w + (dash ? 1.2 : 1.8)) * u; c.stroke();
+          c.setLineDash(dash ? [2 * u, 1.4 * u] : []); c.beginPath(); c.moveTo(x, y - h * u); c.lineTo(x, y + h * u); c.strokeStyle = '#fff'; c.lineWidth = w * u; c.stroke(); c.setLineDash([]); };
+        if (aft != null && Math.abs(X(aft) - X(v)) > 0.4 * u) mark(aft, 1, 6, true);
+        mark(v, 2.6, 5, false);
       }
     };
-    // Układ: wiersz górny i dolny (z wyboru przy łuku albo po wysokości kotwicy względem środka sylwetki), w wierszu kolejność jak
-    // kotwice od lewej (linie się nie krzyżują), każda karta jak najbliżej nad / pod swoją kotwicą. Przepełniony wiersz oddaje kartę
-    // drugiemu, a gdy oba są pełne — dochodzi drugi rząd bliżej sylwetki. Wiersze stoją przy krawędziach obszaru: na ekranie to
-    // widoczna część sceny (pasy nad i pod zdjęciem, gdy są), w zapisie — zdjęcie z pasami.
+    const drawLabel = (n) => {
+      const R = n.R, f = TH.f, px = TH.padX * u, py = TH.padY * u, [h1, h2, h3] = TH.lineH.map(x => x * u);
+      const ink = TH.ink;
+      if (TH.box) {
+        c.save(); c.shadowColor = TH.box.shadow; c.shadowBlur = 10 * u; c.shadowOffsetY = 1.5 * u;
+        c.fillStyle = TH.box.bg; c.beginPath(); if (c.roundRect) c.roundRect(R.x, R.y, R.w, R.h, TH.box.r * u); else c.rect(R.x, R.y, R.w, R.h); c.fill(); c.restore();
+        if (TH.box.under && !n.bar) { c.fillStyle = n.color; c.fillRect(R.x + TH.box.r * u, R.y + R.h - 1.6 * u, R.w - 2 * TH.box.r * u, 1.6 * u); }
+        if (n.bar) rangeBar(n);
+      }
+      const right = !TH.box && n.p.x > R.x + R.w / 2; // atlas: tekst wyrównany do strony odnośnika
+      const X = (w) => right ? R.x + R.w - px - w : R.x + px;
+      c.save(); c.textBaseline = 'alphabetic'; c.textAlign = 'left';
+      c.font = f.name; c.fillStyle = ink.name; c.fillText(n.name, X(n.wName), R.y + py + h1 * 0.8);
+      const line2 = n.wVal + n.wAft; let x = X(line2); const yb = R.y + py + h1 + h2 * 0.82;
+      c.font = f.val; c.fillStyle = ink.val; c.fillText(n.text, x, yb); x += n.wVal;
+      if (n.aft) { c.font = f.sub; c.fillStyle = ink.sub; c.fillText('→ ' + n.aft, x + 5 * u, yb); }
+      if (n.sub && !n.noSub) { c.font = f.sub; c.fillStyle = ink.sub; c.fillText(n.sub, X(n.wSub), R.y + py + h1 + h2 + h3 * 0.82); }
+      c.restore();
+    };
     const placeNotes = redraw => {
-      if (!notes.length) return;
-      const R = region || { x0: 0, y0: 0, x1: ph.w, y1: ph.h }, m = 8 * u, gap = 7 * u, Wd = R.x1 - R.x0 - 2 * m;
-      notes.forEach(sizeNote);
-      const body = ['shoulder', 'elbow', 'wrist', 'hip', 'knee', 'ankle', 'heel', 'toe'].map(k => P[k]).filter(Boolean);
-      const mid = body.length ? (Math.min(...body.map(q => q.y)) + Math.max(...body.map(q => q.y))) / 2 : (R.y0 + R.y1) / 2;
-      const width = L => L.reduce((a, n) => a + n.w + gap, -gap);
-      const side = { top: notes.filter(n => n.row === 'top' || (n.row == null && n.p.y < mid)) }; side.bottom = notes.filter(n => !side.top.includes(n));
-      for (let it = 0; it < notes.length; it++) { // przepełniony wiersz oddaje kartę bez wskazanego wiersza, z kotwicą najbliżej drugiego
-        const [a, b] = width(side.top) > Wd ? ['top', 'bottom'] : width(side.bottom) > Wd ? ['bottom', 'top'] : [null];
-        if (!a) break;
-        const n = side[a].filter(q => q.row == null).sort((p, q) => a === 'top' ? q.p.y - p.p.y : p.p.y - q.p.y)[0];
-        if (!n || width(side[b].concat(n)) > Wd) break; // drugi wiersz też pełny — zostaje drugi rząd
-        side[a] = side[a].filter(q => q !== n); side[b] = side[b].concat(n);
-      }
-      for (const k of ['top', 'bottom']) {
-        const L = side[k].sort((p, q) => p.p.x - q.p.x), rows = [[]];
-        for (const n of L) { const r = rows[rows.length - 1]; if (r.length && width(r.concat(n)) > Wd) rows.push([n]); else r.push(n); }
-        const hMax = Math.max(...L.map(n => n.h), 0);
-        rows.forEach((r, ri) => {
-          if (!r.length) return;
-          const y = k === 'top' ? R.y0 + m + ri * (hMax + gap) : R.y1 - m - hMax - ri * (hMax + gap);
-          // każda karta nad swoją kotwicą, potem rozsunięcie bez nakładania i w granicach obszaru
-          for (const n of r) { n.x = n.p.x - n.w / 2; n.y = k === 'top' ? y : y + hMax - n.h; n.side = k; }
-          for (let i = 1; i < r.length; i++) r[i].x = Math.max(r[i].x, r[i - 1].x + r[i - 1].w + gap);
-          const over = r[r.length - 1].x + r[r.length - 1].w - (R.x1 - m); if (over > 0) r[r.length - 1].x -= over;
-          for (let i = r.length - 2; i >= 0; i--) r[i].x = Math.min(r[i].x, r[i + 1].x - r[i].w - gap);
-          const under = R.x0 + m - r[0].x; if (under > 0) for (const n of r) n.x += under;
-        });
-      }
-      // Linia od łuku do karty: zaczyna się w tym punkcie łuku, który jest najbliżej karty (krótsza linia, mniej przecina sylwetkę),
-      // idzie pod szkieletem i punktami (rysuję je jeszcze raz), a kropka na łuku i karty są na wierzchu.
-      for (const n of notes) {
-        const at = q => ({ x: clamp(q.x, n.x + 10 * u, n.x + n.w - 10 * u), y: n.side === 'top' ? n.y + n.h : n.y });
-        if (n.arc) n.p = n.arc.reduce((b, q) => F.dist(q, at(q)) < F.dist(b, at(b)) ? q : b, n.p);
-        n.t = at(n.p);
-        c.lineCap = 'round'; c.setLineDash([]);
-        c.beginPath(); c.moveTo(n.p.x, n.p.y); c.lineTo(n.t.x, n.t.y); c.strokeStyle = 'rgba(10,12,16,.55)'; c.lineWidth = 3.2 * u; c.stroke();
-        c.strokeStyle = n.color; c.globalAlpha = 0.9; c.lineWidth = 1.3 * u; c.stroke(); c.globalAlpha = 1;
-      }
-      if (redraw) redraw();
-      for (const n of notes) { c.beginPath(); c.arc(n.p.x, n.p.y, 3.6 * u, 0, 7); c.fillStyle = n.color; c.fill(); c.lineWidth = 1.6 * u; c.strokeStyle = 'rgba(10,12,16,.85)'; c.stroke(); }
-      notes.forEach(drawNote);
+      if (!notes.length) { if (redraw) redraw(); return; }
+      notes.forEach(sizeNote); placeAll();
+      notes.forEach(leader);
+      if (redraw) redraw(); // szkielet i punkty nad odnośnikami
+      notes.forEach(anchorDot); notes.forEach(drawLabel);
     };
-    // łuk przy wierzchołku v między kierunkami do a i do b (krótszą drogą): cienki łuk w kolorze oceny i lekko wypełniony klin; opis — karta
-    // z dala od sylwetki (row: wiersz, null — po wysokości). dashed — kąt tylko do wglądu (bez wypełnienia, przerywany).
-    const arc = (v, a, b, r, color, text, id, name, row, dashed) => {
+    // łuk przy wierzchołku v między kierunkami do a i do b (krótszą drogą) — dokładnie między ramionami kąta; cienki, w kolorze oceny
+    const arc = (v, a, b, r, color, text, id, name, soft) => { // soft — które ramię jest tylko linią pomocniczą (przerywaną)
       const a1 = Math.atan2(a.y - v.y, a.x - v.x); let d = Math.atan2(b.y - v.y, b.x - v.x) - a1;
       while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
-      if (!dashed) { c.beginPath(); c.moveTo(v.x, v.y); c.arc(v.x, v.y, r * u, a1, a1 + d, d < 0); c.closePath(); c.globalAlpha = 0.16; c.fillStyle = color; c.fill(); c.globalAlpha = 1; }
-      c.setLineDash(dashed ? [4 * u, 3.5 * u] : []); c.lineCap = 'butt';
-      c.beginPath(); c.arc(v.x, v.y, r * u, a1, a1 + d, d < 0);
-      c.strokeStyle = 'rgba(10,12,16,.6)'; c.lineWidth = 4.6 * u; c.stroke(); c.strokeStyle = color; c.lineWidth = 2.4 * u; c.stroke(); c.setLineDash([]);
-      // na zdjęciu, z którego nie pochodzi ocena kąta, karta i tak pokazuje normę i miejsce tej klatki na pasku (bez koloru oceny)
+      if (TH.arcFill) { c.beginPath(); c.moveTo(v.x, v.y); c.arc(v.x, v.y, r * u, a1, a1 + d, d < 0); c.closePath(); c.globalAlpha = TH.arcFill; c.fillStyle = color; c.fill(); c.globalAlpha = 1; }
+      c.setLineDash([]); c.lineCap = 'round';
+      c.beginPath(); c.arc(v.x, v.y, r * u, a1, a1 + d, d < 0); c.strokeStyle = TH.halo; c.lineWidth = (TH.arcW + 1.6) * u; c.stroke();
+      c.beginPath(); c.arc(v.x, v.y, r * u, a1, a1 + d, d < 0); c.strokeStyle = color; c.lineWidth = TH.arcW * u; c.stroke();
+      // na zdjęciu, z którego nie pochodzi ocena kąta, opis i tak podaje normę (bez koloru oceny)
       const own = (S.rng[idx] || {})[id], mm = !own && S.res && S.res.metrics.find(q => q.id === id && q.range), vNow = M && M.v[id];
       if (text) { const mA = a1 + d / 2, inf = own || (mm && vNow != null ? { range: mm.range, value: vNow, unit: mm.unit, after: null } : null), pts = []; for (let i = 1; i < 10; i++) { const t = a1 + d * i / 10; pts.push({ x: v.x + Math.cos(t) * r * u, y: v.y + Math.sin(t) * r * u }); }
-        note({ x: v.x + Math.cos(mA) * r * u, y: v.y + Math.sin(mA) * r * u }, name, text, color, inf, row, null, pts); }
+        note({ x: v.x + Math.cos(mA) * r * u, y: v.y + Math.sin(mA) * r * u }, name, text, color, inf, null, null, pts); const W = { v, a1, d, r: r * u, arms: [[a, !!(soft && soft[0])], [b, !!(soft && soft[1])]] }, th = Math.abs(d);
+        W.at = (f, t) => ({ x: v.x + Math.cos(a1 + d * f) * t, y: v.y + Math.sin(a1 + d * f) * t });
+        W.rc = clamp(th > 0.02 ? 4 * W.r * Math.sin(th / 2) / (3 * th) : 2 * W.r / 3, 0.45 * W.r, 0.7 * W.r); W.c = W.at(0.5, W.rc);
+        notes[notes.length - 1].wedge = W; }
     };
     const deg = x => F.N(x) + '°';
 
@@ -791,57 +913,61 @@
       if (ph.kind === 'side') {
         const v = M.v;
         // rower
-        if (has('rearAxle', 'frontAxle')) line(P.rearAxle, P.frontAxle, COL.bike, 1.4, [6, 6]);
-        if (has('frontAxle', 'tire')) { const r = F.dist(P.frontAxle, P.tire); c.setLineDash([4 * u, 6 * u]); c.strokeStyle = COL.bike; c.lineWidth = 1.4 * u; for (const a of [P.frontAxle, P.rearAxle]) if (a) { c.beginPath(); c.arc(a.x, a.y, r, 0, 7); c.stroke(); } c.setLineDash([]); }
-        if (has('bb') && P.bb.rr) { c.setLineDash([4 * u, 5 * u]); c.strokeStyle = COL.bike; c.lineWidth = 1.4 * u; c.beginPath(); c.arc(P.bb.x, P.bb.y, P.bb.rr, 0, 7); c.stroke(); c.setLineDash([]); } // tarcza, z której jest suport
-        if (has('bb', 'pedal')) { const rc = P.bb.cr > 5 ? P.bb.cr : F.dist(P.bb, P.pedal); if (rc > 4 * u) { c.setLineDash([5 * u, 6 * u]); c.strokeStyle = 'rgba(235,235,235,.75)'; c.lineWidth = 1.4 * u; c.beginPath(); c.arc(P.bb.x, P.bb.y, rc, 0, 7); c.stroke(); c.setLineDash([]); } line(P.bb, P.pedal, COL.bike, 2.6); } // okrąg korby (promień zablokowany)
+        const TB = THEMES.telemetria, bw = TB.bodyW, ref = TB.ref;
+        if (has('rearAxle', 'frontAxle')) line(P.rearAxle, P.frontAxle, COL.bike, 0.9, [5, 5]);
+        if (has('frontAxle', 'tire')) { const r = F.dist(P.frontAxle, P.tire); c.setLineDash([4 * u, 6 * u]); c.strokeStyle = COL.bike; c.lineWidth = 0.9 * u; for (const a of [P.frontAxle, P.rearAxle]) if (a) { c.beginPath(); c.arc(a.x, a.y, r, 0, 7); c.stroke(); } c.setLineDash([]); }
+        if (has('bb') && P.bb.rr) { c.setLineDash([4 * u, 5 * u]); c.strokeStyle = COL.bike; c.lineWidth = 0.9 * u; c.beginPath(); c.arc(P.bb.x, P.bb.y, P.bb.rr, 0, 7); c.stroke(); c.setLineDash([]); } // tarcza, z której jest suport
+        if (has('bb', 'pedal')) { const rc = P.bb.cr > 5 ? P.bb.cr : F.dist(P.bb, P.pedal); if (rc > 4 * u) { c.setLineDash([3 * u, 5 * u]); c.strokeStyle = ref; c.globalAlpha = 0.7; c.lineWidth = 0.9 * u; c.beginPath(); c.arc(P.bb.x, P.bb.y, rc, 0, 7); c.stroke(); c.globalAlpha = 1; c.setLineDash([]); } line(P.bb, P.pedal, COL.bike, 1.3); } // okrąg korby (promień zablokowany)
         { const ap = anklePath(ph); // tor kostki z modelu buta (albo z animacji z punktów): kostka chodzi z butem po jednym torze
-          if (ap) { c.setLineDash([3 * u, 5 * u]); c.strokeStyle = 'rgba(255,170,70,.85)'; c.lineWidth = 1.6 * u; c.beginPath(); ap.forEach((q, i) => i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)); c.closePath(); c.stroke(); c.setLineDash([]); } }
-        if (has('saddleBack', 'saddleNose')) line(P.saddleBack, P.saddleNose, COL.bike, 2.6);
-        if (has('stemBase', 'bar')) line(P.stemBase, P.bar, COL.bike, 2.6);
-        if (has('bb', 'saddleBack', 'saddleNose')) { const m = { x: (P.saddleBack.x + P.saddleNose.x) / 2, y: (P.saddleBack.y + P.saddleNose.y) / 2 }; line(P.bb, m, COL.bike, 1.6, [7, 6]); } // wysokość siodła i mostek — na liście pomiarów (mniej opisów na zdjęciu)
+          if (ap) { c.setLineDash([2 * u, 5 * u]); c.strokeStyle = 'rgba(255,190,120,.6)'; c.lineWidth = 1 * u; c.beginPath(); ap.forEach((q, i) => i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)); c.closePath(); c.stroke(); c.setLineDash([]); } }
+        if (has('saddleBack', 'saddleNose')) line(P.saddleBack, P.saddleNose, COL.bike, 1.5);
+        if (has('stemBase', 'bar')) line(P.stemBase, P.bar, COL.bike, 1.5);
+        if (has('bb', 'saddleBack', 'saddleNose')) { const m = { x: (P.saddleBack.x + P.saddleNose.x) / 2, y: (P.saddleBack.y + P.saddleNose.y) / 2 }; line(P.bb, m, COL.bike, 0.9, [5, 5]); } // wysokość siodła i mostek — na liście pomiarów (mniej opisów na zdjęciu)
         // ciało
         bodyLines = () => {
-          if (has('ankle', 'heel')) line(P.ankle, P.heel, COL.body, 2); if (has('heel', 'toe')) line(P.heel, P.toe, COL.body, 2); if (has('ankle', 'toe')) line(P.ankle, P.toe, COL.body, 2);
-          if (has('hip', 'knee')) line(P.hip, P.knee, COL.body, 3); if (has('knee', 'ankle')) line(P.knee, P.ankle, COL.body, 3);
-          if (has('hip', 'shoulder')) line(P.hip, P.shoulder, COL.body, 3);
-          if (has('shoulder', 'elbow')) line(P.shoulder, P.elbow, COL.body, 3); if (has('elbow', 'wrist')) line(P.elbow, P.wrist, COL.body, 3);
+          const fw = bw * 0.8;
+          if (has('ankle', 'heel')) line(P.ankle, P.heel, COL.body, fw); if (has('heel', 'toe')) line(P.heel, P.toe, COL.body, fw); if (has('ankle', 'toe')) line(P.ankle, P.toe, COL.body, fw);
+          if (has('hip', 'knee')) line(P.hip, P.knee, COL.body, bw); if (has('knee', 'ankle')) line(P.knee, P.ankle, COL.body, bw);
+          if (has('hip', 'shoulder')) line(P.hip, P.shoulder, COL.body, bw);
+          if (has('shoulder', 'elbow')) line(P.shoulder, P.elbow, COL.body, bw); if (has('elbow', 'wrist')) line(P.elbow, P.wrist, COL.body, bw);
         };
         bodyLines();
         // Jak noga ułoży się przy 6:00 (wyprost na dole) i 3:00 (kolano nad osią pedału), gdy zdjęcie jest w innym położeniu korby:
         // pedał obrócony wokół suportu, stopa obrócona jak u typowego kolarza, kolano z długości uda i podudzia. Przerywane linie
         // pokazują, skąd biorą się liczby ze znakiem ~ — przesuń suport albo oś pedału, a „duch” pójdzie za nimi.
-        const G = M.ghost || {}, gc = 'rgba(255,255,255,.8)';
+        const G = M.ghost || {}, gc = ref;
         const mcol = id => { const m = S.res && S.res.metrics.find(q => q.id === id && q.src === idx && q.value != null); return m && m.range ? COL[stOf(m)] || '#fff' : '#fff'; };
         const ghostLeg = g => {
-          line(g.bb, g.pedal, gc, 1.6, [4, 4]); line(g.hip, g.knee, gc, 2, [6, 5]); line(g.knee, g.ankle, gc, 2, [6, 5]);
-          if (g.heel && g.toe) { line(g.ankle, g.heel, gc, 1.4, [4, 4]); line(g.heel, g.toe, gc, 1.4, [4, 4]); line(g.toe, g.ankle, gc, 1.4, [4, 4]); }
-          for (const q of [g.knee, g.ankle, g.pedal]) { c.beginPath(); c.arc(q.x, q.y, 3.6 * u, 0, 7); c.fillStyle = 'rgba(14,17,22,.8)'; c.fill(); c.lineWidth = 1.6 * u; c.strokeStyle = gc; c.stroke(); }
+          line(g.bb, g.pedal, gc, 0.9, [3, 4]); line(g.hip, g.knee, gc, 1, [4, 4]); line(g.knee, g.ankle, gc, 1, [4, 4]);
+          if (g.heel && g.toe) { line(g.ankle, g.heel, gc, 0.8, [3, 4]); line(g.heel, g.toe, gc, 0.8, [3, 4]); line(g.toe, g.ankle, gc, 0.8, [3, 4]); }
+          for (const q of [g.knee, g.ankle, g.pedal]) { c.beginPath(); c.arc(q.x, q.y, 2.2 * u, 0, 7); c.fillStyle = TB.halo; c.fill(); c.lineWidth = 1 * u; c.strokeStyle = gc; c.stroke(); }
         };
         // tylko dla położeń, których nie ma na żadnym zdjęciu — gdy jest zdjęcie z pedałem na dole albo z przodu, liczy się pomiar z niego
         const shot = p => S.res && S.res.per.some((m, i) => m && S.photos[i] && S.photos[i].kind === 'side' && m.phase === p);
         const rngOf = (id, val) => { const m = S.res && S.res.metrics.find(q => q.id === id && q.range); return m ? { range: m.range, value: val, after: null, unit: m.unit } : null; };
-        if (G.bottom && M.phase !== 'bottom' && !shot('bottom')) { ghostLeg(G.bottom); note(G.bottom.knee, 'KOLANO PRZY 6:00 · SZACUNEK', `~${F.N(G.bottom.flex)}°`, mcol('kneeBottom'), rngOf('kneeBottom', G.bottom.flex), 'bottom'); }
+        if (G.bottom && M.phase !== 'bottom' && !shot('bottom')) { ghostLeg(G.bottom); note(G.bottom.knee, 'Kolano przy 6:00 (szacunek)', `~${F.N(G.bottom.flex)}°`, mcol('kneeBottom'), rngOf('kneeBottom', G.bottom.flex), 'bottom'); }
         if (G.front && M.phase !== 'front' && !shot('front')) {
           const g = G.front; ghostLeg(g);
           const t = (g.knee.x - g.pedal.x) * M.up.x + (g.knee.y - g.pedal.y) * M.up.y, top = { x: g.pedal.x + M.up.x * t, y: g.pedal.y + M.up.y * t };
-          line(g.pedal, top, mcol('kops'), 1.4, [3, 4]);
-          note(top, 'KOLANO PRZY 3:00 · SZACUNEK', `~${g.kops > 0 ? '+' : ''}${F.N(g.kops)} mm`, mcol('kops'), rngOf('kops', g.kops), 'bottom');
+          line(g.pedal, top, mcol('kops'), 0.9, [3, 4]);
+          note(top, 'Kolano przy 3:00 (szacunek)', `~${g.kops > 0 ? '+' : ''}${F.N(g.kops)} mm`, mcol('kops'), rngOf('kops', g.kops), 'bottom');
         }
         // kąty: promień łuku najwyżej ok. 1/3 krótszego z ramion kąta — łuki nie wchodzą na sąsiednie stawy ani na siebie (na małym ekranie
         // zdjęcie jest drobne, a łuki mają stały rozmiar w pikselach ekranu)
         const rr = (r, f, ...ab) => Math.min(r, ...ab.map(([a, b]) => f * F.dist(a, b) / u));
-        if (v.kneeFlex != null) { const ext = { x: 2 * P.knee.x - P.hip.x, y: 2 * P.knee.y - P.hip.y }, e2 = { x: P.knee.x + (ext.x - P.knee.x) * 0.3, y: P.knee.y + (ext.y - P.knee.y) * 0.3 }; line(P.knee, e2, COL.body, 1.4, [5, 5]); arc(P.knee, ext, P.ankle, rr(40, 0.35, [P.hip, P.knee], [P.knee, P.ankle]), colOf('knee'), deg(v.kneeFlex), 'knee', M.phase === 'top' ? 'KOLANO U GÓRY' : M.phase === 'bottom' ? 'KOLANO NA DOLE' : 'KOLANO TERAZ', 'bottom'); }
-        if (v.torso != null) { const L = Math.min(84 * u, 0.5 * F.dist(P.hip, P.shoulder)), hz = { x: P.hip.x + M.f.x * L, y: P.hip.y + M.f.y * L }; line(P.hip, hz, COL.body, 1.4, [5, 5]); arc(P.hip, hz, P.shoulder, rr(62, 0.33, [P.hip, P.shoulder]), colOf('torso'), deg(v.torso), 'torso', 'TUŁÓW', 'top'); }
-        if (v.hip != null && M.phase === 'top') arc(P.hip, P.shoulder, P.knee, rr(36, 0.25, [P.hip, P.shoulder], [P.hip, P.knee]), colOf('hip'), deg(v.hip), 'hip', 'BIODRO U GÓRY', null);
-        if (v.shoulderWrist != null) arc(P.shoulder, P.hip, P.wrist, rr(60, 0.42, [P.shoulder, P.hip], [P.shoulder, P.wrist]), colOf('shoulderWrist'), deg(v.shoulderWrist), 'shoulderWrist', 'BARK DO NADGARSTKA', 'top');
+        if (v.kneeFlex != null) { const ext = { x: 2 * P.knee.x - P.hip.x, y: 2 * P.knee.y - P.hip.y }, e2 = { x: P.knee.x + (ext.x - P.knee.x) * 0.3, y: P.knee.y + (ext.y - P.knee.y) * 0.3 }; line(P.knee, e2, ref, 0.9, [3, 3]); arc(P.knee, e2, P.ankle, rr(40, 0.35, [P.hip, P.knee], [P.knee, P.ankle]), colOf('knee'), deg(v.kneeFlex), 'knee', M.phase === 'top' ? 'Kolano u góry' : M.phase === 'bottom' ? 'Kolano na dole' : 'Kolano', [true, false]); }
+        if (v.torso != null) { const L = Math.min(84 * u, 0.5 * F.dist(P.hip, P.shoulder)), hz = { x: P.hip.x + M.f.x * L, y: P.hip.y + M.f.y * L }; line(P.hip, hz, ref, 0.9, [3, 3]); arc(P.hip, hz, P.shoulder, rr(62, 0.33, [P.hip, P.shoulder]), colOf('torso'), deg(v.torso), 'torso', 'Tułów', [true, false]); }
+        if (v.hip != null && M.phase === 'top') arc(P.hip, P.shoulder, P.knee, rr(36, 0.25, [P.hip, P.shoulder], [P.hip, P.knee]), colOf('hip'), deg(v.hip), 'hip', 'Biodro u góry', null);
+        // bark do nadgarstka: drugie ramię kąta to linia bark–nadgarstek — rysuję ją cienko, żeby łuk miał między czym leżeć
+        if (v.shoulderWrist != null) { line(P.shoulder, P.wrist, ref, 0.9, [3, 3]); arc(P.shoulder, P.hip, P.wrist, rr(60, 0.42, [P.shoulder, P.hip], [P.shoulder, P.wrist]), colOf('shoulderWrist'), deg(v.shoulderWrist), 'shoulderWrist', 'Bark do nadgarstka', [false, true]); }
         // bark do łokcia — tylko do wglądu, na zdjęciu go nie rysuję (prośba o mniej zamieszania 22.12); jest na liście pomiarów
-        if (v.elbow != null) arc(P.elbow, P.shoulder, P.wrist, rr(32, 0.4, [P.elbow, P.shoulder], [P.elbow, P.wrist]), colOf('elbow'), deg(v.elbow), 'elbow', 'ŁOKIEĆ', 'top');
+        if (v.elbow != null) arc(P.elbow, P.shoulder, P.wrist, rr(32, 0.4, [P.elbow, P.shoulder], [P.elbow, P.wrist]), colOf('elbow'), deg(v.elbow), 'elbow', 'Łokieć');
         // pion przez oś pedału, gdy korba jest poziomo z przodu
         if (v.kops != null && M.phase === 'front') {
           const t = (P.knee.x - P.pedal.x) * M.up.x + (P.knee.y - P.pedal.y) * M.up.y, top = { x: P.pedal.x + M.up.x * t, y: P.pedal.y + M.up.y * t };
-          line(P.pedal, top, colOf('kops'), 1.6, [6, 5]); line(top, P.knee, colOf('kops'), 2.4);
-          note({ x: (top.x + P.knee.x) / 2, y: (top.y + P.knee.y) / 2 }, 'KOLANO NAD OSIĄ PEDAŁU', (v.kops > 0 ? '+' : '') + F.N(v.kops) + ' mm', colOf('kops'), (S.rng[idx] || {}).kops, 'bottom');
+          line(P.pedal, top, colOf('kops'), 0.9, [3, 3]); line(top, P.knee, colOf('kops'), 1.3);
+          note({ x: (top.x + P.knee.x) / 2, y: (top.y + P.knee.y) / 2 }, 'Kolano nad pedałem', (v.kops > 0 ? '+' : '') + F.N(v.kops) + ' mm', colOf('kops'), (S.rng[idx] || {}).kops, 'bottom');
+          notes[notes.length - 1].badge = { x: top.x + (top.x - P.knee.x > 0 ? 1 : -1) * 14 * u, y: (top.y + P.pedal.y) / 2 }; // numer przy pionie, nie na kolanie
         }
         // dokąd przesunąć dłonie
         // cel z werdyktu (estymacja łączna), a bez niego — z zalecenia jednym rzutem
@@ -857,7 +983,7 @@
             line(wing(1), tip, COL.warn, 2); line(wing(-1), tip, COL.warn, 2);
             c.setLineDash([3 * u, 3 * u]); c.beginPath(); c.arc(t.x, t.y, 9 * u, 0, 7); c.strokeStyle = 'rgba(10,12,16,.55)'; c.lineWidth = 4.4 * u; c.stroke(); c.strokeStyle = COL.warn; c.lineWidth = 2.2 * u; c.stroke(); c.setLineDash([]);
             for (const [ax, ay] of [[1, 0], [0, 1]]) line({ x: t.x - ax * 4 * u, y: t.y - ay * 4 * u }, { x: t.x + ax * 4 * u, y: t.y + ay * 4 * u }, COL.warn, 1.6);
-            label(t, rc.move.at === 'elbow' ? 'cel: łokcie tutaj' : 'cel: dłonie tutaj', COL.warn, 0, -24);
+            label(t, rc.move.at === 'elbow' ? 'cel: łokcie tutaj' : 'cel: dłonie tutaj', COL.warn, 0, -24); extra.push({ a: { x: t.x - 34 * u, y: t.y - 24 * u }, b: { x: t.x + 34 * u, y: t.y - 24 * u }, r: 15 * u, core: 8 * u, w: 2 }, { a: t, b: t, r: 14 * u, core: 8 * u, w: 1 });
             if (c === ctx) S.target = { x: t.x, y: t.y, at: rc.move.at };
           }
         }
@@ -878,10 +1004,11 @@
     // punkty: pewne — pełne, z modelu i jeszcze nietknięte — puste w środku
     const drawPoints = () => { for (const d of defs(ph)) {
       const p = P[d.id]; if (!p) continue;
-      const col = COL[d.g], r = (d.id === sel ? 8.5 : 6) * u;
+      // małe kółka nie zasłaniają zdjęcia; pod myszą, przy przesuwaniu i wybrany punkt — większy (prośba właściciela 22.12)
+      const big = d.id === sel || d.id === S.hover || (drag && drag.id === d.id), col = COL[d.g], r = (big ? 6.5 : 3) * u, th = THEMES.telemetria;
+      c.beginPath(); c.arc(p.x, p.y, r + 1 * u, 0, 7); c.fillStyle = th.halo; c.fill();
       c.beginPath(); c.arc(p.x, p.y, r, 0, 7);
-      c.fillStyle = p.auto ? 'rgba(14,17,22,.75)' : col; c.fill();
-      c.lineWidth = (p.auto ? 2.4 : 1.8) * u; c.strokeStyle = p.auto ? col : '#fff'; c.stroke();
+      if (p.auto) { c.lineWidth = (big ? 1.6 : 1.2) * u; c.strokeStyle = col; c.stroke(); } else { c.fillStyle = col; c.fill(); }
       if (d.id === sel) { c.beginPath(); c.arc(p.x, p.y, r + 4 * u, 0, 7); c.lineWidth = 1.6 * u; c.strokeStyle = '#fff'; c.stroke(); label(p, d.name, '#fff', 0, 26); }
     } };
     drawPoints();
@@ -1014,7 +1141,7 @@
   }
   function renderPanel() {
     const ph = cur(), R = S.res, any = S.photos.length > 0;
-    $('empty').hidden = any; $('tools').hidden = !any; $('save-png').hidden = !any; $('copy').hidden = !any;
+    $('empty').hidden = any; $('strip').hidden = $('low').hidden = !any; $('tools').hidden = !any; $('save-png').hidden = !any; $('copy').hidden = !any;
     const cams = sideCams(), act = activeCam(), camNo = p => cams.length > 1 && p.kind === 'side' ? ` · ust. ${cams.indexOf(camOf(p)) + 1}` : '';
     $('photos').innerHTML = S.photos.map((p, i) => `<button type="button" class="bf-photo${cams.length > 1 && p.kind === 'side' && camOf(p) !== act ? ' oth' : ''}" data-i="${i}" aria-pressed="${i === S.cur}" title="${esc(p.name)}${cams.length > 1 ? ' — inne ustawienie aparatu liczę osobno' : ''}"><img src="${p.thumb}" alt=""><span>${esc(photoLabel(p, i) + camNo(p))}</span><i data-x="${i}" title="Usuń zdjęcie" aria-label="Usuń zdjęcie">×</i></button>`).join('');
     // które ujęcia już są (położenie korby pewne dopiero po zaznaczeniu suportu i osi pedału albo wskazane ręcznie)
@@ -1066,21 +1193,24 @@
       let html = '', shown = 0, okN = 0;
       const sfx = m => m.unit === '°' || m.unit === '%' ? m.unit : ' ' + m.unit;
       const dbOf = m => m.unit === 'mm' ? F.DEADBAND.mm : m.unit === '°' ? F.DEADBAND.deg : 0.15 * ((m.range[1] ?? 0) - (m.range[0] ?? 0) || 1);
-      const zoneOf = (m, v) => { const lo = m.range[0] ?? -Infinity, hi = m.range[1] ?? Infinity, db = dbOf(m); return v >= lo && v <= hi ? 'ok' : v >= lo - db && v <= hi + db ? 'warn' : 'bad'; };
       const gauge = (m, aft) => {
-        const [lo0, hi0] = m.range, lo = lo0 ?? hi0 - 25, hi = hi0 ?? lo0 + 25, db = dbOf(m), span = Math.max(m.unit === 'mm' ? 10 : 3, 0.3 * (hi - lo));
-        const v = m.value, a = Math.min(lo - 2 * span, v - 3, aft ?? Infinity), b = Math.max(hi + 2 * span, v + 3, aft ?? -Infinity), X = t => ((t - a) / (b - a) * 100).toFixed(2);
-        const z = [[a, lo - db, lo0 == null ? 'ok' : 'bad'], [lo - db, lo, lo0 == null ? 'ok' : 'warn'], [lo, hi, 'ok'], [hi, hi + db, hi0 == null ? 'ok' : 'warn'], [hi + db, b, hi0 == null ? 'ok' : 'bad']];
-        return `<div class="gb">${z.map(([p, q, c]) => `<i class="${c}" style="width:${Math.max(0, X(q) - X(p))}%"></i>`).join('')}${aft != null ? `<s style="left:${X(aft)}%"></s>` : ''}<b style="left:${X(v)}%"></b></div>` +
-          `<div class="gr">norma ${esc(lo0 != null && hi0 != null ? `${F.N(lo0, m.unit === '×' ? 1 : 0)}${sfx(m).trim() === '°' || sfx(m).trim() === '%' ? sfx(m) : ''} … ${F.N(hi0, m.unit === '×' ? 1 : 0)}${sfx(m)}` : m.target || '')}</div>`;
+        // ta sama skala co na kafelku na zdjęciu: norma w środku, martwa strefa i „poza” po bokach; wartość poza skalą stoi przy brzegu
+        const [lo0, hi0] = m.range, lo = lo0 ?? hi0 - 25, hi = hi0 ?? lo0 + 25, db = dbOf(m), span = Math.max(db * 2.5, 0.45 * (hi - lo));
+        const a = lo - span, b = hi + span, X = t => +((clamp(t, a, b) - a) / (b - a) * 100).toFixed(2), z = [];
+        if (lo0 != null) z.push([a, lo - db, 'bad'], [lo - db, lo, 'warn']); z.push([lo, hi, 'ok']); if (hi0 != null) z.push([hi, hi + db, 'warn'], [hi + db, b, 'bad']);
+        const lim = t => `<span style="left:${X(t)}%">${esc(F.N(t, m.unit === '×' ? 1 : 0) + (m.unit === '°' || m.unit === '%' ? m.unit : ''))}</span>`;
+        return `<div class="gb" role="img" aria-label="norma ${esc(m.target || '')}">${z.map(([p, q, c]) => `<i class="${c}" style="left:${X(p)}%;width:${(X(q) - X(p)).toFixed(2)}%"></i>`).join('')}` +
+          `${lo0 != null ? `<u style="left:${X(lo)}%"></u>` : ''}${hi0 != null ? `<u style="left:${X(hi)}%"></u>` : ''}${aft != null && Math.abs(X(aft) - X(m.value)) > 0.4 ? `<s style="left:${X(aft)}%"></s>` : ''}<b style="left:${X(m.value)}%"></b></div>` +
+          `<div class="gr">${lo0 != null ? lim(lo) : ''}${hi0 != null ? lim(hi) : ''}</div>`;
       };
       const src = m => m.src != null && S.photos.length > 1 ? ` data-src="${m.src}" title="Pokaż zdjęcie, z którego to pochodzi"` : '';
       const how = m => { const M0 = R.per[m.src], hr = M0 && M0.v.crankDeg != null ? F.clock(M0.v.crankDeg) : null;
         return m.est ? `oszacowane ze zdjęcia przy godz. ${hr}` : m.conv ? `przeliczone ze zdjęcia przy godz. ${hr}` : m.approx ? 'przybliżone — sprawdź punkty roweru' : m.avg && m.avg.n ? `średnia z ${m.avg.n} obrotów` : ''; };
+      const lbl = t => esc(t).replace(/ (\([^)]*\))$/, ' <span class="gp">$1</span>'); // dopisek w nawiasie: na telefonie widoczny, na komputerze w dymku
       for (const [name, ids] of GROUPS) {
         const rows = ids.map(id => by[id]).filter(m => m && m.value != null);
         if (!rows.length) continue;
-        html += `<h3>${name}</h3>`;
+        html += `<h3>${name}</h3><div class="gw">`;
         for (const m of rows) {
           shown++; if (stOf(m) === 'ok') okN++;
           const pa = R.plan && R.plan.after[m.id] != null && Math.abs(R.plan.after[m.id] - m.value) >= 0.5 ? R.plan.after[m.id] : null;
@@ -1088,11 +1218,13 @@
           const sub = [how(m), m.pm ? `±${F.N(m.pm)}${m.unit === 'mm' ? ' mm' : m.unit === '°' ? '°' : ''}` : '', m.norm ? `przy łokciu ${F.N(m.norm.elbow)}°: ${F.N(m.norm.value)}°` : '', m.note || ''].filter(Boolean).map(esc).join(' · ');
           if (m.range && (m.range[0] != null || m.range[1] != null)) {
             const st = m.soft && stOf(m) !== 'ok' ? 'info' : stOf(m);
-            html += `<div class="g ${st}"${src(m)}><div class="gt"><span class="gn">${esc(m.label)}${m.w ? `<small title="Waga kąta: jak mocne są dowody i co grozi, gdy jest zły">waga ×${String(m.w).replace('.', ',')}</small>` : ''}</span>` +
-              `<span class="gv">${m.est || m.approx ? '~' : ''}${esc(m.text)}${pa != null ? ` <span class="to">→ <b class="${zoneOf(m, pa)}">${esc(F.N(pa) + sfx(m))}</b></span>` : ''}</span></div>` +
-              (sub || tag ? `<div class="gs">${sub}${tag}</div>` : '') + gauge(m, pa) + `</div>`;
-          } else html += `<div class="r"${src(m)}><span>${esc(m.label)}${sub ? `<small>${sub}</small>` : ''}</span><b>${m.est || m.approx ? '~' : ''}${esc(m.text)}</b></div>`;
+            const foot = [sub, m.w ? `<span title="Waga kąta: jak mocne są dowody i co grozi, gdy jest zły">waga ×${String(m.w).replace('.', ',')}</span>` : '', tag].filter(Boolean).join(' · ');
+            html += `<div class="g ${st}"${src(m)}><div class="gn" title="${esc(m.label)}">${lbl(m.label)}</div>` +
+              `<div class="gv">${m.est || m.approx ? '~' : ''}${esc(m.text)}${pa != null ? ` <span class="to">→ ${esc(F.N(pa) + sfx(m))}</span>` : ''}</div>` +
+              gauge(m, pa) + (foot ? `<div class="gs">${foot}</div>` : '') + `</div>`;
+          } else html += `<div class="r"${src(m)}><span title="${esc(m.label)}">${lbl(m.label)}${sub ? `<small>${sub}</small>` : ''}</span><b>${m.est || m.approx ? '~' : ''}${esc(m.text)}</b></div>`;
         }
+        html += '</div>';
       }
       $('met').innerHTML = html; $('s-met').hidden = !shown;
       const ranged = R.metrics.filter(m => m.value != null && m.range).length;
@@ -1262,7 +1394,7 @@
     const B = AN.box, dpr = window.devicePixelRatio || 1, Wc = Math.min(560, c.parentElement.clientWidth || 560), Hc = Math.round(Wc * B.h / B.w);
     if (c.width !== Math.round(Wc * dpr)) { c.width = Math.round(Wc * dpr); c.height = Math.round(Hc * dpr); c.style.height = Hc + 'px'; }
     const x = c.getContext('2d'), k = c.width / B.w, T = p => [(p.x - B.x0) * k, (p.y - B.y0) * k];
-    x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#111'; x.fillRect(0, 0, c.width, c.height);
+    x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#0b1016'; x.fillRect(0, 0, c.width, c.height);
     x.globalAlpha = 0.35; x.drawImage(AN.bg, B.x0, B.y0, B.w, B.h, 0, 0, c.width, c.height); x.globalAlpha = 1;
     if (AN.play) AN.deg = ((now - AN.t0) / 2600 * 360) % 360; // jeden obrót w 2,6 s
     const R = sh.R, f = sh.facing, L = FITS.legAt(R, AN.deg || 0, sh.hip, sh.L1, sh.L2, f), G = FITS.legAt(R, 180, sh.hip, sh.L1, sh.L2, f);
@@ -1270,13 +1402,13 @@
     x.beginPath(); x.arc(...T(R.bb), R.r * k, 0, 2 * Math.PI); x.strokeStyle = 'rgba(180,180,180,.7)'; x.lineWidth = dpr; x.stroke();
     line(G.hip, G.knee, 'rgba(170,170,170,.8)', lw, [6 * dpr, 6 * dpr]); line(G.knee, G.ankle, 'rgba(170,170,170,.8)', lw, [6 * dpr, 6 * dpr]);
     line(R.bb, L.pedal, '#9aa0a6', lw * 1.2);
-    for (const [a, b] of [['hip', 'knee'], ['knee', 'ankle']]) { line(L[a], L[b], '#141414', lw * 2 + 4 * dpr); line(L[a], L[b], '#5ad2ff', lw * 2); }
+    for (const [a, b] of [['hip', 'knee'], ['knee', 'ankle']]) { line(L[a], L[b], 'rgba(6,10,16,.6)', lw + 2 * dpr); line(L[a], L[b], '#eef6fb', lw); }
     line(L.heel, L.toe, '#141414', lw * 1.5 + 4 * dpr); line(L.heel, L.toe, '#ebebeb', lw * 1.5);
-    const rng = AN.kb && AN.kb.range, bottom = Math.abs(((AN.deg - 180 + 540) % 360) - 180) < 25, col = bottom && rng && (L.flex < rng[0] || L.flex > rng[1]) ? '#ff9f1c' : '#2ec27e';
+    const rng = AN.kb && AN.kb.range, bottom = Math.abs(((AN.deg - 180 + 540) % 360) - 180) < 25, col = bottom && rng && (L.flex < rng[0] || L.flex > rng[1]) ? THEMES.telemetria.col.warn : THEMES.telemetria.col.ok;
     for (const p of [L.hip, L.knee, L.ankle]) { x.beginPath(); x.arc(...T(p), 4.5 * dpr, 0, 2 * Math.PI); x.fillStyle = '#fff'; x.fill(); x.lineWidth = 2 * dpr; x.strokeStyle = '#141414'; x.stroke(); }
-    x.font = `700 ${Math.round(22 * dpr)}px system-ui,sans-serif`; x.fillStyle = col; x.fillText(`kolano ${Math.round(L.flex)}°`, 10 * dpr, 28 * dpr);
-    x.font = `${Math.round(12 * dpr)}px system-ui,sans-serif`; x.fillStyle = '#ddd';
-    x.fillText(`${AN.kb ? `zmierzone przy 6:00: ${Math.round(AN.kb.value)}°` : ''}${rng ? ` · norma ${rng[0]}–${rng[1]}°` : ''} · korba ${F.clock(AN.deg || 0)}`, 10 * dpr, 48 * dpr);
+    x.font = `700 ${Math.round(24 * dpr)}px "Saira Condensed",system-ui,sans-serif`; x.fillStyle = col; x.fillText(`kolano ${Math.round(L.flex)}°`, 10 * dpr, 28 * dpr);
+    x.font = `500 ${Math.round(12 * dpr)}px Saira,system-ui,sans-serif`; x.fillStyle = '#c5cfd9';
+    x.fillText(`${AN.kb ? `zmierzone przy 6:00: ${Math.round(AN.kb.value)}°` : ''}${rng ? ` · norma ${rng[0]}–${rng[1]}°` : ''}`, 10 * dpr, 48 * dpr); x.fillText(`korba ${F.clock(AN.deg || 0)}`, 10 * dpr, 64 * dpr);
     AN.raf = requestAnimationFrame(animFrame);
   }
 
@@ -1308,8 +1440,9 @@
       const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
       zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, pinch.k * d / pinch.d / S.view.k); return;
     }
-    if (!drag) { // sama mysz nad zdjęciem: lupa, gdy czeka punkt do postawienia
+    if (!drag) { // sama mysz nad zdjęciem: lupa, gdy czeka punkt do postawienia; punkt pod myszą rośnie
       if (e.pointerType === 'mouse' && S.sel && !ph.pts[S.sel]) loupe(toImg(s.x, s.y), s.x); else if (!loupeEl.hidden) loupe(null);
+      if (e.pointerType === 'mouse') { const h = hit(s, 13); if (h !== S.hover) { S.hover = h; cv.style.cursor = h ? 'pointer' : ''; draw(); } }
       return;
     }
     if (!drag.moved && Math.hypot(s.x - drag.sx, s.y - drag.sy) < (e.pointerType === 'mouse' ? 3 : 7)) return;
@@ -1344,7 +1477,7 @@
     shareBike(); update();
   };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-  cv.addEventListener('pointerleave', () => { if (!drag) loupe(null); });
+  cv.addEventListener('pointerleave', () => { if (!drag) loupe(null); if (S.hover) { S.hover = null; cv.style.cursor = ''; draw(); } });
   cv.addEventListener('wheel', e => { e.preventDefault(); const s = at(e); zoomAt(s.x, s.y, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018))); }, { passive: false });
   document.addEventListener('keydown', e => {
     const ph = cur(); if (!ph || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
@@ -1361,11 +1494,9 @@
   // ── zapis: obraz z liniami, raport tekstem ──
   function savePng() {
     const ph = cur(); if (!ph) return;
-    // pasy nad i pod zdjęciem na karty opisów (dwa rzędy kart), tło jak scena
-    const u = Math.max(ph.w, ph.h) / 1100, band = ph.kind === 'side' ? Math.round(2 * 58 * u + 30 * u) : 0;
-    const c = document.createElement('canvas'); c.width = ph.w; c.height = ph.h + 2 * band;
-    const x = c.getContext('2d'); x.fillStyle = '#15181d'; x.fillRect(0, 0, c.width, c.height); x.translate(0, band); x.drawImage(ph.img, 0, 0);
-    paint(x, ph, S.res.per[S.cur], u, S.cur, null, { x0: 0, y0: -band, x1: ph.w, y1: ph.h + band });
+    const u = Math.max(ph.w, ph.h) / 1100, c = document.createElement('canvas'); c.width = ph.w; c.height = ph.h;
+    const x = c.getContext('2d'); x.drawImage(ph.img, 0, 0);
+    paint(x, ph, S.res.per[S.cur], u, S.cur, null, { x0: 0, y0: 0, x1: ph.w, y1: ph.h });
     c.toBlob(b => {
       const a = document.createElement('a'), url = URL.createObjectURL(b);
       a.href = url; a.download = `bikefit-${ph.kind === 'front' ? 'przod' : 'bok'}-${S.cur + 1}.png`; document.body.appendChild(a); a.click(); a.remove();
@@ -1477,4 +1608,6 @@
   new ResizeObserver(() => { const had = cur(); resize(); if (had && !drag) { fit(); draw(); } }).observe(stage);
   const BF = window.BF = { S, cfg, update, select, addFiles, addDemo, undo, hist, autoBike, shoeGroup, shoeRefit, sharePoint, ringBB, unifyCrank, unifyStatic, placeSaddle, shoeShots, camOf }; // do testów w przeglądarce
   resize(); update();
+  // kroje opisów (css/fonts.css) — canvas użyje ich dopiero po wczytaniu
+  if (document.fonts && document.fonts.load) Promise.all(['500 12px Saira', '600 12px Saira', '700 12px "Saira Condensed"'].map(f => document.fonts.load(f))).then(() => draw()).catch(() => {});
 })();

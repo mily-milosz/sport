@@ -11,30 +11,12 @@
 <meta name="theme-color" content="#f3f4f6">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../css/ironroad.css">
-<link rel="stylesheet" href="css/fit.css?v=2026-12-22x">
+<link rel="stylesheet" href="css/fonts.css?v=2026-12-22y">
+<link rel="stylesheet" href="css/fit.css?v=2026-12-22y">
 <script src="../js/boot.js"></script>
 </head>
 <body class="bf-body">
 <div class="bf" id="app">
-  <div class="bf-stage" id="stage">
-    <canvas class="bf-cv" id="cv" aria-label="Zdjęcie z naniesionymi punktami"></canvas>
-    <div class="bf-hint" id="hint" role="status" aria-live="polite" hidden></div>
-    <canvas class="bf-loupe" id="loupe" width="150" height="150" hidden></canvas>
-    <div class="bf-tools" id="tools" role="group" aria-label="Widok" hidden>
-      <button type="button" id="undo" title="Cofnij ostatnią zmianę punktu (Ctrl+Z)" disabled>↶ Cofnij</button><button type="button" id="z-in" title="Powiększ" aria-label="Powiększ">＋</button><button type="button" id="z-out" title="Pomniejsz" aria-label="Pomniejsz">−</button><button type="button" id="z-fit" title="Całe zdjęcie">Całość</button><button type="button" id="lines" aria-pressed="true" title="Pokaż albo ukryj linie i kąty">Linie</button>
-    </div>
-    <div class="bf-toast" id="toast" role="status" aria-live="polite" hidden></div>
-    <div class="bf-empty" id="empty">
-      <h2>Pozycja na rowerze ze zdjęć</h2>
-      <p>Wrzuć zdjęcia z boku (i z przodu). Strona sama znajdzie stawy, zaproponuje punkty roweru, policzy kąty i długości i powie, co zmienić w siodle i kierownicy. Ty tylko poprawiasz punkty, które nie trafiły.</p>
-      <div class="bf-row">
-        <label class="bf-btn bf-primary">Dodaj zdjęcia<input type="file" id="files" accept="image/*" multiple hidden></label>
-        <button class="bf-btn" id="demo" type="button">Zobacz przykład</button>
-      </div>
-      <p class="bf-note">Zdjęcia nie opuszczają tej przeglądarki — analiza działa na Twoim urządzeniu.</p>
-    </div>
-  </div>
-
   <aside class="bf-panel" id="panel">
     <header class="bf-head">
       <a class="bf-back" href="../" title="Wróć do pulpitu Ironroad" aria-label="Wróć do pulpitu Ironroad">←</a>
@@ -44,25 +26,11 @@
 
     <div class="bf-scroll">
       <section>
-        <div class="bf-photos" id="photos"></div>
         <div class="bf-cover" id="cover" hidden title="Które ujęcia już są. Położenie korby rozpoznaję po zaznaczeniu suportu i środka pedału."></div>
         <div class="bf-row">
-          <label class="bf-btn">＋ Zdjęcia<input type="file" id="files2" accept="image/*" multiple hidden></label>
           <button class="bf-btn" id="save-png" type="button" hidden>Zapisz obraz</button>
           <button class="bf-btn" id="copy" type="button" hidden>Kopiuj raport</button>
         </div>
-      </section>
-
-      <section class="bf-sec" id="s-recs" hidden>
-        <h2 class="bf-h">Werdykt <small id="vd-sum"></small></h2>
-        <ul class="bf-vd" id="verdict"></ul>
-        <details class="bf-box bf-mini" id="vd-more" hidden><summary>Szczegóły</summary><div class="bf-vdd" id="vd-det"></div></details>
-        <details class="bf-box" id="recs-d">
-          <summary>Uzasadnienie i liczby</summary>
-          <div class="bf-focus" id="focus" hidden></div>
-          <ol class="bf-recs" id="recs"></ol>
-          <ul class="bf-todo" id="todo"></ul>
-        </details>
       </section>
 
       <details class="bf-box" id="setup" open>
@@ -83,6 +51,16 @@
         <p class="bf-note" id="wheel-t"></p>
       </details>
 
+      <section class="bf-sec" id="s-anim" hidden>
+        <h2 class="bf-h">Ruch nogi <small id="anim-sum">z dopasowania buta</small></h2>
+        <canvas class="bf-anim" id="anim" aria-label="Animacja nogi na cały obrót korby"></canvas>
+        <p class="bf-note" id="anim-why"></p>
+        <div class="bf-row"><button type="button" class="bf-btn" id="anim-gen">Generuj animację z punktów</button></div>
+        <details class="bf-box bf-mini"><summary>Skąd ta animacja</summary>
+        <p class="bf-note">Z trzech albo czterech zdjęć z boku: ten sam but znaleziony na każdym zdjęciu wyznacza oś pedału, suport i kąt stopy przy każdym położeniu korby. Gdy buta nie da się dopasować albo po ręcznych poprawkach, przycisk „Generuj animację z punktów” buduje ten sam ruch wprost z punktów na zdjęciach (oś pedału, kostka, pięta, palce, biodro, kolano). Między zdjęciami kąt stopy jest interpolowany, kolano wynika z długości uda i podudzia, a biodro to średnia ze zdjęć. To przybliżenie ruchu, nie pomiar — liczby do decyzji są w „Kątach i normach”. Przerywana noga to położenie przy 6:00. Stuknij, żeby zatrzymać albo puścić.</p>
+        </details>
+      </section>
+
       <section class="bf-sec" id="s-pts" hidden>
         <h2 class="bf-h">Punkty <small id="pts-sum"></small></h2>
         <div class="bf-seg" id="kind" role="group" aria-label="Rodzaj zdjęcia">
@@ -98,25 +76,6 @@
         </div>
         <details class="bf-box bf-mini"><summary>Jak poprawiać punkty</summary>
         <p class="bf-note" id="pts-note">Puste kółka to propozycje strony: przeciągnij te, które nie trafiły, a dobre zatwierdź („Dobrze” albo „Wszystkie dobrze” u góry). Brakujący punkt: kliknij go na liście, potem miejsce na zdjęciu. Pomyłkę cofa „↶ Cofnij” pod zdjęciem, a zaznaczony punkt zdejmuje „Usuń punkt” u góry; punktu, którego nie widać, nie musisz stawiać — „Pomiń”. Z klawiatury: strzałki przesuwają o 1 piksel, Delete usuwa, Ctrl+Z cofa. Kółko myszy albo dwa palce — powiększenie. Przy trzech–czterech zdjęciach z boku kostka, pięta, palce i oś pedału pochodzą z jednego buta: popraw je na jednym zdjęciu, a pozostałe przesuną się same (punkt poprawiony ręcznie zostaje Twój). Oś pedału przesunięta ręcznie przelicza też suport. Siodło, suport, kierownica, biodro i nadgarstek stoją między zdjęciami w miejscu — poprawka na jednym zdjęciu przechodzi na pozostałe. Po wykryciu korby jej długość jest zablokowana: oś pedału przesuwasz tylko po okręgu (zmieniasz godzinę korby), a przesunięty suport zabiera okrąg ze sobą. Kolano postawione ręcznie wyznacza długość uda i podudzia — animacja obrotu i kolana na pozostałych zdjęciach przeliczają się od razu.</p>
-        </details>
-      </section>
-
-      <section class="bf-sec" id="s-anim" hidden>
-        <h2 class="bf-h">Ruch nogi <small id="anim-sum">z dopasowania buta</small></h2>
-        <canvas class="bf-anim" id="anim" aria-label="Animacja nogi na cały obrót korby"></canvas>
-        <p class="bf-note" id="anim-why"></p>
-        <div class="bf-row"><button type="button" class="bf-btn" id="anim-gen">Generuj animację z punktów</button></div>
-        <details class="bf-box bf-mini"><summary>Skąd ta animacja</summary>
-        <p class="bf-note">Z trzech albo czterech zdjęć z boku: ten sam but znaleziony na każdym zdjęciu wyznacza oś pedału, suport i kąt stopy przy każdym położeniu korby. Gdy buta nie da się dopasować albo po ręcznych poprawkach, przycisk „Generuj animację z punktów” buduje ten sam ruch wprost z punktów na zdjęciach (oś pedału, kostka, pięta, palce, biodro, kolano). Między zdjęciami kąt stopy jest interpolowany, kolano wynika z długości uda i podudzia, a biodro to średnia ze zdjęć. To przybliżenie ruchu, nie pomiar — liczby do decyzji są w „Kątach i normach”. Przerywana noga to położenie przy 6:00. Stuknij, żeby zatrzymać albo puścić.</p>
-        </details>
-      </section>
-
-      <section class="bf-sec" id="s-met" hidden>
-        <h2 class="bf-h">Kąty i normy <small id="met-sum"></small></h2>
-        <div class="bf-lg"><span><i class="now"></i>teraz</span><span><i class="aft"></i>po zmianach z werdyktu</span></div>
-        <div class="bf-gg" id="met"></div>
-        <details class="bf-box bf-mini"><summary>Co znaczą ~, wagi i kolory</summary>
-        <p class="bf-note">~ to wartość oszacowana z innego położenia korby albo policzona z punktów roweru, których jeszcze nie sprawdzono. <b>badania</b> — zakres potwierdzony w publikacjach; <b>praktyka</b> — umowne widełki fitterów, bez potwierdzenia w badaniach (nie dają czerwonej oceny w zaleceniach). <b>×3 … ×0,5</b> — waga kąta: kolano na dole 3 (jedyny kąt z badań), biodro u góry 2, kolano u góry i tułów 1,5, bark do nadgarstka i kolano nad osią pedału 1, kostka 0,5. Łokieć i bark do łokcia — bez wagi: ugięcie rąk to Twój wybór, więc tułów i bark do nadgarstka do decyzji liczę przy łokciu w normie (gdy łokieć jest poza nią — przy najbliższej granicy). Do 2° (10 mm) za granicą to martwa strefa — powtarzalność pomiaru, żółty; dalej czerwony. Duża liczba — teraz, po strzałce — po zmianach z werdyktu (estymacja łączna siodła i kierownicy).</p>
         </details>
       </section>
 
@@ -158,10 +117,57 @@
       </details>
     </div>
   </aside>
+  <main class="bf-main">
+    <div class="bf-strip" id="strip" hidden>
+      <div class="bf-photos" id="photos"></div>
+  
+          <label class="bf-btn">＋ Zdjęcia<input type="file" id="files2" accept="image/*" multiple hidden></label>
+    </div>
+  <div class="bf-stage" id="stage">
+    <canvas class="bf-cv" id="cv" aria-label="Zdjęcie z naniesionymi punktami"></canvas>
+    <div class="bf-hint" id="hint" role="status" aria-live="polite" hidden></div>
+    <canvas class="bf-loupe" id="loupe" width="150" height="150" hidden></canvas>
+    <div class="bf-tools" id="tools" role="group" aria-label="Widok" hidden>
+      <button type="button" id="undo" title="Cofnij ostatnią zmianę punktu (Ctrl+Z)" disabled>↶ Cofnij</button><button type="button" id="z-in" title="Powiększ" aria-label="Powiększ">＋</button><button type="button" id="z-out" title="Pomniejsz" aria-label="Pomniejsz">−</button><button type="button" id="z-fit" title="Całe zdjęcie">Całość</button><button type="button" id="lines" aria-pressed="true" title="Pokaż albo ukryj linie i kąty">Linie</button>
+    </div>
+    <div class="bf-toast" id="toast" role="status" aria-live="polite" hidden></div>
+    <div class="bf-empty" id="empty">
+      <h2>Pozycja na rowerze ze zdjęć</h2>
+      <p>Wrzuć zdjęcia z boku (i z przodu). Strona sama znajdzie stawy, zaproponuje punkty roweru, policzy kąty i długości i powie, co zmienić w siodle i kierownicy. Ty tylko poprawiasz punkty, które nie trafiły.</p>
+      <div class="bf-row">
+        <label class="bf-btn bf-primary">Dodaj zdjęcia<input type="file" id="files" accept="image/*" multiple hidden></label>
+        <button class="bf-btn" id="demo" type="button">Zobacz przykład</button>
+      </div>
+      <p class="bf-note">Zdjęcia nie opuszczają tej przeglądarki — analiza działa na Twoim urządzeniu.</p>
+    </div>
+  </div>
+    <div class="bf-low" id="low" hidden>
+      <section class="bf-sec" id="s-recs" hidden>
+        <h2 class="bf-h">Werdykt <small id="vd-sum"></small></h2>
+        <ul class="bf-vd" id="verdict"></ul>
+        <details class="bf-box bf-mini" id="vd-more" hidden><summary>Szczegóły</summary><div class="bf-vdd" id="vd-det"></div></details>
+        <details class="bf-box" id="recs-d">
+          <summary>Uzasadnienie i liczby</summary>
+          <div class="bf-focus" id="focus" hidden></div>
+          <ol class="bf-recs" id="recs"></ol>
+          <ul class="bf-todo" id="todo"></ul>
+        </details>
+      </section>
+
+      <section class="bf-sec" id="s-met" hidden>
+        <h2 class="bf-h">Kąty i normy <small id="met-sum"></small></h2>
+        <div class="bf-lg"><span><i class="now"></i>teraz</span><span><i class="aft"></i>po zmianach z werdyktu</span></div>
+        <div class="bf-gg" id="met"></div>
+        <details class="bf-box bf-mini"><summary>Co znaczą ~, wagi i kolory</summary>
+        <p class="bf-note">~ to wartość oszacowana z innego położenia korby albo policzona z punktów roweru, których jeszcze nie sprawdzono. <b>badania</b> — zakres potwierdzony w publikacjach; <b>praktyka</b> — umowne widełki fitterów, bez potwierdzenia w badaniach (nie dają czerwonej oceny w zaleceniach). <b>×3 … ×0,5</b> — waga kąta: kolano na dole 3 (jedyny kąt z badań), biodro u góry 2, kolano u góry i tułów 1,5, bark do nadgarstka i kolano nad osią pedału 1, kostka 0,5. Łokieć i bark do łokcia — bez wagi: ugięcie rąk to Twój wybór, więc tułów i bark do nadgarstka do decyzji liczę przy łokciu w normie (gdy łokieć jest poza nią — przy najbliższej granicy). Do 2° (10 mm) za granicą to martwa strefa — powtarzalność pomiaru, żółty; dalej czerwony. Duża liczba — teraz, po strzałce — po zmianach z werdyktu (estymacja łączna siodła i kierownicy).</p>
+        </details>
+      </section>
+    </div>
+  </main>
 </div>
-<script src="js/geom.js?v=2026-12-22x"></script>
-<script src="js/detect.js?v=2026-12-22x"></script>
-<script src="js/shoe.js?v=2026-12-22x"></script>
-<script src="js/app.js?v=2026-12-22x"></script>
+<script src="js/geom.js?v=2026-12-22y"></script>
+<script src="js/detect.js?v=2026-12-22y"></script>
+<script src="js/shoe.js?v=2026-12-22y"></script>
+<script src="js/app.js?v=2026-12-22y"></script>
 </body>
 </html>
