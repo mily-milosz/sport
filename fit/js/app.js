@@ -16,7 +16,7 @@
 
   const cfg = Object.assign({}, F.DEFAULTS, read('cfg', {}));
   if (!cfg.dynSet) cfg.dynamic = null; // do 21.12.2026 „w bezruchu” było domyślne — nie wiadomo, czy wybrane, więc pytam jeszcze raz
-  const S = { photos: [], cur: -1, sel: null, lines: true, view: { k: 1, x: 0, y: 0 }, res: null, col: [], rng: [], ringAt: {}, shoes: {}, shoeWhyAt: {}, lastCam: null };
+  const S = { photos: [], cur: -1, sel: null, lines: true, view: { k: 1, x: 0, y: 0 }, res: null, col: [], rng: [], ringAt: {}, shoes: {}, shoeWhyAt: {}, anims: {}, lastCam: null };
   const cur = () => S.photos[S.cur] || null;
   // ── ustawienie aparatu ──
   // Zdjęcia z jednego miejsca (statyw) mają to samo tło. Same wymiary to za mało: dwie sesje z tego samego telefonu mają te same
@@ -313,6 +313,35 @@
       return { E: o.E, G: o.G, P: { heel: shoeSrc(o, 'heel'), toe: shoeSrc(o, 'toe'), ankle: shoeSrc(o, 'ankle'), pedal: man.pedal ? o.pts.pedal : midOf(o) }, man, nom: nomOf(o) };
     });
   }
+  // kolano z długości uda i podudzia przy danym biodrze i kostce — z dwóch rozwiązań to bliższe kolanu z modelu pozy (K0)
+  const kneeIK = (H, A, a, b, K0) => {
+    const d0 = F.dist(H, A) || 1e-6, d = Math.min(Math.max(d0, Math.abs(a - b) + 1e-6), a + b - 1e-6), x = (a * a - b * b + d * d) / (2 * d), hh = Math.sqrt(Math.max(0, a * a - x * x));
+    const u = { x: (A.x - H.x) / d0, y: (A.y - H.y) / d0 }, m = { x: H.x + x * u.x, y: H.y + x * u.y };
+    const c1 = { x: m.x - hh * u.y, y: m.y + hh * u.x }, c2 = { x: m.x + hh * u.y, y: m.y - hh * u.x };
+    return F.dist(c1, K0) < F.dist(c2, K0) ? c1 : c2;
+  };
+  // Długości uda i podudzia: jedna noga, która najlepiej tłumaczy kolana ze wszystkich zdjęć naraz — najmniejsze kwadraty odległości
+  // kolana z długości od kolana obserwowanego (kneeOf: z modelu pozy); kolano postawione ręcznie waży 25 razy więcej. Mediana długości
+  // z każdego zdjęcia osobno wyszła na zdjęciach z 22.12 o 1,5% za krótka i przy prawie prostej nodze dawała na dole 0° zamiast 8°.
+  // list: zdjęcia z biodrem, kolanem i kostką (co najmniej 3). Zwraca { L1, L2, warn }.
+  function legFit(list, kneeOf) {
+    const man = list.filter(o => o.pts.knee && !o.pts.knee.auto);
+    const obs = list.map(o => { const m = man.includes(o); return { H: o.pts.hip, A: o.pts.ankle, K: m ? o.pts.knee : kneeOf(o), w: m ? 25 : 1 }; });
+    const err = (a, b) => obs.reduce((e, q) => { const k = kneeIK(q.H, q.A, a, b, q.K); return e + q.w * ((k.x - q.K.x) ** 2 + (k.y - q.K.y) ** 2); }, 0);
+    const a0 = median(obs.map(q => F.dist(q.H, q.K))), b0 = median(obs.map(q => F.dist(q.K, q.A)));
+    let best = { e: err(a0, b0), a: a0, b: b0 };
+    for (const [sa, sb, st] of [[0.2 * a0, 0.2 * b0, 2], [3, 3, 0.25]]) {
+      const ca = best.a, cb = best.b;
+      for (let a = ca - sa; a <= ca + sa; a += st) for (let b = cb - sb; b <= cb + sb; b += st) { const e = err(a, b); if (e < best.e) best = { e, a, b }; }
+    }
+    let L1 = best.a, L2 = best.b, warn = null;
+    // po poprawce kolana noga musi sięgnąć kostki na pozostałych zdjęciach i nie być przy tym całkiem prosta (co najmniej ~10°)
+    if (man.length) {
+      const dmax = Math.max(...list.filter(o => !man.includes(o)).map(o => F.dist(o.pts.hip, o.pts.ankle)), 0), reach = Math.sqrt(L1 * L1 + L2 * L2 + 2 * L1 * L2 * Math.cos(10 / 57.2958));
+      if (dmax > reach) { const k = dmax / reach; L1 *= k; L2 *= k; warn = `Po poprawce kolana noga ledwo sięga pedału na innym zdjęciu (brakuje ${Math.round((k - 1) * 100)}% długości) — wydłużyłem ją do zgięcia 10°. Sprawdź biodro i kostkę albo postaw kolano także na zdjęciu z pedałem na dole.`; }
+    }
+    return { L1, L2, warn };
+  }
   // wynik dopasowania na zdjęcia: punkty buta (tylko te nieprzesunięte ręcznie), suport, kolano z długości uda i podudzia, animacja
   function shoeApply(g, R, facing, ring) {
     const put = (o, k, p, extra) => { if (o.pts[k] && !o.pts[k].auto) return; o.pts[k] = Object.assign({ x: p.x, y: p.y, auto: true, shoe: true }, extra || {}); delete o.skip[k]; };
@@ -323,37 +352,18 @@
     });
     const okK = g.filter(o => o.pts.hip && shoeSrc(o, 'knee') && o.pts.ankle);
     let L1 = null, L2 = null;
-    // kolano z długości uda i podudzia przy danym biodrze i kostce — z dwóch rozwiązań to bliższe kolanu z modelu pozy (K0)
-    const kneeIK = (H, A, a, b, K0) => {
-      const d0 = F.dist(H, A) || 1e-6, d = Math.min(Math.max(d0, Math.abs(a - b) + 1e-6), a + b - 1e-6), x = (a * a - b * b + d * d) / (2 * d), hh = Math.sqrt(Math.max(0, a * a - x * x));
-      const u = { x: (A.x - H.x) / d0, y: (A.y - H.y) / d0 }, m = { x: H.x + x * u.x, y: H.y + x * u.y };
-      const c1 = { x: m.x - hh * u.y, y: m.y + hh * u.x }, c2 = { x: m.x + hh * u.y, y: m.y - hh * u.x };
-      return F.dist(c1, K0) < F.dist(c2, K0) ? c1 : c2;
-    };
     S.shoeWarn = null;
     if (okK.length >= 3) {
-      // Długości uda i podudzia: jedna noga, która najlepiej tłumaczy kolana ze wszystkich zdjęć naraz — najmniejsze kwadraty odległości
-      // kolana z długości od kolana z modelu pozy; kolano postawione ręcznie waży 25 razy więcej. Mediana długości z każdego zdjęcia
-      // osobno wyszła na zdjęciach z 22.12 o 1,5% za krótka i przy prawie prostej nodze dawała na dole 0° zamiast 8°.
-      const man = okK.filter(o => o.pts.knee && !o.pts.knee.auto);
-      const obs = okK.map(o => { const m = man.includes(o); return { H: o.pts.hip, A: o.pts.ankle, K: m ? o.pts.knee : shoeSrc(o, 'knee'), w: m ? 25 : 1 }; });
-      const err = (a, b) => obs.reduce((e, q) => { const k = kneeIK(q.H, q.A, a, b, q.K); return e + q.w * ((k.x - q.K.x) ** 2 + (k.y - q.K.y) ** 2); }, 0);
-      const a0 = median(obs.map(q => F.dist(q.H, q.K))), b0 = median(obs.map(q => F.dist(q.K, q.A)));
-      let best = { e: err(a0, b0), a: a0, b: b0 };
-      for (const [sa, sb, st] of [[0.2 * a0, 0.2 * b0, 2], [3, 3, 0.25]]) {
-        const ca = best.a, cb = best.b;
-        for (let a = ca - sa; a <= ca + sa; a += st) for (let b = cb - sb; b <= cb + sb; b += st) { const e = err(a, b); if (e < best.e) best = { e, a, b }; }
-      }
-      L1 = best.a; L2 = best.b;
-      // po poprawce kolana noga musi sięgnąć kostki na pozostałych zdjęciach i nie być przy tym całkiem prosta (co najmniej ~10°)
-      if (man.length) {
-        const dmax = Math.max(...okK.filter(o => !man.includes(o)).map(o => F.dist(o.pts.hip, o.pts.ankle)), 0), reach = Math.sqrt(L1 * L1 + L2 * L2 + 2 * L1 * L2 * Math.cos(10 / 57.2958));
-        if (dmax > reach) { const k = dmax / reach; L1 *= k; L2 *= k; S.shoeWarn = `Po poprawce kolana noga ledwo sięga pedału na innym zdjęciu (brakuje ${Math.round((k - 1) * 100)}% długości) — wydłużyłem ją do zgięcia 10°. Sprawdź biodro i kostkę albo postaw kolano także na zdjęciu z pedałem na dole.`; }
-      }
+      const lf = legFit(okK, o => shoeSrc(o, 'knee')); L1 = lf.L1; L2 = lf.L2; S.shoeWarn = lf.warn;
+      // Kolano z długości tam, gdzie noga jest zgięta. Przy prawie prostej nodze (pedał na dole) kąt z długości jest bardzo czuły:
+      // 1,5% długości to 0° albo 10° — tam lepiej widać zgięcie wprost, z odejścia kolana od linii biodro–kostka, więc biorę kolano
+      // z modelu pozy (płynnie: z długości od 40°, z modelu poniżej 20°).
+      const flexAt = (H, K, A) => { const a1 = Math.atan2(H.y - K.y, H.x - K.x), a2 = Math.atan2(A.y - K.y, A.x - K.x); let d = Math.abs(a1 - a2) * 180 / Math.PI; if (d > 180) d = 360 - d; return 180 - d; };
       for (const o of okK) {
         if (o.pts.knee && !o.pts.knee.auto) continue;
         if (F.dist(o.pts.hip, o.pts.ankle) < 1) continue;
-        o.pts.knee = Object.assign({}, kneeIK(o.pts.hip, o.pts.ankle, L1, L2, o.raw.knee || o.pts.knee), { auto: true, ik: true });
+        const K0 = o.raw.knee || o.pts.knee, Ki = kneeIK(o.pts.hip, o.pts.ankle, L1, L2, K0), w = Math.min(1, Math.max(0, (flexAt(o.pts.hip, Ki, o.pts.ankle) - 20) / 20));
+        o.pts.knee = Object.assign({ x: w * Ki.x + (1 - w) * K0.x, y: w * Ki.y + (1 - w) * K0.y }, { auto: true, ik: w > 0.5 });
       }
     }
     // biodro w obrocie: z każdego zdjęcia, interpolowane po kącie korby (przy średniej noga przy 6:00 potrafiła się wyprostować)
@@ -375,7 +385,7 @@
     if (!window.FITS) return 0;
     const G = {}; let n = 0;
     for (const o of S.photos) if (o.kind === 'side' && !o.demo && (!o.busy || o === now) && o.lm && o.raw) (G[camOf(o)] = G[camOf(o)] || []).push(o);
-    S.shoes = {}; S.shoeWhyAt = {}; S.shoeWhy = null;
+    S.shoes = {}; S.shoeWhyAt = {}; S.shoeWhy = null; S.anims = {};
     const why = (g, t) => { S.shoeWhyAt[camOf(g[0])] = t; };
     for (const g of Object.values(G)) {
       if (g.length < 3) continue;
@@ -515,7 +525,7 @@
     if (id === 'pedal' && ph.pts.bb && ph.pts.bb.cr > 5) return false; // korba zablokowana: zmiana godziny tylko na tym zdjęciu
     const sh = shoeOf(ph); if (!sh || !SHOE_K.concat(['knee', 'hip']).includes(id) || !sh.photos.includes(ph)) return false;
     const g = sh.photos.filter(o => S.photos.includes(o)); if (g.length < 3 || g.length !== sh.photos.length) return false;
-    try { shoeApply(g, FITS.refit(sh.R, shoeShots(g, sh.ring, sh.facing), sh.ring, { w: g[0].w, h: g[0].h }, sh.facing), sh.facing, sh.ring); if (S.shoeWarn && id === 'knee') toast(S.shoeWarn); }
+    try { shoeApply(g, FITS.refit(sh.R, shoeShots(g, sh.ring, sh.facing), sh.ring, { w: g[0].w, h: g[0].h }, sh.facing), sh.facing, sh.ring); delete S.anims[camOf(ph)]; if (S.shoeWarn && id === 'knee') toast(S.shoeWarn); }
     catch (e) { console.error(e); return false; }
     return true;
   }
@@ -1029,12 +1039,38 @@
     else { renderPanel(); draw(); animSetup(); }
   }
 
-  // ── animacja nogi na cały obrót z dopasowania buta (shoe.js) ──
+  // ── animacja nogi na cały obrót: z dopasowania buta (shoe.js) albo z punktów na zdjęciach (przycisk) ──
+  // Model z punktów — gdy buta nie udało się dopasować albo po ręcznych poprawkach: suport i promień korby wspólne, kąt korby z osi
+  // pedału, kształt buta (kostka, pięta, palce względem osi pedału) z pierwszego zdjęcia, obrót stopy na każdym zdjęciu — obrót, który
+  // najlepiej nakłada te trzy punkty na pierwsze zdjęcie; długości uda i podudzia z dopasowania do kolan ze wszystkich zdjęć.
+  const ANIM_K = ['bb', 'pedal', 'hip', 'knee', 'ankle', 'heel', 'toe'];
+  function pointsModel(cam) {
+    const all = S.photos.filter(o => o.kind === 'side' && !o.demo && camOf(o) === cam), g = all.filter(o => ANIM_K.every(k => o.pts[k]));
+    if (g.length < 3) return { why: `na co najmniej 3 zdjęciach z boku potrzebne są suport, oś pedału, biodro, kolano, kostka, pięta i palce (komplet jest na ${g.length})` };
+    const bb = g[0].pts.bb, r = bb.cr > 5 ? bb.cr : median(g.map(o => F.dist(o.pts.pedal, bb)));
+    const fs = g.map(o => o.pts.wrist ? Math.sign(o.pts.wrist.x - o.pts.hip.x) : Math.sign(o.pts.toe.x - o.pts.heel.x)), facing = fs.reduce((a, b) => a + b, 0) < 0 ? -1 : 1;
+    const deg = o => ((Math.atan2(facing * (o.pts.pedal.x - bb.x), -(o.pts.pedal.y - bb.y)) * 180 / Math.PI) + 360) % 360;
+    const ref = g[0], vec = (o, k) => ({ x: o.pts[k].x - o.pts.pedal.x, y: o.pts[k].y - o.pts.pedal.y });
+    const rotOf = o => { let c = 0, d = 0; for (const k of ['ankle', 'heel', 'toe']) { const u = vec(ref, k), v = vec(o, k); c += u.x * v.y - u.y * v.x; d += u.x * v.x + u.y * v.y; } return Math.atan2(c, d) * 180 / Math.PI; };
+    const degs = g.map(deg), sp = degs.map(a => Math.min(...degs.map(b => Math.abs(((a - b + 540) % 360) - 180)).filter(v => v > 0)));
+    if (!(Math.max(...degs.map(a => Math.max(...degs.map(b => Math.abs(((a - b + 540) % 360) - 180))))) > 60) || sp.some(v => !(v > 5))) return { why: 'korba musi stać na zdjęciach w różnych położeniach (najlepiej 6:00, 3:00 i 12:00) — sprawdź oś pedału' };
+    const R = { bb: { x: bb.x, y: bb.y }, r, tpl: 0, per: g.map((o, j) => ({ deg: degs[j], footRot: rotOf(o) })), shoe: { axle: ref.pts.pedal, ankle: ref.pts.ankle, heel: ref.pts.heel, toe: ref.pts.toe } };
+    const lf = legFit(g, o => o.pts.knee);
+    const fx = FITS.periodic(degs, g.map(o => o.pts.hip.x)), fy = FITS.periodic(degs, g.map(o => o.pts.hip.y));
+    return { R, photos: g, facing, L1: lf.L1, L2: lf.L2, hip: d => ({ x: fx(d), y: fy(d) }), ring: R.bb, model: 'points', warn: lf.warn };
+  }
+  const animModel = () => { const c = activeCam(), a = c && S.anims[c]; return a && a.photos.every(o => S.photos.includes(o)) ? a : (c && S.shoes[c]) || null; };
   const AN = { src: null, play: true, t0: 0, raf: 0, box: null, bg: null, kb: null };
   function animSetup() {
-    const sec = $('s-anim'), sh = S.shoe;
-    const ok = sh && sh.L1 && sh.hip && window.FITS && sh.photos.every(o => S.photos.includes(o));
-    sec.hidden = !ok;
+    const sec = $('s-anim'), sh = animModel(), cam = activeCam();
+    const n = cam ? S.photos.filter(o => o.kind === 'side' && !o.demo && !o.busy && camOf(o) === cam).length : 0;
+    const ok = !!(sh && sh.L1 && sh.hip && window.FITS && sh.photos.every(o => S.photos.includes(o)));
+    sec.hidden = !ok && n < 3;
+    $('anim').hidden = !ok;
+    $('anim-gen').textContent = ok ? 'Przelicz animację z punktów' : 'Generuj animację z punktów';
+    $('anim-sum').textContent = ok ? (sh.model === 'points' ? 'z punktów na zdjęciach' : 'z dopasowania buta') : '';
+    $('anim-why').textContent = ok ? (sh.model === 'points' ? 'Po przesunięciu punktów wygeneruj jeszcze raz.' : '') :
+      `${S.shoeWhyAt[cam] ? `Buta nie dopasowałem: ${S.shoeWhyAt[cam]}. ` : ''}Sprawdź na zdjęciach oś pedału, kostkę, piętę i palce, a potem wygeneruj animację z punktów.`;
     if (!ok) { cancelAnimationFrame(AN.raf); AN.src = null; return; }
     const kb = S.res && S.res.metrics.find(m => m.id === 'kneeBottom'); AN.kb = kb && kb.value != null ? kb : null;
     if (AN.src === sh) return;
@@ -1050,7 +1086,7 @@
     cancelAnimationFrame(AN.raf); AN.t0 = performance.now(); AN.raf = requestAnimationFrame(animFrame);
   }
   function animFrame(now) {
-    const sh = S.shoe, c = $('anim'); if (!sh || !AN.box || $('s-anim').hidden) return;
+    const sh = animModel(), c = $('anim'); if (!sh || !AN.box || $('s-anim').hidden) return;
     const B = AN.box, dpr = window.devicePixelRatio || 1, Wc = Math.min(560, c.parentElement.clientWidth || 560), Hc = Math.round(Wc * B.h / B.w);
     if (c.width !== Math.round(Wc * dpr)) { c.width = Math.round(Wc * dpr); c.height = Math.round(Hc * dpr); c.style.height = Hc + 'px'; }
     const x = c.getContext('2d'), k = c.width / B.w, T = p => [(p.x - B.x0) * k, (p.y - B.y0) * k];
@@ -1226,6 +1262,13 @@
     } else removePoint();
   });
   $('anim').addEventListener('click', () => { AN.play = !AN.play; if (AN.play) AN.t0 = performance.now() - (AN.deg || 0) / 360 * 2600; });
+  $('anim-gen').addEventListener('click', () => {
+    const cam = activeCam(); if (!cam) return;
+    const M = pointsModel(cam);
+    if (M.why) { toast(`Animacji nie zrobię: ${M.why}.`, true); return; }
+    S.anims[cam] = M; AN.src = null; update();
+    toast(M.warn || 'Animacja z punktów na zdjęciach. Po przesunięciu punktów wygeneruj ją jeszcze raz.');
+  });
   for (const el of [$('recs'), $('verdict')]) el.addEventListener('click', e => { // zalecenie z gotową zmianą ustawień (np. styl rozpoznany z pozycji)
     const b = e.target.closest('button[data-set]'); if (!b) return;
     const set = JSON.parse(b.dataset.set); Object.assign(cfg, set);
@@ -1259,6 +1302,6 @@
   document.addEventListener('paste', e => { const f = [...(e.clipboardData ? e.clipboardData.files : [])]; if (f.length) addFiles(f); });
 
   new ResizeObserver(() => { const had = cur(); resize(); if (had && !drag) { fit(); draw(); } }).observe(stage);
-  const BF = window.BF = { S, cfg, update, select, addFiles, addDemo, undo, hist, autoBike, shoeGroup, shoeRefit, sharePoint, ringBB, unifyCrank, unifyStatic, placeSaddle }; // do testów w przeglądarce
+  const BF = window.BF = { S, cfg, update, select, addFiles, addDemo, undo, hist, autoBike, shoeGroup, shoeRefit, sharePoint, ringBB, unifyCrank, unifyStatic, placeSaddle, shoeShots, camOf }; // do testów w przeglądarce
   resize(); update();
 })();
