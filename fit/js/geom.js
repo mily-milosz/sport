@@ -41,15 +41,15 @@
   //   szosa wyścig 33–40°, tri 32–45° (pracownie Retül 35–43, aplikacje 20–35), MTB endurance 30–40°, MTB wyścig 32–42°.
   // Kolano u góry: szosa i tri do 112° (Velogic, Motionysis), MTB 107–113° (Retül). Biodro u góry: szosa 55–65° (Burt, Motionysis),
   // tri 35–55°, MTB 48–76° i 50–76° (Retül 66–76, BikeFittr 50–65). Tułów: szosa 40–50° i 30–45° (Pruitt i Matheny, Burt, Velogic),
-  // tri 15–25° (Velogic, Motionysis, Nick Harris — długi dystans), MTB 50–65° i 45–65° (Retül, BikeFittr). Bark: szosa 75–93°
-  // (Velogic), tri 75–90°, MTB 60–70° i 60–90° (Retül). Łokieć: szosa 140–160° i 150–160° (Burt, Velogic, Williams i in.),
+  // tri 15–25° (Velogic, Motionysis, Nick Harris — długi dystans), MTB 50–65° i 45–65° (Retül, BikeFittr). Bark: szosa 65–90°
+  // (Velogic 75–100°, właściciel zawęził od góry i obniżył dół), tri 75–90°, MTB 60–70° i 60–90° (Retül). Łokieć: szosa 140–160° i 150–160° (Burt, Velogic, Williams i in.),
   // tri 90–100° (PedPowerPerform Lab), MTB 140–168° (bez źródeł). Kolano nad osią pedału: szosa −40…0 mm (Velogic), MTB −35…−5 mm (Retül).
   // Bark, biodro i łokieć to praktyka fitterów — przegląd Swart i Holliday 2019: te stawy prawie nie są zbadane.
   // drop     siodło wyżej niż kierownica o tyle mm · tilt pochylenie siodła (− = nos w dół) · head kąt główki ramy
   // hands    rozstaw nadgarstków / rozstaw barków na zdjęciu z przodu — umowny
   const STYLES = {
-    race: { name: 'Szosa — wyścigowa', short: 'szosy wyścigowej', knee: [25, 32], kneeTop: [null, 112], torso: [30, 45], shoulder: [75, 93], elbow: [150, 160], hipMin: 55, hipMax: 65, ankle: [20, 30], kops: [-40, 0], drop: [50, 110], tilt: [-3, 0.5], head: 73, hands: [0.9, 1.3], bar: true },
-    endurance: { name: 'Szosa — endurance', short: 'szosy endurance', knee: [25, 35], kneeTop: [null, 112], torso: [40, 50], shoulder: [75, 93], elbow: [140, 160], hipMin: 55, hipMax: 65, ankle: [20, 30], kops: [-40, 0], drop: [10, 70], tilt: [-3, 0.5], head: 72.5, hands: [0.9, 1.3], bar: true },
+    race: { name: 'Szosa — wyścigowa', short: 'szosy wyścigowej', knee: [25, 32], kneeTop: [null, 112], torso: [30, 45], shoulder: [65, 90], elbow: [150, 160], hipMin: 55, hipMax: 65, ankle: [20, 30], kops: [-40, 0], drop: [50, 110], tilt: [-3, 0.5], head: 73, hands: [0.9, 1.3], bar: true },
+    endurance: { name: 'Szosa — endurance', short: 'szosy endurance', knee: [25, 35], kneeTop: [null, 112], torso: [40, 50], shoulder: [65, 90], elbow: [140, 160], hipMin: 55, hipMax: 65, ankle: [20, 30], kops: [-40, 0], drop: [10, 70], tilt: [-3, 0.5], head: 72.5, hands: [0.9, 1.3], bar: true },
     tt: { name: 'Czasówka / triathlon', short: 'czasówki', knee: [24, 37], kneeTop: [null, 112], torso: [15, 25], shoulder: [75, 90], elbow: [90, 100], hipMin: 35, hipMax: 55, kops: null, drop: [70, 160], tilt: [-9, 0], head: 73, hands: null, aero: true },
     xc: { name: 'MTB XC / maraton', short: 'MTB XC', knee: [24, 34], kneeTop: [107, 113], torso: [45, 65], shoulder: [60, 90], elbow: [140, 168], hipMin: 50, hipMax: 76, kops: [-35, -5], drop: [0, 60], tilt: [-3, 0.5], head: 69, hands: [1.6, 2.3] },
     mtb: { name: 'MTB — endurance', short: 'MTB endurance', knee: [22, 32], kneeTop: [107, 113], torso: [50, 65], shoulder: [60, 70], elbow: [140, 168], hipMin: 48, hipMax: 76, kops: [-35, -5], drop: [0, 60], tilt: [-3, 0.5], head: 69, hands: [1.6, 2.3] },

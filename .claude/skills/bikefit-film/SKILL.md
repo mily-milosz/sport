@@ -185,8 +185,8 @@ na podstawie zestawienia 22 źródeł (literatura, fitterzy, aplikacje). W ruchu
 
 | | kolano na dole | kolano u góry | biodro u góry | tułów | bark | łokieć | kolano nad pedałem |
 |---|---|---|---|---|---|---|---|
-| szosa endurance | 33–43° | do 112° | 55–65° | 40–50° | 75–93° | 140–160° | −40…0 mm |
-| szosa wyścig | 33–40° | do 112° | 55–65° | 30–45° | 75–93° | 150–160° | −40…0 mm |
+| szosa endurance | 33–43° | do 112° | 55–65° | 40–50° | 65–90° | 140–160° | −40…0 mm |
+| szosa wyścig | 33–40° | do 112° | 55–65° | 30–45° | 65–90° | 150–160° | −40…0 mm |
 | tri (lemondka) | 32–45° | do 112° | 35–55° | 15–25° | 75–90° | 90–100° | — |
 | MTB endurance | 30–40° | 107–113° | 48–76° | 50–65° | 60–70° | 140–168° | −35…−5 mm |
 | MTB wyścig (XC) | 32–42° | 107–113° | 50–76° | 45–65° | 60–90° | 140–168° | −35…−5 mm |
