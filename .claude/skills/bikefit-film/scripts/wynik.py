@@ -26,7 +26,7 @@ GREEN, AMBER, RED, WHITE, MUT, CARD = (46, 194, 126), (230, 176, 40), (224, 86, 
 LEG, ARM, TORSO, FOOT, CRANK, GHOST, OR = (90, 210, 255), (255, 200, 120), (255, 255, 255), (235, 235, 235), (160, 166, 174), (150, 150, 150), (255, 159, 28)
 # paski pod animacją: najważniejsze kąty, od największej wagi (geom.js WEIGHTS)
 BARS = [("kneeBottom", "Kolano na dole"), ("hipTop", "Biodro u góry"), ("kneeTop", "Kolano u góry"), ("torso", "Tułów"),
-        ("elbow", "Łokieć"), ("kops", "Kolano nad osią pedału"), ("shoulder", "Bark")]
+        ("shoulderWrist", "Bark do nadgarstka"), ("kops", "Kolano nad osią pedału"), ("elbow", "Łokieć")]  # bark do łokcia — tylko do wglądu, bez paska
 
 
 def crank_deg(c, p, f):

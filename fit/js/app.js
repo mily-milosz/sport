@@ -764,7 +764,8 @@
         if (v.kneeFlex != null) { const ext = { x: 2 * P.knee.x - P.hip.x, y: 2 * P.knee.y - P.hip.y }, e2 = { x: P.knee.x + (ext.x - P.knee.x) * 0.3, y: P.knee.y + (ext.y - P.knee.y) * 0.3 }; line(P.knee, e2, COL.body, 1.4, [5, 5]); arc(P.knee, ext, P.ankle, 40, colOf('knee'), deg(v.kneeFlex), 'knee', M.phase === 'top' ? 'KOLANO U GÓRY' : M.phase === 'bottom' ? 'KOLANO NA DOLE' : 'KOLANO TERAZ'); }
         if (v.torso != null) { const hz = { x: P.hip.x + M.f.x * 84 * u, y: P.hip.y + M.f.y * 84 * u }; line(P.hip, hz, COL.body, 1.4, [5, 5]); arc(P.hip, hz, P.shoulder, 62, colOf('torso'), deg(v.torso), 'torso', 'TUŁÓW'); }
         if (v.hip != null && M.phase === 'top') arc(P.hip, P.shoulder, P.knee, 36, colOf('hip'), deg(v.hip), 'hip', 'BIODRO');
-        if (v.shoulder != null) arc(P.shoulder, P.hip, P.elbow, 38, colOf('shoulder'), deg(v.shoulder), 'shoulder', 'BARK');
+        if (v.shoulderWrist != null) arc(P.shoulder, P.hip, P.wrist, 60, colOf('shoulderWrist'), deg(v.shoulderWrist), 'shoulderWrist', 'BARK–NADGARSTEK');
+        if (v.shoulder != null) arc(P.shoulder, P.hip, P.elbow, 34, colOf('shoulder'), deg(v.shoulder), 'shoulder', 'BARK–ŁOKIEĆ');
         if (v.elbow != null) arc(P.elbow, P.shoulder, P.wrist, 32, colOf('elbow'), deg(v.elbow), 'elbow', 'ŁOKIEĆ');
         // pion przez oś pedału, gdy korba jest poziomo z przodu
         if (v.kops != null && M.phase === 'front') {
@@ -837,16 +838,16 @@
   }
 
   // ── panel ──
-  const GROUPS = [['Noga', ['kneeBottom', 'kneeTop', 'kneeBack', 'hipTop', 'kops', 'foot', 'footTop', 'ankleRange', 'axle']], ['Tułów i ręce', ['torso', 'shoulder', 'elbow']],
+  const GROUPS = [['Noga', ['kneeBottom', 'kneeTop', 'kneeBack', 'hipTop', 'kops', 'foot', 'footTop', 'ankleRange', 'axle']], ['Tułów i ręce', ['torso', 'shoulderWrist', 'shoulder', 'elbow']],
     ['Rower', ['saddleH', 'setback', 'tilt', 'drop', 'cockpit', 'stem', 'crank']], ['Z przodu', ['lKnee', 'rKnee', 'pelvis', 'shoulders', 'hands']]];
   // Werdykt jak w wyniku z filmu: kilka linijek „co zrobić” zamiast listy zaleceń. Tylko siodło i kierownica — korby nie ruszam.
-  const SHORT = { kneeBottom: 'kolano przy 6:00', kneeTop: 'kolano przy 12:00', hipTop: 'biodro u góry', kops: 'kolano względem osi pedału przy 3:00', torso: 'tułów', shoulder: 'bark', elbow: 'łokieć' };
+  const SHORT = { kneeBottom: 'kolano przy 6:00', kneeTop: 'kolano przy 12:00', hipTop: 'biodro u góry', kops: 'kolano względem osi pedału przy 3:00', torso: 'tułów', shoulderWrist: 'bark do nadgarstka', shoulder: 'bark do łokcia', elbow: 'łokieć' };
   // Werdykt: estymacja łączna z silnika (R.plan — siodło i kierownica naraz, krok po kroku co 1 mm na modelu ze zdjęć). Na wierzchu
   // tylko „Siodło” i „Kierownica” w milimetrach; fakty, kąty po zmianach i przebieg liczenia — w „Szczegółach”. Gdzie modelu nie ma
   // (brak sprawdzonego suportu i pedału, brak skali), zostaje rachunek jednym rzutem (verdictOne).
   // ruchy poniżej 3 mm pomijam w opisie — to mniej niż dokładność ustawienia i pomiaru
   const mvTxt = (a, b, pa, na, pb, nb) => [Math.abs(a) >= 3 ? `${F.N(Math.abs(a))} mm ${a > 0 ? pa : na}` : '', Math.abs(b) >= 3 ? `${F.N(Math.abs(b))} mm ${b > 0 ? pb : nb}` : ''].filter(Boolean).join(', ');
-  const PLN = { kneeBottom: 'kolano na dole', kneeTop: 'kolano u góry', hipTop: 'biodro u góry', kops: 'kolano wzgl. osi pedału', torso: 'tułów', shoulder: 'bark', elbow: 'łokieć' };
+  const PLN = { kneeBottom: 'kolano na dole', kneeTop: 'kolano u góry', hipTop: 'biodro u góry', kops: 'kolano wzgl. osi pedału', torso: 'tułów', shoulderWrist: 'bark do nadgarstka', shoulder: 'bark do łokcia', elbow: 'łokieć' };
   function verdictRows(R) {
     const one = verdictOne(R), P = R.plan, rows = [], det = [];
     const md = R.recs.find(q => q.id === 'mode'), chk = one.find(x => x.label === 'Najpierw sprawdź');
@@ -858,18 +859,20 @@
       rows.push(md && md.split ? { label: 'Siodło', text: 'Policzę po wyborze wyżej', level: 'info', change: false } : sTxt == null ? Object.assign({}, one[0], { label: 'Siodło' }) : { label: 'Siodło', text: sTxt || 'Zostaw', level: sTxt ? 'warn' : 'ok', change: !!sTxt });
       const tip = P.elbowTip ? (bTxt ? '; łokcie lekko ugnij' : wh ? ' — ugnij łokcie' : ' — ugnij łokcie albo 10 mm do tyłu') : '';
       rows.push(bTxt == null ? Object.assign({}, one[2], { label: 'Kierownica' }) : { label: 'Kierownica', text: (bTxt || 'Zostaw') + tip, level: bTxt ? 'warn' : 'ok', change: !!bTxt });
-      if (P.saddleFirst) det.push(P.barNeeded ? 'Najpierw liczę samo siodło. Nie wystarczyło — noga, biodro albo tułów zostają poza normą — więc dopiero wtedy kierownica, i tylko tyle, ile trzeba do normy.' : `Kierownica zostaje: noga, biodro i tułów są w normie z samym siodłem. Kierownicę${wh ? ' (podkładki, mostek)' : ''} proponuję tylko wtedy, gdy samym siodłem nie da się ich wprowadzić do normy — nie dla barku, łokcia ani kąta, który już jest w normie.`);
-      if (P.barDropped) { const bd = P.barDropped, o = bd.out.filter(k => k === 'elbow' || k === 'shoulder'); det.push(`Rachunek bez tej zasady przesunąłby kierownicę ${mvTxt(Math.round(bd.bu), Math.round(bd.bf), 'w górę', 'w dół', 'do przodu', 'do tyłu') || 'o kilka mm'}` + (o.length ? ` — dla ${o.map(k => ({ elbow: 'łokcia', shoulder: 'barku' })[k]).join(' i ')} poza normą. Ugięcie łokcia to Twój wybór, a bark ma najniższą wagę (×0,5), więc tego nie proponuję.` : ' — tylko po to, żeby kąty, które już są w normie, zbliżyć do środka. Tego nie proponuję.')); }
+      if (P.saddleFirst) det.push(P.barNeeded ? 'Najpierw liczę samo siodło. Nie wystarczyło — noga, biodro, tułów albo bark do nadgarstka zostają poza normą — więc dopiero wtedy kierownica, i tylko tyle, ile trzeba do normy.' : `Kierownica zostaje: noga, biodro, tułów i bark do nadgarstka są w normie z samym siodłem. Kierownicę${wh ? ' (podkładki, mostek)' : ''} proponuję tylko wtedy, gdy samym siodłem nie da się ich wprowadzić do normy — nie dla łokcia, barku do łokcia ani kąta, który już jest w normie.`);
+      if (P.norm) { const nv = Object.keys(P.norm.now).filter(k => ['torso', 'shoulderWrist'].concat(F.NORM_HIP ? ['hipTop'] : []).includes(k)).map(k => `${PLN[k]} ${F.N(P.norm.now[k])}°`); if (nv.length) det.push(`Łokieć jest poza normą, więc kierownicę liczę tak, jakby miał ${F.N(P.norm.elbow)}° (najbliższa granica normy): ${nv.join(', ')}. Ugięcie rąk to Twój wybór — nie przestawia roweru.`); }
+      if (P.barDropped) { const bd = P.barDropped, o = bd.out.filter(k => k === 'elbow' || k === 'shoulder'); det.push(`Rachunek bez tej zasady przesunąłby kierownicę ${mvTxt(Math.round(bd.bu), Math.round(bd.bf), 'w górę', 'w dół', 'do przodu', 'do tyłu') || 'o kilka mm'}` + (o.length ? ` — dla ${o.map(k => ({ elbow: 'łokcia', shoulder: 'barku do łokcia' })[k]).join(' i ')} poza normą. Ugięcie łokcia to Twój wybór, a bark do łokcia tylko go powtarza (waga 0), więc tego nie proponuję.` : ' — tylko po to, żeby kąty, które już są w normie, zbliżyć do środka. Tego nie proponuję.')); }
       const eNorm = () => { const r = (S.res.style && S.res.style.elbow) || [150, 170]; return `${r[0]}–${r[1]}°`; };
       if (P.elbowTip && wh) det.push(`Łokieć ${F.N(P.after.elbow)}° — prawie prosty (norma ${eNorm()}). Ugięcie to Twój wybór: rozluźnij barki i lekko ugnij łokcie. Krótszy mostek o 10 mm pomógłby, ale wymiana mostka to ostateczność.`);
       else if (P.elbowTip) det.push(`Łokieć ${F.N(P.after.elbow)}° — prawie prosty (norma ${eNorm()}). Model go nie zmienia, bo ugięcie to Twój wybór. Najpierw rozluźnij barki i lekko ugnij łokcie; jeśli nie da się tak jechać, przesuń kierownicę 10 mm do tyłu (łokieć zegnie się o kilka stopni albo tułów podniesie o 1–2°).`);
       const ch = Object.keys(P.after).map(k => `${PLN[k] || k} ${F.N(P.now[k])}→${F.N(P.after[k])}${k === 'kops' ? ' mm' : '°'}`);
-      if (ch.length) det.push('Po zmianach: ' + ch.join(', ') + '.');
-      if (P.out.length) det.push('Zostaje poza zakresem: ' + P.out.map(k => `${PLN[k] || k} ${F.N(P.after[k])}${k === 'kops' ? ' mm' : '°'}`).join(', ') + (P.out.includes('elbow') ? ' — łokieć to ugięcie rąk, kierownica go nie zmienia.' : '.'));
+      if (ch.length) det.push((P.norm ? 'Po zmianach (łokcie jak teraz): ' : 'Po zmianach: ') + ch.join(', ') + '.');
+      const outV = k => P.norm && P.norm.after[k] != null ? P.norm.after[k] : P.after[k];
+      if (P.out.length) det.push('Zostaje poza zakresem' + (P.norm ? ` (przy łokciu ${F.N(P.norm.elbow)}°)` : '') + ': ' + P.out.map(k => `${PLN[k] || k} ${F.N(outV(k))}${k === 'kops' ? ' mm' : '°'}`).join(', ') + '.');
       if (P.atLimit.some(Boolean)) det.push('Któryś ruch doszedł do granicy modelu (siodło 40 / 30 mm, kierownica 80 mm): to „ile się da”, a nie dokładna liczba.');
       if (P.locked.fore && !P.locked.height) { const kv = R.metrics.find(q => q.id === 'kops' && q.value != null);
         det.push(kv && kv.view ? 'Siodło przód–tył zostaje: z jazdy kolano nad pedałem jest tylko do wglądu — przód–tył oceń na zdjęciu w bezruchu albo z całego filmu.' : 'Siodło przód–tył zostaje: kolano nad osią pedału nie jest zmierzone przy 3:00 — dodaj zdjęcie z korbą poziomo z przodu.'); }
-      det.push('Estymacja łączna: model ze zdjęć przesuwa siodło i kierownicę co 1 mm, po każdym kroku przelicza wszystkie kąty i bierze ruch, który najbardziej poprawia wynik (wagi kątów jak w pomiarach), aż nic nie pomaga. Łokieć zostaje ugięty jak teraz, za dłońmi idzie tułów. Przestaw wszystko naraz, zrób nowe zdjęcie i dokoryguj mniejszymi krokami.');
+      det.push('Estymacja łączna: model ze zdjęć przesuwa siodło i kierownicę co 1 mm, po każdym kroku przelicza wszystkie kąty i bierze ruch, który najbardziej poprawia wynik (wagi kątów jak w pomiarach), aż nic nie pomaga. Za dłońmi idzie tułów, a łokieć ma stałe ugięcie — do decyzji to z normy. Przestaw wszystko naraz, zrób nowe zdjęcie i dokoryguj mniejszymi krokami.');
       // etapy dojścia — tylko gdy z planu wychodzi ruch widoczny w zaleceniu (od 3 mm); ruchy o 1–2 mm to „zostaw”
       const seen = t => (t.what === 'saddle' ? [t.to[0], t.to[1]] : [t.to[2], t.to[3]]).some(v => Math.abs(Math.round(v)) >= 3);
       if (P.trace.length && (seen({ what: 'saddle', to: [m.su, m.sb] }) || seen({ what: 'bar', to: [0, 0, m.bf, m.bu] }))) {
@@ -883,11 +886,12 @@
   }
   function verdictOne(R) {
     const by = {}; R.metrics.forEach(m => { if (m.value != null && !(m.id in by)) by[m.id] = m; });
-    const out = m => m && m.range && (m.zone ? m.zone === 'out' : stOf(m) !== 'ok'), edge = m => m && m.range && !out(m) && stOf(m) !== 'ok';
+    // strefa do decyzji (dzone): tułów i bark do nadgarstka liczone przy łokciu w normie
+    const out = m => m && m.range && ((m.dzone || m.zone) ? (m.dzone || m.zone) === 'out' : stOf(m) !== 'ok'), edge = m => m && m.range && !out(m) && ((m.dzone || m.zone) ? (m.dzone || m.zone) === 'edge' : stOf(m) !== 'ok');
     // jedna liczba z normą, niepewnością i tym, skąd pochodzi (przeliczona na 6:00 / 3:00 albo oszacowana z innego położenia korby)
     const fact = id => { const m = by[id]; if (!m) return ''; const M = R.per[m.src], hr = M && M.v.crankDeg != null ? F.clock(M.v.crankDeg) : null;
       const how = m.est && hr ? `, oszacowane ze zdjęcia przy godz. ${hr}` : m.conv && hr ? `, przeliczone ze zdjęcia przy godz. ${hr}` : '';
-      return `${SHORT[id]} ${m.est || m.approx ? '~' : ''}${m.text}${m.pm ? ` ±${F.N(m.pm)}` : ''}${m.target ? ` (norma ${m.target.replace('–−', ' … −')})` : ''}${how}`; };
+      return `${SHORT[id]} ${m.est || m.approx ? '~' : ''}${m.text}${m.pm ? ` ±${F.N(m.pm)}` : ''}${m.norm ? `, przy łokciu ${F.N(m.norm.elbow)}°: ${F.N(m.norm.value)}°` : ''}${m.target ? ` (norma ${m.target.replace('–−', ' … −')})` : ''}${how}`; };
     const cut = t => t.replace(/\s*\([^)]*\)\s*$/, '');
     const rec = id => R.recs.find(q => q.id === id);
     const lvl = r => r.level === 'info' ? 'warn' : r.level, rows = [];
@@ -912,11 +916,11 @@
     else rows.push({ label: 'Siodło — przód–tył', text: 'Brak pomiaru', level: 'info', why: 'Potrzebne zdjęcie z korbą poziomo z przodu (3:00), ze sprawdzonym suportem i osią pedału.' });
     // kierownica: najpierw konkretny ruch, potem biodro, na końcu „nie odsuwaj”
     const ck = R.recs.filter(q => q.id === 'cockpit'), r = ck.find(q => !q.hold) || rec('hip') || rec('elbowLock') || ck[0];
-    const ids = ['torso', 'shoulder', 'elbow', 'hipTop'], bad = ids.filter(id => out(by[id])), near = ids.filter(id => edge(by[id]));
-    const cw = bad.concat(near).map(fact).slice(0, 2).join('; '), any = ['torso', 'shoulder', 'elbow'].some(id => by[id]);
+    const ids = ['torso', 'shoulderWrist', 'hipTop'], bad = ids.filter(id => out(by[id])), near = ids.filter(id => edge(by[id]));
+    const cw = bad.concat(near).map(fact).slice(0, 2).join('; '), any = ['torso', 'shoulderWrist', 'shoulder', 'elbow'].some(id => by[id]);
     if (r && r.hold) rows.push({ label: 'Kierownica', text: 'Zostaw — ugnij łokcie albo 10 mm do tyłu', level: bad.length ? 'warn' : 'ok', why: cw || fact('elbow') });
     else if (r) rows.push({ label: 'Kierownica', text: cut(r.title).replace(/^Kierownica: /, ''), level: lvl(r), change: !/^Biodro/.test(r.title), why: cw });
-    else if (any) rows.push({ label: 'Kierownica', text: 'Zostaw', level: bad.length || near.length ? 'warn' : 'ok', why: bad.length ? cw + ' — poza zakresem, ale z rachunku nie wychodzi ruch kierownicy większy niż dokładność pomiaru' : near.length ? cw + ' — na granicy, w dokładności pomiaru' : 'tułów, bark i łokieć w zakresie' });
+    else if (any) rows.push({ label: 'Kierownica', text: 'Zostaw', level: bad.length || near.length ? 'warn' : 'ok', why: bad.length ? cw + ' — poza zakresem, ale z rachunku nie wychodzi ruch kierownicy większy niż dokładność pomiaru' : near.length ? cw + ' — na granicy, w dokładności pomiaru' : 'tułów i bark do nadgarstka w zakresie' + (by.torso && by.torso.norm ? ` przy łokciu ${F.N(by.torso.norm.elbow)}° (łokieć poza normą to trzymanie rąk)` : '') });
     else rows.push({ label: 'Kierownica', text: 'Brak pomiaru', level: 'info', why: 'Potrzebne bark, łokieć i nadgarstek.' });
     // Wszystkie zmiany naraz, w pełnej wielkości z rachunku — potem nowe zdjęcie i korekty mniejszymi krokami (tak chce właściciel).
     // Przód–tył i kierownica są liczone przy biodrze w obecnym miejscu, więc po zmianie wysokości siodła będą do korekty.
@@ -1005,7 +1009,7 @@
           shown++; if (stOf(m) === 'ok') okN++;
           const pa = R.plan && R.plan.after[m.id] != null && Math.abs(R.plan.after[m.id] - m.value) >= 0.5 ? R.plan.after[m.id] : null;
           const tag = m.ev ? `<em class="${m.ev}" title="${m.ev === 'b' ? 'Zakres potwierdzony w badaniach' : 'Umowne widełki fitterów — bez potwierdzenia w badaniach'}">${m.ev === 'b' ? 'badania' : 'praktyka'}</em>` : '';
-          const sub = [how(m), m.pm ? `±${F.N(m.pm)}${m.unit === 'mm' ? ' mm' : m.unit === '°' ? '°' : ''}` : '', m.note || ''].filter(Boolean).map(esc).join(' · ');
+          const sub = [how(m), m.pm ? `±${F.N(m.pm)}${m.unit === 'mm' ? ' mm' : m.unit === '°' ? '°' : ''}` : '', m.norm ? `przy łokciu ${F.N(m.norm.elbow)}°: ${F.N(m.norm.value)}°` : '', m.note || ''].filter(Boolean).map(esc).join(' · ');
           if (m.range && (m.range[0] != null || m.range[1] != null)) {
             const st = m.soft && stOf(m) !== 'ok' ? 'info' : stOf(m);
             html += `<div class="g ${st}"${src(m)}><div class="gt"><span class="gn">${esc(m.label)}${m.w ? `<small title="Waga kąta: jak mocne są dowody i co grozi, gdy jest zły">waga ×${String(m.w).replace('.', ',')}</small>` : ''}</span>` +

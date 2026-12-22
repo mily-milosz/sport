@@ -195,15 +195,15 @@ t('kilkanaście centymetrów do celu to pytanie o zdjęcie, nie zalecenie zmiany
   assert(/zależy od roweru/.test(noStem({}).text) && !/wysięgiem/.test(noStem({}).text));
   // rada mówi o kierownicy, nigdy o długości mostka ani podkładkach — także gdy punkty mostka są zaznaczone
   for (const cfg of [{ trainer: true }, {}]) { const trS = rec(A([{ kind: 'side', pts: F.demo({}).pts, phase: 'auto' }], Object.assign({ style: 'endurance' }, cfg)), 'cockpit'); assert(/^Kierownica: /.test(trS.title) && !/mostek|podkład/i.test(trS.title), trS.title); }
-  // łokieć prawie prosty (od 165°) kasuje tylko ruch do przodu: kierownica 9 cm za nisko dalej dostaje „w górę”, a nie zielone „zostaw”
+  // łokieć prawie prosty (od 165°): kierownica nigdy do przodu; 9 cm za nisko i za daleko (bark do nadgarstka 95° przy łokciu 160°) —
+  // „w górę i do tyłu”, a nie zielone „zostaw”
   const lock = o => A([{ kind: 'side', pts: F.demo(Object.assign({ torso: 35, arm: 300, stem: 100 }, o)).pts, phase: 'auto' }], { style: 'endurance', trainer: true });
   const lk = lock({ spacers: -70 }), ch = lk.recs.filter(x => x.id === 'cockpit');
-  assert(lk.metrics.find(m => m.id === 'elbow').value >= F.ELBOW_FULL && ch.length === 1 && !ch[0].hold && ch[0].move.dx === 0 && ch[0].move.dy > 60, JSON.stringify(ch));
-  assert(/^Kierownica: \d+ mm w górę$/.test(ch[0].title) && ch[0].step.dy >= 60 && /Ruch do przodu pomijam: łokieć ma już/.test(ch[0].text), ch[0].title + ' | ' + ch[0].text);
-  // ten sam tułów, ale łokieć ugięty — rada zostaje (bez blokady ruchu do przodu); ugięcie łokcia zostaje takie jak teraz
-  // (wybór zawodnika, ustalenie po filmie 7), więc tułów prostuje głównie kierownica w górę
+  assert(lk.metrics.find(m => m.id === 'elbow').value >= F.ELBOW_FULL && ch.length === 1 && !ch[0].hold && ch[0].move.dx <= 0 && ch[0].move.dy > 40, JSON.stringify(ch));
+  assert(/^Kierownica: (\d+ mm do tyłu i )?\d+ mm w górę$/.test(ch[0].title) && ch[0].step.dy >= 40 && /bark do nadgarstka \d+°, przy łokciu 160°/.test(ch[0].text), ch[0].title + ' | ' + ch[0].text);
+  // ten sam tułów, łokieć ugięty (135°) — bez blokady ruchu do przodu; tułów i bark do nadgarstka liczone przy łokciu 140° (norma)
   const fr = lock({ spacers: 0 }), cm = rec(fr, 'cockpit');
-  assert(fr.metrics.find(m => m.id === 'elbow').value < F.ELBOW_FULL && !cm.hold && cm.move.dx > 0 && cm.move.dy > 10 && !/Ruch do przodu pomijam/.test(cm.text), cm.title);
+  assert(fr.metrics.find(m => m.id === 'elbow').value < F.ELBOW_FULL && !cm.hold && cm.move.dy > 10 && !/Ruch do przodu pomijam/.test(cm.text) && /przy łokciu 140°/.test(cm.text), cm.title + ' | ' + cm.text);
 });
 
 t('pozycja aero przy stylu szosowym: pytanie o styl zamiast zaleceń dla kierownicy i cofania siodła', () => {
@@ -395,13 +395,46 @@ t('wagi kątów: martwa strefa 2° i kolejność priorytetów od największej ka
   assert.strictEqual(F.excess(116.3, [105, 115], '°'), 0, '1,3° ponad — w martwej strefie');
   near(F.excess(119, [105, 115], '°'), 2, 1e-9, '4° ponad → 2° kary');
   near(F.excess(-50, [-35, -5], 'mm'), 5, 1e-9, 'milimetry: martwa strefa 10 mm');
-  assert(F.WEIGHTS.kneeBottom > F.WEIGHTS.hipTop && F.WEIGHTS.hipTop > F.WEIGHTS.elbow && F.WEIGHTS.elbow > F.WEIGHTS.shoulder);
+  // ręce (22.12): z rąk liczy się tylko bark do nadgarstka; łokieć i bark do łokcia mają wagę 0 (bez priorytetów i bez wpływu na rower)
+  const W = F.WEIGHTS; assert(W.kneeBottom > W.hipTop && W.hipTop > W.torso && W.torso > W.shoulderWrist && W.shoulderWrist === W.kops && W.shoulderWrist > W.ankleRange && W.elbow === 0 && W.shoulder === 0);
   const r = side({ saddleH: 640 }, { style: 'endurance' });
-  assert(met(r, 'kneeBottom').w === 3 && met(r, 'shoulder').w === 0.5);
+  assert(met(r, 'kneeBottom').w === 3 && met(r, 'shoulder').w === 0 && met(r, 'shoulderWrist').w === 1);
+  assert(!r.focus.some(f => f.id === 'elbow' || f.id === 'shoulder'), 'łokieć i bark do łokcia nie są priorytetem: ' + r.focus.map(f => f.id));
   assert(r.focus.length && r.focus[0].id === 'kneeBottom', 'za niskie siodło idzie pierwsze: ' + r.focus.map(f => f.id));
   for (let i = 1; i < r.focus.length; i++) assert(r.focus[i - 1].penalty >= r.focus[i].penalty);
   assert.strictEqual(met(r, 'kneeBottom').zone, 'out');
   const ok = side({ saddleH: 690 }, { style: 'endurance' }); assert(['ok', 'edge'].includes(met(ok, 'kneeBottom').zone));
+});
+
+t('ręce (22.12): bark do nadgarstka 80–90° na szosie, kierownica liczona przy łokciu w normie', () => {
+  for (const k of ['race', 'endurance']) assert.deepStrictEqual(F.STYLES[k].shoulderWrist, [80, 90]);
+  for (const k of ['tt', 'xc', 'mtb']) assert(!F.STYLES[k].shoulderWrist, k);
+  assert.strictEqual(F.rangesFor({ style: 'endurance', grip: 'drops' }).shoulderWrist, null, 'inne chwyty — bez danych');
+  assert.deepStrictEqual(F.rangesFor({ style: 'race' }).shoulderWrist, [80, 90]);
+  // armAt: ten sam łokieć — bez zmian; prostszy łokieć podnosi tułów, zmniejsza bark do nadgarstka i zwiększa bark do łokcia
+  const P = F.demo({}).pts, e0 = F.angle(P.shoulder, P.elbow, P.wrist), a0 = F.armAt(P, e0), a1 = F.armAt(P, e0 + 15);
+  for (const k of ['turn', 'dSw', 'dSh']) near(a0[k], 0, 1e-6, k);
+  assert(a1.turn > 0 && a1.dSw < 0 && a1.dSh > 0, JSON.stringify(a1));
+  // bark do łokcia ≈ bark do nadgarstka − (180 − łokieć) / 2 (równe ramię i przedramię: dokładnie)
+  const eq = F.demo({ forearm: 300 }).pts, e = F.angle(eq.shoulder, eq.elbow, eq.wrist);
+  near(F.angle(eq.hip, eq.shoulder, eq.elbow), F.angle(eq.hip, eq.shoulder, eq.wrist) - (180 - e) / 2, 1e-6, 'wzór');
+  // Mocno ugięte łokcie (114°): na zdjęciu tułów 36° (poniżej 40–50) i bark do nadgarstka 93° (ponad 80–90), ale przy łokciu 140°
+  // oba w normie — kierownica zostaje, jest tylko rada o trzymaniu rąk (z wartościami przy łokciu 140°)
+  const r = side({ torso: 36, stem: 60, spacers: 40 }, { style: 'endurance' }), to = met(r, 'torso'), sw = met(r, 'shoulderWrist'), el = met(r, 'elbow');
+  assert(el.value < 120 && to.zone === 'out' && sw.zone === 'out', `${el.value} ${to.zone} ${sw.zone}`);
+  assert(to.norm.elbow === 140 && to.dzone === 'ok' && sw.dzone === 'ok' && met(r, 'shoulder').norm, JSON.stringify([to.norm, sw.norm]));
+  assert(!rec(r, 'cockpit') && !rec(r, 'hip'), 'bez ruchu kierownicy: ' + r.recs.map(q => q.title).join(' | '));
+  const ar = rec(r, 'arms'); assert(ar && /mocno ugięte/.test(ar.title) && /\(140°\): tułów \d+°, bark do nadgarstka \d+°/.test(ar.text), ar && ar.text);
+  assert(r.plan && r.plan.norm && r.plan.norm.elbow === 140 && r.plan.move.bf === 0 && r.plan.move.bu === 0 && !r.plan.out.includes('torso'), JSON.stringify(r.plan && r.plan.move));
+  // ten sam rower z łokciem w normie: nic nie przeliczam
+  const ok = side({}, { style: 'endurance' }); assert(!met(ok, 'torso').norm && (!ok.plan || !ok.plan.norm), 'łokieć w normie: bez przeliczenia');
+  // bark do nadgarstka za duży przy łokciu w normie → kierownica bliżej (do tyłu)
+  // (tułów w normie — sam wysięg: „bliżej”, bez ruchu w pionie)
+  const far = side({ torso: 44, stem: 120, spacers: 80 }, { style: 'endurance' }), c = rec(far, 'cockpit');
+  assert(c && /^Kierownica: \d+ mm do tyłu$/.test(c.title) && c.move.dx < -10 && Math.abs(c.move.dy) < 3 && /bark do nadgarstka \d+°/.test(c.text), c ? c.title + ' | ' + c.text : far.recs.map(q => q.title).join(' | '));
+  assert(far.plan && far.plan.move.bf < 0, 'estymacja też bliżej: ' + JSON.stringify(far.plan && far.plan.move));
+  // lemondka: bark do nadgarstka tylko do wglądu, łokieć bez przeliczania
+  const tt = side({ torso: 20 }, { style: 'tt' }); assert(!met(tt, 'shoulderWrist').range && !met(tt, 'torso').norm);
 });
 
 t('suport z osi pedału na kilku zdjęciach: okrąg przez punkty, mediana z trójek', () => {
@@ -489,10 +522,11 @@ t('zamknięte biodro: kierownica w górę, nigdy w dół ani o korbie; zalecenia
     const r = F.analyze([175, 5, 90].map(crankDeg => ({ kind: 'side', pts: F.demo({ torso, spacers, crankDeg }).pts, phase: 'auto' })), { style, grip, dynamic: true });
     const ht = met(r, 'hipTop'); for (const x of r.recs) assert(!/korb[ayęą]? (krót|za dług)|krótsz\w+ korb/i.test(x.title + ' ' + x.text), 'korba w zaleceniu: ' + x.title);
     for (const x of r.recs.filter(q => q.group === 'Kierownica')) assert(!/mostek|podkład/i.test(x.title), 'tytuł mówi o kierownicy: ' + x.title);
-    if (!(ht.value != null && ht.range && ht.value < ht.range[0] - 2)) continue;
+    const hv = ht.norm ? ht.norm.value : ht.value; // do decyzji: przy łokciu w normie (22.12)
+    if (!(ht.value != null && ht.range && hv < ht.range[0] - 2)) continue;
     hit++; const ck = r.recs.filter(q => q.id === 'cockpit' && !q.hold), hp = rec(r, 'hip');
     for (const c of ck) assert(!(c.step && (c.step.dy < 0 || c.step.dx > 0)), `biodro ${ht.text}, a kierownica: ${c.title}`);
-    assert(hp || ck.some(c => c.step && c.step.dy > 0), `biodro ${ht.text} bez ruchu w górę: ${r.recs.map(q => q.title).join(' | ')}`);
+    assert(hp || ck.some(c => c.step && c.step.dy > 0), `biodro ${ht.text} (do decyzji ${hv.toFixed(1)}°) bez ruchu w górę: ${r.recs.map(q => q.title).join(' | ')}`);
     if (hp && hp.up) assert(/\d+ mm w górę/.test(hp.title) && hp.up >= 10 && hp.up <= 40 && hp.up % 5 === 0);
   }
   assert(hit >= 6, 'przypadków z zamkniętym biodrem: ' + hit);

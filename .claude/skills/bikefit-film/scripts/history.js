@@ -40,7 +40,7 @@ if (require.main !== module) return;
 
 const args = process.argv.slice(2), cmd = args.shift(), opt = {}, pos = [];
 for (let i = 0; i < args.length; i++) { const a = args[i]; if (a.startsWith('--')) opt[a.slice(2)] = args[++i]; else pos.push(a); }
-const KEEP = ['kneeBottom', 'kneeTop', 'hipTop', 'torso', 'shoulder', 'elbow', 'foot', 'footTop', 'ankleRange', 'kops'];
+const KEEP = ['kneeBottom', 'kneeTop', 'hipTop', 'torso', 'shoulderWrist', 'shoulder', 'elbow', 'foot', 'footTop', 'ankleRange', 'kops'];
 const r1 = x => x == null ? null : Math.round(x * 10) / 10, today = () => new Date().toISOString().slice(0, 10);
 const skew = f => { const c = f.quality && f.quality.crank; return !c || c.ratio < 0.9 || c.ratio > 1.1; };
 const H = read(opt.history), all = H.data.films;
@@ -70,7 +70,7 @@ if (cmd === 'where') {
   const to = target(H.file, opt.out); write(to, H.data); console.log(`Dopisane do dziennika → ${to}`);
 } else if (cmd === 'table') {
   if (!all.length) { console.log('Historia jest pusta' + (H.file ? ` (${H.file})` : '') + '.'); process.exit(0); }
-  const ROWS = [['kneeBottom', 'kolano dół °'], ['kneeTop', 'kolano góra °'], ['hipTop', 'biodro góra °'], ['torso', 'tułów °'], ['shoulder', 'bark °'], ['elbow', 'łokieć °'], ['foot', 'stopa dół °'], ['ankleRange', 'kostka zakres °'], ['kops', 'kolano nad pedałem mm']];
+  const ROWS = [['kneeBottom', 'kolano dół °'], ['kneeTop', 'kolano góra °'], ['hipTop', 'biodro góra °'], ['torso', 'tułów °'], ['shoulderWrist', 'bark–nadg. °'], ['shoulder', 'bark–łok. °'], ['elbow', 'łokieć °'], ['foot', 'stopa dół °'], ['ankleRange', 'kostka zakres °'], ['kops', 'kolano nad pedałem mm']];
   const GROUPS = [['hoods', 'KLAMKI'], ['tops', 'NA KIEROWNICY (górny chwyt)'], ['drops', 'DOLNY CHWYT'], ['low', 'NAJNIŻSZA: lemondka (L) albo aero na klamkach (A)']];
   // Oceny („!”) liczę od nowa według dzisiejszych zakresów silnika i tej samej martwej strefy (2°, kolano nad pedałem 10 mm) —
   // zapisane statusy pochodzą z dnia analizy i po zmianie norm przestają się zgadzać. Bez silnika zostaje zapisany status.
