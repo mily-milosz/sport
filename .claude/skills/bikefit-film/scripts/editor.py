@@ -346,7 +346,7 @@ if(V.sim){const m=V.sim.move,A=V.sim.after,N=V.now||{};
  const wh=V.sim.wheels!=null?V.sim.wheels:V.sim.saddleFirst,bt=wh?mv(m.barUp,m.barFwd,'w górę (podkładki pod mostek)','w dół (podkładki nad mostek)','dalej (dłuższy mostek)','bliżej (krótszy mostek)'):mv(m.barUp,m.barFwd,'w górę','w dół','do przodu','do tyłu');
  if(V.sim.saddleFirst)dt+=V.sim.barNeeded?'<p>Najpierw samo siodło. Nie wystarczyło — noga, biodro albo tułów zostają poza normą — więc kierownica, tylko tyle, ile trzeba do normy.</p>':'<p>Kierownica zostaje: noga, biodro i tułów są w normie z samym siodłem. Kierownica nie rusza się dla barku, łokcia ani kąta, który już jest w normie.</p>';
  h+=`<div class="mv"><small>Kierownica</small>${bt}${V.sim.elbowTip?(bt==='zostaw'?' — ugnij łokcie albo 10 mm do tyłu':'; łokcie lekko ugnij'):''}</div>`;
- if(V.sim.elbowTip)dt+='<p>Łokieć prawie prosty (środek normy ok. 160°). Model go nie zmienia — ugięcie to Twój wybór: najpierw ugnij łokcie i rozluźnij barki, a jeśli się nie da, kierownica 10 mm do tyłu.</p>';
+ if(V.sim.elbowTip)dt+='<p>Łokieć prawie prosty (przy górnej granicy normy). Model go nie zmienia — ugięcie to Twój wybór: najpierw ugnij łokcie i rozluźnij barki, a jeśli się nie da, kierownica 10 mm do tyłu.</p>';
  const ch=(o,a)=>Object.keys(a||{}).map(k=>`${NM[k]||k} <b>${Math.round((o||{})[k])}→${Math.round(a[k])}${k==='kops'?' mm':'°'}</b>`).join(', ');
  dt+=`<p>Noga: ${ch(N.leg,A.leg)}</p>`;
  for(const k of Object.keys(A))if(k!=='leg')dt+=`<p>${esc(k)}: ${ch(N[k],A[k])}</p>`;

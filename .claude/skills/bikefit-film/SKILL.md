@@ -96,7 +96,7 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
    martwą strefą i rozrzutem; tułów, biodro, bark i łokieć mają tylko karę za wyjście z normy (22.12: zysk kąta, który
    już jest w normie, nie uzasadnia ruchu — tułów 42° obniżał siodło o 16 mm). Kolano nad pedałem z filmu liczy się
    dopiero ponad 20 mm poza zakresem;
-   ruch kierownicy do przodu odpada przy łokciu od 165°. Wydruk: stan teraz, wpływ pojedynczych ruchów o 10 mm, etapy
+   ruch kierownicy do przodu odpada przy łokciu 5° przed górną granicą jego zakresu (szosa: 155°). Wydruk: stan teraz, wpływ pojedynczych ruchów o 10 mm, etapy
    dojścia i wiersz „ESTYMACJA ŁĄCZNA" — suma ruchów do przestawienia naraz, kąty po zmianie w każdej pozycji i to, co
    zostaje poza zakresem. Gdy któryś ruch dojdzie do granicy modelu (siodło 40/30 mm, kierownica 80 mm), wydruk mówi to
    wprost: to znaczy „ile się da", a nie dokładna liczba — powiedz to użytkownikowi. Kierownicę symulacja rusza tylko
@@ -180,13 +180,20 @@ niczego nie sprawdza.
 
 ## Jak czytać liczby
 
-Szosa (wyścig i endurance, na klamkach, w ruchu): kolano na dole 30–40°, u góry 105–115°, biodro u góry 55–75°,
-łokieć 150–170°, bark (biodro–bark–łokieć) 60–93°, kolano 5–35 mm za osią pedału, kostka pracuje 20–30°; tułów 30–45°
-(wyścig) albo 40–55° (endurance). Ustalone z użytkownikiem 21.12.2026 po porównaniu 3 aplikacji (Retül, MyVeloFit,
-AiFitting) i 2 badań (Ferrer-Roca i in. 2012, Holliday i Swart 2021). Dla barku badania nie mają zaleceń — zakres jest
-szeroki celowo. W niższych chwytach tułów i biodro schodzą o tyle samo (górny +6°, aero −8°, dolny −12°). Lemondka i
-czasówka mają swoje zakresy — do ustalenia później. Zakresy i ich źródła są w silniku: `geom.js` (`STYLES`, `GRIPS`,
-`DYNAMIC`, `ELBOW_FULL`).
+Zakresy zależą od roweru i są w silniku: `geom.js` (`STYLES`, `GRIPS`, `DYNAMIC`, `elbowFull`). Ustalił je właściciel 22.12.2026
+na podstawie zestawienia 22 źródeł (literatura, fitterzy, aplikacje). W ruchu, na klamkach:
+
+| | kolano na dole | kolano u góry | biodro u góry | tułów | bark | łokieć | kolano nad pedałem |
+|---|---|---|---|---|---|---|---|
+| szosa endurance | 33–43° | do 112° | 55–65° | 40–50° | 75–93° | 140–160° | −40…0 mm |
+| szosa wyścig | 33–40° | do 112° | 55–65° | 30–45° | 75–93° | 150–160° | −40…0 mm |
+| tri (lemondka) | 32–45° | do 112° | 35–55° | 15–25° | 75–90° | 90–100° | — |
+| MTB endurance | 30–40° | 107–113° | 48–76° | 50–65° | 60–70° | 140–168° | −35…−5 mm |
+| MTB wyścig (XC) | 32–42° | 107–113° | 50–76° | 45–65° | 60–90° | 140–168° | −35…−5 mm |
+
+Kostka na szosie pracuje 20–30°. Na zdjęciu w bezruchu kolano na dole ma o 8° mniej. Dla barku, biodra i łokcia badania
+nie mają zaleceń — to praktyka fitterów. W niższych chwytach tułów i biodro schodzą o tyle samo (górny +6°, aero −8°,
+dolny −12°). Szosa z lemondką (`--clipon`, styl `clip`) ma jeszcze stare zakresy.
 
 **Wagi kątów** (`geom.js` → `WEIGHTS`) — ustalone z użytkownikiem; decydują, co jest ważniejsze, gdy kąty się kłócą:
 
@@ -264,14 +271,14 @@ zakresem — i tylko tyle, ile trzeba do normy. Strona liczy tak samo. Na rowerz
 zmienia się podkładkami pod mostkiem albo innym mostkiem: uruchom wtedy `simulate.py … --bike road` (albo `mtb`)
 i opisuj kierownicę jako „podkładki pod/nad mostek” i „krótszy/dłuższy mostek”.
 
-**Kierownica.** Gdy łokieć na klamkach ma 165° lub więcej (5° przed górną granicą zakresu), nie zalecaj kierownicy
+**Kierownica.** Gdy łokieć na klamkach jest 5° przed górną granicą zakresu lub dalej (szosa: 155°), nie zalecaj kierownicy
 dalej: tułów się od tego nie pochyla, prostują się tylko ręce i ciężar idzie na dłonie. Ta blokada dotyczy wyłącznie
 ruchu do przodu — ruch w górę albo w dół zostaje (kierownica 10 cm za nisko przy prostym łokciu to dalej „w górę",
 nie „zostaw"). Sprawdź w historii („dłoń przed suportem" a „tułów"), czy wcześniejsze przesunięcia kierownicy w ogóle
 zmieniły kąt tułowia.
 
-Łokieć ≥165° to też rada sama w sobie, nawet w normie: środek to ok. 160°. Model trzyma ugięcie łokcia
-bez zmian (to wybór zawodnika — z 167° do 160° to tylko ok. 4 mm bliżej bark–dłoń), więc dopisz do kierownicy
+Łokieć przy górnej granicy to też rada sama w sobie, nawet w normie. Model trzyma ugięcie łokcia
+bez zmian (to wybór zawodnika — kilka stopni to tylko kilka mm bliżej bark–dłoń), więc dopisz do kierownicy
 „ugnij łokcie i rozluźnij barki; jeśli się nie da — 10 mm do tyłu" (`elbowTip` w symulacja.json).
 
 **Biodro.** Ciasne biodro w niskich pozycjach to cena niskiej kierownicy. Gdy biodro jest poniżej minimum o więcej niż

@@ -28,7 +28,7 @@ Wynik to suma ważona (wagi kątów z silnika; klamki liczą się w pełni, pozo
   · każdy kąt — także w normie — słabiej ciągnę ku środkowi zakresu (±10% szerokości): ideał, nie tylko „w normie”;
   · kąt, który dziś jest w zakresie, nie może przez ruch z niego wyjść;
   · każdy milimetr ruchu kosztuje odrobinę, więc model nie rusza niczego bez zysku.
-Ruch kierownicy do przodu odpada, gdy łokieć na klamkach ma już 165°.
+Ruch kierownicy do przodu odpada, gdy łokieć na klamkach jest 5° przed górną granicą swojego zakresu (szosa: 155°).
 Wynik podaję jako sumę ruchów — do przestawienia naraz; potem nowy film i korekty mniejszymi krokami. Zmiany kątów są
 pewne do ok. 1–2°, liczby bezwzględne mają niepewność pomiaru z filmu.
 Wydruk i <katalog>/symulacja.json.
@@ -41,7 +41,7 @@ POS_W = {"hoods": 5, "drops": 3, "tops": 2, "aero": 1, "clip": 5}  # waga pozycj
 WD = {"kneeBottom": 3, "hipTop": 2, "kneeTop": 1.5, "torso": 1.5, "elbow": 1, "kops": 1, "shoulder": 0.5}  # jak WEIGHTS w geom.js
 LEG, ARM = ("kneeBottom", "kneeTop", "kops"), ("hipTop", "torso", "shoulder", "elbow")
 MARGIN = {"kneeBottom": 0.3}      # jak głęboko w zakres ciągnę kąt, który dziś jest poza nim (część szerokości zakresu); reszta 0,1
-ELBOW_FULL = 165                  # jak w geom.js: od tylu stopni kierownicy nie odsuwamy
+ELBOW_FULL = 165                  # jak w geom.js: dla zakresu bez górnej granicy; inaczej górna granica łokcia − 5°
 HARD, REG, IDEAL, BAND = 4.0, 0.01, 0.3, 0.1  # kara twarda za wyjście z zakresu; koszt 1 mm ruchu; ciągnięcie ku środkowi zakresu (±10% szerokości i martwa strefa)
 IDEAL_K = ("kneeBottom", "kneeTop", "kops")  # noga: tylko te kąty ciągną w głąb zakresu i ku środkowi; reszta — tylko kara za wyjście z normy (jak geom.js LEG_IDS)
 LIM = {"su": 40, "sb": 30, "bf": 80, "bu": 80}
@@ -211,7 +211,8 @@ def main():
         return sum(t["w"] * t["pw"] * t["scale"] * out_of(t, val(t, x)) for t in terms)
 
     el = next((t for t in terms if t["m"] is lead and t["k"] == "elbow"), None)
-    hold_f = bool(el and el["now"] >= ELBOW_FULL)
+    elbow_full = el["r"][1] - 5 if el and el["r"] and el["r"][1] is not None else ELBOW_FULL
+    hold_f = bool(el and el["now"] >= elbow_full)
     DIRS = [(1, 0, 0, 0), (-1, 0, 0, 0), (0, 1, 0, 0), (0, -1, 0, 0), (0, 0, 1, 0), (0, 0, -1, 0), (0, 0, 0, 1), (0, 0, 0, -1),
             (1, 1, 0, 0), (1, -1, 0, 0), (-1, 1, 0, 0), (-1, -1, 0, 0), (0, 0, 1, 1), (0, 0, 1, -1), (0, 0, -1, 1), (0, 0, -1, -1)]
     lim = (LIM["su"], LIM["sb"], LIM["bf"], LIM["bu"])
@@ -329,7 +330,7 @@ def main():
         L.append("Uwaga: „Wynik z rachunku” (jednym strzałem, bez modelu) mówi inaczej — siodło: " + str(vs_.get("text", "—")) + "; kierownica: " + str(vb_.get("text", "—")) +
                  ". Estymacja liczy wszystko razem i po kolei na modelu, więc to ją bierz do przestawienia; różnicę powiedz wprost.")
     el_after = val(el, best_x) if el else None
-    elbow_tip = bool(el_after is not None and el_after >= ELBOW_FULL and best_x[2] > -5)
+    elbow_tip = bool(el_after is not None and el_after >= elbow_full and best_x[2] > -5)
     if saddle_first and not given:
         L.append("Najpierw samo siodło. " + (("Nie wystarczyło — noga, biodro albo tułów zostają poza normą — więc kierownica" + (" (podkładki pod mostkiem, długość mostka)" if wheels else "") + ", tylko tyle, ile trzeba do normy.") if bar_needed
                  else "Kierownica zostaje: noga, biodro i tułów są w normie z samym siodłem (kierownica nie rusza się dla barku, łokcia ani kąta, który już jest w normie)."))
@@ -338,7 +339,7 @@ def main():
             L.append(f"Rachunek bez tej zasady: {move_text(0, 0, bar_dropped['barFwd'], bar_dropped['barUp'])} — " +
                      (f"dla {' i '.join(o_)} poza normą; odrzucone." if o_ else "tylko po to, żeby kąty w normie zbliżyć do środka; odrzucone."))
     if elbow_tip:
-        L.append(f"Łokieć {el_after:.0f}° — prawie prosty (środek normy ok. 160°). Model go nie zmienia, bo ugięcie to wybór zawodnika: "
+        L.append(f"Łokieć {el_after:.0f}° — prawie prosty (norma {el['r'][0]:.0f}–{el['r'][1]:.0f}°). Model go nie zmienia, bo ugięcie to wybór zawodnika: "
                  "najpierw ugnij łokcie i rozluźnij barki; jeśli się nie da, kierownica 10 mm do tyłu.")
     print("\n".join(L))
     after = {m["name"]: {t["k"]: round(val(t, best_x), 1) for t in terms if t["m"] is m and t["k"] in ARM} for m in mods}
