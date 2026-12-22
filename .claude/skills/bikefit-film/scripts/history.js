@@ -15,11 +15,14 @@ const fs = require('fs'), path = require('path'), os = require('os');
 const NAME = 'bikefit-historia.json', SKILL = path.resolve(__dirname, '..');
 const REPO = path.resolve(SKILL, '../../../fit/history', NAME), SEED = path.join(SKILL, 'assets', NAME), OUTDIR = '/mnt/user-data/outputs';
 const LOOK = [process.cwd(), '/mnt/user-data/uploads', OUTDIR, '/mnt/user-data', '/mnt/project', '/mnt/data', path.join(os.homedir(), 'uploads')];
+// Dokument projektu na claude.ai leży w kontenerze z folderem w nazwie: /mnt/project/claude_bikefit-historia.json. Do 22.12 skrypt go nie widział
+// i brał zalążek ze skilla, więc nowa rozmowa nie znała ostatnich filmów.
+const MATCH = /^(?:[\w-]*_)?bikefit-historia.*\.json$/i;
 
 function locate(explicit) {
   const e = explicit || process.env.BIKEFIT_HISTORY; if (e) return path.resolve(e);
   const found = [];
-  for (const d of LOOK) { try { for (const f of fs.readdirSync(d)) if (/^bikefit-historia.*\.json$/i.test(f)) found.push(path.join(d, f)); } catch (x) {} }
+  for (const d of LOOK) { try { for (const f of fs.readdirSync(d)) if (MATCH.test(f)) found.push(path.join(d, f)); } catch (x) {} }
   if (found.length) return found.map(f => [fs.statSync(f).mtimeMs, f]).sort((a, b) => b[0] - a[0])[0][1];
   return [REPO, SEED].find(f => fs.existsSync(f)) || null;
 }

@@ -108,7 +108,10 @@ obrazka z wynikiem (`wynik.js`; ok. 35 MB, raz, do `~/.cache/bikefit-film/node`)
    „Wynik z rachunku" na wydruku to podpowiedź silnika, nie gotowa odpowiedź.
    **Film, który już był** (data w nazwie pliku i kąty jak w historii): policz go od nowa i pokaż wynik, ale sprawdź w dzienniku, czy
    rower stoi jeszcze tak samo. Gdy nie, napisz w odpowiedzi i w GIF-ie (`--note "Stary film: …"`), żeby nie ustawiać teraz roweru
-   według niego. Drugi raz go do historii nie dodawaj — wystarczy wpis w dzienniku, co zmieniło przeliczenie.
+   według niego. Drugi raz go do historii nie dodawaj — wystarczy wpis w dzienniku, co zmieniło przeliczenie. Gdy to ta sama jazda w
+   lepszej jakości (oryginał z telefonu zamiast kopii z komunikatora — porównaj czas trwania, datę w metadanych i kilka klatek),
+   zastąp liczby starego wpisu: `history.js add … --id film-05 --date …`. Film 5 z WhatsAppa (854×480) i oryginał Full HD różniły się
+   w kątach do 1,6°, a decyzja wyszła 18 i 17 mm.
 7. **Policz, co dadzą siodło i kierownica:** `python3 SK/scripts/simulate.py <katalog>`
    To jest ESTYMACJA ŁĄCZNA — z niej bierzesz liczby do przestawienia. Symulacja buduje model 2D każdej pozycji z filmu
    (długości odcinków ciała, okrąg kostki, korba; kolano na dole przy 6:00; tułów idzie za kierownicą) i szuka ustawienia
@@ -399,13 +402,16 @@ Jeden plik `bikefit-historia.json`: profil roweru (korba, styl), dziennik zmian 
 `history.js` sam go znajduje — najnowszy plik o tej nazwie wśród plików roboczych, wgranych i projektu; potem
 `fit/history/` w repozytorium; na końcu zalążek dołączony do skilla (`assets/`). `history.js where` pokazuje, który.
 
-- **Rozmowa na claude.ai (projekt):** źródłem prawdy jest plik w plikach projektu. Jeśli `where` pokazuje zalążek ze
-  skilla, a projekt ma swój plik, znajdź go (`find / -name "bikefit-historia*.json"`) albo zapisz jego treść do pliku i
-  podaj przez `--history`. Po `add` skrypt zapisuje nową wersję do katalogu plików wyjściowych — udostępnij ją
-  użytkownikowi i poproś jednym zdaniem, żeby podmienił plik w projekcie. Bez tego następna rozmowa nie zobaczy tego
-  filmu.
+- **Rozmowa na claude.ai (projekt):** źródłem prawdy jest plik w plikach projektu (w kontenerze zwykle
+  `/mnt/project/claude_bikefit-historia.json`; skrypt znajduje go sam). Jeśli `where` pokazuje zalążek ze
+  skilla, a projekt ma swój plik, znajdź go (`find / -name "*bikefit-historia*.json"`) albo zapisz jego treść do pliku i
+  podaj przez `--history`. Po `add` skrypt zapisuje nową wersję do katalogu plików wyjściowych. Gdy masz narzędzie do
+  dokumentów projektu (Projects), zapisz ją tam sam: `project_write` z `path: claude/bikefit-historia.json` i `local_path`
+  do tego pliku. Gdy nie — udostępnij ją użytkownikowi i poproś jednym zdaniem, żeby podmienił plik w projekcie. Bez tego
+  następna rozmowa nie zobaczy tego filmu.
 - **Claude Code w repozytorium `sport`:** plik leży w `fit/history/` (decyzja właściciela — repozytorium jest publiczne,
-  więc trafiają tam wyłącznie liczby i rzeczowe notatki o rowerze). Po `add` zrób commit na gałęzi roboczej.
+  więc trafiają tam wyłącznie liczby i rzeczowe notatki o rowerze). Po `add` zrób commit na gałęzi roboczej. Całego pliku z
+  projektu tam nie kopiuj, bo jego dziennik może mieć wpisy nie do publikacji — film i wpis dopisz osobno (`--history`).
 
 Do historii nie wkładaj nazwisk, nagrań, klatek ani punktów ciała klatka po klatce.
 
