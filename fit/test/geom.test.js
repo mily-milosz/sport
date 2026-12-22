@@ -106,7 +106,8 @@ t('styl zmienia ocenę tej samej pozycji; lemondka liczy podłokietniki od łokc
   assert.strictEqual(met(run('race'), 'torso').status, 'ok');
   assert.notStrictEqual(met(run('endurance'), 'torso').status, 'ok');
   assert.notStrictEqual(met(run('xc'), 'torso').status, 'ok');
-  assert.deepStrictEqual(Object.keys(F.STYLES), ['race', 'endurance', 'tt', 'clip', 'xc']);
+  assert.deepStrictEqual(Object.keys(F.STYLES), ['race', 'endurance', 'tt', 'clip', 'xc', 'mtb']);
+  assert.notStrictEqual(met(run('mtb'), 'torso').status, 'ok', 'MTB endurance: na razie zakresy jak XC');
   assert.strictEqual(run('gravel').style, F.STYLES.endurance, 'zapisany styl, którego już nie ma, wraca do domyślnego');
   for (const st of ['tt', 'clip']) { const c = rec(run(st), 'cockpit'); assert(c && c.move.at === 'elbow' && /podłokietniki/i.test(c.title), st + ': ' + (c && c.title)); }
   // kierownicę rusza tułów poza zakresem (sam łokieć albo bark tuż za granicą to nie powód — ustalenie po filmie 7)
@@ -164,7 +165,7 @@ t('trenażer bez kół: propozycja z samej sylwetki, skala z korby, bez próśb 
     for (const [k, tol] of [['bb', 60], ['pedal', 45], ['saddleBack', 90], ['saddleNose', 90], ['bar', 70]]) { assert(G[k] && G[k].guess, k); near(F.dist(G[k], T[k]) * mm, 0, tol, `${k} przy korbie ${deg}°, mm`); }
     const r = A([{ kind: 'side', pts: Object.assign({}, body, G), phase: 'auto' }], { style: 'endurance', trainer: true });
     assert.strictEqual(r.per[0].phase, ph, 'położenie korby z propozycji'); assert.strictEqual(r.per[0].scaleFrom, 'crank');
-    assert(met(r, 'saddleH').approx, 'wymiary przybliżone'); assert(rec(r, 'level') && /Bez kół/.test(rec(r, 'level').title) && !rec(r, 'noscale'));
+    assert(met(r, 'saddleH').approx, 'wymiary przybliżone'); assert(rec(r, 'level') && /krawędzi zdjęcia/.test(rec(r, 'level').title) && !rec(r, 'noscale'));
   }
   // sylwetka, która nie wygląda na kolarza z boku (tułów pionowo), nie dostaje zgadywanego roweru
   const up = F.demo({}).pts, st = { shoulder: { x: up.hip.x + 10, y: up.hip.y - 500 } };

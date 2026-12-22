@@ -48,6 +48,8 @@
     tt: { name: 'Czasówka / triathlon', short: 'czasówki', knee: [25, 35], torso: [12, 25], shoulder: [72, 90], elbow: [85, 110], hipMin: 38, kops: null, drop: [70, 160], tilt: [-9, 0], head: 73, hands: null, aero: true },
     clip: { name: 'Szosa z lemondką', short: 'szosy z lemondką', knee: [25, 35], torso: [18, 30], shoulder: [72, 92], elbow: [85, 115], hipMin: 40, kops: null, drop: [40, 120], tilt: [-6, 0], head: 73, hands: null, aero: true },
     xc: { name: 'MTB XC / maraton', short: 'MTB XC', knee: [25, 35], torso: [40, 55], shoulder: [75, 92], elbow: [140, 168], hipMin: 48, kops: [-60, -5], drop: [0, 60], tilt: [-3, 0.5], head: 69, hands: [1.6, 2.3] },
+    // MTB endurance: na razie te same zakresy co XC — osobne normy czekają na decyzję (zestawienie źródeł z 22.12.2026)
+    mtb: { name: 'MTB — endurance', short: 'MTB endurance', knee: [25, 35], torso: [40, 55], shoulder: [75, 92], elbow: [140, 168], hipMin: 48, kops: [-60, -5], drop: [0, 60], tilt: [-3, 0.5], head: 69, hands: [1.6, 2.3] },
   };
   // Chwyt na zdjęciu (tylko kierownica szosowa). Zakresy tułowia, barku i łokcia w STYLES opisują jazdę na klamkomanetkach;
   // z dłońmi na górze kierownicy siedzi się o kilka stopni wyżej; w dolnym chwycie tułów schodzi o ok. 10–15°, a w pozycji aero na klamkach (przedramiona poziomo) łokieć jest zgięty prawie jak na lemondce.
@@ -460,7 +462,7 @@
       // Skala z samej korby (trenażer bez kół) zależy od dwóch punktów odległych o kilkanaście centymetrów: 2 cm błędu suportu albo pedału
       // to kilkanaście procent na wszystkich milimetrach. Sprawdzam tylko to, co pewne: noga (udo + podudzie) ma 650–1050 mm, a przy
       // wpisanym przekroku najwyżej ±15% od niego. Siodła do tego nie biorę, dopóki jego punkty są propozycją (jest zgadywane z biodra).
-      if (cfg.trainer && !p.avg && M.mm && M.scaleFrom !== 'wheel' && M.Q && M.Q.hip && M.Q.knee && M.Q.ankle) {
+      if (!p.avg && M.mm && M.scaleFrom === 'crank' && M.Q && M.Q.hip && M.Q.knee && M.Q.ankle) {
         const legMm = (dist(M.Q.hip, M.Q.knee) + dist(M.Q.knee, M.Q.ankle)) * M.mm, exp = cfg.inseam ? cfg.inseam * 10 + 10 : null;
         const offLeg = exp ? Math.abs(legMm / exp - 1) > 0.15 : legMm < 650 || legMm > 1050;
         const offSad = !M.rough.saddle && M.v.saddleH != null && (M.v.saddleH < 500 || M.v.saddleH > 900);
@@ -595,18 +597,16 @@
       if (fitC) { if (crankOff > 0.1) recs.push({ id: 'scale', level: 'warn', group: 'Pomiar', title: 'Długość korby nie zgadza się ze skalą koła',
         text: `Stopa na filmie zatacza okrąg o promieniu ${N(cs.val)} mm (w skali z koła), a wpisana korba ma ${N(cfg.crank, 1)} mm. Sprawdź w ustawieniach długość korby, rozmiar koła i szerokość opony oraz punkty kół na klatce. Do tego czasu milimetry są niepewne.` }); }
       else if (crankOff > 0.06) recs.push({ id: 'scale', level: 'warn', group: 'Pomiar', title: 'Sprawdź skalę zdjęcia',
-        text: `Korba na zdjęciu wychodzi ${N(cs.val)} mm, a wpisana ma ${N(cfg.crank, 1)} mm. Popraw punkty: suport, środek pedału, oś przedniego koła i krawędź opony — albo rozmiar koła i szerokość opony. Do tego czasu milimetry są niepewne.` });
-      if (cfg.trainer) recs.push({ id: 'level', level: 'info', group: 'Pomiar', title: 'Bez kół: poziom z krawędzi zdjęcia, skala z korby',
-        text: `Ustaw aparat poziomo (poziomica w telefonie) — przechył aparatu wprost przekłamuje kąt tułowia i pochylenie siodła. Milimetry liczę z długości korby (${N(cfg.crank, 1)} mm): wpisz ją dokładnie` + (main.fitCrank ? ' — suport i okrąg korby wyznaczyłam z toru stopy na całym filmie.' : ' i starannie ustaw suport oraz środek pedału.') });
-      else if (!main.level) recs.push({ id: 'level', level: 'info', group: 'Pomiar', title: 'Zaznacz osie kół',
-        text: 'Bez osi obu kół za poziom biorę krawędź zdjęcia — kąt tułowia i pochylenie siodła mogą być przekłamane o przechył aparatu. Jeśli rower stoi na trenażerze bez kół, wybierz to w ustawieniach.' });
+        text: `Korba na zdjęciu wychodzi ${N(cs.val)} mm, a wpisana ma ${N(cfg.crank, 1)} mm. Popraw punkty: suport i środek pedału${main.scaleFrom === 'wheel' ? ', oś przedniego koła i krawędź opony — albo rozmiar koła i szerokość opony' : ''}. Do tego czasu milimetry są niepewne.` });
+      if (!main.level) recs.push({ id: 'level', level: 'info', group: 'Pomiar', title: 'Poziom z krawędzi zdjęcia, skala z korby',
+        text: `Ustaw aparat poziomo (poziomica w telefonie) — przechył aparatu wprost przekłamuje kąt tułowia, pochylenie siodła i kolano nad osią pedału. Milimetry liczę z długości korby (${N(cfg.crank, 1)} mm): wpisz ją dokładnie` + (main.fitCrank ? ' — suport i okrąg korby wyznaczyłam z toru stopy na całym filmie.' : ' i starannie ustaw suport oraz środek pedału.') });
       const sbad = sides.map(e => e.m.scaleBad).find(Boolean);
       if (sbad) recs.push({ id: 'scalebad', level: 'warn', group: 'Pomiar', title: 'Skala niewiarygodna — pokazuję same kąty',
         text: `Milimetry liczę z korby (${N(cfg.crank, 1)} mm = odległość suport–oś pedału na zdjęciu, ${N(sbad.crankPx)} px). Wychodzi z tego ` +
           (sbad.why === 'leg' ? `noga (biodro–kolano–kostka) ${N(sbad.legMm)} mm, a ${sbad.exp ? `z przekroku ${N(cfg.inseam, 1)} cm powinno ok. ${N(sbad.exp)} mm` : 'u dorosłego to zwykle 750–950 mm'}` : `siodło ${N(sbad.saddleH)} mm nad suportem`) +
           '. Najczęściej to suport albo oś pedału postawione kilka centymetrów obok (2 cm to kilkanaście procent skali) — popraw te dwa punkty. Do tego czasu pokazuję same kąty, bez milimetrów.' });
       else if (!main.mm) recs.push({ id: 'noscale', level: 'info', group: 'Pomiar', title: 'Brak skali',
-        text: cfg.trainer ? 'Ustaw suport i środek pedału — z długości korby policzę zmiany w milimetrach, a nie tylko kierunek.' : 'Zaznacz oś przedniego koła i krawędź opony (albo suport i środek pedału) — wtedy podam zmiany w milimetrach, a nie tylko kierunek.' });
+        text: 'Ustaw suport i środek pedału — z długości korby policzę zmiany w milimetrach, a nie tylko kierunek.' });
 
       // Tor stopy na filmie powinien być okręgiem. Spłaszczony albo poszarpany ma dwie przyczyny, których z samego toru nie rozróżnię:
       // kamera nie stoi prostopadle i poziomo — albo model gubi rozmytą stopę. Dlatego mówię o obu, a nie wyrokuję o kamerze.
