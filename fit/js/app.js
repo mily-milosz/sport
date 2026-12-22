@@ -131,9 +131,11 @@
       const bike = autoBike(ph), ring = bike ? ringBB(ph) : 0;
       if (bike && !cfg.trainer) stemSnap(ph);
       let shoeN = 0;
+      if (lm) unifyStatic();
       if (lm && ph.kind === 'side' && (ring || S.ringAt[ph.w + 'x' + ph.h]) && S.photos.filter(o => o.kind === 'side' && o.lm && o.w === ph.w && o.h === ph.h).length >= 3) {
         toast('Dopasowuję but na zdjęciach…', false, true); await new Promise(r => setTimeout(r, 30)); shoeN = shoeGroup(ph);
       }
+      if (!shoeN) { unifyCrank(); if (S.shoeWhy) toast(`Buta nie dopasowałem: ${S.shoeWhy}. Suport i długość korby są wspólne dla zdjęć — popraw suport albo oś pedału na jednym zdjęciu.`); }
       if (shoeN) toast(`But dopasowany na ${shoeN} zdjęciach: kostka, pięta, palce, oś pedału i suport z jednego kształtu buta, kolano z długości uda i podudzia. Sprawdź je i przesuń, jeśli coś nie trafiło.`);
       else
       if (lm && ring) toast(`Sylwetka i rower znalezione, suport — ze środka tarczy${ring > 1 ? ` (z ${S.photos.filter(o => o.kind === 'side' && o.w === ph.w && o.h === ph.h).length} zdjęć naraz)` : ''}. Puste kółka to propozycje — sprawdź zwłaszcza środek pedału.`);
@@ -298,10 +300,11 @@
     if (!window.FITS) return 0;
     const G = {}; let n = 0;
     for (const o of S.photos) if (o.kind === 'side' && !o.demo && (!o.busy || o === now) && o.lm && o.raw) (G[o.w + 'x' + o.h] = G[o.w + 'x' + o.h] || []).push(o);
-    S.shoe = null;
+    S.shoe = null; S.shoeWhy = null;
     for (const g of Object.values(G)) {
-      if (g.length < 3 || !g.every(o => ['heel', 'toe', 'ankle'].every(k => shoeSrc(o, k)))) continue;
-      const rb = S.ringAt[g[0].w + 'x' + g[0].h] || g.map(o => o.pts.bb).find(b => b && b.ring); if (!rb) continue;
+      if (g.length < 3) continue;
+      if (!g.every(o => ['heel', 'toe', 'ankle'].every(k => shoeSrc(o, k)))) { S.shoeWhy = 'model pozy nie znalazł stopy na każdym zdjęciu'; continue; }
+      const rb = S.ringAt[g[0].w + 'x' + g[0].h] || g.map(o => o.pts.bb).find(b => b && b.ring); if (!rb) { S.shoeWhy = 'nie znalazłem osłony tarczy (środka korby)'; continue; }
       // kierunek jazdy: dłonie przed biodrem na wszystkich zdjęciach (pięta i palce z modelu bywają odwrócone, np. przy 12:00)
       const fs = g.map(o => o.pts.wrist && o.pts.hip ? Math.sign(o.pts.wrist.x - o.pts.hip.x) : Math.sign(shoeSrc(o, 'toe').x - shoeSrc(o, 'heel').x));
       const facing = fs.reduce((a, b) => a + b, 0) < 0 ? -1 : 1;
@@ -323,14 +326,15 @@
             const q = window.FITD && window.FITD.chainring && cw > 10 && chh > 10 ? window.FITD.chainring(g.map(o => o.img.getContext('2d', { willReadFrequently: true }).getImageData(x0, y0, cw, chh)), { x: E.x - x0, y: E.y - y0, r: rc }) : null;
             if (q && q.score >= 0.6) found = { x: q.x + x0, y: q.y + y0 };
           } catch (e) { console.error(e); }
-          if (bad(found)) { console.warn('osłony tarczy nie znalazłam tam, gdzie może być suport', { ring, found, E }); continue; }
+          if (bad(found)) { console.warn('osłony tarczy nie znalazłam tam, gdzie może być suport', { ring, found, E }); S.shoeWhy = 'osłona tarczy nie leży tam, gdzie może być suport'; continue; }
           ring = found; S.ringAt[g[0].w + 'x' + g[0].h] = ring;
           for (const o of g) if (o.pts.bb && o.pts.bb.auto) o.pts.bb = { x: ring.x, y: ring.y, auto: true, ring: true };
         }
       }
       let R;
       try { R = FITS.fit(shoeShots(g, ring, facing), ring, { w: g[0].w, h: g[0].h }, facing); } catch (e) { console.error(e); R = null; }
-      if (!R || !shoeSane(R, ring, g)) continue;
+      if (!R) { S.shoeWhy = 'nie znalazłem tego samego buta na wszystkich zdjęciach'; continue; }
+      if (!shoeSane(R, ring, g)) { S.shoeWhy = 'oś pedału nie układa się w okrąg korby wokół osłony tarczy'; continue; }
       shoeApply(g, R, facing, ring);
       n += g.length;
     }
@@ -351,6 +355,41 @@
       mark(o, id); o.pts[id] = { x: p.x, y: p.y, shared: true }; delete o.skip[id]; reguess(o); n++;
     }
     return n;
+  }
+  // Gdy buta nie udało się dopasować: zdjęcia z jednego miejsca i tak mają jeden suport i jedną korbę. Każde zdjęcie z osobną
+  // propozycją suportu i osi pedału dawało inną skalę (milimetry liczę z długości korby) — rura podsiodłowa wychodziła
+  // 584, 669 i 779 mm na trzech zdjęciach tego samego roweru. Wspólny suport (ręczny, jeśli jest; inaczej mediana propozycji)
+  // i wspólny promień korby (mediana odległości suport–oś pedału); propozycje osi pedału kładę na tym okręgu.
+  // Punkty stałe (rower, biodro, nadgarstek) z propozycji: na zdjęciach z jednego miejsca jedno położenie — punkt poprawiony
+  // ręcznie, a bez niego mediana propozycji ze zdjęć. Inaczej siodło zgadywane z biodra na każdym zdjęciu osobno dawało
+  // różną wysokość siodła (608, 621, 649 mm) przy tym samym rowerze.
+  function unifyStatic() {
+    const G = {};
+    for (const o of S.photos) if (o.kind === 'side' && !o.demo && !o.busy && o.lm) (G[o.w + 'x' + o.h] = G[o.w + 'x' + o.h] || []).push(o);
+    const med = a => a.slice().sort((p, q) => p - q)[a.length >> 1];
+    for (const g of Object.values(G)) {
+      if (g.length < 2) continue;
+      for (const id of SHARED()) {
+        if (id === 'bb') continue; // suport — z dopasowania buta albo unifyCrank
+        const have = g.filter(o => o.pts[id]); if (have.length < 2) continue;
+        const man = have.find(o => !o.pts[id].auto), p = man ? man.pts[id] : { x: med(have.map(o => o.pts[id].x)), y: med(have.map(o => o.pts[id].y)) };
+        for (const o of have) if (o.pts[id].auto) o.pts[id] = Object.assign({}, o.pts[id], { x: p.x, y: p.y });
+      }
+    }
+  }
+  function unifyCrank() {
+    const G = {};
+    for (const o of S.photos) if (o.kind === 'side' && !o.demo && !o.busy && o.pts.bb) (G[o.w + 'x' + o.h] = G[o.w + 'x' + o.h] || []).push(o);
+    for (const g of Object.values(G)) {
+      if (g.length < 2 || (S.shoe && S.shoe.photos.some(o => g.includes(o)))) continue;
+      const man = g.map(o => o.pts.bb).filter(b => !b.auto), med = a => a.slice().sort((p, q) => p - q)[a.length >> 1];
+      const bb = man.length ? man[0] : { x: med(g.map(o => o.pts.bb.x)), y: med(g.map(o => o.pts.bb.y)) };
+      for (const o of g) if (o.pts.bb.auto) o.pts.bb = Object.assign({}, o.pts.bb, { x: bb.x, y: bb.y });
+      const wp = g.filter(o => o.pts.pedal); if (wp.length < 2) continue;
+      const manP = wp.filter(o => !o.pts.pedal.auto), r = med((manP.length ? manP : wp).map(o => F.dist(o.pts.pedal, bb)));
+      if (!(r > 5)) continue;
+      for (const o of wp) if (o.pts.pedal.auto) { const p = o.pts.pedal, d = F.dist(p, bb) || 1; o.pts.pedal = Object.assign({}, p, { x: bb.x + (p.x - bb.x) * r / d, y: bb.y + (p.y - bb.y) * r / d }); }
+    }
   }
   function shoeRefit(ph, id) {
     const sh = S.shoe; if (!sh || !SHOE_K.concat(['knee', 'hip']).includes(id) || !sh.photos.includes(ph)) return false;
@@ -1084,6 +1123,6 @@
   document.addEventListener('paste', e => { const f = [...(e.clipboardData ? e.clipboardData.files : [])]; if (f.length) addFiles(f); });
 
   new ResizeObserver(() => { const had = cur(); resize(); if (had && !drag) { fit(); draw(); } }).observe(stage);
-  const BF = window.BF = { S, cfg, update, select, addFiles, addDemo, undo, hist, autoBike, shoeGroup, shoeRefit, sharePoint, ringBB }; // do testów w przeglądarce
+  const BF = window.BF = { S, cfg, update, select, addFiles, addDemo, undo, hist, autoBike, shoeGroup, shoeRefit, sharePoint, ringBB, unifyCrank, unifyStatic }; // do testów w przeglądarce
   resize(); update();
 })();
