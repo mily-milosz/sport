@@ -267,6 +267,7 @@
     g.forEach((o, j) => {
       for (const k of SHOE_K) put(o, k, R.per[j][k]);
       if (!o.pts.bb || (o.pts.bb.auto && !o.pts.bb.ped)) put(o, 'bb', R.bb, { fit: true, rr: R.r, cr: R.r });
+      if (o.pts.pedal && o.pts.pedal.auto && o.pts.bb.cr > 5) Object.assign(o.pts.pedal, crankLock(o, o.pts.pedal)); // oś dokładnie na okręgu korby
     });
     const med = a => a.slice().sort((p, q) => p - q)[a.length >> 1];
     const okK = g.filter(o => o.pts.hip && shoeSrc(o, 'knee') && o.pts.ankle);
@@ -353,7 +354,7 @@
     for (const o of S.photos) {
       if (o === ph || o.kind !== 'side' || o.demo || o.w !== ph.w || o.h !== ph.h) continue;
       const q = o.pts[id]; if (q && q.x === p.x && q.y === p.y) continue; // punkt stały: ostatnia poprawka obowiązuje na wszystkich zdjęciach
-      mark(o, id); o.pts[id] = { x: p.x, y: p.y, shared: true }; delete o.skip[id]; reguess(o); n++;
+      mark(o, id); o.pts[id] = Object.assign({ x: p.x, y: p.y, shared: true }, id === 'bb' && p.cr ? { cr: p.cr, rr: p.rr } : {}); delete o.skip[id]; reguess(o); n++;
     }
     return n;
   }
@@ -410,7 +411,26 @@
       for (const o of g) { o.pts.saddleBack = { x: m.x - f * half, y: m.y, auto: true }; o.pts.saddleNose = { x: m.x + f * half, y: m.y, auto: true }; }
     }
   }
+  // Długość korby po wykryciu jest zablokowana (cr — promień w pikselach): oś pedału przesuwa się tylko po okręgu wokół
+  // suportu, czyli zmienia się położenie korby (godzina), od którego zależy estymacja kątów przy 6:00 i 3:00 — nie długość
+  // i nie skala. Przesunięty suport zabiera ze sobą okrąg i osie pedału na wszystkich zdjęciach.
+  function crankLock(ph, p) {
+    const b = ph.pts.bb, r = b && b.cr; if (!(r > 5)) return p;
+    const d = Math.hypot(p.x - b.x, p.y - b.y) || 1;
+    return { x: b.x + (p.x - b.x) * r / d, y: b.y + (p.y - b.y) * r / d };
+  }
+  function keepCrank(ph, p, old) {
+    if (!old || !(old.cr > 5)) return;
+    p.cr = old.cr; if (old.rr) p.rr = old.rr;
+    const g = S.photos.filter(o => o.kind === 'side' && o.w === ph.w && o.h === ph.h);
+    for (const o of g) {
+      const q = o.pts.pedal, b0 = o === ph ? old : o.pts.bb; if (!q || !b0) continue;
+      o.pts.pedal = Object.assign({}, q, { x: p.x + (q.x - b0.x), y: p.y + (q.y - b0.y) }); // korba przesuwa się razem z suportem
+      if (o !== ph) o.pts.bb = Object.assign({}, o.pts.bb, { x: p.x, y: p.y, cr: old.cr, shared: true }, o.pts.bb.auto ? {} : {});
+    }
+  }
   function shoeRefit(ph, id) {
+    if (id === 'pedal' && ph.pts.bb && ph.pts.bb.cr > 5) return false; // korba zablokowana: zmiana godziny tylko na tym zdjęciu
     const sh = S.shoe; if (!sh || !SHOE_K.concat(['knee', 'hip']).includes(id) || !sh.photos.includes(ph)) return false;
     const g = sh.photos.filter(o => S.photos.includes(o)); if (g.length < 3 || g.length !== sh.photos.length) return false;
     try { shoeApply(g, FITS.refit(sh.R, shoeShots(g, sh.ring, sh.facing), sh.ring, { w: g[0].w, h: g[0].h }, sh.facing), sh.facing, sh.ring); }
@@ -997,7 +1017,9 @@
     if (drag.id) {
       if (!drag.saved) { mark(ph, drag.id); drag.saved = true; }
       S.sel = drag.id; cv.classList.add('drag');
-      const q = toImg(s.x, s.y), p = { x: clamp(q.x + drag.ox, 0, ph.w), y: clamp(q.y + drag.oy, 0, ph.h) };
+      const q = toImg(s.x, s.y); let p = { x: clamp(q.x + drag.ox, 0, ph.w), y: clamp(q.y + drag.oy, 0, ph.h) };
+      if (drag.id === 'pedal') p = crankLock(ph, p); // długość korby zablokowana: oś pedału tylko po okręgu
+      if (drag.id === 'bb') keepCrank(ph, p, ph.pts.bb); // przesunięcie od poprzedniego położenia — korba jedzie razem z suportem
       ph.pts[drag.id] = p; loupe(p, s.x); update(true);
     } else { S.view.x = drag.vx + s.x - drag.sx; S.view.y = drag.vy + s.y - drag.sy; draw(); }
   });
@@ -1028,7 +1050,9 @@
     const p = S.sel && ph.pts[S.sel], step = e.shiftKey ? 5 : 1;
     const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
-    if (mv && p) { e.preventDefault(); mark(ph, S.sel, true); ph.pts[S.sel] = { x: clamp(p.x + mv[0] * step, 0, ph.w), y: clamp(p.y + mv[1] * step, 0, ph.h) }; sharePoint(ph, S.sel); shoeRefit(ph, S.sel); update(true); }
+    if (mv && p) { e.preventDefault(); mark(ph, S.sel, true); let q = { x: clamp(p.x + mv[0] * step, 0, ph.w), y: clamp(p.y + mv[1] * step, 0, ph.h) };
+      if (S.sel === 'pedal') q = crankLock(ph, q); if (S.sel === 'bb') keepCrank(ph, q, p);
+      ph.pts[S.sel] = q; sharePoint(ph, S.sel); shoeRefit(ph, S.sel); update(true); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && p) { e.preventDefault(); removePoint(); }
     else if (e.key === 'Escape') { S.sel = null; update(); }
   });
