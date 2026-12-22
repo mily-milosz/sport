@@ -511,7 +511,7 @@ t('estymacja łączna ze zdjęć: siodło i kierownica naraz, krok po kroku na m
   // kąt w zakresie nie wychodzi z niego przez ruch; kąt poza zakresem nie robi się gorszy
   for (const r of [lo, bar, run({ saddleH: 720 }), run({ saddleX: 50 })]) for (const k in r.plan.after) {
     const m = r.metrics.find(q => q.id === k), db = k === 'kops' ? 10 : 2;
-    if (k === 'shoulder') continue; // bark (waga 0,5, praktyka): kierownica w górę dla tułowia może go zepchnąć pod 75° — silnik to dopuszcza (22.12)
+    if (k === 'shoulder') continue; // bark (waga 0,5, praktyka): kierownica w górę dla tułowia może go zepchnąć pod dolną granicę — silnik to dopuszcza (22.12)
     if (inR(m.value, m.range, 0)) assert(inR(r.plan.after[k], m.range, db + 0.2), `${k} ${m.value} → ${r.plan.after[k]}`);
   }
   // wszystko w zakresie: zero ruchu
