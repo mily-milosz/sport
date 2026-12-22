@@ -28,7 +28,7 @@
   }
   styleFromBike();
   const bikeName = () => `${BIKE[cfg.cat].name} — ${SUB_NAME[cfg.sub]}`;
-  const acts = a => (a || []).filter(x => !('grip' in x.set) && x.set.style !== 'clip'); // strona nie ma wyboru chwytu ani lemondki na szosie
+  const acts = a => (a || []).filter(x => !('grip' in x.set)); // strona nie ma wyboru chwytu
   if (!cfg.dynSet) cfg.dynamic = null; // do 21.12.2026 „w bezruchu” było domyślne — nie wiadomo, czy wybrane, więc pytam jeszcze raz
   const S = { photos: [], cur: -1, sel: null, lines: true, view: { k: 1, x: 0, y: 0 }, res: null, col: [], rng: [], ringAt: {}, shoes: {}, shoeWhyAt: {}, anims: {}, lastCam: null };
   const cur = () => S.photos[S.cur] || null;

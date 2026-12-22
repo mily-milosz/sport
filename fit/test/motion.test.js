@@ -32,7 +32,7 @@ t('klatki reprezentatywne przechodzą przez silnik: średnie z obrotów zamiast 
   const film = synth.film(PLAN, { fps: 15, noise: 2, seed: 3 }), r = M.analyze(film.frames, { w: film.w, h: film.h, clip: true }), bike = synth.bike();
   r.segs.forEach(s => {
     const photos = ['bottom', 'top', 'front'].map(k => { const f = s.rep[k], body = M.bodyPts(film.frames[f.i].lm, film.w, film.h, r.facing); return { kind: 'side', pts: Object.assign({}, bike, body, { pedal: F.pedalAt(body, bike.bb, F.dist(bike.bb, bike.pedal)) }), phase: f.phase, adj: f.adj, avg: f.avg }; });
-    const cfg = s.kind === 'clip' ? { style: 'clip', dynamic: true } : { style: 'race', grip: s.kind, dynamic: true };
+    const cfg = s.kind === 'clip' ? { style: 'tt', dynamic: true } : { style: 'race', grip: s.kind, dynamic: true };
     const R = F.analyze(photos, cfg), m = id => R.metrics.find(x => x.id === id);
     near(m('kneeBottom').value, s.stat.kneeBottom.mean, 1e-6, 'kolano na dole = średnia'); assert(!m('kneeBottom').est && m('kneeBottom').avg.n === s.stat.kneeBottom.n);
     near(m('kneeTop').value, s.stat.kneeTop.mean, 1e-6, 'kolano u góry = średnia'); near(m('hipTop').value, s.stat.hip.mean, 1e-6, 'biodro = średnia');

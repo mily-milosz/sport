@@ -106,10 +106,10 @@ t('styl zmienia ocenę tej samej pozycji; lemondka liczy podłokietniki od łokc
   assert.strictEqual(met(run('race'), 'torso').status, 'ok');
   assert.notStrictEqual(met(run('endurance'), 'torso').status, 'ok');
   assert.notStrictEqual(met(run('xc'), 'torso').status, 'ok');
-  assert.deepStrictEqual(Object.keys(F.STYLES), ['race', 'endurance', 'tt', 'clip', 'xc', 'mtb']);
-  assert.notStrictEqual(met(run('mtb'), 'torso').status, 'ok', 'MTB endurance: na razie zakresy jak XC');
+  assert.deepStrictEqual(Object.keys(F.STYLES), ['race', 'endurance', 'tt', 'xc', 'mtb']);
+  assert.notStrictEqual(met(run('mtb'), 'torso').status, 'ok', 'MTB endurance: tułów 50–65°');
   assert.strictEqual(run('gravel').style, F.STYLES.endurance, 'zapisany styl, którego już nie ma, wraca do domyślnego');
-  for (const st of ['tt', 'clip']) { const c = rec(run(st), 'cockpit'); assert(c && c.move.at === 'elbow' && /podłokietniki/i.test(c.title), st + ': ' + (c && c.title)); }
+  for (const st of ['tt']) { const c = rec(run(st), 'cockpit'); assert(c && c.move.at === 'elbow' && /podłokietniki/i.test(c.title), st + ': ' + (c && c.title)); }
   // kierownicę rusza tułów poza zakresem (sam łokieć albo bark tuż za granicą to nie powód — ustalenie po filmie 7)
   const p2 = F.demo({ torso: 33, saddleH: 695 }).pts;
   assert.strictEqual(rec(A([{ kind: 'side', pts: p2, phase: 'auto' }], { style: 'endurance' }), 'cockpit').move.at, 'wrist');
@@ -180,10 +180,10 @@ t('trenażer bez kół: propozycja z samej sylwetki, skala z korby, bez próśb 
 });
 
 t('kilkanaście centymetrów do celu to pytanie o zdjęcie, nie zalecenie zmiany mostka', () => {
-  const r = A([{ kind: 'side', pts: F.demo({ torso: 38, saddleH: 695 }).pts, phase: 'auto' }], { style: 'tt' }), c = rec(r, 'cockpit');
+  const r = A([{ kind: 'side', pts: F.demo({ torso: 42, saddleH: 695 }).pts, phase: 'auto' }], { style: 'tt' }), c = rec(r, 'cockpit');
   assert(c && /od celu — najpierw sprawdź zdjęcie/.test(c.title) && !/mostek (krótszy|dłuższy)/i.test(c.title), c && c.title);
   // To samo z filmu (średnie z obrotów) nie jest przypadkową chwilą: kierunek i pierwszy krok w milimetrach, całość tylko dla orientacji
-  const sd = { mean: 0, sd: 1, n: 12 }, f = A([{ kind: 'side', pts: F.demo({ torso: 38, saddleH: 695 }).pts, phase: 'auto', avg: { torso: sd, shoulder: sd, elbow: sd } }], { style: 'tt', trainer: true }), cf = rec(f, 'cockpit');
+  const sd = { mean: 0, sd: 1, n: 12 }, f = A([{ kind: 'side', pts: F.demo({ torso: 42, saddleH: 695 }).pts, phase: 'auto', avg: { torso: sd, shoulder: sd, elbow: sd } }], { style: 'tt', trainer: true }), cf = rec(f, 'cockpit');
   assert(cf && /^Podłokietniki: \d+ mm/.test(cf.title) && !/sprawdź zdjęcie/.test(cf.title), cf && cf.title);
   const step = cf.title.match(/(\d+) mm/g).map(x => parseInt(x, 10)); assert(Math.max(...step) > 100 && step.every(x => x % 5 === 0), cf.title);
   assert(/całość z rachunku/.test(cf.text) && /nagraj nowy film/.test(cf.text) && Math.hypot(cf.move.dx, cf.move.dy) > 150);
@@ -213,10 +213,10 @@ t('pozycja aero przy stylu szosowym: pytanie o styl zamiast zaleceń dla kierown
   for (const k in P) pts[k] = { x: P[k][0], y: P[k][1] };
   const run = cfg => A([{ kind: 'side', pts, phase: 'auto' }], Object.assign({ dynamic: true }, cfg));
   const r = run({ style: 'race', grip: 'drops' }), q = rec(r, 'style');
-  assert(q && q.actions.map(a => a.set.style || a.set.grip).join() === 'tt,clip,aero', 'pytanie o styl z trzema odpowiedziami');
+  assert(q && q.actions.map(a => a.set.style || a.set.grip).join() === 'tt,aero', 'pytanie o styl z dwiema odpowiedziami');
   assert(!rec(r, 'cockpit') && !rec(r, 'setback'), 'bez zaleceń liczonych dla złego stylu');
   assert.strictEqual(r.recs[0].id, 'style', 'na samej górze');
-  for (const cfg of [{ style: 'tt' }, { style: 'clip' }, { style: 'race', grip: 'aero' }]) assert(!rec(run(cfg), 'style'), 'po wyborze pytanie znika');
+  for (const cfg of [{ style: 'tt' }, { style: 'race', grip: 'aero' }]) assert(!rec(run(cfg), 'style'), 'po wyborze pytanie znika');
   assert(!rec(run({ style: 'xc' }), 'style').actions.some(a => a.set.grip), 'prosta kierownica: bez chwytu aero');
   // zwykła pozycja na klamkach i w dolnym chwycie nie wywołuje pytania
   for (const torso of [36, 40, 46, 55]) for (const grip of ['hoods', 'drops']) assert(!rec(A([{ kind: 'side', pts: F.demo({ torso }).pts, phase: 'auto' }], { style: 'race', grip }), 'style'), `tułów ${torso}°, ${grip}`);

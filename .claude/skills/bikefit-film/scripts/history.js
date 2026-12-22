@@ -77,7 +77,7 @@ if (cmd === 'where') {
   const ENGD = [path.join(__dirname, '..', 'engine'), path.resolve(__dirname, '../../../../fit/js')].find(d => fs.existsSync(path.join(d, 'geom.js')));
   const FE = ENGD ? require(path.join(ENGD, 'geom.js')) : null, prof = H.data.profile || {};
   const rngOf = (f, q) => { if (!FE || !FE.rangesFor) return null; const clip = q.kind === 'clip', st = (f.settings && f.settings.style) || prof.style || 'endurance';
-    return FE.rangesFor(clip ? { style: st === 'tt' ? 'tt' : 'clip', dynamic: true } : { style: FE.STYLES[st] && FE.STYLES[st].bar ? st : 'endurance', grip: q.kind, dynamic: true }); };
+    return FE.rangesFor(clip ? { style: 'tt', dynamic: true } : { style: FE.STYLES[st] && FE.STYLES[st].bar ? st : 'endurance', grip: q.kind, dynamic: true }); };
   const SOFT = { ankleRange: 1, kops: 1, foot: 1 }; // tylko do wglądu — bez wykrzyknika
   const W = 9, cell = s => String(s).padStart(W);
   const N = (m, id, f, q) => { if (!m) return '—'; const R = f && q ? rngOf(f, q) : null, r = R ? R[id] : undefined;
