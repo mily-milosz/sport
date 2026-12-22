@@ -178,13 +178,14 @@
     const q = use.map(([s, j]) => back(s.P[key], j));
     return { x: q.reduce((v, p) => v + p.x, 0) / q.length, y: q.reduce((v, p) => v + p.y, 0) / q.length };
   }
-  function finish(shots, tf, cT, ring, size, facing, tpl, a0) {
+  function finish(shots, tf, cT, ring, size, facing, tpl, a0, shape) { // shape: kostka, pięta, palce z sylwetki buta (układ szablonu)
     const { map, back } = mapper(tf, cT);
     const fixed = shots.some(s => s.man && s.man.pedal) ? inShoe(shots, back, 'pedal') : null;
     const S = solve(shots, map, ring, size, facing, a0, fixed);
     if (!(S.r > 20) || S.r > 0.25 * Math.max(size.w, size.h)) return null;
-    const ank = inShoe(shots, back, 'ankle');
-    let heel = inShoe(shots, back, 'heel'), toe = inShoe(shots, back, 'toe');
+    const manK = k => shots.some(s => s.man && s.man[k]), pick = k => shape && shape[k] && !manK(k) ? shape[k] : inShoe(shots, back, k);
+    const ank = pick('ankle');
+    let heel = pick('heel'), toe = pick('toe');
     // palce z przodu buta (model pozy stawia je kilka cm za nisko, przy osi pedału): na każdym zdjęciu szukam końca buta wzdłuż
     // linii pięta–palce przesuniętej o 6% długości buta w stronę kostki, przenoszę do układu szablonu i biorę medianę; punkt
     // przesunięty ręcznie wygrywa. Na zdjęciach z 21.12.2026: palce 18/50/20 mm od punktów ręcznych (było 51/15/53), przy czym
@@ -203,11 +204,11 @@
       const md = a => a.slice().sort((x, y) => x - y)[a.length >> 1];
       return { x: md(q.map(p => p.x)), y: md(q.map(p => p.y)) };
     };
-    const t2 = ends('toe', 1); // pięta z modelu zostaje — trafia lepiej niż koniec buta (cholewka zasłania tył podeszwy)
+    const t2 = shape ? null : ends('toe', 1); // pięta z modelu zostaje — trafia lepiej niż koniec buta (cholewka zasłania tył podeszwy)
     const okLen = (a, b) => { const L = len(sub(a, b)); return L > 1.2 * S.r && L < 2.3 * S.r; }; // but ok. 1,5–1,9 długości korby
     if (t2 && okLen(t2, heel)) toe = t2;
     return {
-      tpl, cost: S.cost, bb: S.bb, r: S.r, m: S.m, tf, cT,
+      tpl, cost: S.cost, bb: S.bb, r: S.r, m: S.m, tf, cT, shape: shape || null,
       per: shots.map((s, j) => ({ ankle: map(ank, j), heel: map(heel, j), toe: map(toe, j), pedal: map(S.axle, j), deg: S.deg[j], match: tf[j].s, footRot: tf[j].th * DEG })),
       shoe: { axle: S.axle, ankle: ank, heel, toe }, // w układzie zdjęcia-szablonu — do animacji obrotu
     };
@@ -249,9 +250,172 @@
     }
     return null;
   }
+  // ── but jak w analizie filmu (shoe.py w skillu bikefit-film): sylwetka buta na tle z mediany zdjęć ──
+  // Zdjęcia z jednego statywu: tło to mediana zdjęć (noga na każdym jest gdzie indziej), but to piksele ciemne teraz, a jasne
+  // w tle. Szablon — sylwetka buta ze zdjęcia, na którym stoi cały na jasnym tle; palce, pięta i kostka z kształtu (kostka 23 %
+  // długości buta od pięty i 29 % nad linią pięta–palce, palce — skrajny punkt z przodu, pięta — dół zapiętka; miary z filmu).
+  // Na każdym zdjęciu szablon obrócony i przesunięty tak, żeby przykrył jak najwięcej „ciemne, nie tło” i nic jasnego, z karą za
+  // ciemne tuż obok (żeby nie wsunął się w większą ciemną plamę); tam, gdzie tło samo jest ciemne, bez nagrody i kary.
+  // Wszystko w „układzie śledzenia”: wycinek wokół stopy w skali, w której podudzie ma 125 px, odbity, gdy rower jedzie w lewo.
+  const SIL = { SHANK: 125, MIN: 0.45, A0: -35, A1: 61, LAM: 1.5, MU: 0.6, ISO: 0.45 }; // ISO: na filmie 0,6 (setki klatek do wyboru), przy 3–4 zdjęciach łagodniej
+  const pct = (arr, p) => { const a = Float64Array.from(arr).sort(); if (!a.length) return NaN; const i = (a.length - 1) * p / 100, lo = Math.floor(i), hi = Math.ceil(i); return a[lo] + (a[hi] - a[lo]) * (i - lo); };
+  function grayCrop(id, s, flip) { // ImageData → szarość w skali s (uśrednianie), odbita w poziomie, gdy flip
+    const W = Math.max(8, Math.round(id.width * s)), H = Math.max(8, Math.round(id.height * s)), g = new Float32Array(W * H), n = new Float32Array(W * H), d = id.data;
+    for (let y = 0; y < id.height; y++) { const Y = Math.min(H - 1, Math.floor(y * s)); for (let x = 0; x < id.width; x++) { const X = Math.min(W - 1, Math.floor(x * s)), i = (y * id.width + x) * 4, o = Y * W + (flip ? W - 1 - X : X); g[o] += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; n[o]++; } }
+    for (let i = 0; i < g.length; i++) g[i] /= n[i] || 1;
+    return g;
+  }
+  function morph(m, W, H, k, dil) { // kwadrat k×k; poza obrazem: przy erozji 1, przy dylatacji 0 (jak cv2)
+    const r = k >> 1, ob = dil ? 0 : 1, tmp = new Uint8Array(W * H), out = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let c = 0; for (let d = -r; d <= r; d++) { const xx = x + d; c += xx < 0 || xx >= W ? ob : m[y * W + xx]; } tmp[y * W + x] = dil ? (c > 0 ? 1 : 0) : (c === k ? 1 : 0); }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let c = 0; for (let d = -r; d <= r; d++) { const yy = y + d; c += yy < 0 || yy >= H ? ob : tmp[yy * W + x]; } out[y * W + x] = dil ? (c > 0 ? 1 : 0) : (c === k ? 1 : 0); }
+    return out;
+  }
+  function blobNear(mask, W, H, hint, reach, minArea) { // jak _blob: otwarcie 3×3, składowe 8-spójne, wygrywa duża i blisko podpowiedzi
+    const m = morph(morph(mask, W, H, 3, false), W, H, 3, true), lab = new Int32Array(W * H), st = new Int32Array(W * H), comps = []; let n = 0;
+    for (let i = 0; i < W * H; i++) if (m[i] && !lab[i]) {
+      n++; let top = 0, a = 0, sx = 0, sy = 0; st[top++] = i; lab[i] = n;
+      while (top) { const p = st[--top], x = p % W, y = (p / W) | 0; a++; sx += x; sy += y;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue; const q = yy * W + xx; if (m[q] && !lab[q]) { lab[q] = n; st[top++] = q; } } }
+      comps.push({ id: n, a, cx: sx / a, cy: sy / a });
+    }
+    let best = null;
+    for (const c of comps) { const d = Math.hypot(c.cx - hint.x, c.cy - hint.y); if (c.a >= minArea && d <= reach && (!best || c.a - 25 * d > best.v)) best = { v: c.a - 25 * d, id: c.id }; }
+    if (!best) return null;
+    const out = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) out[i] = lab[i] === best.id ? 1 : 0;
+    return out;
+  }
+  function silShape(mask, W, H) { // jak _shape: oś podeszwy i punkty buta z sylwetki (czubek w prawo)
+    const X = [], Y = []; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (mask[y * W + x]) { X.push(x); Y.push(y); }
+    const n = X.length; if (n < 10) return null;
+    let cx = 0, cy = 0; for (let i = 0; i < n; i++) { cx += X[i]; cy += Y[i]; } cx /= n; cy /= n;
+    let sxx = 0, syy = 0, sxy = 0; for (let i = 0; i < n; i++) { const dx = X[i] - cx, dy = Y[i] - cy; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; }
+    const tr = sxx + syy, det = sxx * syy - sxy * sxy, l1 = tr / 2 + Math.sqrt(Math.max(0, tr * tr / 4 - det));
+    let u = Math.abs(sxy) > 1e-9 ? { x: l1 - syy, y: sxy } : (sxx >= syy ? { x: 1, y: 0 } : { x: 0, y: 1 }); u = mul(u, 1 / (len(u) || 1)); if (u.x < 0) u = mul(u, -1);
+    const nrm = v => { let q = { x: -v.y, y: v.x }; if (q.y < 0) q = mul(q, -1); return q; }; // w dół, w stronę podeszwy
+    const proj = (v, nn) => { const t = new Float64Array(n), q = new Float64Array(n); for (let i = 0; i < n; i++) { const dx = X[i] - cx, dy = Y[i] - cy; t[i] = dx * v.x + dy * v.y; q[i] = dx * nn.x + dy * nn.y; } return [t, q]; };
+    let toe = null, heel = null;
+    for (let it = 0; it < 4; it++) {
+      const nn = nrm(u), [t, q] = proj(u, nn), hi = pct(t, 98), qs = []; for (let i = 0; i < n; i++) if (t[i] > hi - 4) qs.push(q[i]);
+      const qm = pct(qs, 50); toe = { x: cx + u.x * hi + nn.x * qm, y: cy + u.y * hi + nn.y * qm };
+      let b1 = -Infinity, b2 = -Infinity, i1 = 0, i2 = 0;
+      for (let i = 0; i < n; i++) { const v1 = -t[i] + 0.6 * q[i], v2 = -t[i] + q[i]; if (v1 > b1) { b1 = v1; i1 = i; } if (v2 > b2) { b2 = v2; i2 = i; } }
+      heel = { x: (X[i1] + X[i2]) / 2, y: (Y[i1] + Y[i2]) / 2 }; // w połowie między tyłem zapiętka a tylnym narożnikiem podeszwy
+      const d = sub(toe, heel), dl = len(d); if (dl < 4) return null; u = mul(d, 1 / dl);
+    }
+    const nn = nrm(u), [t, q] = proj(u, nn), Ls = len(sub(toe, heel));
+    return { c: { x: cx, y: cy }, u, n: nn, toe, heel, ankle: add(heel, add(mul(u, 0.23 * Ls), mul(nn, -0.29 * Ls))), len: Ls, length: pct(t, 99) - pct(t, 1), width: pct(q, 97) - pct(q, 3), area: n };
+  }
+  // szablon: zdjęcie, na którym but stoi cały na jasnym tle (jak build_template; przy zdjęciach wystarczy jedno takie)
+  function silTemplate(G, bg, W, H, hints, sh) {
+    let why = 'buta nie widać na jasnym tle'; const ok = [];
+    for (let j = 0; j < G.length; j++) {
+      const g = G[j], hint = hints[j], m1 = new Uint8Array(W * H);
+      for (let i = 0; i < W * H; i++) m1[i] = bg[i] - g[i] > 30 ? 1 : 0;
+      let blob = blobNear(m1, W, H, hint, 0.5 * sh, 0.03 * sh * sh); if (!blob) continue;
+      const gv = [], bv = []; for (let i = 0; i < W * H; i++) if (blob[i]) { gv.push(g[i]); bv.push(bg[i]); }
+      const lo = pct(gv, 50), hi = pct(bv, 50), C = hi - lo;
+      if (silFit.debug) silFit.debug.push({ j, step: 'kontrast', C: Math.round(C), lo: Math.round(lo), hi: Math.round(hi) });
+      if (C < 50) { why = 'za mały kontrast buta z tłem'; continue; }
+      const thr = { lo, dark: lo + 0.4 * C, diff: 0.5 * C, bright: lo + 0.75 * C }, m2 = new Uint8Array(W * H);
+      for (let i = 0; i < W * H; i++) m2[i] = g[i] < thr.dark && bg[i] - g[i] > thr.diff ? 1 : 0;
+      blob = blobNear(m2, W, H, hint, 0.5 * sh, 0.03 * sh * sh); if (!blob) continue;
+      blob = morph(morph(blob, W, H, 5, true), W, H, 5, false); // domknięcie 5×5
+      let x0 = W, y0 = H, x1 = 0, y1 = 0; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (blob[y * W + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (x0 < 2 || y0 < 2 || x1 > W - 3 || y1 > H - 3) continue;
+      const S = silShape(blob, W, H), asp = S ? S.length / Math.max(1, S.width) : 0;
+      if (silFit.debug) silFit.debug.push({ j, step: 'kształt', len: S && +(S.len / sh).toFixed(2), asp: +asp.toFixed(2), area: S && +(S.area / sh / sh).toFixed(3) });
+      if (!S || !(S.len >= 0.45 * sh && S.len <= 0.9 * sh) || !(asp >= 1.5 && asp <= 4.5) || !(S.area >= 0.05 * sh * sh && S.area <= 0.25 * sh * sh)) { why = 'kształt przy stopie nie przypomina buta'; continue; }
+      const ring = morph(blob, W, H, 9, true); let nr = 0, nb = 0; for (let i = 0; i < W * H; i++) if (ring[i] && !blob[i]) { nr++; if (g[i] > thr.bright) nb++; }
+      const iso = nr ? nb / nr : 0;
+      if (silFit.debug) silFit.debug.push({ j, step: 'iso', iso: +iso.toFixed(2) });
+      if (iso < SIL.ISO) { why = 'but zlewa się z ciemnym tłem'; continue; }
+      ok.push({ j, blob, S, thr, C, iso, box: { x0, y0, x1, y1 } });
+    }
+    if (!ok.length) return { why };
+    ok.sort((a, b) => b.iso - a.iso);
+    const Lm = pct(ok.slice(0, Math.max(Math.min(3, ok.length), ok.length >> 1)).map(o => o.S.len), 50), sc = o => o.iso - 2 * Math.abs(o.S.len / Lm - 1);
+    const o = ok.reduce((a, b) => (sc(b) > sc(a) ? b : a));
+    if (Math.abs(o.S.len / Lm - 1) > 0.08) return { why: 'kształt przy stopie nie przypomina buta' };
+    const cc = { x: Math.round(o.S.c.x), y: Math.round(o.S.c.y) }, pts = []; // środek szablonu w całych pikselach — względem niego punkty i położenie
+    for (let y = o.box.y0; y <= o.box.y1; y++) for (let x = o.box.x0; x <= o.box.x1; x++) if (o.blob[y * W + x]) pts.push([x - cc.x, y - cc.y]);
+    return Object.assign(o, { pts, cc, area: pts.length });
+  }
+  // jądro dla kąta: but (+1 na „ciemne, nie tło”, −LAM na „jasne”) i pierścień wokół (−MU na „ciemne, nie tło”) jako odcinki wierszy
+  function silKernel(T, deg) {
+    const R = Math.ceil(Math.max(...T.pts.map(p => Math.hypot(p[0], p[1])))) + 6, N = 2 * R + 1, th = deg / DEG, c = Math.cos(th), s = Math.sin(th);
+    const has = new Set(T.pts.map(p => (p[1] + 1000) * 4096 + p[0] + 1000)), t = new Uint8Array(N * N);
+    for (let ky = 0; ky < N; ky++) for (let kx = 0; kx < N; kx++) { // obrót o +deg (zgodnie z zegarem na ekranie): próbka szablonu przez obrót wstecz
+      const x = kx - R, y = ky - R, sx = Math.round(c * x + s * y), sy = Math.round(-s * x + c * y);
+      if (has.has((sy + 1000) * 4096 + sx + 1000)) t[ky * N + kx] = 1;
+    }
+    const ring = morph(t, N, N, 9, true), runs = [];
+    for (let ky = 0; ky < N; ky++) {
+      let a = -1, kind = 0;
+      for (let kx = 0; kx <= N; kx++) {
+        const v = kx < N ? (t[ky * N + kx] ? 1 : ring[ky * N + kx] ? 2 : 0) : 0;
+        if (v !== kind) { if (kind) runs.push([ky - R, a - R, kx - 1 - R, kind]); a = kx; kind = v; }
+      }
+    }
+    let area = 0; for (let i = 0; i < N * N; i++) area += t[i];
+    return { runs, area };
+  }
+  function silLocate(T, bg, g, W, H, hint, win, cache) {
+    // sumy w wierszach: „ciemne, nie tło”, „jasne” i „tło jasne” (tam but w ogóle może być widoczny jako ciemny na jasnym)
+    const I1 = new Float64Array((W + 1) * H), I2 = new Float64Array((W + 1) * H), I3 = new Float64Array((W + 1) * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, a = g[i] < T.thr.dark && bg[i] - g[i] > T.thr.diff ? 1 : 0, b = g[i] > T.thr.bright ? 1 : 0, e = bg[i] > T.thr.lo + T.thr.diff ? 1 : 0, o = y * (W + 1) + x; I1[o + 1] = I1[o] + a; I2[o + 1] = I2[o] + b; I3[o + 1] = I3[o] + e; }
+    const rs = (P, y, a, b) => { if (y < 0 || y >= H) return 0; a = Math.max(0, a); b = Math.min(W - 1, b); return b < a ? 0 : P[y * (W + 1) + b + 1] - P[y * (W + 1) + a]; };
+    const K = d => cache[d] || (cache[d] = silKernel(T, d));
+    const val = (k, X, Y) => { let v = 0; for (const [dy, a, b, kind] of k.runs) { const y = Y + dy; if (kind === 1) v += rs(I1, y, X + a, X + b) - SIL.LAM * rs(I2, y, X + a, X + b); else v -= SIL.MU * rs(I1, y, X + a, X + b); } return v; };
+    const hx = Math.round(hint.x), hy = Math.round(hint.y); let best = null;
+    const scan = (degs, cx, cy, r, step) => { for (const d of degs) { const k = K(d); for (let y = cy - r; y <= cy + r; y += step) for (let x = cx - r; x <= cx + r; x += step) { if (Math.abs(x - hx) > win || Math.abs(y - hy) > win) continue; const v = val(k, x, y); if (!best || v > best.v) best = { v, x, y, d, area: k.area }; } } };
+    const rng = (a, b, st) => { const o = []; for (let d = a; d <= b; d += st) o.push(d); return o; };
+    scan(rng(SIL.A0, SIL.A1 - 1, 5), hx, hy, win, 2);
+    if (!best) return null;
+    scan(rng(best.d - 4, best.d + 4, 2), best.x, best.y, 3, 1);
+    scan(rng(best.d - 1, best.d + 1, 1), best.x, best.y, 2, 1);
+    const edge = Math.abs(best.x - hx) >= win || Math.abs(best.y - hy) >= win;
+    // Ocena względem tej części buta, która leży na jasnym tle: na zdjęciu przy 9:00 but zasłania czarne koło zamachowe i tam nie ma
+    // ani nagrody, ani kary — na filmie takie klatki po prostu odpadają, a zdjęć jest tylko 3–4 (podłoga: 40 % buta).
+    let el = 0; const k = K(best.d); for (const [dy, a, b, kind] of k.runs) if (kind === 1) el += rs(I3, best.y + dy, best.x + a, best.x + b);
+    return { x: best.x, y: best.y, deg: best.d, score: best.v / Math.max(1, 0.4 * T.area, el), raw: best.v / Math.max(1, T.area), seen: el / Math.max(1, T.area), edge };
+  }
+  // inp: { crops: [ImageData wycinka box z każdego zdjęcia], box: {x, y, w, h}, hints: [środek stopy z modelu pozy], shank (px),
+  //        facing, ring (środek osłony tarczy), size, shots (jak do fit: P, man, nom, G) }
+  function silFit(inp) {
+    const { crops, box, hints, shank, facing, ring, size, shots } = inp;
+    if (crops.length < 3 || !(shank > 12) || !ring) return { why: 'za mało danych' };
+    let s = SIL.SHANK / shank; s = s >= 0.8 && s <= 1.25 ? 1 : Math.min(2, s);
+    const flip = facing < 0, G = crops.map(c => grayCrop(c, s, flip)), W = Math.max(8, Math.round(box.w * s)), H = Math.max(8, Math.round(box.h * s));
+    const toTs = p => ({ x: flip ? W - 1 - (p.x - box.x) * s : (p.x - box.x) * s, y: (p.y - box.y) * s });
+    const fromTs = q => ({ x: (flip ? W - 1 - q.x : q.x) / s + box.x, y: q.y / s + box.y });
+    const bg = new Float32Array(W * H), col = new Float32Array(G.length);
+    for (let i = 0; i < W * H; i++) { for (let j = 0; j < G.length; j++) col[j] = G[j][i]; col.sort(); const m = col.length >> 1; bg[i] = col.length % 2 ? col[m] : (col[m - 1] + col[m]) / 2; }
+    const sh = shank * s, H2 = hints.map(toTs), T = silTemplate(G, bg, W, H, H2, sh);
+    if (!T.pts) return { why: T.why };
+    const win = Math.round(0.33 * sh), cache = {}, poses = G.map((g, j) => silLocate(T, bg, g, W, H, H2[j], win, cache));
+    if (silFit.debug) silFit.debug.push({ step: 'poses', tpl: T.j, poses: poses.map(p => p && { x: Math.round(p.x), y: Math.round(p.y), deg: p.deg, score: +p.score.toFixed(2), raw: +p.raw.toFixed(2), seen: +p.seen.toFixed(2), edge: p.edge }), hints: H2.map(h => [Math.round(h.x), Math.round(h.y)]), W, H, s: +s.toFixed(3) });
+    const bad = poses.findIndex(p => !p || p.score < SIL.MIN || p.edge);
+    if (bad >= 0) return { why: 'na jednym ze zdjęć buta nie widać na tle', poses };
+    // do układu dopasowania (pełne piksele): środek szablonu na jego zdjęciu i obrót każdego zdjęcia względem szablonu
+    const p0 = poses[T.j], cT = fromTs(p0), un = q => ({ x: (flip ? -q.x : q.x) / s, y: q.y / s });
+    const rotT = (q, d) => { const a = d / DEG, c = Math.cos(a), si = Math.sin(a); return { x: c * q.x - si * q.y, y: si * q.x + c * q.y }; };
+    const tf = poses.map(p => ({ th: (flip ? -1 : 1) * (p.deg - p0.deg) / DEG, c: fromTs(p), s: p.score }));
+    const q = k => sub(T.S[k], T.cc), at0 = k => add(cT, un(rotT(q(k), p0.deg))); // punkt sylwetki w układzie zdjęcia-szablonu
+    const shape = { ankle: at0('ankle'), heel: at0('heel'), toe: at0('toe') };
+    const qa = add(add(q('heel'), mul(sub(q('toe'), q('heel')), 0.7)), mul(T.S.n, 0.1 * T.S.len)), a0 = add(cT, un(rotT(qa, p0.deg))); // typowe miejsce osi pedału
+    const R = finish(shots, tf, cT, ring, size, facing, T.j, a0, shape);
+    if (!R) return { why: 'oś pedału nie układa się w okrąg' };
+    if (!(R.r >= 0.25 * shank && R.r <= 0.6 * shank)) return { why: 'promień toru buta nie pasuje do długości nogi' };
+    const why = implausible(R, shots); if (why) return { why: 'but z sylwetki odchodzi od stopy (' + why + ')' };
+    R.sil = { score: poses.map(p => +p.score.toFixed(2)), tpl: T.j, iso: +T.iso.toFixed(2), contrast: Math.round(T.C) };
+    return R;
+  }
   // po ręcznej poprawce: te same dopasowania buta (bez ponownego szukania), nowe punkty buta, oś pedału i suport
   function refit(R, shots, ring, size, facing) {
-    return finish(shots, R.tf, R.cT, ring, size, facing, R.tpl, R.shoe.axle) || R;
+    const R2 = finish(shots, R.tf, R.cT, ring, size, facing, R.tpl, R.shoe.axle, R.shape);
+    if (R2 && R.sil) R2.sil = R.sil;
+    return R2 || R;
   }
 
   // wartość okresowa w obrocie korby z kilku ujęć: szereg Fouriera 1. rzędu (dokładnie przez 3 ujęcia, najmniejsze kwadraty przy 4)
@@ -277,5 +441,5 @@
   }
 
   fit.lam = 0.25;
-  return { edges, gray, shoeEnd, shoeBox, template, find, fit, refit, legAt, periodic, lm, implausible };
+  return { edges, gray, shoeEnd, shoeBox, template, find, fit, refit, legAt, periodic, lm, implausible, silFit };
 });
