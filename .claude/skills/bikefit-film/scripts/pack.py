@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Buduje samodzielną paczkę skilla do wgrania na claude.ai (Customize → Skills): dokłada silnik z fit/js, model pozy,
+"""Buduje samodzielną paczkę skilla do wgrania na claude.ai (Customize → Skills): dokłada silnik z fit/js, model pozy, kroje strony,
 zaślepki bibliotek graficznych i bieżącą historię jako zalążek.
 
   python3 pack.py [katalog wyjściowy]   →  <katalog>/bikefit-film.skill
@@ -14,13 +14,15 @@ stage = os.path.join(tempfile.mkdtemp(), "bikefit-film")
 
 shutil.copytree(SKILL, stage, ignore=shutil.ignore_patterns("pack.py", "__pycache__", "engine", "assets", "evals"))
 os.makedirs(os.path.join(stage, "engine"))
-for f in ("geom.js", "motion.js", "detect.js"):
+for f in ("geom.js", "motion.js", "detect.js", "tiles.js", "look.js"):
     shutil.copy(os.path.join(ROOT, "fit", "js", f), os.path.join(stage, "engine", f))
 ver = re.search(r"\?v=([0-9a-z-]+)", open(os.path.join(ROOT, "fit", "index.html"), encoding="utf-8").read())
 open(os.path.join(stage, "engine", "VERSION"), "w").write((ver.group(1) if ver else "?") + "\n")
 os.makedirs(os.path.join(stage, "assets"))
 shutil.copy(os.path.join(ROOT, "fit", "vendor", "mediapipe", "pose_landmarker_full.task"), os.path.join(stage, "assets"))
 shutil.copy(os.path.join(ROOT, "fit", "vendor", "mediapipe", "LICENSE"), os.path.join(stage, "assets", "LICENSE-mediapipe"))
+# kroje strony (Saira, SIL OFL) — wynik.js rysuje nimi obrazek z wynikiem
+shutil.copytree(os.path.join(ROOT, "fit", "vendor", "fonts"), os.path.join(stage, "assets", "fonts"))
 hist = os.path.join(ROOT, "fit", "history", "bikefit-historia.json")
 if os.path.exists(hist):
     shutil.copy(hist, os.path.join(stage, "assets"))
