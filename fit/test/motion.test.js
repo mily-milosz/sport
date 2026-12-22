@@ -245,4 +245,18 @@ t('ten sam chwyt trzymany trochę inaczej to jedna pozycja, nie „Klamki 2”',
   assert.deepStrictEqual(kinds([cyc(0, 8, 1.45, 0, 55, 160, -40), cyc(10, 8, 1.42, -0.02, 42, 121, -18), cyc(20, 6, 1.1, -0.1, 55, 150, -43)]), ['hoods:8', 'hoods:8', 'tops:6']);
 });
 
+t('stopa zmierzona na filmie: „nie sięgasz do pedału”, bez pytania o sięganie palcami (film 7: stopa na dole 5–8°)', () => {
+  const row = (name, kind, kb, foot, extra) => Object.assign({ name, kind, n: 15, cadence: 80, m: Object.assign({ kneeBottom: { value: kb, status: kb < 30 || kb > 40 ? 'warn' : 'ok', range: [30, 40], sd: 1.5 } },
+    foot == null ? {} : { foot: { value: foot, status: foot > 28 || foot < -2 ? 'warn' : 'ok', range: [-2, 28] } }) }, extra);
+  const txt = rows => M.summary(rows).map(x => x.text).join(' ');
+  const f7 = txt([row('Klamki', 'hoods', 35, 6), row('Na kierownicy', 'tops', 39, 7), row('Dolny chwyt', 'drops', 36, 8)]);
+  assert(/nie sięgasz do pedału/i.test(f7) && !/sięganie palcami/.test(f7), f7);
+  const edge = txt([row('Klamki', 'hoods', 29, 6, { soft: true })]); // kolano tuż pod zakresem: siodło może być za wysoko
+  assert(/Stopa na dole 6°, nie sięgasz do pedału/.test(edge) && !/sięganie palcami/.test(edge) && /ból z tyłu kolana/.test(edge), edge);
+  const toes = txt([row('Klamki', 'hoods', 29, 33, { soft: true })]);
+  assert(/sięgasz do pedału, siodło prawdopodobnie za wysoko/.test(toes) && !/nie sięgasz/.test(toes), toes);
+  const none = txt([row('Klamki', 'hoods', 29, null, { soft: true })]);
+  assert(!/sięga/.test(none) && /kołysanie bioder albo ból z tyłu kolana/.test(none), none);
+});
+
 console.log(`\n${n} testów OK`);

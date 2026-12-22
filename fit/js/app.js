@@ -869,9 +869,15 @@
       if (ch.length) det.push('Po zmianach: ' + ch.join(', ') + '.');
       if (P.out.length) det.push('Zostaje poza zakresem: ' + P.out.map(k => `${PLN[k] || k} ${F.N(P.after[k])}${k === 'kops' ? ' mm' : '°'}`).join(', ') + (P.out.includes('elbow') ? ' — łokieć to ugięcie rąk, kierownica go nie zmienia.' : '.'));
       if (P.atLimit.some(Boolean)) det.push('Któryś ruch doszedł do granicy modelu (siodło 40 / 30 mm, kierownica 80 mm): to „ile się da”, a nie dokładna liczba.');
-      if (P.locked.fore && !P.locked.height) det.push('Siodło przód–tył zostaje: kolano nad osią pedału nie jest zmierzone przy 3:00 — dodaj zdjęcie z korbą poziomo z przodu.');
+      if (P.locked.fore && !P.locked.height) { const kv = R.metrics.find(q => q.id === 'kops' && q.value != null);
+        det.push(kv && kv.view ? 'Siodło przód–tył zostaje: z jazdy kolano nad pedałem jest tylko do wglądu — przód–tył oceń na zdjęciu w bezruchu albo z całego filmu.' : 'Siodło przód–tył zostaje: kolano nad osią pedału nie jest zmierzone przy 3:00 — dodaj zdjęcie z korbą poziomo z przodu.'); }
       det.push('Estymacja łączna: model ze zdjęć przesuwa siodło i kierownicę co 1 mm, po każdym kroku przelicza wszystkie kąty i bierze ruch, który najbardziej poprawia wynik (wagi kątów jak w pomiarach), aż nic nie pomaga. Łokieć zostaje ugięty jak teraz, za dłońmi idzie tułów. Przestaw wszystko naraz, zrób nowe zdjęcie i dokoryguj mniejszymi krokami.');
-      if (P.trace.length) det.push({ n: P.trace.length, trace: P.trace.slice(0, 8).map(t => (t.what === 'saddle' ? 'siodło' : 'kierownica') + ' do: ' + (t.what === 'saddle' ? mvTxt(Math.round(t.to[0]), Math.round(t.to[1]), 'w górę', 'w dół', 'do tyłu', 'do przodu') : mvTxt(Math.round(t.to[3]), Math.round(t.to[2]), 'w górę', 'w dół', 'do przodu', 'do tyłu')) + ` → kara ${F.N(t.penalty, 1)}`) });
+      // etapy dojścia — tylko gdy z planu wychodzi ruch widoczny w zaleceniu (od 3 mm); ruchy o 1–2 mm to „zostaw”
+      const seen = t => (t.what === 'saddle' ? [t.to[0], t.to[1]] : [t.to[2], t.to[3]]).some(v => Math.abs(Math.round(v)) >= 3);
+      if (P.trace.length && (seen({ what: 'saddle', to: [m.su, m.sb] }) || seen({ what: 'bar', to: [0, 0, m.bf, m.bu] }))) {
+        const tr = P.trace.filter(seen);
+        if (tr.length) det.push({ n: tr.length, trace: tr.slice(0, 8).map(t => (t.what === 'saddle' ? 'siodło' : 'kierownica') + ' do: ' + (t.what === 'saddle' ? mvTxt(Math.round(t.to[0]), Math.round(t.to[1]), 'w górę', 'w dół', 'do tyłu', 'do przodu') : mvTxt(Math.round(t.to[3]), Math.round(t.to[2]), 'w górę', 'w dół', 'do przodu', 'do tyłu')) + ` → kara ${F.N(t.penalty, 1)}`) });
+      }
     } else { if (!(md && md.split)) rows.push(Object.assign({}, one[0], { label: 'Siodło' })); rows.push(Object.assign({}, one[2], { label: 'Kierownica' })); if (one[1].change) det.push(`Siodło przód–tył: ${one[1].text}`); }
     for (const x of one.slice(0, 3)) if (x.why) det.push(`${x.label}: ${x.why}`);
     if (chk) rows.push(chk);
@@ -891,13 +897,19 @@
     const md = rec('mode'), sh = rec('saddleH'), ftr = rec('foot');
     if (md && md.split) rows.push({ label: 'Siodło — wysokość', text: 'Najpierw wybierz: zdjęcie w bezruchu czy z jazdy', level: 'info', why: cut(md.text.split('. W ruchu')[0]) + '.', actions: md.actions });
     else if (sh && !sh.soft) { const ch = /^(Podnieś|Opuść)/.test(sh.title); rows.push({ label: 'Siodło — wysokość', text: cut(sh.title), level: ch ? lvl(sh) : 'info', change: ch, why: fact('kneeBottom') }); }
-    else if (by.kneeBottom) rows.push({ label: 'Siodło — wysokość', text: ftr ? 'Zostaw — ale sprawdź stopę' : 'Zostaw', level: sh || ftr ? 'warn' : 'ok', why: fact('kneeBottom') + (sh ? ' — na granicy, w dokładności pomiaru' : '') + (ftr ? `. ${cut(ftr.title)}` : '') });
+    else if (by.kneeBottom) {
+      // stopa zmierzona i w normie: „nie sięgasz do pedału” — argument przeciw obniżaniu siodła, gdy kolano jest przy dolnej granicy
+      const fo = by.foot, foOk = fo && !fo.est && fo.range && fo.value >= fo.range[0] && fo.value <= fo.range[1], kbm = by.kneeBottom;
+      const lowEdge = kbm.range && kbm.range[0] != null && kbm.value < (kbm.range[0] + kbm.range[1]) / 2;
+      rows.push({ label: 'Siodło — wysokość', text: ftr ? 'Zostaw — ale sprawdź stopę' : 'Zostaw', level: sh || ftr ? 'warn' : 'ok', why: fact('kneeBottom') + (sh ? ' — na granicy, w dokładności pomiaru' : '') + (ftr ? `. ${cut(ftr.title)}` : foOk && lowEdge ? `; stopa ${F.N(fo.value)}°, nie sięgasz do pedału` : '') });
+    }
     else rows.push({ label: 'Siodło — wysokość', text: 'Brak pomiaru', level: 'info', why: 'Potrzebne zdjęcie z korbą w dół (6:00) albo najwyżej 2 godziny obok, ze sprawdzonym suportem i osią pedału.' });
     if (md && !md.split && rows.length) rows[rows.length - 1].why += ' — tak samo dla zdjęcia w bezruchu i z jazdy';
     // siodło — przód–tył: rada tylko z pomiaru przy 3:00 (także przeliczonego); szacunek z innego położenia to za mało
     const sb = rec('setback'), ko = by.kops;
     if (sb) { const ch = /^Przesuń/.test(sb.title); rows.push({ label: 'Siodło — przód–tył', text: cut(sb.title), level: ch ? 'warn' : 'info', change: ch, why: fact('kops') }); }
     else if (ko && ko.est) rows.push({ label: 'Siodło — przód–tył', text: 'Brak pewnego pomiaru', level: 'info', why: fact('kops') + ' — to za daleko od 3:00, żeby radzić; dodaj zdjęcie z korbą poziomo z przodu.' });
+    else if (ko && ko.view) rows.push({ label: 'Siodło — przód–tył', text: 'Zostaw', level: 'info', why: fact('kops') + ' — z jazdy tylko do wglądu: biodro z jednej klatki przesuwa kolano przy 3:00 o 1–2 cm. Przód–tył oceń na zdjęciu w bezruchu albo z całego filmu.' });
     else if (ko) rows.push({ label: 'Siodło — przód–tył', text: 'Zostaw', level: out(ko) || edge(ko) ? 'warn' : 'ok', why: fact('kops') + (edge(ko) ? ' — na granicy, w dokładności pomiaru' : '') });
     else rows.push({ label: 'Siodło — przód–tył', text: 'Brak pomiaru', level: 'info', why: 'Potrzebne zdjęcie z korbą poziomo z przodu (3:00), ze sprawdzonym suportem i osią pedału.' });
     // kierownica: najpierw konkretny ruch, potem biodro, na końcu „nie odsuwaj”
@@ -1046,7 +1058,8 @@
     for (const id of fixedIds()) {
       const a = d.pts[id], b = o.pts[id];
       if (!a || a.auto || (b && (!b.auto || (b.x === a.x && b.y === a.y && !b.guess)))) continue;
-      o.pts[id] = Object.assign({ x: a.x, y: a.y }, auto ? { auto: true } : {}); delete o.skip[id]; n++;
+      // suport razem z promieniem korby (cr): kopia bez niego liczyła skalę z odległości suport–pedał na każdym zdjęciu osobno
+      o.pts[id] = Object.assign({ x: a.x, y: a.y }, auto ? { auto: true } : {}, id === 'bb' && a.cr > 5 ? { cr: a.cr, rr: a.rr } : {}); delete o.skip[id]; n++;
     }
     const bb = o.pts.bb, pd = o.pts.pedal;
     if (bb && d.pts.pedal && d.pts.bb && !d.pts.pedal.guess && (!pd || pd.guess) && !o.skip.pedal) {
@@ -1070,8 +1083,27 @@
   const ZONE = { ok: 'ok', edge: 'warn', out: 'bad' }, stOf = m => m.zone ? ZONE[m.zone] : m.status;
   let raf = 0;
   let pedToast = 0;
+  // Jedno ustawienie aparatu = jedna skala: promień korby w pikselach (cr) ten sam na wszystkich zdjęciach z boku. Bez tego ta sama
+  // wysokość siodła wychodziła 690 mm na dwóch zdjęciach i 713 mm na trzecim (klatki z filmu 7, 22.12) — suport skopiowany bez cr
+  // albo przeliczony z osi pedału tylko na części zdjęć. Pierwszeństwo: okrąg przez osie pedału wskazane ręcznie, suport postawiony
+  // ręcznie, dopasowanie buta, mediana. Osie pedału z propozycji wracają na wspólny okrąg.
+  function syncScale() {
+    const G = {};
+    for (const o of S.photos) if (o.kind === 'side' && !o.demo && !o.busy && o.pts.bb) (G[camOf(o)] = G[camOf(o)] || []).push(o);
+    for (const [cam, g] of Object.entries(G)) {
+      const bbs = g.map(o => o.pts.bb), sh = S.shoes[cam], ok = b => b && b.cr > 5;
+      const ref = bbs.find(b => b.ped && ok(b)) || bbs.find(b => !b.auto && !b.shared && ok(b)) || bbs.find(b => !b.auto && ok(b));
+      const cr = ref ? ref.cr : sh && sh.R && sh.R.r > 5 ? sh.R.r : bbs.some(ok) ? median(bbs.filter(ok).map(b => b.cr)) : null;
+      if (!(cr > 5)) continue;
+      for (const o of g) {
+        if (Math.abs((o.pts.bb.cr || 0) - cr) < 0.01) continue;
+        o.pts.bb = Object.assign({}, o.pts.bb, { cr });
+        if (o.pts.pedal && o.pts.pedal.auto) Object.assign(o.pts.pedal, crankLock(o, o.pts.pedal));
+      }
+    }
+  }
   function update(light) {
-    const nb = pedBB();
+    const nb = pedBB(); syncScale();
     if (nb && Date.now() - pedToast > 4000) { pedToast = Date.now(); toast(`Suport — ze środka okręgu przez osie pedału z ${nb > 1 ? 'kilku zdjęć' : 'zdjęć'} (pewniejszy niż środek tarczy).`); }
     // z dopasowanego buta: prawdziwy obrót stopy w całym obrocie (z 3–4 zdjęć) — przeliczenie kolana u góry i na dole bez typowej stopy
     const FR = {};

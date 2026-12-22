@@ -510,6 +510,11 @@
     if (noisy) pre.push({ level: 'info', text: 'Stopa na filmie jest rozmyta: jej tor ma kształt okręgu (kamera stoi dobrze), ale punkty skaczą. Kąty mogą być przekłamane o 2–3°, a milimetry traktuj ostrożnie.' +
       (blur.length ? ` W pozycjach ${blur.map(x => `„${x.name}”`).join(', ')} kąt kolana skacze z klatki na klatkę o ok. ${span(blur.map(x => x.noise), '°')}.` : '') + ' ' + light });
     else if (blur.length) pre.push({ level: 'warn', text: `Nagranie jest mało czytelne (${blur.map(x => x.name).join(', ')}): kąt kolana skacze z klatki na klatkę o ok. ${span(blur.map(x => x.noise), '°')} — zwykle przez rozmytą stopę i kolano. Kąty biorę ze średniego przebiegu obrotu, ale milimetry traktuj ostrożnie. ${light}` });
+    // Stopa na dole jest zmierzona — o „sięganie palcami” nie pytam (22.12): w normie „nie sięgasz do pedału” (argument przeciw
+    // obniżaniu siodła), palce mocno w dół „sięgasz do pedału, siodło prawdopodobnie za wysoko”, bez pomiaru — nic o sięganiu.
+    const ft0 = has('foot').filter(x => x.m.foot.range), footToes = () => ft0.some(x => x.m.foot.value > x.m.foot.range[1]);
+    const footSay = (okTail, toesTail) => !ft0.length ? '' : footToes() ? `Stopa na dole ${span(ft0.map(x => x.m.foot.value), '°')}, sięgasz do pedału, siodło prawdopodobnie za wysoko${toesTail}`
+      : ft0.every(x => x.m.foot.value >= x.m.foot.range[0]) ? `Stopa na dole ${span(ft0.map(x => x.m.foot.value), '°')}, nie sięgasz do pedału${okTail}` : '';
     const kb = has('kneeBottom'); let high = false; // siodło za wysoko (zalecenie: w dół)
     if (kb.length) {
       const r = kb[0].m.kneeBottom.range, bad = kb.filter(x => x.m.kneeBottom.status !== 'ok'), vals = kb.map(x => x.m.kneeBottom.value);
@@ -521,12 +526,13 @@
       else if (edge && r) {
         lvl = 'info'; high = false;
         s += `To granica zakresu (${bad.map(x => x.name).join(', ')}): różnica mieści się w dokładności pomiaru z filmu, więc siodła nie trzeba zmieniać. ` +
-          (mu < (r[0] + r[1]) / 2 ? 'Jeśli czujesz kołysanie bioder albo sięganie palcami do pedału, opuść je o 3–5 mm i porównaj.' : 'Jeśli czujesz ucisk z przodu kolana, podnieś je o 3–5 mm i porównaj.');
+          (mu < (r[0] + r[1]) / 2 ? footSay(' — to przemawia przeciw obniżaniu siodła. ', ' — opuść je o 3–5 mm i porównaj.') + (footToes() ? '' : 'Jeśli czujesz kołysanie bioder albo ból z tyłu kolana, opuść je o 3–5 mm i porównaj.')
+            : 'Jeśli czujesz ból albo ucisk z przodu kolana, podnieś je o 3–5 mm i porównaj.');
       } else if (r) {
         // ile milimetrów: z zaleceń pozycji (row.saddle, + = w górę); pozycje dają różne liczby, więc podaję widełki i mały krok
         const mm = bad.map(x => x.saddle).filter(v => v === +v && v !== 0).map(Math.abs), how = d => mm.length ? ` Z pozycji wychodzi ${span(mm, ' mm')} ${d} — przestaw od razu tyle, ile wychodzi średnio, nagraj nowy film i dokoryguj mniejszym krokiem.` : '';
         high = mu < r[0];
-        s += mu > r[1] ? `Kolano prostuje się za mało (${bad.map(x => x.name).join(', ')}) — siodło jest za nisko.${how('w górę')}` : mu < r[0] ? `Noga prostuje się za mocno (${bad.map(x => x.name).join(', ')}) — siodło jest za wysoko.${how('w dół')}` : `Poza zakresem tylko: ${bad.map(x => x.name).join(', ')}.`;
+        s += mu > r[1] ? `Kolano prostuje się za mało (${bad.map(x => x.name).join(', ')}) — siodło jest za nisko.${how('w górę')}` : mu < r[0] ? `Noga prostuje się za mocno (${bad.map(x => x.name).join(', ')}) — siodło jest za wysoko.${how('w dół')}${footToes() ? '' : footSay(' — to przemawia przeciw obniżaniu, więc przed zmianą obejrzyj klatki kontrolne (biodro, kolano, kostka).', '')}` : `Poza zakresem tylko: ${bad.map(x => x.name).join(', ')}.`;
       }
       out.push({ level: lvl, text: s });
       if (kb.length > 1 && Math.max(...vals) - Math.min(...vals) >= 5) {
@@ -545,9 +551,9 @@
     if (fo.length) {
       const toes = fo.filter(x => x.m.foot.status !== 'ok' && x.m.foot.range && x.m.foot.value > x.m.foot.range[1]), heel = fo.filter(x => x.m.foot.status !== 'ok' && x.m.foot.range && x.m.foot.value < x.m.foot.range[0]), ar = has('ankleRange');
       let s = `Stopa na dole obrotu: ${span(fo.map(x => x.m.foot.value), '°')} (plus = palce niżej niż pięta)` + (ar.length ? `, kostka pracuje w zakresie ${span(ar.map(x => x.m.ankleRange.value), '°')}` : '') + '. ';
-      s += toes.length ? `Mocno opuszczone palce (${toes.map(x => x.name).join(', ')}) — uniesiona pięta zgina kolano, więc siodło może być wyżej, niż pokazuje sam kąt kolana.`
+      s += toes.length ? `Mocno opuszczone palce (${toes.map(x => x.name).join(', ')}) — sięgasz do pedału, siodło prawdopodobnie za wysoko: uniesiona pięta zgina kolano, więc siodło jest wyżej, niż pokazuje sam kąt kolana.`
         : heel.length ? `Pięta opada poniżej palców (${heel.map(x => x.name).join(', ')}) — to prostuje kolano, więc siodło może być niżej, niż pokazuje sam kąt kolana.`
-        : 'To typowe ułożenie — kąt kolana dobrze opisuje wysokość siodła.';
+        : 'Nie sięgasz do pedału — to typowe ułożenie, więc kąt kolana dobrze opisuje wysokość siodła.';
       out.push({ level: toes.length ? 'warn' : heel.length ? 'info' : 'ok', text: s });
     }
     const kp = has('kops');
