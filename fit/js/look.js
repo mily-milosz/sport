@@ -39,8 +39,12 @@
     if (n.bar) { n.w = Math.max(n.w, 2 * TL.padX + 78); n.h += 20; }
     n.key = [n.name, n.text, n.aft, n.sub, n.color, n.bar ? [inf.range[0], inf.range[1], inf.value.toFixed(2), inf.after == null ? '' : inf.after.toFixed(2), inf.unit].join() : ''].join('|');
   }
+  // Ramka (prośba właściciela 22.12): cienka w kolorze oceny, gdy kąt jest poza normą — od razu widać, gdzie jest problem; gruba z poświatą
+  // (n.hl — kolor), gdy animacja na nim stoi. Poświata wycina środek, więc taki kafelek rysuję na osobnym, pustym płótnie.
+  const boxPath = (c, x, y, w, h, r) => { c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); };
   // kafelek w lewym górnym rogu układu c, w pikselach ekranu
   function drawTile(c, n) {
+    if (n.hl) { c.save(); c.shadowColor = n.hl; c.shadowBlur = 26; c.fillStyle = n.hl; boxPath(c, 0, 0, n.w, n.h, 4); c.fill(); c.restore(); c.save(); boxPath(c, 0, 0, n.w, n.h, 4); c.clip(); c.clearRect(0, 0, n.w, n.h); c.restore(); }
     const w = n.w, h = n.h, px = TL.padX, py = TL.padY, [h1, h2, h3] = TL.lineH, f = TL.fonts, ink = TL.ink, r = TL.box.r;
     c.save(); c.shadowColor = TL.box.shadow; c.shadowBlur = 10; c.shadowOffsetY = 1.5;
     c.fillStyle = TL.box.bg; c.beginPath(); if (c.roundRect) c.roundRect(0, 0, w, h, r); else c.rect(0, 0, w, h); c.fill(); c.restore();
@@ -51,6 +55,9 @@
     c.font = fontOf(f.sub, 1); c.fillStyle = ink.sub;
     if (n.aft) c.fillText(n.aft, px + n.wVal + 5, py + h1 + h2 * 0.82);
     if (n.sub) c.fillText(n.sub, px, py + h1 + h2 + h3 * 0.82);
+    const e = n.hl || (n.color === TL.col.warn || n.color === TL.col.bad ? n.color : null); if (!e) return;
+    if (n.hl) { c.fillStyle = e; c.globalAlpha = 0.16; boxPath(c, 0, 0, w, h, 4); c.fill(); c.globalAlpha = 1; }
+    const lw = n.hl ? 2.4 : 1.1; c.strokeStyle = e; c.lineWidth = lw; boxPath(c, lw / 2, lw / 2, w - lw, h - lw, 4 - lw / 3); c.stroke();
   }
   // Skala paska zakresu: norma w środku, po obu stronach martwa strefa (2° / 10 mm; noga z klatek z jazdy 3°) i „poza”; wartość poza skalą stoi przy brzegu
   function scale(inf, tol) {
@@ -129,5 +136,5 @@
     if (P.bb && P.pedal) { const rc = F.dist(P.bb, P.pedal) / u, x = P.bb.x / u, y = P.bb.y / u; out.push({ ax: x, ay: y, bx: x, by: y, r: rc + 0.05 * t + pad, core: rc, w: 0.5 }); }
     return out;
   }
-  return { TL, COL: TL.col, env, fontOf, textW, rngTxt, sizeTile, drawTile, rangeBar, scale, pen, arcR, caps };
+  return { TL, COL: TL.col, env, fontOf, textW, forget: () => TXT.clear(), rngTxt, sizeTile, drawTile, rangeBar, scale, pen, arcR, caps };
 });

@@ -125,4 +125,10 @@ t('punkty pozy ze zdjęcia i odbicia: średnia, zamiana lewej i prawej, daleko o
   q.forEach((p, i) => assert(ok(z[M[i]], 1 - p.x, p.y), 'odbicie ' + i));
   assert(D.bothSides(null, null, 10, 10) === null && D.bothSides(a, null, 10, 10) === a && ok(D.bothSides(null, m, 10, 10)[11], 1 - m[12].x, m[12].y));
 });
+t('dwa spojrzenia modelu: oba w układzie zdjęcia, średnia między nimi; odbicie pikseli w miejscu i z powrotem', () => {
+  const a = Array.from({ length: 33 }, (_, i) => ({ x: 0.3 + i * 0.004, y: 0.4, v: 0.9 })), m = D.bothSides(null, a).map(p => ({ x: p.x - 0.006, y: p.y, v: p.v })), [p, q] = D.looks(a, m), c = D.bothSides(a, m, 1000, 800);
+  assert(Math.abs(q[25].x - a[25].x - 0.006) < 1e-9 && Math.abs((p[25].x + q[25].x) / 2 - c[25].x) < 1e-9, JSON.stringify([p[25], q[25], c[25]])); assert.strictEqual(D.looks(a, null), null);
+  const W = 5, H = 3, d = Uint8ClampedArray.from({ length: W * H * 4 }, (_, i) => i), im = { width: W, height: H, data: d.slice() }; D.flipX(im);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let k = 0; k < 4; k++) assert.strictEqual(im.data[(y * W + x) * 4 + k], d[(y * W + W - 1 - x) * 4 + k]); assert.deepStrictEqual(D.flipX(im).data, d);
+});
 console.log(`\n${n} testów OK`);

@@ -9,34 +9,10 @@
 // i quality.mirrorCheck w result.json (trafia do historii). Kod wyjścia: 0 — zgodne, 3 — nie zgadza się.
 'use strict';
 const fs = require('fs'), path = require('path'), { spawnSync } = require('child_process');
-const TOL = { deg: 2, mm: 10, move: 5 }; // powtarzalność pomiaru (martwa strefa) i najmniejszy ruch, jaki zalecam
-const MAIN = [['kneeBottom', 'kolano na dole'], ['kneeTop', 'kolano u góry'], ['hipTop', 'biodro u góry'], ['torso', 'tułów'], ['shoulderWrist', 'bark do nadgarstka']]; // z wagą — decydują
-const INFO = [['shoulder', 'bark do łokcia'], ['elbow', 'łokieć'], ['foot', 'stopa na dole'], ['ankleRange', 'praca kostki']]; // tylko do wglądu
-const MOVES = [['saddleUp', 'siodło w górę'], ['saddleBack', 'siodło do tyłu'], ['barFwd', 'kierownica do przodu'], ['barUp', 'kierownica w górę']];
+const ENG = [path.resolve(__dirname, '../engine'), path.resolve(__dirname, '../../../../fit/js')].find(d => fs.existsSync(path.join(d, 'mirror.js')));
+if (!ENG) { console.error('Brak silnika (engine/ w skillu albo fit/js/ w repozytorium).'); process.exit(1); }
+const { compare, TOL, MAIN, INFO } = require(path.join(ENG, 'mirror.js')); // to samo porównanie co na stronie
 const N = (x, d = 1) => (+x).toFixed(d).replace('.', ','), sg = (x, d = 1) => (x > 0 ? '+' : '') + N(x, d);
-
-// A, B: result.json filmu i odbicia; SA, SB: symulacja.json (estymacja bez narzuconej decyzji) albo null
-function compare(A, B, SA, SB) {
-  const len = s => s.reduce((a, [x, y]) => a + y - x, 0), common = (p, q) => p.spans.reduce((a, [x, y]) => a + q.spans.reduce((b, [u, v]) => b + Math.max(0, Math.min(y, v) - Math.max(x, u)), 0), 0);
-  const rows = [], problems = [], used = new Set(); let deg = null, mm = null;
-  for (const p of A.positions) {
-    const q = B.positions.filter(b => b.kind === p.kind && !used.has(b)).sort((a, b) => common(p, b) - common(p, a))[0];
-    if (!q || common(p, q) < 0.5 * Math.min(len(p.spans), len(q.spans))) { problems.push(`chwyt „${p.name}” wyszedł tylko na filmie, w odbiciu nie`); continue; }
-    used.add(q); const m = {};
-    for (const [id, name] of MAIN.concat(INFO, [['kops', 'kolano nad pedałem']])) {
-      const a = p.m[id] && p.m[id].v, b = q.m[id] && q.m[id].v; if (a == null || b == null) continue;
-      const d = b - a, big = Math.abs(d), main = MAIN.some(x => x[0] === id); m[id] = { a: +a.toFixed(1), b: +b.toFixed(1), d: +d.toFixed(1) };
-      if (id === 'kops') { if (!mm || big > mm.d) mm = { d: +big.toFixed(1), at: p.name }; if (big > TOL.mm) problems.push(`${name} (${p.name}): ${N(a, 0)} i ${N(b, 0)} mm`); }
-      else if (main) { if (!deg || big > deg.d) deg = { d: +big.toFixed(1), id, name, at: p.name }; if (big > TOL.deg) problems.push(`${name} (${p.name}): ${N(a)}° i ${N(b)}°`); }
-    }
-    rows.push({ kind: p.kind, name: p.name, n: [p.n, q.n], m });
-  }
-  for (const b of B.positions) if (!used.has(b)) problems.push(`chwyt „${b.name}” wyszedł tylko w odbiciu`);
-  const mv = s => s && s.best && s.best.move, a = mv(SA), b = mv(SB); let same = null;
-  if (a && b) { same = MOVES.every(([k]) => Math.abs((a[k] || 0) - (b[k] || 0)) <= TOL.move); if (!same) problems.push(`estymacja: film — ${SA.best.text}; odbicie — ${SB.best.text}`); }
-  if (!rows.length) problems.push('nie ma czego porównać');
-  return { ok: !problems.length, deg, mm, decision: same, moves: a && b ? { film: SA.best.text, odbicie: SB.best.text } : null, problems, rows };
-}
 module.exports = { compare, TOL };
 if (require.main !== module) return;
 

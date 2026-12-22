@@ -182,8 +182,8 @@ obrazka z wynikiem (`wynik.js`; ok. 35 MB, raz, do `~/.cache/bikefit-film/node`)
      symulacja.json: gdy decyzja jest inna niż estymacja, policz najpierw `simulate.py` z tymi samymi milimetrami.
    - Rekomendacje pisze skrypt (siodło, kierownica, łokcie, co zostaje poza normą). To, co wiesz tylko Ty — odczucia, inne obecne
      ustawienie roweru, uwaga o nagraniu — dopisz przez `--note` (można kilka razy, jedno–dwa krótkie zdania każda).
-   - Rysuje ten sam kod co strona (`look.js`, `tiles.js`), więc zmiana wyglądu strony zmienia też wynik z filmu — nie poprawiaj wyglądu
-     tylko w skrypcie.
+   - Rysuje ten sam kod co strona (`look.js`, `tiles.js`, `ride.js`), więc zmiana wyglądu strony zmienia też wynik z filmu — nie poprawiaj
+     wyglądu tylko w skrypcie. Strona robi ze zdjęć taką samą animację i też pokazuje wynik dopiero po sprawdzeniu w lustrze.
    Wydruk „Zatrzymania:” wymienia każdy kąt poza normą z rekomendacją, którą zobaczy użytkownik — sprawdź, czy nie przeczy Twojej
    decyzji i odpowiedzi.
    **Obejrzyj przed wysłaniem** klatki z `<katalog>/wynik-klatki/` (po jednej z każdego zatrzymania): kreski na ciele, kafelki nie

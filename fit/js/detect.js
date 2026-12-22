@@ -330,5 +330,14 @@
     return a.map((p, j) => { const z = m[MIRROR[j]], q = { x: 1 - z.x, y: z.y }; return Math.hypot((p.x - q.x) * w, (p.y - q.y) * h) <= lim ? { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 } : (z.v || 0) > (p.v || 0) ? q : { x: p.x, y: p.y }; });
   }
 
-  return { bothSides, ringOf, wheels, chainring, stem, STEM_CONF, gray, edges, fitCircle };
+  // te dwa spojrzenia osobno, oba w układzie obrazu — do sprawdzenia, czy model widzi stawy w tym samym miejscu; null, gdy jedno nic nie znalazło
+  const looks = (a, m) => a && m ? [a.map(p => ({ x: p.x, y: p.y })), bothSides(null, m)] : null;
+  // odbicie obrazu (ImageData) w poziomie, w miejscu: lewy i prawy piksel każdego wiersza zamieniają się miejscami
+  function flipX(img) {
+    const p = new Uint32Array(img.data.buffer, img.data.byteOffset, img.width * img.height), w = img.width;
+    for (let y = 0; y < img.height; y++) for (let i = y * w, j = i + w - 1; i < j; i++, j--) { const t = p[i]; p[i] = p[j]; p[j] = t; }
+    return img;
+  }
+
+  return { bothSides, looks, flipX, ringOf, wheels, chainring, stem, STEM_CONF, gray, edges, fitCircle };
 });

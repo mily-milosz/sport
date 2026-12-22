@@ -243,7 +243,7 @@
     // rozstrzyga kolejność, więc to samo zdjęcie odbite w lustrze dawało inne dopasowanie (kolano o 2–8° inne, 22.12.2026).
     const fl = facing < 0, mir = p => fl ? { x: size.w - p.x, y: p.y } : p;
     const E = shots.map(s => fl ? mirrorE(s.E) : s.E), F = shots.map(s => ({ heel: mir(s.P.heel), toe: mir(s.P.toe), ankle: mir(s.P.ankle) }));
-    let best = null;
+    let best = null; const all = [];
     for (let ti = 0; ti < shots.length; ti++) {
       const S0 = shots[ti], E0 = E[ti], k = E0.k, T = template(E0, shoeBox(F[ti]));
       if (T.pts.length < 60) continue;
@@ -263,9 +263,22 @@
       const R0 = finish(shots, tf, cT, ring, size, facing, ti, S0.P.pedal || mul(add(S0.P.heel, S0.P.toe), 0.5)), why = R0 ? implausible(R0, shots) : 'solve';
       const R = why ? null : R0;
       if (fit.debug) fit.debug.push({ ti, why, tf: tf.map(t => ({ s: +t.s.toFixed(3), th: +(t.th * DEG).toFixed(1), c: [Math.round(t.c.x), Math.round(t.c.y)] })), R: R0 && { cost: +R0.cost.toFixed(2), r: +R0.r.toFixed(1), bb: [Math.round(R0.bb.x), Math.round(R0.bb.y)], deg: R0.per.map(q => Math.round(q.deg)), map: R0.per.map(q => ({ a: [Math.round(q.ankle.x), Math.round(q.ankle.y)], h: [Math.round(q.heel.x), Math.round(q.heel.y)], t: [Math.round(q.toe.x), Math.round(q.toe.y)] })) } });
-      if (R && (!best || R.cost < best.cost)) best = R;
+      if (R) all.push(R); if (R && (!best || R.cost < best.cost)) best = R;
     }
-    return best;
+    return best && blend(all, best, shots, ring, size, facing) || best;
+  }
+  // Każde zdjęcie jako szablon daje trochę inne położenie buta (kąt korby ±3–4°), a koszty bywają prawie równe — wygrywał raz jeden, raz
+  // drugi szablon, więc te same zdjęcia i ich odbicia dawały kolano na dole albo biodro o 4° inne (podwójne sprawdzenie, 22.12.2026).
+  // Biorę średnią ze wszystkich sensownych dopasowań (waga: odwrotność kosztu): położenie osi pedału i obrót buta na każdym zdjęciu,
+  // i z nich jeszcze raz suport i okrąg korby.
+  function blend(all, best, shots, ring, size, facing) {
+    const L = all.filter(R => R.cost <= 3 * best.cost + 2); if (L.length < 2) return null;
+    const w = L.map(R => 1 / (R.cost + 0.5)), sw = w.reduce((a, b) => a + b, 0), b = best.tpl, cT = best.cT;
+    const P = shots.map((s, j) => L.reduce((a, R, k) => add(a, mul(R.per[j].pedal, w[k] / sw)), { x: 0, y: 0 }));
+    const T = shots.map((s, j) => { let c = 0, z = 0; L.forEach((R, k) => { const t = (R.per[j].footRot - R.per[b].footRot) / DEG; c += w[k] * Math.cos(t); z += w[k] * Math.sin(t); }); return Math.atan2(z, c); });
+    const tf = shots.map((s, j) => j === b ? { th: 0, c: cT, s: 1 } : { th: T[j], c: sub(P[j], rot(sub(P[b], cT), T[j])), s: best.tf[j].s });
+    const R = finish(shots, tf, cT, ring, size, facing, b, P[b]); if (!R || implausible(R, shots)) return null;
+    R.of = L.length; return R;
   }
   // Wynik niewiarygodny, gdy na którymś zdjęciu dopasowany but odchodzi od stopy z modelu pozy (pięta albo kostka dalej niż
   // 0,3 długości buta; dobre dopasowania: do 0,16) albo korba stoi ponad 45° od położenia wynikającego ze środka buta wokół

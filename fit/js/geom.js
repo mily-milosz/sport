@@ -1125,12 +1125,13 @@
     const restPen = xx => { const mod = model(xx, true); return rest.reduce((c, t) => c + t.m.w * t.sc * Math.max(0, t.raw(valOf(t, mod)) - t.db), 0); };
     const costRest = xx => { const mod = model(xx, true); let c = PLAN.reg * (Math.abs(xx[0]) + Math.abs(xx[1]) + (Math.abs(xx[2]) + Math.abs(xx[3])) / 2);
       for (const t of rest) { const v = valOf(t, mod); c += t.m.w * t.sc * (Math.max(0, t.raw(v) - t.db) * PLAN.hard + (t.leg && t.out0 ? t.inner(v) : 0)); } return c; };
-    let x = descend(zero.slice(), cost, false), barNeeded = false, barDropped = null;
-    if (saddleFirst && restPen(x) > 0.15) {
+    const force = cfg.force; // ruch ustalony z zewnątrz (podwójne sprawdzenie w lustrze: to, co potwierdzają oba przebiegi)
+    let x = force ? force.slice() : descend(zero.slice(), cost, false), barNeeded = !!(force && (force[2] || force[3])), barDropped = null;
+    if (!force && saddleFirst && restPen(x) > 0.15) {
       const y = descend(x, costRest, true);
       if (restPen(y) < restPen(x) - 0.3) { barNeeded = true; x = descend(y, cost, false); }
     }
-    if (!barNeeded && !lock[2]) { // co zrobiłby rachunek bez tej zasady — do wyjaśnienia w szczegółach
+    if (!force && !barNeeded && !lock[2]) { // co zrobiłby rachunek bez tej zasady — do wyjaśnienia w szczegółach
       const keep = trace.map(t => ({ what: t.what, to: t.to.slice() })), all = descend(zero.slice(), cost, true); // bez śladu w etapach dojścia
       trace.length = 0; trace.push(...keep);
       if (Math.abs(all[2]) >= 3 || Math.abs(all[3]) >= 3) {

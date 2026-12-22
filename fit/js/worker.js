@@ -41,6 +41,8 @@ const pose = () => poseP || (poseP = (async () => {
 const MEM = new Map();
 const edgeK = (w, h) => 0.25 * 2200 / Math.max(w, h, 1);
 const full = shots => shots.map(s => s.E ? s : Object.assign({}, s, MEM.get(s.id)));
+// to samo dla odbicia zdjęcia (numer ze znakiem minus) — do podwójnego sprawdzenia w lustrze; liczone od nowa z odbitych pikseli
+const edgesFor = (d, id, k) => { const o = { E: FITS.edges(d, k), G: FITS.gray(d, 2 * k) }; FITD.flipX(d); MEM.set(-id, { E: FITS.edges(d, k), G: FITS.gray(d, 2 * k) }); return o; };
 const canvas = (w, h) => { const c = new OffscreenCanvas(Math.max(1, Math.round(w)), Math.max(1, Math.round(h))); return [c, c.getContext('2d', { willReadFrequently: true })]; };
 const OPS = {
   warm: async () => { await pose(); return true; },
@@ -48,7 +50,7 @@ const OPS = {
   open: async ({ file, id, max }, move) => {
     const src = await createImageBitmap(file, { imageOrientation: 'from-image' }), k = Math.min(1, max / Math.max(src.width, src.height));
     const [c, x] = canvas(src.width * k, src.height * k), w = c.width, h = c.height; x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, w, h); src.close();
-    const d = x.getImageData(0, 0, w, h), E = FITS.edges(d, edgeK(w, h)), G = FITS.gray(d, 2 * edgeK(w, h)), sig = FITS.camSig(d);
+    const d = x.getImageData(0, 0, w, h), sig = FITS.camSig(d), { E, G } = edgesFor(d, id, edgeK(w, h));
     const [hc, hx] = canvas(w / 2, h / 2); hx.imageSmoothingQuality = 'high'; hx.drawImage(c, 0, 0, hc.width, hc.height);
     const [tc, tx] = canvas(140 * w / h, 140); tx.imageSmoothingQuality = 'high'; tx.drawImage(hc, 0, 0, tc.width, tc.height);
     const thumb = await tc.convertToBlob({ type: 'image/jpeg', quality: 0.7 });
@@ -61,8 +63,10 @@ const OPS = {
     const m = MEM.get(id) || {}, b = bmp || m.bmp; if (!b) throw new Error('brak zdjęcia');
     const P = await pose(), pts = im => { const r = P.detect(im); return r.landmarks && r.landmarks[0] ? r.landmarks[0].map(p => ({ x: p.x, y: p.y, v: p.visibility })) : null; };
     const [c, x] = canvas(b.width, b.height), a = pts(b); x.translate(c.width, 0); x.scale(-1, 1); x.drawImage(b, 0, 0); b.close(); m.bmp = null;
-    return FITD.bothSides(a, pts(c), c.width, c.height); // średnia ze zdjęcia i jego odbicia
+    const z = pts(c); return { lm: FITD.bothSides(a, z, c.width, c.height), two: FITD.looks(a, z), one: !a !== !z }; // średnia ze zdjęcia i jego odbicia, a obok oba spojrzenia osobno
   },
+  // zdjęcie otwarte przez poprzedni wątek albo przez stronę: krawędzie i szarość jego i jego odbicia
+  prep: async ({ id, bmp }) => { const [c, x] = canvas(bmp.width, bmp.height); x.drawImage(bmp, 0, 0); bmp.close(); MEM.set(id, edgesFor(x.getImageData(0, 0, c.width, c.height), id, edgeK(c.width, c.height))); return true; },
   ring: q => FITD.ringOf(q.crops, q.hint),
   sil: q => FITS.silFit(Object.assign(q, { shots: full(q.shots) })),
   fit: q => FITS.fit(full(q.shots), q.ring, q.size, q.facing),
