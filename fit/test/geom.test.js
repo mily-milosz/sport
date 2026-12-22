@@ -509,7 +509,18 @@ t('estymacja łączna ze zdjęć: siodło i kierownica naraz, krok po kroku na m
   // rower z kołami: najpierw samo siodło; kierownica tylko gdy siodłem nie da się wprowadzić kątów do normy
   const sd = run({ saddleH: 650, torso: 47 }); assert(sd.plan.saddleFirst && !sd.plan.barNeeded && !sd.plan.move.bf && !sd.plan.move.bu && sd.plan.move.su > 0, JSON.stringify(sd.plan.move));
   const up = run({ torso: 64 }); assert(up.plan.saddleFirst && up.plan.barNeeded && (up.plan.move.bu < 0 || up.plan.move.bf > 0), JSON.stringify(up.plan.move));
-  const tr = run({ saddleH: 650, torso: 47 }, { trainer: true }); assert(!tr.plan.saddleFirst, 'trenażer: siodło i kierownica razem');
+  // od 22.12 także trenażer: kierownica tylko dla nogi, biodra, tułowia albo kolana nad pedałem poza normą, których nie wprowadzi siodło
+  const tr = run({ saddleH: 650, torso: 47 }, { trainer: true }); assert(tr.plan.saddleFirst && !tr.plan.barNeeded && !tr.plan.move.bf && !tr.plan.move.bu, 'trenażer: kierownica zostaje, gdy wystarczy siodło');
+  // film 7: tułów w normie, poza normą tylko łokieć (albo bark) — kierownica zostaje, choć rachunek bez tej zasady chciał ją ruszyć
+  for (const stem of [20, 60, 80]) {
+    const f7 = run({ torso: 44, saddleH: 690, stem, spacers: 10 }, { trainer: true }), out = f7.metrics.filter(m => m.w && m.range && m.value != null && m.zone === 'out').map(m => m.id);
+    assert(out.every(id => id === 'elbow' || id === 'shoulder') && !f7.plan.move.bf && !f7.plan.move.bu, JSON.stringify({ out, move: f7.plan.move }));
+    if (f7.plan.barDropped) assert(Math.abs(f7.plan.barDropped.bf) >= 3 || Math.abs(f7.plan.barDropped.bu) >= 3);
+    assert(!f7.plan.trace.some(t => t.what === 'bar'), 'etapy dojścia bez kierownicy, której plan nie rusza: ' + JSON.stringify(f7.plan.trace));
+  }
+  // kolano na dole w normie, ale kilka stopni od środka — w niepewności pomiaru ze zdjęć (±3°) siodło zostaje
+  const mid = run({ saddleH: 690, torso: 46, stem: 60, spacers: 10 }, { trainer: true }), kbm = mid.metrics.find(m => m.id === 'kneeBottom');
+  if (Math.abs(kbm.value - (kbm.range[0] + kbm.range[1]) / 2) <= kbm.pm) assert(Math.abs(mid.plan.move.su) < 3, JSON.stringify(mid.plan.move));
 })
 
 t('kostka z modelu pozy przesunięta w dół goleni (kalibracja na zdjęciach)', () => {

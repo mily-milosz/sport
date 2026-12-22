@@ -242,11 +242,15 @@
   // Wynik niewiarygodny, gdy na którymś zdjęciu dopasowany but odchodzi od stopy z modelu pozy (pięta albo kostka dalej niż
   // 0,3 długości buta; dobre dopasowania: do 0,16) albo korba stoi ponad 45° od położenia wynikającego ze środka buta wokół
   // osłony tarczy (dobre: do 26°). Złe dopasowania na zdjęciach z 22.12 odchodziły o 0,4–1,4 długości buta i o 40–115°.
-  function implausible(R, shots) {
+  // tolDeg — jak daleko kąt korby może odejść od położenia zgadniętego ze stopy z modelu pozy. Dla szablonu z krawędzi 45°: tam
+  // pomyłki to but położony na kole zamachowym albo korbie (zdjęcie „na dole” przy 68°). Dla sylwetki 70°: but leży na stopie
+  // (sprawdza to pierwszy warunek), a środek pięta–palce z modelu pozy myli się przy ciemnym bucie obok ciemnej osłony tarczy —
+  // na klatce z jazdy palce wyszły 2 cm za wysoko, z tego „9:00” zamiast prawdziwych ok. 7:00 (214°), i dobre dopasowanie odpadało.
+  function implausible(R, shots, tolDeg) {
     for (let j = 0; j < shots.length; j++) {
       const P = shots[j].P, q = R.per[j], L = Math.max(len(sub(P.toe, P.heel)), 0.8 * R.r);
       if (len(sub(q.heel, P.heel)) > 0.3 * L || len(sub(q.ankle, P.ankle)) > 0.3 * L) return 'stopa ' + j;
-      if (shots[j].nom != null && Math.abs(((q.deg - shots[j].nom + 540) % 360) - 180) > 45) return 'korba ' + j;
+      if (shots[j].nom != null && Math.abs(((q.deg - shots[j].nom + 540) % 360) - 180) > (tolDeg || 45)) return 'korba ' + j;
     }
     return null;
   }
@@ -406,8 +410,9 @@
     const qa = add(add(q('heel'), mul(sub(q('toe'), q('heel')), 0.7)), mul(T.S.n, 0.1 * T.S.len)), a0 = add(cT, un(rotT(qa, p0.deg))); // typowe miejsce osi pedału
     const R = finish(shots, tf, cT, ring, size, facing, T.j, a0, shape);
     if (!R) return { why: 'oś pedału nie układa się w okrąg' };
+    if (silFit.debug) silFit.debug.push({ step: 'R', r: +R.r.toFixed(1), shank: +shank.toFixed(1), bb: [Math.round(R.bb.x), Math.round(R.bb.y)], deg: R.per.map(q => Math.round(q.deg)), nom: shots.map(q => q.nom == null ? null : Math.round(q.nom)), ped: R.per.map(q => [Math.round(q.pedal.x), Math.round(q.pedal.y)]), ank: R.per.map(q => [Math.round(q.ankle.x), Math.round(q.ankle.y)]), poseAnk: shots.map(q => [Math.round(q.P.ankle.x), Math.round(q.P.ankle.y)]), poseHT: shots.map(q => [Math.round(q.P.heel.x), Math.round(q.P.heel.y), Math.round(q.P.toe.x), Math.round(q.P.toe.y)]), silHT: R.per.map(q => [Math.round(q.heel.x), Math.round(q.heel.y), Math.round(q.toe.x), Math.round(q.toe.y)]) });
     if (!(R.r >= 0.25 * shank && R.r <= 0.6 * shank)) return { why: 'promień toru buta nie pasuje do długości nogi' };
-    const why = implausible(R, shots); if (why) return { why: 'but z sylwetki odchodzi od stopy (' + why + ')' };
+    const why = implausible(R, shots, 70); if (why) return { why: 'but z sylwetki odchodzi od stopy (' + why + ')' };
     R.sil = { score: poses.map(p => +p.score.toFixed(2)), tpl: T.j, iso: +T.iso.toFixed(2), contrast: Math.round(T.C) };
     return R;
   }

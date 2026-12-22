@@ -189,9 +189,9 @@ def main():
         return t["now"] + (t["m"]["state"](*x)[t["k"]] - t["m"]["base"][t["k"]])
     def out_of(t, v):
         return max(0.0, raw(t, v) - t["db"])
-    def cost(x, ideal=IDEAL):
+    def cost(x, ideal=IDEAL, ts=None):
         c = REG * (abs(x[0]) + abs(x[1]) + (abs(x[2]) + abs(x[3])) / 2)
-        for t in terms:
+        for t in (terms if ts is None else ts):
             v = val(t, x); e = out_of(t, v) * HARD
             lo, hi = t["r"]
             inner = max((lo + t["mg"] - v) if lo is not None else 0, (v - hi + t["mg"]) if hi is not None else 0, 0)
@@ -209,8 +209,8 @@ def main():
             (1, 1, 0, 0), (1, -1, 0, 0), (-1, 1, 0, 0), (-1, -1, 0, 0), (0, 0, 1, 1), (0, 0, 1, -1), (0, 0, -1, 1), (0, 0, -1, -1)]
     lim = (LIM["su"], LIM["sb"], LIM["bf"], LIM["bu"])
     trace = []; any_out = any(t["out0"] for t in terms)
-    def descend(x, ideal, bar_ok):
-        c = cost(x, ideal)
+    def descend(x, ideal, bar_ok, ts=None):
+        c = cost(x, ideal, ts)
         for _ in range(2000):
             best = None
             for dv in DIRS:
@@ -218,7 +218,7 @@ def main():
                 if (not bar_ok or bar_off) and (dv[2] or dv[3]): continue
                 y = tuple(x[j] + dv[j] * STEP for j in range(4))
                 if any(abs(y[j]) > lim[j] for j in range(4)): continue
-                cy = cost(y, ideal)
+                cy = cost(y, ideal, ts)
                 if best is None or cy < best[0]: best = (cy, y, dv)
             if best is None or best[0] > c - 1e-6: break
             c, x = best[0], best[1]
@@ -226,19 +226,27 @@ def main():
             if trace and trace[-1]["what"] == grp: trace[-1]["to"] = x
             else: trace.append({"what": grp, "from": trace[-1]["to"] if trace else (0.0, 0.0, 0.0, 0.0), "to": x})
         return x
-    # rower z kołami (--bike road|mtb): najpierw samo siodło; kierownica (podkładki, mostek) dopiero, gdy coś zostaje poza
-    # zakresem, i tylko do normy (bez ciągnięcia ku środkowi); potem siodło jeszcze raz. Trenażer z regulowaną ramą: razem.
-    saddle_first = (opt.get("bike") or "trainer") in ("road", "mtb", "szosa")
+    # Najpierw samo siodło (także ku środkowi zakresu). Kierownica tylko po to, żeby wprowadzić do normy nogę, biodro, tułów albo
+    # kolano nad pedałem, których samo siodło nie wprowadzi — i tylko tyle (bez ciągnięcia ku środkowi); potem siodło jeszcze raz.
+    # Nie dla barku (waga 0,5), nie dla łokcia (ugięcie to wybór zawodnika) i nie dla kąta, który już jest w normie — tak samo
+    # liczy strona (geom.js estimate) na każdym rowerze, od 22.12: klatki z filmu 7 dawały tam „kierownica 80 w górę i 68 do przodu”
+    # tylko dla tułowia 43 → 46° w normie i łokcia. Dawniej tak tylko rower z kołami (--bike road|mtb); trenażer ruszał oba naraz.
+    saddle_first = True
+    wheels = (opt.get("bike") or "trainer") in ("road", "mtb", "szosa")  # z kołami: kierownicę opisuję podkładkami i mostkiem
     bar_off = opt.get("bar") == "off"  # --bar off: kierownica zostaje (decyzja: zysk z jej ruchu za mały albo niepewny)
+    rest = [t for t in terms if t["k"] not in ("shoulder", "elbow")]
+    rest_pen = lambda x_: sum(t["w"] * t["pw"] * t["scale"] * out_of(t, val(t, x_)) for t in rest)
     bar_needed = False
-    if saddle_first:
-        x = descend((0.0, 0.0, 0.0, 0.0), IDEAL, False)
-        if penalty(x) > 0.15:
-            y = descend(x, 0.0, True)
-            if penalty(y) < penalty(x) - 0.3:
-                bar_needed = True; x = descend(y, IDEAL, False)
-    else:
-        x = descend((0.0, 0.0, 0.0, 0.0), IDEAL, True)
+    x = descend((0.0, 0.0, 0.0, 0.0), IDEAL, False)
+    if rest_pen(x) > 0.15:
+        y = descend(x, 0.0, True, rest)
+        if rest_pen(y) < rest_pen(x) - 0.3:
+            bar_needed = True; x = descend(y, IDEAL, False)
+    bar_dropped = None
+    if not bar_needed and not bar_off:  # co zrobiłby rachunek bez tej zasady — do wyjaśnienia (bez śladu w etapach dojścia)
+        keep = [dict(s_) for s_ in trace]; a_ = descend((0.0, 0.0, 0.0, 0.0), IDEAL, True); trace[:] = keep
+        if abs(a_[2]) >= 3 or abs(a_[3]) >= 3:
+            bar_dropped = {"barFwd": round(a_[2]), "barUp": round(a_[3]), "out": sorted({t["k"] for t in terms if out_of(t, t["now"]) > 0.15})}
     # podane ustawienie (decyzja) zamiast szukania: te same kąty trafiają do symulacja.json, więc paski w filmikach i edytorze mówią to samo co decyzja
     given = any(k in opt for k in ("saddle-h", "saddle-x", "bar-h", "bar-x"))
     if given:
@@ -315,8 +323,13 @@ def main():
                  ". Estymacja liczy wszystko razem i po kolei na modelu, więc to ją bierz do przestawienia; różnicę powiedz wprost.")
     el_after = val(el, best_x) if el else None
     elbow_tip = bool(el_after is not None and el_after >= ELBOW_FULL and best_x[2] > -5)
-    if saddle_first:
-        L.append("Rower z kołami: najpierw samo siodło. " + ("Nie wystarczyło, więc kierownica (podkładki pod mostkiem, długość mostka) — tylko tyle, ile trzeba do normy." if bar_needed else "Kierownica zostaje — wszystko załatwia siodło."))
+    if saddle_first and not given:
+        L.append("Najpierw samo siodło. " + (("Nie wystarczyło — noga, biodro albo tułów zostają poza normą — więc kierownica" + (" (podkładki pod mostkiem, długość mostka)" if wheels else "") + ", tylko tyle, ile trzeba do normy.") if bar_needed
+                 else "Kierownica zostaje: noga, biodro i tułów są w normie z samym siodłem (kierownica nie rusza się dla barku, łokcia ani kąta, który już jest w normie)."))
+        if bar_dropped:
+            o_ = [NAMES[k] for k in ("elbow", "shoulder") if k in bar_dropped["out"]]
+            L.append(f"Rachunek bez tej zasady: {move_text(0, 0, bar_dropped['barFwd'], bar_dropped['barUp'])} — " +
+                     (f"dla {' i '.join(o_)} poza normą; odrzucone." if o_ else "tylko po to, żeby kąty w normie zbliżyć do środka; odrzucone."))
     if elbow_tip:
         L.append(f"Łokieć {el_after:.0f}° — prawie prosty (środek normy ok. 160°). Model go nie zmienia, bo ugięcie to wybór zawodnika: "
                  "najpierw ugnij łokcie i rozluźnij barki; jeśli się nie da, kierownica 10 mm do tyłu.")
@@ -327,7 +340,7 @@ def main():
            "sensitivity": sens,
            "best": {"move": dict(zip(("saddleUp", "saddleBack", "barFwd", "barUp"), best_x)), "text": move_text(*best_x), "penaltyNow": round(p0, 2), "penalty": round(p1, 2),
                     "after": {"leg": {t["k"]: round(val(t, best_x), 1) for t in terms if t["k"] in LEG}, **after},
-                    "atLimit": [abs(best_x[j]) >= lim[j] for j in range(4)], "elbowTip": elbow_tip, "given": given, "saddleFirst": saddle_first, "barNeeded": bar_needed, "outOfRange": [{"key": t["k"], "position": None if t["k"] in LEG else t["m"]["name"], "value": round(val(t, best_x), 1), "range": t["r"]} for t in terms if out_of(t, val(t, best_x)) > 0.15]},
+                    "atLimit": [abs(best_x[j]) >= lim[j] for j in range(4)], "elbowTip": elbow_tip, "given": given, "saddleFirst": saddle_first, "wheels": wheels, "barNeeded": bar_needed, "barDropped": bar_dropped, "outOfRange": [{"key": t["k"], "position": None if t["k"] in LEG else t["m"]["name"], "value": round(val(t, best_x), 1), "range": t["r"]} for t in terms if out_of(t, val(t, best_x)) > 0.15]},
            "trace": [{"what": s["what"], "to": dict(zip(("saddleUp", "saddleBack", "barFwd", "barUp"), s["to"])), "penalty": round(penalty(s["to"]), 2)} for s in trace],
            "model": dict(lead["info"], torsoFollowsBar=True, weights=WD, hard=HARD, reg=REG, margin=MARGIN)}
     json.dump(out, open(opt.get("json") or os.path.join(d, "symulacja.json"), "w", encoding="utf8"), ensure_ascii=False, indent=1)
