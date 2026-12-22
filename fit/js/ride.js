@@ -1,6 +1,6 @@
 // Ironroad · Bike fit — kolarz w ruchu na zdjęciu: sylwetka przy dowolnym kącie korby, łuki, kafelki z normą, zatrzymania na kątach poza
 // normą i pasek z rekomendacją. Wspólne dla animacji na stronie (app.js) i wyniku z filmu (wynik.js w skillu bikefit-film).
-// Zasady ruchu (właściciel, 22.12.2026): na kącie żółtym obraz staje na 1 s z żółtą ramką kafelka, na czerwonym na 3 s z czerwoną ramką
+// Zasady ruchu (właściciel, 22.12.2026): na kącie żółtym obraz staje na 3 s z żółtą ramką kafelka, na czerwonym na 7 s z czerwoną ramką
 // i rekomendacją; kąt w normie nie zatrzymuje. Rysowanie na płótnie 2D, bez DOM — działa też w Node.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./geom.js'), require('./look.js'), require('./tiles.js'));
@@ -13,7 +13,7 @@
   const NAME = { kneeBottom: 'Kolano na dole', kneeTop: 'Kolano u góry', hipTop: 'Biodro u góry', torso: 'Tułów', shoulderWrist: 'Bark do nadgarstka', kops: 'Kolano nad pedałem', elbow: 'Łokieć' };
   const ORDER = ['kneeBottom', 'hipTop', 'kneeTop', 'torso', 'shoulderWrist', 'kops', 'elbow']; // od najważniejszego
   const AT = { kneeBottom: 'bottom', kneeTop: 'top', hipTop: 'top', kops: 'front', torso: 'bottom', shoulderWrist: 'bottom', elbow: 'bottom' }; // gdzie w obrocie widać dany kąt
-  const STOP = { warn: 1, bad: 3 }; // sekundy
+  const STOP = { warn: 3, bad: 7 }; // sekundy; jedno miejsce dla strony i GIF-a z filmu
   const rg = (r, un) => { const u = un === 'mm' ? ' mm' : '°'; return r[0] == null ? `do ${F.N(r[1])}${u}` : r[1] == null ? `od ${F.N(r[0])}${u}` : `${F.N(r[0])}–${F.N(r[1])}${u}`.replace('–−', '…−'); };
   const glue = t => t.replace(/ → /g, '\u00A0→\u00A0').replace(/(\d) mm/g, '$1\u00A0mm').replace(/(^| |\()([a-zA-Z]) /g, '$1$2\u00A0'); // liczba z jednostką, „48° → 38°” i jednoliterowe słowa trzymają się razem
 
@@ -90,8 +90,11 @@
       const HOME = { shoulderWrist: [0.75, 0.15], hipTop: [0.85, 0.36], torso: [0.83, 0.57], elbow: [0.16, 0.3], knee: [0.28, 0.72] };
       for (const n of list) if (HOME[n.id]) n.home = { x: (X0 + (fc < 0 ? HOME[n.id][0] : 1 - HOME[n.id][0]) * view.w) / U, y: (Y0 + HOME[n.id][1] * view.h) / U };
       const env = { x0: X0 / U, y0: Y0 / U, x1: (X0 + view.w) / U, y1: (Y0 + view.h) / U, caps, pts: uPts(lead.at(180)), grid: [52, 60], all: true };
-      const put = (ns, fixed) => { const at = T.place(ns, Object.assign({}, env, { fixed }), null); ns.forEach((n, i) => { SLOT[n.id] = { x: at[i].x, y: at[i].y, w: n.w, h: n.h }; }); return at; };
-      if (o.compact) { const kn = put(list.filter(n => n.id === 'knee'), []).map(q => q.spot); put(list.filter(n => n.id === 'hipTop'), kn); put(list.filter(n => ['torso', 'shoulderWrist', 'elbow'].includes(n.id)), kn); } // na raz widać kolano i kąty z jednego miejsca obrotu
+      const put = (ns, fixed, more) => { const at = T.place(ns, Object.assign({}, env, { fixed }, more), null); ns.forEach((n, i) => { SLOT[n.id] = { x: at[i].x, y: at[i].y, w: n.w, h: n.h }; }); return at; };
+      if (o.compact) { // na raz widać kolano i kąty z jednego miejsca obrotu; na dole przy czerwonym kącie leży pasek z rekomendacją, więc kafelki tułowia i rąk wyżej
+        const kn = put(list.filter(n => n.id === 'knee'), []).map(q => q.spot), up = { y1: env.y1 - 84 / TS };
+        put(list.filter(n => n.id === 'hipTop'), kn, up); put(list.filter(n => ['torso', 'shoulderWrist', 'elbow'].includes(n.id)), kn, up);
+      }
       else put(list.filter(n => n.id !== 'kops'), []);
       const ko = list.find(n => n.id === 'kops'), kn = SLOT.knee; // przy korbie z przodu kąt kolana nie ma normy — jego miejsce zajmuje wtedy „Kolano nad pedałem”
       if (ko && kn) SLOT.kops = { x: clamp(kn.x + (kn.x + kn.w / 2 < lead.at(90).knee.x / U ? kn.w - ko.w : 0), env.x0 + 6, env.x1 - 6 - ko.w), y: kn.y, w: ko.w, h: Math.max(ko.h, kn.h) }; else if (ko) put([ko], []);
