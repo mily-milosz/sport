@@ -879,7 +879,6 @@
   // kosztuje odrobinę, więc ruch pojawia się tylko tam, gdzie coś realnie zyskuje. Siodło przód–tył tylko przy kolanie nad osią pedału zmierzonym przy 3:00;
   // ruch kierownicy do przodu odpada przy łokciu od 165°. Zwraca { move: {su, sb, bf, bu} mm, now, after, out, atLimit, trace } albo null.
   const PLAN = { hard: 4, reg: 0.01, ideal: 0.3, band: 0.1, step: 1, lim: [40, 30, 80, 80], margin: { kneeBottom: 0.3 } };
-  const BAR_GAIN = 0.5; // ile musi zyskać noga, biodro i tułów (ważone stopnie ponad ideał), żeby kierownica się ruszyła
   function estimate(metrics, per, st, recs, cfg) {
     cfg = cfg || {};
     const by = {}; metrics.forEach(m => { if (m.value != null && !(m.id in by)) by[m.id] = m; });
@@ -931,7 +930,9 @@
       const db0 = (id === 'kops' ? DEADBAND.mm : DEADBAND.deg) * (m.est ? 2 : 1), over0 = raw(m.value), wd = m.range[0] != null && m.range[1] != null ? m.range[1] - m.range[0] : 25;
       const mg = (PLAN.margin[id] || 0.1) * wd, inner = v => Math.max(m.range[0] != null ? m.range[0] + mg - v : 0, m.range[1] != null ? v - m.range[1] + mg : 0, 0);
       // „ideał”: środek zakresu ±10% szerokości — kąt w normie też ciągnę ku środkowi, słabiej niż kąt spoza normy
-      const mid = m.range[0] != null && m.range[1] != null ? (m.range[0] + m.range[1]) / 2 : null, toIdeal = v => mid == null ? 0 : Math.max(0, Math.abs(v - mid) - PLAN.band * wd);
+      // ku środkowi ciągnę dopiero poza niepewnością pomiaru (± przy liczbie: ze zdjęć 3° dla kolana, z filmu rozrzut obrotów) —
+      // kolano na dole 32° przy środku 35° ze zdjęć to „zostaw”, a nie kilka milimetrów siodła w dół (test na klatkach filmu 7)
+      const mid = m.range[0] != null && m.range[1] != null ? (m.range[0] + m.range[1]) / 2 : null, bandI = Math.max(PLAN.band * wd, m.pm || 0), toIdeal = v => mid == null ? 0 : Math.max(0, Math.abs(v - mid) - bandI);
       terms.push({ id, m, raw, inner, toIdeal, mid, db: over0 > 0 ? db0 : 0, out0: over0 > db0, mg, sc: id === 'kops' ? 1 / MM_PER_DEG : 1 });
     }
     if (!terms.length) return null;
@@ -961,25 +962,27 @@
         if (last && last.what === what) last.to = x.slice(); else trace.push({ what, to: x.slice() });
       }
       return x; };
-    // rower z kołami (szosa, MTB): kierownica jest trudna do zmiany (mostek, podkładki), więc najpierw walczy samo siodło —
-    // także o ideał. Kierownica dopiero, gdy po siodle coś zostaje poza zakresem, i tylko o tyle, by to wprowadzić do normy
-    // (bez ciągnięcia ku środkowi); na koniec siodło jeszcze raz dopasowuje się do nowej kierownicy.
-    const saddleFirst = !cfg.trainer && !lock[2];
-    let x, barNeeded = false;
-    if (saddleFirst) {
-      x = descend(zero.slice(), cost, false);
-      if (penalty(x) > 0.15) { const y = descend(x, costW(0), true); if (penalty(y) < penalty(x) - 0.3) { barNeeded = true; x = descend(y, cost, false); } }
-    } else x = descend(zero.slice(), cost, true);
-    // Ruch kierownicy, który poprawia tylko bark (waga 0,5) albo łokieć (ugięcie to wybór zawodnika), odrzucam — jak w analizie
-    // filmu (filmy 6 i 7: estymacja chciała kierownicy 76–80 mm do przodu tylko dla barku; prognoza łokcia myliła się o 30°).
-    // Porównuję z najlepszym ustawieniem samego siodła: zostaje ruch kierownicy, który pomaga reszcie kątów (noga, biodro, tułów).
-    let barDropped = null;
-    if (Math.abs(x[2]) >= 1 || Math.abs(x[3]) >= 1) {
-      const eOf = (t, v) => Math.max(0, t.raw(v) - t.db) * PLAN.hard + (t.out0 ? t.inner(v) : 0) + PLAN.ideal * t.toIdeal(v);
-      const rest = terms.filter(t => t.id !== 'shoulder' && t.id !== 'elbow');
-      const part = xx => { const mod = model(xx); return rest.reduce((c, t) => c + t.m.w * t.sc * eOf(t, valOf(t, mod)), 0); };
-      const y = descend([0, 0, 0, 0], cost, false), gain = part(y) - part(x);
-      if (gain < BAR_GAIN) { barDropped = { bf: x[2], bu: x[3], gain }; x = y; }
+    // Kierownica rusza się tylko po to, żeby wprowadzić do normy nogę, biodro, tułów albo kolano nad pedałem, których samo siodło
+    // nie wprowadzi — i tylko o tyle (bez ciągnięcia ku środkowi). Nie dla barku (waga 0,5), nie dla łokcia (ugięcie to wybór
+    // zawodnika) i nie dla kąta, który już jest w normie. Ustalenia: rower z kołami — kierownica trudna do zmiany (21.12); film 7
+    // i klatki z niego na stronie — „kierownica 80 mm w górę i 68 do przodu” tylko dla tułowia 43 → 46° w normie i łokcia (22.12).
+    // Najpierw samo siodło (z ciągnięciem ku środkowi), potem ewentualnie kierownica, na koniec siodło jeszcze raz do nowej kierownicy.
+    const saddleFirst = !lock[2]; // dawniej tylko rower z kołami; od 22.12 każdy
+    const rest = terms.filter(t => t.id !== 'shoulder' && t.id !== 'elbow');
+    const restPen = xx => { const mod = model(xx); return rest.reduce((c, t) => c + t.m.w * t.sc * Math.max(0, t.raw(valOf(t, mod)) - t.db), 0); };
+    const costRest = xx => { const mod = model(xx); let c = PLAN.reg * (Math.abs(xx[0]) + Math.abs(xx[1]) + (Math.abs(xx[2]) + Math.abs(xx[3])) / 2);
+      for (const t of rest) { const v = valOf(t, mod); c += t.m.w * t.sc * (Math.max(0, t.raw(v) - t.db) * PLAN.hard + (t.out0 ? t.inner(v) : 0)); } return c; };
+    let x = descend(zero.slice(), cost, false), barNeeded = false, barDropped = null;
+    if (saddleFirst && restPen(x) > 0.15) {
+      const y = descend(x, costRest, true);
+      if (restPen(y) < restPen(x) - 0.3) { barNeeded = true; x = descend(y, cost, false); }
+    }
+    if (!barNeeded && !lock[2]) { // co zrobiłby rachunek bez tej zasady — do wyjaśnienia w szczegółach
+      const keep = trace.map(t => ({ what: t.what, to: t.to.slice() })), all = descend(zero.slice(), cost, true); // bez śladu w etapach dojścia
+      trace.length = 0; trace.push(...keep);
+      if (Math.abs(all[2]) >= 3 || Math.abs(all[3]) >= 3) {
+        barDropped = { bf: all[2], bu: all[3], out: terms.filter(t => Math.max(0, t.raw(t.m.value) - t.db) > 0.15).map(t => t.id) }; // poza normą teraz
+      }
     }
     trace.forEach(t => { t.penalty = penalty(t.to); });
     const mod = model(x), now = {}, after = {};

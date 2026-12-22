@@ -95,9 +95,11 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
    ruch kierownicy do przodu odpada przy łokciu od 165°. Wydruk: stan teraz, wpływ pojedynczych ruchów o 10 mm, etapy
    dojścia i wiersz „ESTYMACJA ŁĄCZNA" — suma ruchów do przestawienia naraz, kąty po zmianie w każdej pozycji i to, co
    zostaje poza zakresem. Gdy któryś ruch dojdzie do granicy modelu (siodło 40/30 mm, kierownica 80 mm), wydruk mówi to
-   wprost: to znaczy „ile się da", a nie dokładna liczba — powiedz to użytkownikowi. Duży ruch kierownicy, który
-   poprawia tylko bark (waga 0,5) albo goni łokieć ugięty z wyboru zawodnika, odrzuć i powiedz dlaczego (filmy 6 i 7:
-   76–80 mm do przodu). Właściciel chce przestawiać od razu całość z estymacji, a potem korygować mniejszymi krokami na nowym filmie; nie dziel zmian na etapy i nie każ czekać
+   wprost: to znaczy „ile się da", a nie dokładna liczba — powiedz to użytkownikowi. Kierownicę symulacja rusza tylko
+   wtedy, gdy samo siodło nie wprowadzi do normy nogi, biodra, tułowia albo kolana nad pedałem — nie dla barku (waga
+   0,5), łokcia ugiętego z wyboru zawodnika ani kąta, który już jest w normie (filmy 6 i 7: 76–80 mm do przodu tylko dla
+   barku; klatki z filmu 7 na stronie: 80 mm w górę i 68 do przodu dla tułowia 43 → 46° w normie i łokcia). Gdy
+   wydruk ma wiersz „Rachunek bez tej zasady”, powiedz jednym zdaniem, czego kierownica nie dostała i dlaczego. Właściciel chce przestawiać od razu całość z estymacji, a potem korygować mniejszymi krokami na nowym filmie; nie dziel zmian na etapy i nie każ czekać
    z kierownicą na siodło. „Wynik z rachunku" z analyze.js liczy jednym strzałem i bez modelu — gdy się różni, powiedz to
    jednym zdaniem i podaj estymację. Wynik idzie też do `<katalog>/symulacja.json` (z niego korzystają edytor i filmiki).
    **Gdy decyzja jest inna niż estymacja** (także „zostaw") albo użytkownik przestawił rower po swojemu, policz to
@@ -252,12 +254,11 @@ siodła wydłuża drogę do pedału: na 10 mm do tyłu ok. 3 mm w dół. Oś ped
 między filmami z tym samym źródłem suportu (wiersz „suport z" w historii); kąty porównuj zawsze. Zsuwanie się na ręce
 przy kolanie daleko za osią pedału nie jest powodem do cofania siodła — sprawdź najpierw, czy nos siodła nie opada.
 
-**Rower z kołami (szosa, MTB) — najpierw siodło.** Kierownicę zmienia się tam podkładkami pod mostkiem albo innym
-mostkiem, więc to ostateczność. Gdy film jest z roweru z kołami (nie z ramy trenażera z regulowaną kierownicą),
-uruchom `simulate.py … --bike road` (albo `mtb`): model najpierw walczy samym siodłem, także o ideał, a kierownicę
-proponuje dopiero, gdy po siodle coś zostaje poza zakresem — i tylko tyle, ile trzeba do normy. Kierownicę opisuj wtedy
-jako „podkładki pod/nad mostek” i „krótszy/dłuższy mostek”. Strona robi to samo, gdy nie jest zaznaczony „Trenażer
-bez kół”.
+**Najpierw siodło — na każdym rowerze** (od 22.12; wcześniej tylko z kołami). Model najpierw walczy samym siodłem, także
+o ideał, a kierownicę proponuje dopiero, gdy po siodle noga, biodro, tułów albo kolano nad pedałem zostają poza
+zakresem — i tylko tyle, ile trzeba do normy. Strona liczy tak samo. Na rowerze z kołami (szosa, MTB) kierownicę
+zmienia się podkładkami pod mostkiem albo innym mostkiem: uruchom wtedy `simulate.py … --bike road` (albo `mtb`)
+i opisuj kierownicę jako „podkładki pod/nad mostek” i „krótszy/dłuższy mostek”.
 
 **Kierownica.** Gdy łokieć na klamkach ma 165° lub więcej (5° przed górną granicą zakresu), nie zalecaj kierownicy
 dalej: tułów się od tego nie pochyla, prostują się tylko ręce i ciężar idzie na dłonie. Ta blokada dotyczy wyłącznie

@@ -321,27 +321,30 @@
     const c1 = { x: m.x - hh * u.y, y: m.y + hh * u.x }, c2 = { x: m.x + hh * u.y, y: m.y - hh * u.x };
     return F.dist(c1, K0) < F.dist(c2, K0) ? c1 : c2;
   };
-  // Długości uda i podudzia: jedna noga, która najlepiej tłumaczy kolana ze wszystkich zdjęć naraz — najmniejsze kwadraty odległości
-  // kolana z długości od kolana obserwowanego (kneeOf: z modelu pozy); kolano postawione ręcznie waży 25 razy więcej. Mediana długości
-  // z każdego zdjęcia osobno wyszła na zdjęciach z 22.12 o 1,5% za krótka i przy prawie prostej nodze dawała na dole 0° zamiast 8°.
-  // list: zdjęcia z biodrem, kolanem i kostką (co najmniej 3). Zwraca { L1, L2, warn }.
+  // Długości uda i podudzia — jak w analizie filmu (knee_ik w shoe.py skilla): z kolana z modelu pozy na zdjęciu z najbardziej
+  // wyprostowaną nogą (największa odległość biodro–kostka; przy 5 i więcej zdjęciach mediana z ćwiartki najdłuższych), bo tam model
+  // widzi kolano najpewniej. Przy zgiętej nodze stawia je na rzepce, przed stawem — udo i podudzie wychodzą dłuższe, a wspólne
+  // dopasowanie do kolan ze wszystkich zdjęć (do 22.12) wydłużało nogę o kilka procent: na klatce z jazdy przy 6:00 kolano 52°
+  // zamiast 38°, które widać na zdjęciu i które daje model pozy. Na zdjęciu, z którego są długości, kolano to kolano z modelu, więc
+  // przy prawie prostej nodze nie zacina się na 0° (mediana ze wszystkich zdjęć była o 1,5% za krótka). Kolano postawione ręcznie
+  // ma pierwszeństwo: długości z niego. list: zdjęcia z biodrem, kolanem i kostką. Zwraca { L1, L2, warn, from }.
   function legFit(list, kneeOf) {
-    const man = list.filter(o => o.pts.knee && !o.pts.knee.auto);
-    const obs = list.map(o => { const m = man.includes(o); return { H: o.pts.hip, A: o.pts.ankle, K: m ? o.pts.knee : kneeOf(o), w: m ? 25 : 1 }; });
-    const err = (a, b) => obs.reduce((e, q) => { const k = kneeIK(q.H, q.A, a, b, q.K); return e + q.w * ((k.x - q.K.x) ** 2 + (k.y - q.K.y) ** 2); }, 0);
-    const a0 = median(obs.map(q => F.dist(q.H, q.K))), b0 = median(obs.map(q => F.dist(q.K, q.A)));
-    let best = { e: err(a0, b0), a: a0, b: b0 };
-    for (const [sa, sb, st] of [[0.2 * a0, 0.2 * b0, 2], [3, 3, 0.25]]) {
-      const ca = best.a, cb = best.b;
-      for (let a = ca - sa; a <= ca + sa; a += st) for (let b = cb - sb; b <= cb + sb; b += st) { const e = err(a, b); if (e < best.e) best = { e, a, b }; }
+    const man = list.filter(o => o.pts.knee && !o.pts.knee.auto), ha = o => F.dist(o.pts.hip, o.pts.ankle);
+    let src = man;
+    if (!man.length) {
+      const d = list.map(ha).sort((a, b) => a - b), i = 0.75 * (d.length - 1), lo = Math.floor(i), p75 = d[lo] + (d[Math.min(lo + 1, d.length - 1)] - d[lo]) * (i - lo);
+      src = list.filter(o => ha(o) >= p75 - 1e-6);
     }
-    let L1 = best.a, L2 = best.b, warn = null;
-    // po poprawce kolana noga musi sięgnąć kostki na pozostałych zdjęciach i nie być przy tym całkiem prosta (co najmniej ~10°)
-    if (man.length) {
-      const dmax = Math.max(...list.filter(o => !man.includes(o)).map(o => F.dist(o.pts.hip, o.pts.ankle)), 0), reach = Math.sqrt(L1 * L1 + L2 * L2 + 2 * L1 * L2 * Math.cos(10 / 57.2958));
-      if (dmax > reach) { const k = dmax / reach; L1 *= k; L2 *= k; warn = `Po poprawce kolana noga ledwo sięga pedału na innym zdjęciu (brakuje ${Math.round((k - 1) * 100)}% długości) — wydłużyłem ją do zgięcia 10°. Sprawdź biodro i kostkę albo postaw kolano także na zdjęciu z pedałem na dole.`; }
+    const K = o => man.includes(o) ? o.pts.knee : kneeOf(o);
+    let L1 = median(src.map(o => F.dist(o.pts.hip, K(o)))), L2 = median(src.map(o => F.dist(K(o), o.pts.ankle))), warn = null;
+    // noga musi sięgnąć kostki na każdym zdjęciu; po poprawce kolana nie może być przy tym całkiem prosta (co najmniej ~10°)
+    const rest = list.filter(o => !man.includes(o)), dmax = Math.max(0, ...rest.map(ha));
+    const reach = Math.sqrt(L1 * L1 + L2 * L2 + 2 * L1 * L2 * Math.cos((man.length ? 10 : 2) / 57.2958));
+    if (dmax > reach) {
+      const k = dmax / reach; L1 *= k; L2 *= k;
+      if (man.length) warn = `Po poprawce kolana noga ledwo sięga pedału na innym zdjęciu (brakuje ${Math.round((k - 1) * 100)}% długości) — wydłużyłem ją do zgięcia 10°. Sprawdź biodro i kostkę albo postaw kolano także na zdjęciu z pedałem na dole.`;
     }
-    return { L1, L2, warn };
+    return { L1, L2, warn, from: src };
   }
   // wynik dopasowania na zdjęcia: punkty buta (tylko te nieprzesunięte ręcznie), suport, kolano z długości uda i podudzia, animacja
   function shoeApply(g, R, facing, ring) {
@@ -456,7 +459,9 @@
   // punkty, które na zdjęciach z tego samego miejsca stoją w miejscu: rower (siodło, suport, kierownica, mostek, koła),
   // biodro na siodle i nadgarstek na kierownicy. Ostatnia poprawka na którymkolwiek zdjęciu przechodzi na wszystkie pozostałe
   // (także te zatwierdzone wcześniej) — jako poprawiony punkt, więc dopasowanie buta go już nie rusza. Cofnij cofa każde zdjęcie osobno.
-  const SHARED = () => fixedIds().concat(['hip', 'wrist']);
+  // biodro wspólne tylko dla zdjęć w bezruchu: w jeździe porusza się ok. 3 cm w pionie (klatki filmu 7: wspólne biodro przy pedale
+  // na dole wychodziło 23 mm za wysoko i kolano 27° zamiast 32°)
+  const SHARED = () => fixedIds().concat(cfg.dynamic === true ? ['wrist'] : ['hip', 'wrist']);
   function sharePoint(ph, id) {
     if (ph.kind !== 'side' || !SHARED().includes(id) || !ph.pts[id] || ph.pts[id].auto) return 0;
     let n = 0; const p = ph.pts[id];
@@ -482,6 +487,9 @@
     // dwóch środkowych.
     for (const g of Object.values(G)) {
       for (const o of g) { o.own = o.own || {}; for (const id of SHARED()) if (id !== 'bb' && o.pts[id] && o.pts[id].auto && !o.own[id]) o.own[id] = { x: o.pts[id].x, y: o.pts[id].y }; }
+      // z jazdy: każde zdjęcie ma swoje biodro (z modelu pozy) — także tam, gdzie było kopią biodra poprawionego na innym zdjęciu;
+      // zostaje tylko biodro postawione ręcznie na tym zdjęciu
+      if (cfg.dynamic === true) for (const o of g) { const h = o.pts.hip; if (h && (h.auto || h.shared) && o.raw && o.raw.hip) { o.pts.hip = Object.assign({}, h, { x: o.raw.hip.x, y: o.raw.hip.y, auto: true }); delete o.pts.hip.shared; delete o.pts.hip.guess; } }
       if (g.length < 2) continue;
       for (const id of SHARED()) {
         if (id === 'bb') continue; // suport — z dopasowania buta albo unifyCrank
@@ -667,9 +675,23 @@
     const card = (p, name, text, color, inf) => {
       const F1 = `700 ${9.5 * u}px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`, F2 = `700 ${19 * u}px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`;
       c.font = F1; const w1 = c.measureText(name).width; c.font = F2; const w2 = c.measureText(text).width;
-      const gw = inf && inf.range ? 16 * u : 0, w = Math.max(w1, w2) + 22 * u + gw, h = 46 * u;
-      let x = p.x - w / 2, y = p.y - h / 2;
-      for (let k = 0; k < 6 && placedCards.some(q => x < q.x + q.w + 4 * u && q.x < x + w + 4 * u && y < q.y + q.h + 4 * u && q.y < y + h + 4 * u); k++) y += (k % 2 ? -1 : 1) * (k + 1) * (h + 6 * u);
+      const gw = inf && inf.range ? 22 * u : 0, w = Math.max(w1, w2) + 22 * u + gw, h = 46 * u;
+      // Karta nie może przykrywać innej karty ani punktu (punkt kolana zasłaniał liczbę na karcie „Biodro”, karta „Bark” — kartę
+      // „Tułów”). Z miejsc wokół łuku wybieram to z najmniejszą karą: nachodzenie na kartę, punkt pod kartą, wyjście poza zdjęcie,
+      // odległość od łuku — żeby karta nie uciekła daleko od kąta, który opisuje.
+      const pad = 12 * u, gap = 5 * u, dots = Object.values(P).filter(q => q && q.x != null);
+      const cost = (x, y) => {
+        let e = Math.hypot(x + w / 2 - p.x, y + h / 2 - p.y) / u;
+        for (const q of placedCards) { const ox = Math.min(x + w + gap, q.x + q.w) - Math.max(x - gap, q.x), oy = Math.min(y + h + gap, q.y + q.h) - Math.max(y - gap, q.y); if (ox > 0 && oy > 0) e += 2000 + 4 * ox * oy / (u * u); }
+        for (const q of dots) if (q.x > x - pad && q.x < x + w + pad && q.y > y - pad && q.y < y + h + pad) e += 400;
+        const out = Math.max(0, -x) + Math.max(0, -y) + Math.max(0, x + w - ph.w) + Math.max(0, y + h - ph.h); if (out > 0) e += 150 + out / u;
+        return e;
+      };
+      let x = p.x - w / 2, y = p.y - h / 2, best = cost(x, y);
+      if (best > 0.5) for (const sx of [0, 0.5, -0.5, 1, -1, 1.5, -1.5]) for (const sy of [0, -0.6, 0.6, -1.2, 1.2, -1.8, 1.8, -2.4, 2.4]) {
+        const xx = p.x - w / 2 + sx * (w + 12 * u), yy = p.y - h / 2 + sy * (h + 8 * u), e = cost(xx, yy);
+        if (e < best) { best = e; x = xx; y = yy; }
+      }
       placedCards.push({ x, y, w, h });
       c.fillStyle = 'rgba(12,14,18,.88)'; c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, 8 * u); else c.rect(x, y, w, h); c.fill();
       c.fillStyle = color; c.beginPath(); if (c.roundRect) c.roundRect(x, y, 4 * u, h, 2 * u); else c.rect(x, y, 4 * u, h); c.fill();
@@ -678,14 +700,17 @@
       c.font = F2; c.fillStyle = '#fff'; c.fillText(text, x + 10 * u, y + 37 * u);
       if (gw) {
         const [lo0, hi0] = inf.range, lo = lo0 != null ? lo0 : hi0 - 25, hi = hi0 != null ? hi0 : lo0 + 25, span = Math.max(3, 0.3 * (hi - lo)), tol = F.DEADBAND.deg; // żółte = martwa strefa, jak w zaleceniach
-        const val = inf.value, aft = inf.after, A = Math.min(lo - 2 * span, val - 2, aft != null ? aft - 2 : Infinity), B = Math.max(hi + 2 * span, val + 2, aft != null ? aft + 2 : -Infinity), gx = x + w - 12 * u, gy = y + 6 * u, gh = h - 12 * u;
+        const val = inf.value, aft = inf.after, A = Math.min(lo - 2 * span, val - 2, aft != null ? aft - 2 : Infinity), B = Math.max(hi + 2 * span, val + 2, aft != null ? aft + 2 : -Infinity), gx = x + w - 14 * u, gy = y + 5 * u, gh = h - 10 * u;
         const Y = t => gy + gh - (t - A) / (B - A) * gh;
         for (const [z0, z1, zc] of [[A, lo - tol, lo0 == null ? COL.ok : COL.bad], [lo - tol, lo, lo0 == null ? COL.ok : COL.warn], [lo, hi, COL.ok], [hi, hi + tol, hi0 == null ? COL.ok : COL.warn], [hi + tol, B, hi0 == null ? COL.ok : COL.bad]]) {
-          c.fillStyle = zc; c.fillRect(gx, Y(z1), 5 * u, Y(z0) - Y(z1));
+          c.fillStyle = zc; c.fillRect(gx, Y(z1), 7 * u, Y(z0) - Y(z1));
         }
-        if (aft != null) { const ya = Y(aft); c.setLineDash([2 * u, 2 * u]); c.strokeStyle = '#fff'; c.lineWidth = 1.4 * u; c.beginPath(); c.moveTo(gx - 3 * u, ya); c.lineTo(gx + 8 * u, ya); c.stroke(); c.setLineDash([]); } // po zmianach z werdyktu — cienka przerywana
-        const yy = Y(Math.min(Math.max(val, A), B)); c.fillStyle = '#fff';
-        c.beginPath(); c.moveTo(gx - 6 * u, yy - 4 * u); c.lineTo(gx - 6 * u, yy + 4 * u); c.lineTo(gx - 1 * u, yy); c.closePath(); c.fill(); c.fillRect(gx - 1 * u, yy - 1.5 * u, 8 * u, 3 * u); // teraz — gruba ciągła
+        if (aft != null) { const ya = Y(aft); c.setLineDash([2.5 * u, 2 * u]); c.lineCap = 'butt'; for (const [col, lw] of [['#0c0e12', 3.6], ['#fff', 1.8]]) { c.strokeStyle = col; c.lineWidth = lw * u; c.beginPath(); c.moveTo(gx - 3 * u, ya); c.lineTo(gx + 10 * u, ya); c.stroke(); } c.setLineDash([]); } // po zmianach z werdyktu — przerywana
+        // teraz — wyraźny znacznik: biała belka w czarnej obwódce przez cały pasek i trójkąt obok
+        const yy = Y(Math.min(Math.max(val, A), B));
+        c.fillStyle = '#0c0e12'; c.fillRect(gx - 2.5 * u, yy - 3 * u, 12 * u, 6 * u);
+        c.fillStyle = '#fff'; c.fillRect(gx - 1.5 * u, yy - 1.8 * u, 10 * u, 3.6 * u);
+        c.beginPath(); c.moveTo(gx - 9 * u, yy - 5 * u); c.lineTo(gx - 9 * u, yy + 5 * u); c.lineTo(gx - 2.5 * u, yy); c.closePath(); c.lineWidth = 1.6 * u; c.strokeStyle = '#0c0e12'; c.stroke(); c.fill();
       }
     };
     // łuk przy wierzchołku v między kierunkami do a i do b (krótszą drogą): wypełniony klin w kolorze oceny i karta na dwusiecznej
@@ -831,12 +856,13 @@
     if (md && md.split) rows.push({ label: 'Najpierw wybierz', text: 'Zdjęcie w bezruchu czy z jazdy?', level: 'info', change: false, actions: md.actions });
     if (P) {
       const m = P.move, sTxt = P.locked.height ? null : mvTxt(Math.round(m.su), Math.round(m.sb), 'w górę', 'w dół', 'do tyłu', 'do przodu');
-      const wh = P.saddleFirst; // rower z kołami: kierownicę zmienia się podkładkami pod mostkiem i długością mostka
+      const wh = P.saddleFirst && !cfg.trainer; // rower z kołami: kierownicę zmienia się podkładkami pod mostkiem i długością mostka
       const bTxt = P.locked.bar ? null : wh ? mvTxt(Math.round(m.bu), Math.round(m.bf), 'w górę (podkładki pod mostek)', 'w dół (podkładki nad mostek)', 'dalej (dłuższy mostek)', 'bliżej (krótszy mostek)') : mvTxt(Math.round(m.bu), Math.round(m.bf), 'w górę', 'w dół', 'do przodu', 'do tyłu');
       rows.push(md && md.split ? { label: 'Siodło', text: 'Policzę po wyborze wyżej', level: 'info', change: false } : sTxt == null ? Object.assign({}, one[0], { label: 'Siodło' }) : { label: 'Siodło', text: sTxt || 'Zostaw', level: sTxt ? 'warn' : 'ok', change: !!sTxt });
       const tip = P.elbowTip ? (bTxt ? '; łokcie lekko ugnij' : wh ? ' — ugnij łokcie' : ' — ugnij łokcie albo 10 mm do tyłu') : '';
       rows.push(bTxt == null ? Object.assign({}, one[2], { label: 'Kierownica' }) : { label: 'Kierownica', text: (bTxt || 'Zostaw') + tip, level: bTxt ? 'warn' : 'ok', change: !!bTxt });
-      if (wh) det.push(P.barNeeded ? 'Rower z kołami: najpierw liczę samo siodło. Nie wystarczyło — coś zostaje poza zakresem — więc dopiero wtedy kierownica, i tylko tyle, ile trzeba do normy.' : 'Rower z kołami: kierownica zostaje, wszystko załatwia siodło. Kierownicę (podkładki, mostek) zaproponuję dopiero, gdy samym siodłem nie da się wprowadzić kątów do normy.');
+      if (P.saddleFirst) det.push(P.barNeeded ? 'Najpierw liczę samo siodło. Nie wystarczyło — noga, biodro albo tułów zostają poza normą — więc dopiero wtedy kierownica, i tylko tyle, ile trzeba do normy.' : `Kierownica zostaje: noga, biodro i tułów są w normie z samym siodłem. Kierownicę${wh ? ' (podkładki, mostek)' : ''} proponuję tylko wtedy, gdy samym siodłem nie da się ich wprowadzić do normy — nie dla barku, łokcia ani kąta, który już jest w normie.`);
+      if (P.barDropped) { const bd = P.barDropped, o = bd.out.filter(k => k === 'elbow' || k === 'shoulder'); det.push(`Rachunek bez tej zasady przesunąłby kierownicę ${mvTxt(Math.round(bd.bu), Math.round(bd.bf), 'w górę', 'w dół', 'do przodu', 'do tyłu') || 'o kilka mm'}` + (o.length ? ` — dla ${o.map(k => ({ elbow: 'łokcia', shoulder: 'barku' })[k]).join(' i ')} poza normą. Ugięcie łokcia to Twój wybór, a bark ma najniższą wagę (×0,5), więc tego nie proponuję.` : ' — tylko po to, żeby kąty, które już są w normie, zbliżyć do środka. Tego nie proponuję.')); }
       if (P.elbowTip && wh) det.push(`Łokieć ${F.N(P.after.elbow)}° — prawie prosty (środek normy ok. 160°). Ugięcie to Twój wybór: rozluźnij barki i lekko ugnij łokcie. Krótszy mostek o 10 mm pomógłby, ale na rowerze z kołami to ostateczność.`);
       else if (P.elbowTip) det.push(`Łokieć ${F.N(P.after.elbow)}° — prawie prosty (środek normy ok. 160°). Model go nie zmienia, bo ugięcie to Twój wybór: z 167° do 160° to tylko ok. 4 mm bliżej między barkiem a dłonią. Najpierw rozluźnij barki i lekko ugnij łokcie; jeśli nie da się tak jechać, przesuń kierownicę 10 mm do tyłu (łokieć ok. 155–158° albo tułów 1–2° wyżej).`);
       const ch = Object.keys(P.after).map(k => `${PLN[k] || k} ${F.N(P.now[k])}→${F.N(P.after[k])}${k === 'kops' ? ' mm' : '°'}`);
@@ -1271,7 +1297,9 @@
     const ph = cur(); if (ph && S.sel && !defOf(ph, S.sel)) S.sel = nextTodo(ph);
     update();
   });
-  $('dyn').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; cfg.dynamic = b.dataset.v === '1'; cfg.dynSet = true; setDyn(); saveCfg(); });
+  // przełączenie „w bezruchu” / „z jazdy” zmienia, czy biodro jest wspólne — punkty, dopasowanie buta i siodło liczę od nowa
+  const dynChanged = () => { if (!S.photos.some(o => o.kind === 'side' && !o.demo && !o.busy)) return; unifyStatic(); shoeGroup(); placeSaddle(); };
+  $('dyn').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; cfg.dynamic = b.dataset.v === '1'; cfg.dynSet = true; setDyn(); dynChanged(); saveCfg(); });
 
   // ── przyciski ──
   for (const id of ['files', 'files2']) $(id).addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; addFiles(f); });
@@ -1309,7 +1337,7 @@
   for (const el of [$('recs'), $('verdict')]) el.addEventListener('click', e => { // zalecenie z gotową zmianą ustawień (np. styl rozpoznany z pozycji)
     const b = e.target.closest('button[data-set]'); if (!b) return;
     const set = JSON.parse(b.dataset.set); Object.assign(cfg, set);
-    if ('dynamic' in set) { cfg.dynSet = true; setDyn(); saveCfg(); toast(cfg.dynamic ? 'Ustawione: klatka z jazdy — kolano na dole oceniam w zakresie o 8° wyższym.' : 'Ustawione: zdjęcie w bezruchu.'); return; }
+    if ('dynamic' in set) { cfg.dynSet = true; setDyn(); dynChanged(); saveCfg(); toast(cfg.dynamic ? 'Ustawione: klatka z jazdy — kolano na dole oceniam w zakresie o 8° wyższym.' : 'Ustawione: zdjęcie w bezruchu.'); return; }
     $('style').value = cfg.style; setGrip(); saveCfg();
     toast(`Ustawione: ${F.STYLES[cfg.style].name}${F.STYLES[cfg.style].bar && cfg.grip !== 'hoods' ? ', ' + F.GRIPS[cfg.grip].name.toLowerCase() : ''}.`);
   });
