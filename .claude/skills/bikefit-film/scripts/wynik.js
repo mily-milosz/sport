@@ -12,7 +12,7 @@
 // zatrzymania, do obejrzenia przed wysłaniem.
 //
 // Ruch (życzenia właściciela, 22.12.2026): w każdym chwycie pięć kolejnych typowych obrotów (najbliższych średniej). Film staje tylko
-// tam, gdzie kąt jest poza normą: żółty na 1 s, z żółtą ramką kafelka, czerwony na 3 s, z czerwoną ramką i rekomendacją na zdjęciu.
+// tam, gdzie kąt jest poza normą: żółty na 3 s, z żółtą ramką kafelka, czerwony na 7 s, z czerwoną ramką i rekomendacją na zdjęciu.
 // Kąt w normie nie zatrzymuje. Na kafelkach stoją średnie ze wszystkich obrotów chwytu (kąt kolana w ruchu — na żywo).
 // Przy zmianach dochodzi czwarty obraz „Po zmianach”: model po przestawieniu siodła i kierownicy na zdjęciu z filmu.
 // Rysuje ten sam kod co strona (look.js, tiles.js). Potrzebne: ffmpeg i @napi-rs/canvas (instaluje się samo do ~/.cache/bikefit-film).
@@ -356,7 +356,7 @@ function settleFrame(cur, bg, prev, moving, soft) {
   const dur = stages.reduce((a, g) => a + g.f.d, 0) / 100;
   console.log(`${dst}  ${(buf.length / 1e6).toFixed(1)} MB, ${GW}×${GH}, ${n} klatek, ${dur.toFixed(1)} s${mp4 ? '\n' + path.join(dir, 'wynik.mp4') + '  ' + (fs.statSync(path.join(dir, 'wynik.mp4')).size / 1e6).toFixed(1) + ' MB' : ''}\nDo obejrzenia przed wysłaniem: ${kd}/`);
   console.log(`Decyzja: siodło ${sTxt || 'zostaw'}; kierownica ${bTxt || 'zostaw'}`);
-  console.log(`Zatrzymania: ${SEG.map(s => `${s.name} — ${s.stops.map(q => `${q.ids.map(id => `${NAME[id].toLowerCase()} ${F.N(shown(s, id))}${s.m[id].unit === 'mm' ? ' mm' : '°'}`).join(' i ')} (${q.level === 'bad' ? 'czerwony, 3 s: ' + tip(s, q.ids[0]).join(' ') : 'żółty, 1 s'})`).join('; ') || 'brak, wszystko w normie'}`).join(' | ')}`);
+  console.log(`Zatrzymania: ${SEG.map(s => `${s.name} — ${s.stops.map(q => `${q.ids.map(id => `${NAME[id].toLowerCase()} ${F.N(shown(s, id))}${s.m[id].unit === 'mm' ? ' mm' : '°'}`).join(' i ')} (${q.level === 'bad' ? `czerwony, ${FR_.STOP.bad} s: ` + tip(s, q.ids[0]).join(' ') : `żółty, ${FR_.STOP.warn} s`})`).join('; ') || 'brak, wszystko w normie'}`).join(' | ')}`);
   for (const s of SEG) { const a = s.B(180), b = s.B(s.dTop); console.log(`  ${s.name}: ${s.after ? '' : `${s.R.m} ${s.R.m === 1 ? 'obrót' : s.R.m < 5 ? 'obroty' : 'obrotów'} od ${(s.fr[0].n / srcFps).toFixed(1)} s filmu; `}linie przy 6:00 — kolano ${a.flex.toFixed(1)}°${s.after ? '' : ` (pomiar ${val(s.m, 'kneeBottom') == null ? '—' : val(s.m, 'kneeBottom').toFixed(1)}°)`}, u góry ${b.flex.toFixed(1)}°${s.after ? '' : ` (${val(s.m, 'kneeTop') == null ? '—' : val(s.m, 'kneeTop').toFixed(1)}°)`}, tułów ${(Math.atan2(-(a.shoulder.y - a.hip.y), fc * (a.shoulder.x - a.hip.x)) / D2R).toFixed(1)}°, łokieć ${F.angle(a.shoulder, a.elbow, a.wrist).toFixed(1)}°`); }
   console.error(`(${((Date.now() - t0) / 1000).toFixed(1)} s)`);
 })().catch(e => die(e.stack || String(e)));

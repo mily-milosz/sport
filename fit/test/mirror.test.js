@@ -22,7 +22,7 @@ const seg = v => ({ q: id => Q[id] && v[id] != null ? { range: Q[id], unit: '°'
 t('zatrzymania: najpierw czerwone po kolei od najważniejszego, potem żółte razem z tego samego miejsca obrotu; w normie żadnego', () => {
   const s = R.stops(seg({ kneeBottom: 32, kneeTop: 105, hipTop: 75, torso: 54, shoulderWrist: 79, elbow: 123 })).map(q => q.level + ' ' + q.at + ' ' + q.ids.join('+'));
   assert.deepStrictEqual(s, ['bad top hipTop', 'bad bottom torso', 'bad bottom elbow', 'warn bottom kneeBottom+shoulderWrist']);
-  assert.deepStrictEqual(R.stops(seg({ kneeBottom: 38, kneeTop: 105, hipTop: 60, torso: 45, shoulderWrist: 85, elbow: 150 })), []); assert.deepStrictEqual(R.STOP, { warn: 1, bad: 3 });
+  assert.deepStrictEqual(R.stops(seg({ kneeBottom: 38, kneeTop: 105, hipTop: 60, torso: 45, shoulderWrist: 85, elbow: 150 })), []); assert.deepStrictEqual(R.STOP, { warn: 3, bad: 7 });
 });
 t('rada przy czerwonym kącie: ruch tylko wtedy, gdy widać poprawę; łokieć nigdy nie rusza roweru', () => {
   const q = o => R.tip(Object.assign({ v: 114.3, range: [null, 112], unit: '°', saddle: '30 mm do tyłu', bar: '', known: true, id: 'kneeTop' }, o));

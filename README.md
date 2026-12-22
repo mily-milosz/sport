@@ -247,7 +247,8 @@ trzy błędy dopasowania buta na zdjęciach, wszystkie poprawione:
 Nagrania małe i rozmyte (854×480) zwykle zatrzymują się na „Popraw punkt” — tam oba spojrzenia modelu różnią się o 9–24°.
 
 **Animacja obrotu (`ride.js`).** Strona i wynik z filmu rysują kolarza tym samym kodem: cała sylwetka w ruchu, kafelki z paskiem normy, na kącie
-żółtym postój 1 s z żółtą ramką, na czerwonym 3 s z ramką i rekomendacją, pierwszy obrót bez postojów. W małym oknie strony widać kolano i
+żółtym postój 3 s z żółtą ramką, na czerwonym 7 s z ramką i rekomendacją (`STOP`), pierwszy obrót bez postojów. Na stronie korba staje tak jak na
+zdjęciu, zdjęcie się rozjaśnia, a linie idą przez jego punkty, żeby dało się wyłapać źle postawiony punkt. W małym oknie strony widać kolano i
 ten kąt, na którym obraz stoi.
 
 **Mostek (`detect.js → stem`).** Próg jest względny do kontrastu, wynik ma pewność `conf` (strona podmienia propozycję od
@@ -341,7 +342,7 @@ resztę — ten sam silnik `fit/js/geom.js` i `motion.js` uruchomiony w Node.
   nie narysuje obrazka.
 - `scripts/wynik.js <film> <katalog> --saddle-h … --saddle-x … --bar-h … --bar-x … [--note "Hasło: zdanie"]` — główny wynik
   dla użytkownika: jeden zapętlony GIF w formie strony `/fit/` (po pięć obrotów na chwyt; na kącie żółtym
-  film staje na 1 s, na czerwonym na 3 s z rekomendacją; linie i kafelki z normą, werdykt,
+  film staje na 3 s, na czerwonym na 7 s z rekomendacją; linie i kafelki z normą, werdykt,
   rekomendacje, kąty i normy; przy zmianach także model po przestawieniu). Rysuje kodem strony (`look.js`, `tiles.js`, `ride.js`) na płótnie
   `@napi-rs/canvas`, a plik zapisuje `gif.js`.
 - `scripts/picture.py <film> <katalog> --saddle-h … --saddle-x … --bar-h … --bar-x … [--ankle X,Y]` — obrazek z

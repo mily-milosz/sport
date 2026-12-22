@@ -1488,7 +1488,7 @@
   }
   const animModel = () => { const c = activeCam(), a = c && S.anims[c]; return a && a.photos.every(o => S.photos.includes(o)) ? a : (c && S.shoes[c]) || null; };
   // Cały kolarz w obrocie korby: noga z modelu (but, suport, długości uda i podudzia), tułów i ręce z tych samych zdjęć. Rysuje go ride.js,
-  // ten sam kod co wynik z filmu w skillu bikefit-film: kafelki z normą, na kącie żółtym obraz staje na 1 s, na czerwonym na 3 s z rekomendacją.
+  // ten sam kod co wynik z filmu w skillu bikefit-film: kafelki z normą, na kącie żółtym obraz staje na 3 s, na czerwonym na 7 s z rekomendacją (FITR.STOP).
   const flow = (degs, v) => { // punkt tułowia albo ręki po kącie korby; gdy zdjęcia stoją zbyt blisko siebie, żeby wróżyć resztę obrotu — średnia
     const f = FITS.periodic(degs, v), c = v.reduce((a, b) => a + b, 0) / v.length, e = 1.6 * Math.max(...v.map(q => Math.abs(q - c))) + 2;
     for (let d = 0; d < 360; d += 15) if (!(Math.abs(f(d) - c) <= e)) return () => c; return f;
@@ -1497,7 +1497,11 @@
     const R = sh.R, g = sh.photos, up = {}, by = {}, own = ptsOf(g[R.tpl] || g[0]), bike = {};
     for (const k of ['shoulder', 'elbow', 'wrist']) { const q = g.map((o, j) => [o.pts[k], R.per[j].deg]).filter(z => z[0]); if (!q.length) break; const x = flow(q.map(z => z[1]), q.map(z => z[0].x)), y = flow(q.map(z => z[1]), q.map(z => z[0].y)); up[k] = d => ({ x: x(d), y: y(d) }); }
     for (const k of ['saddleBack', 'saddleNose', 'stemBase', 'bar']) if (own[k]) bike[k] = own[k];
-    const at = d => { const P = FITS.legAt(R, d, sh.hip, sh.L1, sh.L2, sh.facing); P.bb = R.bb; for (const k in up) P[k] = up[k](d); return P; };
+    const base = d => { const P = FITS.legAt(R, d, sh.hip, sh.L1, sh.L2, sh.facing); P.bb = R.bb; for (const k in up) P[k] = up[k](d); return P; }, turn = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
+    // Przy korbie w położeniu ze zdjęcia linie przechodzą dokładnie przez punkty tego zdjęcia (do 20° w bok różnica od modelu zanika): na
+    // postoju widać wtedy, czy któryś punkt nie leży obok stawu
+    const fix = g.map((o, j) => { const deg = R.per[j].deg, M = base(deg), p = ptsOf(o), e = {}; for (const k of ['hip', 'knee', 'ankle', 'heel', 'toe', 'pedal', 'shoulder', 'elbow', 'wrist']) if (p[k] && M[k]) e[k] = { x: p[k].x - M[k].x, y: p[k].y - M[k].y }; return { deg, e }; });
+    const at = d => { const P = base(d); for (const q of fix) { const a = turn(d, q.deg); if (a >= 20) continue; const w = (1 + Math.cos(Math.PI * a / 20)) / 2; for (const k in q.e) P[k] = { x: P[k].x + w * q.e[k].x, y: P[k].y + w * q.e[k].y }; } P.flex = 180 - F.angle(P.hip, P.knee, P.ankle); return P; };
     if (S.res) for (const m of S.res.metrics) if (m.value != null && m.range && !m.est && !doubtOf(m.id) && !(m.id in by)) by[m.id] = m;
     // liczba w ruchu: przy 6:00 i 12:00 ta sama co na liście kątów (pomiar), pomiędzy — z modelu nogi
     const K = d => at(d).flex, cb = by.kneeBottom ? by.kneeBottom.value - K(180) : 0, ct = by.kneeTop ? by.kneeTop.value - K(0) : cb;
@@ -1511,7 +1515,8 @@
   // Scenę (miejsca kafelków, przyciemnione zdjęcia) składam raz, a potem 30 razy na sekundę tylko linie i kafelki — i tylko wtedy, gdy animację
   // widać na ekranie; na czas gestu, przeciągania punktu i szukania sylwetki staje. Pod liniami leży to zdjęcie, którego korba jest najbliżej.
   const calmAn = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const AN = { src: null, sig: '', sc: null, play: !calmAn(), raf: 0, last: 0, dirty: false, seen: false, W: 0, deg: 180, gone: 0, free: 360, i: 0, stop: null, left: 0, stops: [] }; // dirty — narysuj raz, nawet gdy zatrzymana
+  // Na postoju zdjęcie wraca do pełnej jasności (lit), a korba stoi tak jak na nim — żeby dało się wyłapać źle postawiony punkt.
+  const AN = { src: null, sig: '', sc: null, lit: 0, play: !calmAn(), raf: 0, last: 0, dirty: false, seen: false, W: 0, deg: 180, gone: 0, free: 360, i: 0, stop: null, left: 0, stops: [] }; // dirty — narysuj raz, nawet gdy zatrzymana
   const animOn = () => AN.sc && AN.seen && !S.moving && !(drag && drag.moved) && !S.photos.some(o => o.busy);
   function animKick() { if (!AN.raf && (AN.play || AN.dirty) && animOn()) { AN.last = 0; AN.raf = requestAnimationFrame(animFrame); } }
   function animSetup() {
@@ -1534,18 +1539,20 @@
     const w = Math.round(W * q), h = Math.round(FR.HS * q), mk = (a, b) => { const e = document.createElement('canvas'); e.width = a; e.height = b; return e; };
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } c.style.aspectRatio = `${W} / ${FR.HS}`;
     AN.sc = FITR.scene({ segs: [seg], lead: seg, facing: sh.facing, crank, view: FR.view, W, k: FR.k, Q: q, TS: 1, canvas: mk, compact: W < 460, direct: true });
-    AN.back = sh.photos.map((o, j) => { const L = mk(w, h), x = L.getContext('2d', { alpha: false }), s = FR.k * q, im = photoAt(o, s), z = im.width / o.w, v = FR.view; x.fillStyle = '#0b1016'; x.fillRect(0, 0, w, h); x.globalAlpha = 0.55; x.drawImage(im, 0, 0, im.width, im.height, -v.x * s, -v.y * s, im.width / z * s, im.height / z * s); return { L, deg: R.per[j].deg }; });
+    AN.back = sh.photos.map((o, j) => { const L = mk(w, h), x = L.getContext('2d', { alpha: false }), s = FR.k * q, im = photoAt(o, s), z = im.width / o.w, v = FR.view; x.fillStyle = '#0b1016'; x.fillRect(0, 0, w, h); x.drawImage(im, 0, 0, im.width, im.height, -v.x * s, -v.y * s, im.width / z * s, im.height / z * s); return { L, deg: R.per[j].deg }; });
     Object.assign(AN, { src: sh, sig, seg, stops: FITR.stops(seg), stop: null, left: 0, dirty: true }); if (fresh || AN.i >= AN.stops.length) Object.assign(AN, { i: 0, gone: 0, free: 360 }); if (fresh) AN.deg = 180;
     animKick();
   }
   const AT_DEG = { bottom: 180, top: 0, front: 90 };
+  const stopDeg = at => { const d0 = AT_DEG[at], dev = b => Math.abs(((b.deg - d0 + 540) % 360) - 180), b = AN.back.slice().sort((p, q) => dev(p) - dev(q))[0]; return b && dev(b) <= 30 ? b.deg : d0; }; // korba jak na zdjęciu z tego miejsca obrotu
   // krok ruchu o ms; pierwszy obrót bez zatrzymań, potem jedno na obrót — przed zatrzymaniem korba zwalnia i powoli rusza po nim
   function animStep(ms) {
-    if (AN.stop) { AN.left -= ms; if (AN.left > 0) return false; AN.stop = null; AN.gone = 0; AN.free = 200; AN.i++; if (AN.i >= AN.stops.length) { AN.i = 0; AN.free = 400; } }
+    const want = AN.stop ? 1 : 0, fade = AN.lit !== want; if (fade) AN.lit = want ? Math.min(1, AN.lit + ms / 240) : Math.max(0, AN.lit - ms / 240);
+    if (AN.stop) { AN.left -= ms; if (AN.left > 0) return fade; AN.stop = null; AN.gone = 0; AN.free = 200; AN.i++; if (AN.i >= AN.stops.length) { AN.i = 0; AN.free = 400; } }
     const q = AN.stops[AN.i], ease = v => clamp(0.3 + v / 55, 0.3, 1); let to = Infinity;
-    if (q) { to = (AT_DEG[q.at] - AN.deg + 360) % 360; while (AN.gone + to < AN.free) to += 360; }
+    const stand = q ? stopDeg(q.at) : 0; if (q) { to = (stand - AN.deg + 720) % 360; while (AN.gone + to < AN.free) to += 360; }
     const d = Math.min(to, ms / 2600 * 360 * Math.min(ease(to), AN.free === 360 ? 1 : ease(AN.gone))); // jeden obrót w 2,6 s
-    AN.deg = (AN.deg + d) % 360; AN.gone += d; if (q && d >= to - 1e-6) { AN.deg = AT_DEG[q.at]; AN.stop = q; AN.left = 1000 * FITR.STOP[q.level]; }
+    AN.deg = (AN.deg + d) % 360; AN.gone += d; if (q && d >= to - 1e-6) { AN.deg = stand; AN.stop = q; AN.left = 1000 * FITR.STOP[q.level]; }
     return true;
   }
   function animDraw() {
@@ -1553,6 +1560,7 @@
     const c = $('anim'), x = AN.ctx || (AN.ctx = c.getContext('2d', { alpha: false })), B = AN.back.map(b => ({ L: b.L, d: Math.abs(((AN.deg - b.deg + 540) % 360) - 180) })).sort((a, b) => a.d - b.d);
     x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; const t = B.length > 1 ? clamp((B[1].d - B[0].d) / 24, 0, 1) : 1; // między zdjęciami krótkie przejście
     if (t < 1) { x.drawImage(B[1].L, 0, 0); x.globalAlpha = 0.5 + t / 2; } x.drawImage(B[0].L, 0, 0); x.globalAlpha = 1;
+    if (AN.lit < 1) { x.fillStyle = `rgba(11,16,22,${(0.45 * (1 - AN.lit)).toFixed(3)})`; x.fillRect(0, 0, c.width, c.height); }
     AN.sc.draw(x, AN.seg, { a: AN.deg, stop: AN.stop });
   }
   function animFrame(now) {

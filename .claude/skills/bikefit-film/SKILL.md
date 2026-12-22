@@ -167,12 +167,12 @@ obrazka z wynikiem (`wynik.js`; ok. 35 MB, raz, do `~/.cache/bikefit-film/node`)
    karty nie mogą zasłaniać stawów, a kostka ma leżeć na stawie.
 9. **Zrób wynik jako jeden GIF w formie strony `/fit/` (to jest główny wynik analizy — ustalenie właściciela, 22.12.2026):**
    `node SK/scripts/wynik.js <film> <katalog> --saddle-h MM --saddle-x MM --bar-h MM --bar-x MM [--note "Hasło: zdanie"]` (te same
-   milimetry co w kroku 8; po kalibracji punktami — na katalogu po kalibracji; ok. 20 s). Powstaje `<katalog>/wynik.gif` (ok. 4 MB, pół
-   minuty, przy wielu czerwonych kątach ponad minutę, zapętlony; większy niż 4,6 MB rysuje się sam jeszcze raz w mniejszej skali — 5 MB nie otwierało się w telefonie) i `wynik.mp4`
+   milimetry co w kroku 8; po kalibracji punktami — na katalogu po kalibracji; ok. 20 s). Powstaje `<katalog>/wynik.gif` (ok. 4 MB, ok. 40 s,
+   przy wielu czerwonych kątach nawet 2 minuty, zapętlony; większy niż 4,6 MB rysuje się sam jeszcze raz w mniejszej skali — 5 MB nie otwierało się w telefonie) i `wynik.mp4`
    z tych samych klatek. Układ jak na stronie: u góry chwyty z filmu (z wagą), pod nimi film z liniami, łukami i kafelkami
    z paskiem normy, niżej werdykt (siodło, kierownica), rekomendacje oraz kąty i normy — najpierw te poza normą.
    - Ruch (życzenia właściciela, 22.12.2026): w każdym chwycie **pięć kolejnych obrotów** (`--revs N` zmienia). Film staje tylko tam,
-     gdzie kąt jest poza normą, w tym miejscu obrotu, w którym go widać: **żółty na 1 s** z żółtą ramką kafelka, **czerwony na 3 s** z
+     gdzie kąt jest poza normą, w tym miejscu obrotu, w którym go widać: **żółty na 3 s** z żółtą ramką kafelka, **czerwony na 7 s** z
      czerwoną ramką i paskiem z rekomendacją na zdjęciu. Każdy czerwony kąt ma własne zatrzymanie, żółte z tego samego miejsca stoją
      razem; kąt w normie nie zatrzymuje. Żółty = do 2° za granicą (kolano nad pedałem do 20 mm, bo tyle wynosi dokładność z filmu).
    - Na kafelkach stoją średnie ze wszystkich obrotów chwytu, kąt kolana w ruchu — na żywo. W „Kąty i normy” kolano to średnia ważona
