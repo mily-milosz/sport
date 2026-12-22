@@ -599,6 +599,22 @@ t('estymacja łączna ze zdjęć: siodło i kierownica naraz, krok po kroku na m
   if (Math.abs(kbm.value - (kbm.range[0] + kbm.range[1]) / 2) <= kbm.pm) assert(Math.abs(mid.plan.move.su) < 3, JSON.stringify(mid.plan.move));
 })
 
+t('estymacja: kolano na dole pilnuje siodła, proste ręce nie ciągną kierownicy ani siodła (22.12: film 5 i zdjęcia ze statywu)', () => {
+  const run = (o, cfg) => F.analyze([180, 4, 90].map(d => ({ kind: 'side', pts: F.demo(Object.assign({ crankDeg: d }, o)).pts, phase: 'auto' })), Object.assign({ style: 'endurance', dynamic: true }, cfg));
+  let n = 0, up = 0, arms = 0, lock = 0;
+  for (const dynamic of [true, false]) for (let h = 640; h <= 720; h += 10) for (const [torso, stem, spacers] of [[36, 120, 10], [44, 60, 10], [40, 20, 90], [50, 100, -30], [46, 130, 60], [44, -20, -20], [46, -20, -140]]) {
+    const r = run({ saddleH: h, torso, stem, spacers }, { dynamic }), p = r.plan, met = id => r.metrics.find(m => m.id === id), m = p.move, kb = met('kneeBottom').value, [lo, hi] = met('kneeBottom').range, a = p.after.kneeBottom, mg = 0.3 * (hi - lo), el = met('elbow'), ko = met('kops');
+    const tag = JSON.stringify({ dynamic, h, torso, stem, spacers, kb, a, el: el.value, m }), near = q => q.value >= q.range[0] - 2 && q.value <= q.range[1] + 2; n++;
+    if (kb >= lo && kb <= hi) assert(a >= lo - 1 && a <= hi + 1, 'kolano na dole w normie zostaje w normie ' + tag);
+    // siodło w górę dla kolana u góry nie wpycha kolana na dole w dolny brzeg normy (film 5: 28 mm w górę dawało 31° przy normie 33–43)
+    if (m.su > 0 && kb > lo + mg) { up++; assert(a >= lo + mg - 0.6, 'w brzeg normy ' + tag); }
+    if (el.value < F.elbowFull(el.range)) continue; arms++;
+    assert(m.bf <= 0 && (m.sb <= 0 || ko.value > ko.range[1]), 'dłonie dalej od biodra przy prostych rękach ' + tag);
+    if (p.armsLock) { lock++; assert(p.armsLock.value < 78 && p.out.includes('shoulderWrist'), tag); if (!m.su && near(met('hipTop')) && near(met('torso'))) assert(!m.bu && !m.bf, 'kierownica tylko dla barku do nadgarstka ' + tag); }
+  }
+  assert(n > 100 && up > 5 && arms > 20 && lock > 5, JSON.stringify({ n, up, arms, lock }));
+})
+
 t('kostka z modelu pozy przesunięta w dół goleni (kalibracja na zdjęciach)', () => {
   const lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5 }));
   lm[24] = { x: 0.5, y: 0.4 }; lm[23] = lm[24]; lm[16] = { x: 0.7, y: 0.45 }; lm[15] = lm[16]; lm[12] = { x: 0.6, y: 0.2 }; lm[11] = lm[12];

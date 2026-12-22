@@ -106,6 +106,9 @@ obrazka z wynikiem (`wynik.js`; ok. 35 MB, raz, do `~/.cache/bikefit-film/node`)
    pozycji, dziennik) i powiedz, co się zmieniło od ostatniego filmu i czy prognoza się sprawdziła. Zapisanych kątów
    historia nie zmienia; gdy zmienia decyzję (np. odczucia z jazdy), powiedz to wprost i podaj powód.
    „Wynik z rachunku" na wydruku to podpowiedź silnika, nie gotowa odpowiedź.
+   **Film, który już był** (data w nazwie pliku i kąty jak w historii): policz go od nowa i pokaż wynik, ale sprawdź w dzienniku, czy
+   rower stoi jeszcze tak samo. Gdy nie, napisz w odpowiedzi i w GIF-ie (`--note "Stary film: …"`), żeby nie ustawiać teraz roweru
+   według niego. Drugi raz go do historii nie dodawaj — wystarczy wpis w dzienniku, co zmieniło przeliczenie.
 7. **Policz, co dadzą siodło i kierownica:** `python3 SK/scripts/simulate.py <katalog>`
    To jest ESTYMACJA ŁĄCZNA — z niej bierzesz liczby do przestawienia. Symulacja buduje model 2D każdej pozycji z filmu
    (długości odcinków ciała, okrąg kostki, korba; kolano na dole przy 6:00; tułów idzie za kierownicą) i szuka ustawienia
@@ -131,6 +134,14 @@ obrazka z wynikiem (`wynik.js`; ok. 35 MB, raz, do `~/.cache/bikefit-film/node`)
    z kierownicą na siodło. „Wynik z rachunku" z analyze.js liczy jednym strzałem i bez modelu — gdy się różni, powiedz to
    jednym zdaniem i podaj estymację. Wynik idzie też do `<katalog>/symulacja.json` (z niego korzystają edytor i filmiki).
    Ruch poniżej 5 mm estymacja zeruje (to „zostaw"): mniej niż podziałka kierownicy i dokładność pomiaru.
+   Trzy zasady dołożone 22.12 po przeliczeniu filmu 5 (strona liczy tak samo):
+   - **Kolano na dole pilnuje wysokości siodła.** Siodło w górę dla kolana u góry nie może wepchnąć kolana na dole w brzeg normy (30%
+     szerokości), a martwa strefa działa tylko po tej stronie, po której kąt już wyszedł. Przedtem film 5 dostawał 28 mm w górę i kolano
+     31° przy normie 33–43°; teraz 18 mm i 36°.
+   - **Bez zbędnych ruchów.** Drugi ruch, który prawie nic nie poprawia (film 5: siodło 11 mm do tyłu dla 0,3° u góry), odpada.
+   - **Proste ręce** (łokieć jak wyżej) blokują też siodło do tyłu — chyba że kolano jest za daleko przed osią pedału — a bark do
+     nadgarstka pod normą nie rusza wtedy roweru (`armsLock` w symulacja.json): kierownica w dół daje ok. 1° na 50 mm i tułów 5° niżej.
+     Rada to samo „ugnij łokcie”, bez „10 mm do tyłu”.
    **Gdy decyzja jest inna niż estymacja** (także „zostaw") albo użytkownik przestawił rower po swojemu, policz to
    ustawienie przed edytorem i filmikami: `simulate.py <katalog> --saddle-h MM --saddle-x MM --bar-h MM --bar-x MM` —
    paski „po zmianach" pokazują wtedy kąty dla decyzji. Model zakłada, że zawodnik siedzi i trzyma ręce tak jak na filmie,
@@ -331,7 +342,8 @@ zmieniły kąt tułowia.
 
 Łokieć przy górnej granicy to też rada sama w sobie, nawet w normie. Model trzyma ugięcie łokcia
 stałe (to wybór zawodnika — kilka stopni to tylko kilka mm bliżej bark–dłoń; do decyzji z normy), więc dopisz do kierownicy
-„ugnij łokcie i rozluźnij barki; jeśli się nie da — 10 mm do tyłu" (`elbowTip` w symulacja.json).
+„ugnij łokcie i rozluźnij barki; jeśli się nie da — 10 mm do tyłu" (`elbowTip` w symulacja.json). Gdy bark do nadgarstka
+jest przy tym pod normą (`armsLock`), zostaje samo „ugnij łokcie”: kierownica bliżej jeszcze by go zmniejszyła.
 
 **Biodro.** Ciasne biodro w niskich pozycjach to cena niskiej kierownicy. Gdy biodro jest poniżej minimum o więcej niż
 martwą strefę: kierownica nie idzie w dół ani do przodu, a jeśli i tak miała zostać i tułów w każdej pozycji ma zapas
