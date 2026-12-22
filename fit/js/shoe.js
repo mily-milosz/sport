@@ -21,13 +21,18 @@
   const len = v => Math.hypot(v.x, v.y);
 
   // RGBA → siła krawędzi (Sobel) w skali k (uśrednianie bloków, potem lekkie rozmycie)
+  function blocks(img, k) { // średnia jasność w blokach; numer bloku kolumny z tablicy, nie z dzielenia przy każdym pikselu
+    const W = Math.max(8, Math.round(img.width * k)), H = Math.max(8, Math.round(img.height * k)), g = new Float32Array(W * H);
+    const d = img.data, iw = img.width, ih = img.height, sx = iw / W, sy = ih / H, col = new Int32Array(iw), nx = new Int32Array(W), ny = new Int32Array(H);
+    for (let x = 0; x < iw; x++) nx[col[x] = Math.min(W - 1, Math.floor(x / sx))]++;
+    for (let y = 0, i = 0; y < ih; y++) { const Y = Math.min(H - 1, Math.floor(y / sy)), o = Y * W; ny[Y]++; for (let x = 0; x < iw; x++, i += 4) g[o + col[x]] += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; }
+    for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) g[i] /= nx[x] * ny[y] || 1;
+    return { W, H, g };
+  }
   function edges(img, k) {
-    const W = Math.max(8, Math.round(img.width * k)), H = Math.max(8, Math.round(img.height * k)), g = new Float32Array(W * H), n = new Float32Array(W * H);
-    const d = img.data, iw = img.width, ih = img.height, sx = img.width / W, sy = img.height / H;
-    for (let y = 0; y < ih; y++) { const Y = Math.min(H - 1, Math.floor(y / sy)); for (let x = 0; x < iw; x++) { const i = (y * iw + x) * 4, X = Math.min(W - 1, Math.floor(x / sx)); g[Y * W + X] += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; n[Y * W + X]++; } }
-    for (let i = 0; i < g.length; i++) g[i] /= n[i] || 1;
+    const { W, H, g } = blocks(img, k);
     const b = new Float32Array(W * H); // rozmycie 3×3
-    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { let s = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) s += g[(y + j) * W + x + i] * (i && j ? 1 : i || j ? 2 : 4); b[y * W + x] = s / 16; }
+    for (let y = 1; y < H - 1; y++) for (let x = 1, p = y * W + 1; x < W - 1; x++, p++) b[p] = (g[p - W - 1] + g[p - W] * 2 + g[p - W + 1] + g[p - 1] * 2 + g[p] * 4 + g[p + 1] * 2 + g[p + W - 1] + g[p + W] * 2 + g[p + W + 1]) / 16;
     const e = new Float32Array(W * H);
     for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
       const p = y * W + x;
@@ -39,13 +44,7 @@
   }
 
   // RGBA → odcienie szarości w skali k (do szukania końców buta)
-  function gray(img, k) {
-    const W = Math.max(8, Math.round(img.width * k)), H = Math.max(8, Math.round(img.height * k)), g = new Float32Array(W * H), n = new Float32Array(W * H);
-    const d = img.data, iw = img.width, ih = img.height, sx = img.width / W, sy = img.height / H;
-    for (let y = 0; y < ih; y++) { const Y = Math.min(H - 1, Math.floor(y / sy)); for (let x = 0; x < iw; x++) { const i = (y * iw + x) * 4, X = Math.min(W - 1, Math.floor(x / sx)); g[Y * W + X] += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; n[Y * W + X]++; } }
-    for (let i = 0; i < g.length; i++) g[i] /= n[i] || 1;
-    return { w: W, h: H, k, g };
-  }
+  function gray(img, k) { const { W, H, g } = blocks(img, k); return { w: W, h: H, k, g }; }
   // koniec buta: od środka buta idę wzdłuż linii pięta–palce (w przód albo w tył), dopóki obraz jest ciemny jak but;
   // koniec to ostatni ciemny piksel przed jasnym tłem (3 jasne z rzędu). Pełne piksele; null, gdy buta nie da się odróżnić.
   function shoeEnd(G, from, dir, maxLen) {
@@ -81,35 +80,50 @@
     let ss = 0; for (const p of pts) ss += p.v * p.v;
     return { c, pts, norm: Math.sqrt(ss) || 1 };
   }
-  // znormalizowana korelacja szablonu obróconego o th, ze środkiem w (cx, cy) na obrazie E (jak cv2 TM_CCORR_NORMED z maską)
-  function score(T, E, th, cx, cy, off) {
-    let st = 0, si = 0; const W = E.w, H = E.h, e = E.e;
-    for (let i = 0; i < T.pts.length; i++) {
-      const o = off[i], x = Math.round(cx + o[0]), y = Math.round(cy + o[1]);
-      if (x < 0 || y < 0 || x >= W || y >= H) continue;
-      const v = e[y * W + x]; st += T.pts[i].v * v; si += v * v;
-    }
-    return si > 0 ? st / (T.norm * Math.sqrt(si)) : 0;
-  }
-  const offsets = (T, th) => { const c = Math.cos(th), s = Math.sin(th); return T.pts.map(p => [c * p.dx - s * p.dy, s * p.dx + c * p.dy]); };
-  // szukanie: zgrubnie (krok kąta 3°, położenia co 2 px w ±R), potem dokładniej wokół najlepszego (0,5° i 1 px).
+  // Szukanie szablonu: znormalizowana korelacja (jak cv2 TM_CCORR_NORMED z maską), zgrubnie — krok kąta 3°, położenia co 2 px w ±R,
+  // potem dokładniej wokół najlepszego (0,5° i 1 px).
   // L — długość buta w pikselach E: zgodność minus kara za odejście od miejsca, gdzie stopę widzi model pozy (lam·(d/L)²).
   // Czarny but na ciemnej macie ma słabe krawędzie i bez kary szablon wolał mocne krawędzie ramy albo osłony o długość buta
   // dalej (zdjęcia z 22.12: pedał przy 6:00 znaleziony przy 2:00, korba 1,5 raza za długa).
+  // Szybkość (22.12 — strona stała przez to kilka–kilkanaście sekund): punkty szablonu idą od najsilniejszych krawędzi, a po
+  // kawałku sprawdzam, czy miejsce może jeszcze wygrać. Z nierówności Cauchy’ego–Schwarza: zgodność² ≤ (suma²/energia dotąd +
+  // energia pozostałych punktów szablonu) / energia szablonu. Odpadają tylko miejsca, które na pewno przegrywają, więc wynik jest
+  // ten sam co przy pełnym liczeniu, kilkadziesiąt razy szybciej.
   function find(T, E, guess, a0, span, R, L, lam) {
-    const pen = (x, y) => L ? (lam || 0) * ((x - guess.x) ** 2 + (y - guess.y) ** 2) / (L * L) : 0;
+    const W = E.w, H = E.h, e = E.e, pts = T.pts.slice().sort((a, b) => b.v - a.v), n = pts.length;
+    const px = new Float64Array(n), py = new Float64Array(n), tv = new Float64Array(n), left = new Float64Array(n + 1), rx = new Int32Array(n), ry = new Int32Array(n), id = new Int32Array(n);
+    for (let i = 0; i < n; i++) { px[i] = pts[i].dx; py[i] = pts[i].dy; tv[i] = pts[i].v; }
+    for (let i = n - 1; i >= 0; i--) left[i] = left[i + 1] + tv[i] * tv[i]; // energia punktów od i do końca
+    const tot = left[0] || 1, cuts = [...new Set([n >> 5, n >> 4, n >> 3, n >> 2, n >> 1, n].filter(m => m > 0))];
     let best = { s: -1, v: -Infinity };
-    for (let a = a0 - span; a <= a0 + span + 1e-9; a += 3) {
-      const th = a / DEG, off = offsets(T, th);
-      for (let dy = -R; dy <= R; dy += 2) for (let dx = -R; dx <= R; dx += 2) {
-        const x = guess.x + dx, y = guess.y + dy, s = score(T, E, th, x, y, off), v = s - pen(x, y); if (v > best.v) best = { s, v, a, x, y };
+    const scan = (angles, sh, g) => { // sh: przesunięcia w całych pikselach, od najbliższych
+      for (const a of angles) {
+        const th = a / DEG, c = Math.cos(th), s = Math.sin(th); let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+        for (let i = 0; i < n; i++) {
+          const x = rx[i] = Math.round(g.x + (c * px[i] - s * py[i])), y = ry[i] = Math.round(g.y + (s * px[i] + c * py[i])); id[i] = y * W + x;
+          if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        }
+        for (const [dx, dy] of sh) {
+          const X = g.x + dx, Y = g.y + dy, pen = L ? (lam || 0) * ((X - guess.x) ** 2 + (Y - guess.y) ** 2) / (L * L) : 0, need = best.v + pen;
+          if (need >= 1) continue; // zgodność nie przekracza 1
+          const inside = x0 + dx >= 0 && y0 + dy >= 0 && x1 + dx < W && y1 + dy < H, o = dy * W + dx, lim = need > 0 ? need * need * tot * (1 - 1e-9) : -1;
+          let st = 0, si = 0, i = 0, out = false;
+          for (let q = 0; q < cuts.length; q++) {
+            const m = cuts[q];
+            if (inside) for (; i < m; i++) { const v = e[id[i] + o]; st += tv[i] * v; si += v * v; }
+            else for (; i < m; i++) { const x = rx[i] + dx, y = ry[i] + dy; if (x < 0 || y < 0 || x >= W || y >= H) continue; const v = e[y * W + x]; st += tv[i] * v; si += v * v; }
+            if ((si > 0 ? st * st / si : 0) + left[m] < lim) { out = true; break; }
+          }
+          if (out) continue;
+          const sc = si > 0 ? st / (T.norm * Math.sqrt(si)) : 0, v = sc - pen;
+          if (v > best.v) best = { s: sc, v, a, x: X, y: Y };
+        }
       }
-    }
-    const b0 = best;
-    for (let a = b0.a - 3; a <= b0.a + 3 + 1e-9; a += 0.5) {
-      const th = a / DEG, off = offsets(T, th);
-      for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const x = b0.x + dx, y = b0.y + dy, s = score(T, E, th, x, y, off), v = s - pen(x, y); if (v > best.v) best = { s, v, a, x, y }; }
-    }
+    };
+    const grid = (r, st) => { const q = []; for (let dy = -r; dy <= r; dy += st) for (let dx = -r; dx <= r; dx += st) q.push([dx, dy]); return q.sort((a, b) => a[0] * a[0] + a[1] * a[1] - b[0] * b[0] - b[1] * b[1]); };
+    const from = (c, sp, st) => { const q = []; for (let a = c - sp; a <= c + sp + 1e-9; a += st) q.push(a); return q.sort((a, b) => Math.abs(a - c) - Math.abs(b - c)); };
+    scan(from(a0, span, 3), grid(R, 2), guess); // od środka: dobry wynik na początku odcina resztę wcześniej
+    const b0 = best; scan(from(b0.a, 3, 0.5), grid(3, 1), b0);
     return best;
   }
 
@@ -264,15 +278,20 @@
   const SIL = { SHANK: 125, MIN: 0.45, A0: -35, A1: 61, LAM: 1.5, MU: 0.6, ISO: 0.45 }; // ISO: na filmie 0,6 (setki klatek do wyboru), przy 3–4 zdjęciach łagodniej
   const pct = (arr, p) => { const a = Float64Array.from(arr).sort(); if (!a.length) return NaN; const i = (a.length - 1) * p / 100, lo = Math.floor(i), hi = Math.ceil(i); return a[lo] + (a[hi] - a[lo]) * (i - lo); };
   function grayCrop(id, s, flip) { // ImageData → szarość w skali s (uśrednianie), odbita w poziomie, gdy flip
-    const W = Math.max(8, Math.round(id.width * s)), H = Math.max(8, Math.round(id.height * s)), g = new Float32Array(W * H), n = new Float32Array(W * H), d = id.data;
-    for (let y = 0; y < id.height; y++) { const Y = Math.min(H - 1, Math.floor(y * s)); for (let x = 0; x < id.width; x++) { const X = Math.min(W - 1, Math.floor(x * s)), i = (y * id.width + x) * 4, o = Y * W + (flip ? W - 1 - X : X); g[o] += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; n[o]++; } }
-    for (let i = 0; i < g.length; i++) g[i] /= n[i] || 1;
+    const W = Math.max(8, Math.round(id.width * s)), H = Math.max(8, Math.round(id.height * s)), g = new Float32Array(W * H), d = id.data, iw = id.width, ih = id.height;
+    const col = new Int32Array(iw), nx = new Int32Array(W), ny = new Int32Array(H);
+    for (let x = 0; x < iw; x++) { const X = Math.min(W - 1, Math.floor(x * s)); nx[col[x] = flip ? W - 1 - X : X]++; }
+    for (let y = 0, i = 0; y < ih; y++) { const Y = Math.min(H - 1, Math.floor(y * s)), o = Y * W; ny[Y]++; for (let x = 0; x < iw; x++, i += 4) g[o + col[x]] += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; }
+    for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) g[i] /= nx[x] * ny[y] || 1;
     return g;
   }
   function morph(m, W, H, k, dil) { // kwadrat k×k; poza obrazem: przy erozji 1, przy dylatacji 0 (jak cv2)
-    const r = k >> 1, ob = dil ? 0 : 1, tmp = new Uint8Array(W * H), out = new Uint8Array(W * H);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let c = 0; for (let d = -r; d <= r; d++) { const xx = x + d; c += xx < 0 || xx >= W ? ob : m[y * W + xx]; } tmp[y * W + x] = dil ? (c > 0 ? 1 : 0) : (c === k ? 1 : 0); }
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let c = 0; for (let d = -r; d <= r; d++) { const yy = y + d; c += yy < 0 || yy >= H ? ob : tmp[yy * W + x]; } out[y * W + x] = dil ? (c > 0 ? 1 : 0) : (c === k ? 1 : 0); }
+    const r = k >> 1, ob = dil ? 0 : 1, need = dil ? 1 : k, tmp = new Uint8Array(W * H), out = new Uint8Array(W * H);
+    // suma krocząca po wierszach, potem po kolumnach (koszt nie zależy od k)
+    for (let y = 0; y < H; y++) { const o = y * W; let c = ob * r; for (let d = 0; d <= r; d++) c += d < W ? m[o + d] : ob; for (let x = 0; x < W; x++) { tmp[o + x] = c >= need ? 1 : 0; c += (x + r + 1 < W ? m[o + x + r + 1] : ob) - (x - r >= 0 ? m[o + x - r] : ob); } }
+    const cs = new Int32Array(W).fill(ob * r);
+    for (let d = 0; d <= r; d++) for (let x = 0; x < W; x++) cs[x] += d < H ? tmp[d * W + x] : ob;
+    for (let y = 0; y < H; y++) { const o = y * W, a = (y + r + 1) * W, b = (y - r) * W, inA = y + r + 1 < H, inB = y - r >= 0; for (let x = 0; x < W; x++) { out[o + x] = cs[x] >= need ? 1 : 0; cs[x] += (inA ? tmp[a + x] : ob) - (inB ? tmp[b + x] : ob); } }
     return out;
   }
   function blobNear(mask, W, H, hint, reach, minArea) { // jak _blob: otwarcie 3×3, składowe 8-spójne, wygrywa duża i blisko podpowiedzi
@@ -358,21 +377,43 @@
       let a = -1, kind = 0;
       for (let kx = 0; kx <= N; kx++) {
         const v = kx < N ? (t[ky * N + kx] ? 1 : ring[ky * N + kx] ? 2 : 0) : 0;
-        if (v !== kind) { if (kind) runs.push([ky - R, a - R, kx - 1 - R, kind]); a = kx; kind = v; }
+        if (v !== kind) { if (kind) runs.push(ky - R, a - R, kx - 1 - R, kind); a = kx; kind = v; }
       }
     }
     let area = 0; for (let i = 0; i < N * N; i++) area += t[i];
-    return { runs, area };
+    // osobno but i pierścień, po trzy liczby: wiersz, od, do; left — ile pikseli buta zostało od danego odcinka (najwięcej, co można jeszcze zyskać)
+    const pick = kind => { const q = []; for (let i = 0; i < runs.length; i += 4) if (runs[i + 3] === kind) q.push(runs[i], runs[i + 1], runs[i + 2]); return Int32Array.from(q); };
+    const shoe = pick(1), rim = pick(2), left = new Int32Array(shoe.length / 3 + 1);
+    for (let i = left.length - 2; i >= 0; i--) left[i] = left[i + 1] + shoe[3 * i + 2] - shoe[3 * i + 1] + 1;
+    return { shoe, rim, left, area };
   }
   function silLocate(T, bg, g, W, H, hint, win, cache) {
     // sumy w wierszach: „ciemne, nie tło”, „jasne” i „tło jasne” (tam but w ogóle może być widoczny jako ciemny na jasnym)
-    const I1 = new Float64Array((W + 1) * H), I2 = new Float64Array((W + 1) * H), I3 = new Float64Array((W + 1) * H);
+    const W1 = W + 1, I1 = new Int32Array(W1 * H), I2 = new Int32Array(W1 * H), I3 = new Int32Array(W1 * H);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, a = g[i] < T.thr.dark && bg[i] - g[i] > T.thr.diff ? 1 : 0, b = g[i] > T.thr.bright ? 1 : 0, e = bg[i] > T.thr.lo + T.thr.diff ? 1 : 0, o = y * (W + 1) + x; I1[o + 1] = I1[o] + a; I2[o + 1] = I2[o] + b; I3[o + 1] = I3[o] + e; }
     const rs = (P, y, a, b) => { if (y < 0 || y >= H) return 0; a = Math.max(0, a); b = Math.min(W - 1, b); return b < a ? 0 : P[y * (W + 1) + b + 1] - P[y * (W + 1) + a]; };
     const K = d => cache[d] || (cache[d] = silKernel(T, d));
-    const val = (k, X, Y) => { let v = 0; for (const [dy, a, b, kind] of k.runs) { const y = Y + dy; if (kind === 1) v += rs(I1, y, X + a, X + b) - SIL.LAM * rs(I2, y, X + a, X + b); else v -= SIL.MU * rs(I1, y, X + a, X + b); } return v; };
+    // Ocena miejsca: ciemne pod butem − LAM·jasne pod butem − MU·ciemne w pierścieniu. min — wynik do pobicia: pierścień tylko odejmuje,
+    // a reszta buta może dodać najwyżej tyle pikseli, ile jej zostało, więc miejsce bez szans odpada przed końcem liczenia.
+    const LAM = SIL.LAM, MU = SIL.MU;
+    const val = (k, X, Y, min) => {
+      const q = k.shoe, r = k.rim, left = k.left; let s1 = 0, s2 = 0, s3 = 0;
+      for (let i = 0, n = 0; i < q.length; i += 3, n++) {
+        if ((n & 7) === 0 && s1 - LAM * s2 + left[n] <= min) return -Infinity;
+        const y = Y + q[i]; if (y < 0 || y >= H) continue;
+        let a = X + q[i + 1], b = X + q[i + 2]; if (a < 0) a = 0; if (b > W - 1) b = W - 1; if (b < a) continue;
+        a += y * W1; b += y * W1 + 1; s1 += I1[b] - I1[a]; s2 += I2[b] - I2[a];
+      }
+      const v = s1 - LAM * s2; if (v <= min) return -Infinity;
+      for (let i = 0; i < r.length; i += 3) {
+        const y = Y + r[i]; if (y < 0 || y >= H) continue;
+        let a = X + r[i + 1], b = X + r[i + 2]; if (a < 0) a = 0; if (b > W - 1) b = W - 1; if (b < a) continue;
+        s3 += I1[y * W1 + b + 1] - I1[y * W1 + a];
+      }
+      return v - MU * s3;
+    };
     const hx = Math.round(hint.x), hy = Math.round(hint.y); let best = null;
-    const scan = (degs, cx, cy, r, step) => { for (const d of degs) { const k = K(d); for (let y = cy - r; y <= cy + r; y += step) for (let x = cx - r; x <= cx + r; x += step) { if (Math.abs(x - hx) > win || Math.abs(y - hy) > win) continue; const v = val(k, x, y); if (!best || v > best.v) best = { v, x, y, d, area: k.area }; } } };
+    const scan = (degs, cx, cy, r, step) => { for (const d of degs) { const k = K(d); for (let y = cy - r; y <= cy + r; y += step) for (let x = cx - r; x <= cx + r; x += step) { if (Math.abs(x - hx) > win || Math.abs(y - hy) > win) continue; const v = val(k, x, y, best ? best.v : -Infinity); if (!best || v > best.v) best = { v, x, y, d, area: k.area }; } } };
     const rng = (a, b, st) => { const o = []; for (let d = a; d <= b; d += st) o.push(d); return o; };
     scan(rng(SIL.A0, SIL.A1 - 1, 5), hx, hy, win, 2);
     if (!best) return null;
@@ -381,7 +422,7 @@
     const edge = Math.abs(best.x - hx) >= win || Math.abs(best.y - hy) >= win;
     // Ocena względem tej części buta, która leży na jasnym tle: na zdjęciu przy 9:00 but zasłania czarne koło zamachowe i tam nie ma
     // ani nagrody, ani kary — na filmie takie klatki po prostu odpadają, a zdjęć jest tylko 3–4 (podłoga: 40 % buta).
-    let el = 0; const k = K(best.d); for (const [dy, a, b, kind] of k.runs) if (kind === 1) el += rs(I3, best.y + dy, best.x + a, best.x + b);
+    let el = 0; const k = K(best.d); for (let i = 0; i < k.shoe.length; i += 3) el += rs(I3, best.y + k.shoe[i], best.x + k.shoe[i + 1], best.x + k.shoe[i + 2]);
     return { x: best.x, y: best.y, deg: best.d, score: best.v / Math.max(1, 0.4 * T.area, el), raw: best.v / Math.max(1, T.area), seen: el / Math.max(1, T.area), edge };
   }
   // inp: { crops: [ImageData wycinka box z każdego zdjęcia], box: {x, y, w, h}, hints: [środek stopy z modelu pozy], shank (px),
@@ -445,6 +486,17 @@
     return { pedal: ped, ankle: A, heel: H, toe: T, knee: K, hip, flex: 180 - ang(hip, K, A) };
   }
 
+  // Odcisk tła zdjęcia: jasność w kratce 96×72 bez średniej, w jednostkach odchylenia (zob. camMatch w app.js)
+  function camSig(img) {
+    const W = 96, H = 72, bw = Math.floor(img.width / W), bh = Math.floor(img.height / H), rw = W * bw, iw = img.width, d = img.data, v = new Float32Array(W * H), col = new Int32Array(rw);
+    for (let x = 0; x < rw; x++) col[x] = (x / bw) | 0;
+    for (let y = 0; y < H * bh; y++) { const row = ((y / bh) | 0) * W; for (let x = 0, i = y * iw * 4; x < rw; x++, i += 4) v[row + col[x]] += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; }
+    let m = 0; for (let i = 0; i < v.length; i++) m += v[i]; m /= v.length;
+    let q = 0; for (let i = 0; i < v.length; i++) { v[i] -= m; q += v[i] * v[i]; } q = Math.sqrt(q / v.length) || 1;
+    for (let i = 0; i < v.length; i++) v[i] /= q;
+    return { v, W, H };
+  }
+
   fit.lam = 0.25;
-  return { edges, gray, shoeEnd, shoeBox, template, find, fit, refit, legAt, periodic, lm, implausible, silFit };
+  return { camSig, edges, gray, shoeEnd, shoeBox, template, find, fit, refit, legAt, periodic, lm, implausible, silFit };
 });

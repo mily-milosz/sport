@@ -408,7 +408,8 @@
   }
   // cel po poprawce: najbliższy brzeg zakresu i jeszcze kawałek (domyślnie 30% szerokości) do środka
   const into = (val, r, k) => { const m = (k == null ? 0.3 : k) * (r[1] - r[0]); return val < r[0] ? r[0] + m : val > r[1] ? r[1] - m : val; };
-  const N = (x, d) => (Math.abs(x) < 0.5 * Math.pow(10, -(d || 0)) ? 0 : x).toLocaleString('pl-PL', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }).replace('-', '−');
+  const NF = []; // gotowe formatery liczb: toLocaleString tworzy nowy przy każdym wywołaniu (na stronie setki razy na jedno przeliczenie)
+  const N = (x, d) => { d = d || 0; const f = NF[d] || (NF[d] = new Intl.NumberFormat('pl-PL', { minimumFractionDigits: d, maximumFractionDigits: d })); return f.format(Math.abs(x) < 0.5 * Math.pow(10, -d) ? 0 : x).replace('-', '−'); };
   const rng = (r, u, d) => r[0] == null ? `do ${N(r[1], d)}${u}` : r[1] == null ? `od ${N(r[0], d)}${u}` : `${N(r[0], d)}–${N(r[1], d)}${u}`;
   const step = (x, s) => Math.round(x / s) * s;
 

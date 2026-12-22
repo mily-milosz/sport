@@ -310,5 +310,15 @@
     }
   }
 
-  return { wheels, chainring, stem, STEM_CONF, gray, edges, fitCircle };
+  // Osłona tarczy z wycinków tego samego miejsca: przy trzech i więcej zdjęciach z ich mediany (nóg już na niej nie ma), przy jednym–dwóch
+  // na każdym osobno i z ostrzejszym warunkiem. → { x, y, r } w pikselach wycinka albo null
+  function ringOf(crops, hint) {
+    if (crops.length >= 3) { const q = chainring(crops, hint); return q && q.score >= 0.8 ? q : null; }
+    const qs = crops.map(c => chainring([c], hint)).filter(q => q && q.score >= 0.7);
+    if (qs.length === 1) return qs[0];
+    if (qs.length === 2 && Math.hypot(qs[0].x - qs[1].x, qs[0].y - qs[1].y) <= 0.15 * hint.r) return { x: (qs[0].x + qs[1].x) / 2, y: (qs[0].y + qs[1].y) / 2, r: (qs[0].r + qs[1].r) / 2 };
+    return null;
+  }
+
+  return { ringOf, wheels, chainring, stem, STEM_CONF, gray, edges, fitCircle };
 });

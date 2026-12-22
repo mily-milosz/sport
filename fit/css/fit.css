@@ -232,3 +232,6 @@ select.bf-in{appearance:auto}
 @media (min-width:821px) and (max-width:1180px){.bf-gg .g,.bf-gg .g.ok{grid-column:span 10}.bf-low .bf-vd{flex-wrap:wrap}.bf-vd li{flex-basis:230px}.bf-vd li strong{font-size:1.15rem}.bf-gg .r{grid-column:span 15}#s-recs{grid-template-columns:1fr 1fr}#s-recs>:is(.bf-h,.bf-vd){grid-column:1/-1}}
 @media (max-width:820px){.bf-gg{grid-template-columns:1fr 1fr}.bf-gg .g:not(.ok),.bf-gg .r{grid-column:1/-1}}
 .bf-strip .bf-photo img{width:100%}
+/* komunikat tylko informuje — nie zabiera dotyku punktom pod nim; panele nie przeliczają się nawzajem */
+.bf-toast{pointer-events:none}
+.bf-stage,.bf-low,.bf-strip,.bf-panel{contain:layout style}
