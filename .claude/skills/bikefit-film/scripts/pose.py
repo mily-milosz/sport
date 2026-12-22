@@ -140,21 +140,52 @@ def _seek(cap, state, want):
     return f if ok else None
 
 
+# punkty modelu pozy po odbiciu lustrzanym: lewa strona ↔ prawa
+MIRROR = [0, 4, 5, 6, 1, 2, 3, 8, 7, 10, 9, 12, 11, 14, 13, 16, 15, 18, 17, 20, 19, 22, 21, 24, 23, 26, 25, 28, 27, 30, 29, 32, 31]
+
+
+def both_sides(a, b, prev, w, h, far=0.035):
+    """Średnia punktów z klatki (a) i z jej odbicia lustrzanego (b, już z powrotem w układzie klatki). Model pozy nie jest
+    symetryczny: na filmie 7 biodro na klamkach wypadało po odbiciu o 11 mm niżej, a kolano na dole 39° zamiast 34° (22.12.2026).
+    Średnia znosi ten błąd i wynik nie zależy od tego, z której strony stoi kamera. Gdy oba punkty są daleko od siebie (model
+    pomylił nogi albo zgubił staw), biorę ten bliższy poprzedniej klatce, a bez niej — pewniejszy."""
+    if a is None or b is None:
+        return a or b
+    out, lim = [], far * max(w, h)
+    for j, (p, q) in enumerate(zip(a, b)):
+        d = math.hypot((p[0] - q[0]) * w, (p[1] - q[1]) * h)
+        if d <= lim:
+            out.append([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2])
+        elif prev is not None:
+            r = prev[j]
+            out.append(list(min((p, q), key=lambda t: math.hypot((t[0] - r[0]) * w, (t[1] - r[1]) * h))))
+        else:
+            out.append(list(max((p, q), key=lambda t: t[2])))
+    return out
+
+
 def _pose_part(a):
-    """Jeden kawałek filmu: punkty ciała na próbkach k0..k1 i co `bg_step` próbek klatka w szarości (na medianę tła)."""
+    """Jeden kawałek filmu: punkty ciała na próbkach k0..k1 (średnia z klatki i jej odbicia lustrzanego) i co `bg_step` próbek
+    klatka w szarości (na medianę tła)."""
     cv2, cap, _, _ = open_video(a["film"])
     cv2.setNumThreads(1)
     ensure_gl()
+    np = need("numpy", "numpy")
     mp = need("mediapipe", "mediapipe")
     from mediapipe.tasks import python as mpp
     from mediapipe.tasks.python import vision
+    # Tryb filmu (śledzenie), nie klatka po klatce: na filmie 7 oba dają to samo (do 1°), ale na filmie 5 (854×480) klatka po klatce
+    # gubiła nogę w pozycji aero (kolano na dole 32° zamiast 47°) i odpadało pół obrotów.
     opts = vision.PoseLandmarkerOptions(
         base_options=mpp.BaseOptions(model_asset_path=a["model"]), running_mode=vision.RunningMode.VIDEO, num_poses=1,
         min_pose_detection_confidence=0.3, min_pose_presence_confidence=0.3, min_tracking_confidence=0.3)
-    frames, bg, st, dt, size = [], [], [-1], max(1, round(1000 / a["fps"])), None
-    with vision.PoseLandmarker.create_from_options(opts) as pose:
+    frames, bg, st, dt, size, prev = [], [], [-1], max(1, round(1000 / a["fps"])), None, None
+    from contextlib import nullcontext
+    pts = lambda r: [[q.x, q.y, q.visibility if q.visibility is not None else 1.0] for q in r.pose_landmarks[0]] if r.pose_landmarks else None
+    with vision.PoseLandmarker.create_from_options(opts) as pose, (vision.PoseLandmarker.create_from_options(opts) if a.get("mirror", True) else nullcontext()) as mpose:
         for k in range(a["k0"], a["k1"]):
-            img = _seek(cap, st, int(round(k / a["fps"] * a["src_fps"])))  # klatka źródła najbliższa chwili k/fps
+            n = int(round(k / a["fps"] * a["src_fps"]))  # klatka źródła najbliższa chwili k/fps
+            img = _seek(cap, st, n)
             if img is None:
                 break
             vh, vw = img.shape[:2]
@@ -163,9 +194,13 @@ def _pose_part(a):
             if (w, h) != (vw, vh):
                 img = cv2.resize(img, (w, h), interpolation=cv2.INTER_AREA)
             size = (vw, vh, w, h)
-            res = pose.detect_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=cv2.cvtColor(img, cv2.COLOR_BGR2RGB)), (k - a["k0"] + 1) * dt)
-            lm = res.pose_landmarks[0] if res.pose_landmarks else None
-            frames.append({"t": round(k / a["fps"], 3), "lm": [[round(q.x, 5), round(q.y, 5), round(q.visibility if q.visibility is not None else 1.0, 2)] for q in lm] if lm else None})
+            rgb, ts = cv2.cvtColor(img, cv2.COLOR_BGR2RGB), (k - a["k0"] + 1) * dt
+            lm = pts(pose.detect_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), ts))
+            if mpose is not None:
+                m = pts(mpose.detect_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb[:, ::-1])), ts))
+                lm = both_sides(lm, m and [[1 - m[j][0], m[j][1], m[j][2]] for j in MIRROR], prev, w, h)
+            prev = lm or prev
+            frames.append({"t": round(k / a["fps"], 3), "n": n, "lm": [[round(x, 5), round(y, 5), round(v, 2)] for x, y, v in lm] if lm else None})
             if k % a["bg_step"] == 0:
                 bg.append((k, cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)))
     cap.release()
@@ -304,7 +339,7 @@ def track(film, out, fps_arg=0.0, side=1280, model="auto", shoe_mode="on", contr
     vw, vh, w, h = size
     t_pose = time.time() - T0
     res = {"video": {"w": vw, "h": vh, "fps": round(src_fps, 2), "dur": round(dur, 2), "file": os.path.basename(film)},
-           "op": {"w": w, "h": h}, "sampleFps": round(fps, 2), "frames": frames, "model": used}
+           "op": {"w": w, "h": h}, "sampleFps": round(fps, 2), "frames": frames, "model": used, "mirror": True}  # mirror: punkty to średnia z klatki i jej odbicia
     if note:
         res["modelNote"] = note
     found = sum(1 for f in frames if f["lm"])

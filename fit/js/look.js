@@ -52,10 +52,10 @@
     if (n.aft) c.fillText(n.aft, px + n.wVal + 5, py + h1 + h2 * 0.82);
     if (n.sub) c.fillText(n.sub, px, py + h1 + h2 + h3 * 0.82);
   }
-  // Skala paska zakresu: norma w środku, po obu stronach martwa strefa (2° / 10 mm) i „poza”; wartość poza skalą stoi przy brzegu
+  // Skala paska zakresu: norma w środku, po obu stronach martwa strefa (2° / 10 mm; noga z klatek z jazdy 3°) i „poza”; wartość poza skalą stoi przy brzegu
   function scale(inf, tol) {
     const [lo0, hi0] = inf.range, lo = lo0 != null ? lo0 : hi0 - 25, hi = hi0 != null ? hi0 : lo0 + 25;
-    if (tol == null) tol = inf.unit === 'mm' ? F.DEADBAND.mm : F.DEADBAND.deg;
+    if (tol == null) tol = inf.db ? inf.db : inf.unit === 'mm' ? F.DEADBAND.mm : F.DEADBAND.deg;
     const span = Math.max(tol * 2.5, 0.45 * (hi - lo));
     return { lo0, hi0, lo, hi, tol, A: lo - span, B: hi + span };
   }

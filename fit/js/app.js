@@ -153,8 +153,9 @@
       if (ph.fresh && ph.mem === wkGen) { ph.fresh = false; return await work('pose', { id: ph.id }); } // wątek ma to zdjęcie z otwierania
       const bmp = await createImageBitmap(ph.img); return await work('pose', { id: ph.id, bmp }, [bmp]);
     } catch (e) { console.warn('wątek w tle nie zadziałał — liczę na stronie:', e.message); wkBad = true; wkEnd(e); }
-    const r = (await pose()).detect(ph.img);
-    return r.landmarks && r.landmarks[0] ? r.landmarks[0].map(p => ({ x: p.x, y: p.y })) : null;
+    const P = await pose(), pts = im => { const r = P.detect(im); return r.landmarks && r.landmarks[0] ? r.landmarks[0].map(p => ({ x: p.x, y: p.y, v: p.visibility })) : null; };
+    const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = ph.w; c.height = ph.h; x.translate(c.width, 0); x.scale(-1, 1); x.drawImage(ph.img, 0, 0);
+    return window.FITD.bothSides(pts(ph.img), pts(c), ph.w, ph.h); // średnia ze zdjęcia i jego odbicia — jak w wątku i w analizie filmu
   }
   // z przodu barki są szeroko względem długości tułowia, z boku prawie się pokrywają. Do tego z przodu tułów jest na zdjęciu pionowy
   // (barki nad biodrami), a kolarz widziany z boku jest pochylony — bez tego warunku lekko skośne ujęcie z boku uchodziło za widok z przodu.
@@ -221,8 +222,7 @@
       ph.lm = lm;
       if (lm) {
         if (fresh) ph.kind = looksFront(lm, ph.w, ph.h) ? 'front' : 'side';
-        const fp = F.fromPose(lm, ph.w, ph.h, ph.kind);
-        Object.assign(ph.pts, fp);
+        Object.assign(ph.pts, F.fromPose(lm, ph.w, ph.h, ph.kind)); const fp = F.fromPose(lm, ph.w, ph.h, ph.kind, true);
         ph.raw = { heel: fp.heel, toe: fp.toe, ankle: fp.ankle, knee: fp.knee, hip: fp.hip, wrist: fp.wrist }; // punkty modelu przed dopasowaniem buta
       }
       const bike = autoBike(ph), ring = bike ? await ringBBbg(ph) : 0; if (!S.photos.includes(ph)) return;
@@ -323,20 +323,29 @@
   const PH_DEG = { top: 0, front: 90, bottom: 180, back: 270 };
   const SHOE_K = ['ankle', 'heel', 'toe', 'pedal'];
   const shoeSrc = (o, k) => o.pts[k] && !o.pts[k].auto ? o.pts[k] : o.raw[k];
+  const legOf = o => o.raw && o.raw.hip && o.raw.knee && o.raw.ankle ? F.dist(o.raw.hip, o.raw.knee) + F.dist(o.raw.knee, o.raw.ankle) : 0; // noga z modelu pozy (px)
+  // wymiary zdjęcia i długość korby, jaka wychodzi z długości nogi — dopasowanie buta trzyma się jej z grubsza (±6%)
+  const sizeOf = g => { const l = median(g.map(legOf).filter(v => v > 0)); return { w: g[0].w, h: g[0].h, r: l > 0 && cfg.crank ? l / (cfg.inseam ? cfg.inseam * 10 + 10 : 850) * cfg.crank : 0 }; };
+  const bbOf = (g, ring) => ({ x: g[0].w / 2 + 1.035 * (ring.x - g[0].w / 2), y: g[0].h / 2 + 1.035 * (ring.y - g[0].h / 2) }); // suport w płaszczyźnie pedału
   function shoeShots(g, ring, facing) {
-    // położenie korby: środek buta (pięta–palce) wokół osłony tarczy, zaokrąglone do pełnej godziny, gdy blisko. Nie z propozycji
-    // osi pedału — ta bywa zgadnięta z sylwetki daleko od stopy (zależnie od kolejności wczytania zdjęć).
-    const midOf = o => { const h = shoeSrc(o, 'heel'), t = shoeSrc(o, 'toe'); return { x: (h.x + t.x) / 2, y: (h.y + t.y) / 2 }; };
-    const nomOf = o => {
+    // Położenie korby: oś pedału pod przodem buta (F.sole) wokół suportu. Nie z propozycji osi pedału — ta bywa zgadnięta z sylwetki
+    // daleko od stopy (zależnie od kolejności wczytania zdjęć). Suport w płaszczyźnie pedału jest o 3–4% dalej od środka kadru niż osłona
+    // tarczy (perspektywa, jak w shoe.js). Bez zaokrąglania do pełnej godziny: klatki z jazdy „na dole” są przy 5:30–6:10, a pełna
+    // godzina przyciągała je do 6:00 (22.12.2026: 184° zamiast 165°).
+    const bb0 = bbOf(g, ring);
+    const soleOf = o => {
+      const m = k => o.pts[k] && !o.pts[k].auto ? o.pts[k] : null, s = F.sole(shoeSrc(o, 'ankle'), o.raw.heel, o.raw.toe, legOf(o)), h = m('heel') || (s && s.heel), t = m('toe') || (s && s.toe);
+      return h && t ? { heel: h, toe: t, axle: m('heel') || m('toe') || !s ? { x: h.x + 0.7 * (t.x - h.x), y: h.y + 0.7 * (t.y - h.y) } : s.axle } : null; // punkty poprawione ręcznie leżą już na podeszwie
+    };
+    const nomOf = (o, s) => {
       if (PH_DEG[o.phase] != null) return PH_DEG[o.phase];
-      const p = o.pts.pedal && !o.pts.pedal.auto ? o.pts.pedal : midOf(o);
-      const d = (Math.atan2(facing * (p.x - ring.x), -(p.y - ring.y)) * 180 / Math.PI + 360) % 360, q = Math.round(d / 90) * 90 % 360;
-      return Math.abs(((d - q + 540) % 360) - 180) < 35 ? q : d;
+      const p = o.pts.pedal && !o.pts.pedal.auto ? o.pts.pedal : s ? s.axle : shoeSrc(o, 'toe');
+      return (Math.atan2(facing * (p.x - bb0.x), -(p.y - bb0.y)) * 180 / Math.PI + 360) % 360;
     };
     return g.map(o => {
       if (!o.E) { const id = o.img.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, o.w, o.h); o.E = FITS.edges(id, edgeK(o)); o.G = FITS.gray(id, 2 * edgeK(o)); }
-      const man = {}; for (const k of SHOE_K) man[k] = !!(o.pts[k] && !o.pts[k].auto);
-      return { id: o.id, mem: o.mem, E: o.E, G: o.G, P: { heel: shoeSrc(o, 'heel'), toe: shoeSrc(o, 'toe'), ankle: shoeSrc(o, 'ankle'), pedal: man.pedal ? o.pts.pedal : midOf(o) }, man, nom: nomOf(o) };
+      const man = {}, s = soleOf(o); for (const k of SHOE_K) man[k] = !!(o.pts[k] && !o.pts[k].auto);
+      return { id: o.id, mem: o.mem, E: o.E, G: o.G, P: { heel: shoeSrc(o, 'heel'), toe: shoeSrc(o, 'toe'), ankle: shoeSrc(o, 'ankle'), pedal: man.pedal ? o.pts.pedal : s && s.axle }, S: s, man, nom: nomOf(o, s) };
     });
   }
   // kolano z długości uda i podudzia przy danym biodrze i kostce — z dwóch rozwiązań to bliższe kolanu z modelu pozy (K0)
@@ -375,7 +384,9 @@
   function shoeApply(g, R, facing, ring) {
     const put = (o, k, p, extra) => { if (o.pts[k] && !o.pts[k].auto) return; o.pts[k] = Object.assign({ x: p.x, y: p.y, auto: true, shoe: true }, extra || {}); delete o.skip[k]; };
     g.forEach((o, j) => {
-      for (const k of SHOE_K) put(o, k, R.per[j][k]);
+      // Kostka: z sylwetki buta, gdy but dał się odciąć od tła. Z dopasowania po krawędziach (klatki z jazdy: rozmycie, druga stopa w tym
+      // samym miejscu) wychodzi gorzej niż wprost z modelu pozy — na 72 klatkach filmu 7 błąd 14 zamiast 11 px, przy 6:00 10 zamiast 5 px.
+      for (const k of SHOE_K) put(o, k, k === 'ankle' && !R.sil && o.raw.ankle ? o.raw.ankle : R.per[j][k]);
       if (!o.pts.bb || (o.pts.bb.auto && !o.pts.bb.ped)) put(o, 'bb', R.bb, { fit: true, rr: R.r, cr: R.r });
       else if (!(o.pts.bb.cr > 5)) o.pts.bb = Object.assign({}, o.pts.bb, { cr: R.r }); // suport ręczny: długość korby i tak zablokowana
       if (o.pts.pedal && o.pts.pedal.auto && o.pts.bb.cr > 5) Object.assign(o.pts.pedal, crankLock(o, o.pts.pedal)); // oś dokładnie na okręgu korby
@@ -416,14 +427,15 @@
     if (x1 - x0 < 20 || y1 - y0 < 20) return null;
     const box = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
     const crops = g.map(o => o.img.getContext('2d', { willReadFrequently: true }).getImageData(box.x, box.y, box.w, box.h));
-    return { crops, box, hints, shank, facing, ring, size: { w: g[0].w, h: g[0].h }, shots };
+    return { crops, box, hints, shank, facing, ring, size: sizeOf(g), shots };
   }
   // dopasowanie rozsądne: suport blisko osłony tarczy, promień korby jak odległość osłona–stopa, korba w różnych położeniach
   function shoeSane(R, ring, g) {
     const feet = g.map(o => shoeSrc(o, 'ankle')), med = a => a.slice().sort((p, q) => p - q)[a.length >> 1];
     const rr = med(feet.map(p => F.dist(p, ring))); // kostka krąży mniej więcej po okręgu korby wokół suportu
     const spread = Math.max(...R.per.map(q => q.deg)) - Math.min(...R.per.map(q => q.deg));
-    const ok = F.dist(R.bb, ring) < 0.45 * R.r && R.r > 0.5 * rr && R.r < 1.4 * rr && spread > 60;
+    // suport z okręgu osi pedału musi leżeć przy środku tarczy (po poprawce na perspektywę): dobre dopasowania do 8% korby, złe 15–40%
+    const bb0 = bbOf(g, ring), ok = F.dist(R.bb, bb0) < 0.15 * R.r && R.r > 0.5 * rr && R.r < 1.4 * rr && spread > 60;
     if (!ok) console.warn('dopasowanie buta odrzucone', { bb: R.bb, r: R.r, rr, spread });
     return ok;
   }
@@ -468,7 +480,7 @@
       { const inp = silInput(g, ring, facing), q = inp && (yield ['sil', inp]); if (q && q.per) R = q; else silWhy = q && q.why; }
       if (R && !shoeSane(R, ring, g)) { silWhy = 'oś pedału z sylwetki nie układa się w okrąg korby'; R = null; }
       if (!R) {
-        R = yield ['fit', { shots: shoeShots(g, ring, facing), ring, size: { w: g[0].w, h: g[0].h }, facing }];
+        R = yield ['fit', { shots: shoeShots(g, ring, facing), ring, size: sizeOf(g), facing }];
         if (!R) { why(g, 'nie znalazłem tego samego buta na wszystkich zdjęciach'); continue; }
         if (!shoeSane(R, ring, g)) { why(g, 'oś pedału nie układa się w okrąg korby wokół osłony tarczy'); continue; }
         if (silWhy) R.silWhy = silWhy;
@@ -605,7 +617,7 @@
     const sh = shoeOf(ph); if (!sh || !SHOE_K.concat(['knee', 'hip']).includes(id) || !sh.photos.includes(ph)) return false;
     const g = sh.photos.filter(o => S.photos.includes(o)); if (g.length < 3 || g.length !== sh.photos.length) return false;
     try {
-      shoeApply(g, FITS.refit(sh.R, shoeShots(g, sh.ring, sh.facing), sh.ring, { w: g[0].w, h: g[0].h }, sh.facing), sh.facing, sh.ring); delete S.anims[camOf(ph)]; if (S.shoeWarn && id === 'knee') toast(S.shoeWarn);
+      shoeApply(g, FITS.refit(sh.R, shoeShots(g, sh.ring, sh.facing), sh.ring, sizeOf(g), sh.facing), sh.facing, sh.ring); delete S.anims[camOf(ph)]; if (S.shoeWarn && id === 'knee') toast(S.shoeWarn);
     }
     catch (e) { console.error(e); return false; }
     return true;
@@ -789,10 +801,11 @@
     // łuk przy wierzchołku v między kierunkami do a i do b (krótszą drogą) — dokładnie między ramionami kąta; cienki, w kolorze oceny
     const arc = (v, a, b, r, id, val, name, soft) => { // soft — które ramię jest tylko linią pomocniczą (przerywaną)
       const color = colOf(id), { a1, d } = wedge(v, a, b, r, color);
-      // na zdjęciu, z którego nie pochodzi ocena kąta, opis i tak podaje normę (bez koloru oceny)
+      // na zdjęciu, z którego nie pochodzi ocena kąta, opis i tak podaje normę (bez koloru oceny); na tym, z którego pochodzi — liczbę
+      // z listy pomiarów (kolano przeliczone na dokładnie 6:00 albo 12:00), żeby kafelek i lista mówiły to samo
       const own = RNG[id], mm = !own && S.res && S.res.metrics.find(q => q.id === id && q.range), vNow = M && M.v[id];
-      const inf = own || (mm && vNow != null ? { range: mm.range, value: vNow, unit: mm.unit, after: null } : null), mA = a1 + d / 2, U = p => ({ x: p.x / u, y: p.y / u });
-      note({ x: v.x + Math.cos(mA) * r * u, y: v.y + Math.sin(mA) * r * u }, name, F.N(val) + '°', color, inf, { v: U(v), a1, d, r, arms: [[U(a), !!(soft && soft[0])], [U(b), !!(soft && soft[1])]] });
+      const inf = own || (mm && vNow != null ? { range: mm.range, value: vNow, unit: mm.unit, db: mm.db, after: null } : null), mA = a1 + d / 2, U = p => ({ x: p.x / u, y: p.y / u });
+      note({ x: v.x + Math.cos(mA) * r * u, y: v.y + Math.sin(mA) * r * u }, name, F.N(own && own.value != null ? own.value : val) + '°', color, inf, { v: U(v), a1, d, r, arms: [[U(a), !!(soft && soft[0])], [U(b), !!(soft && soft[1])]] });
     };
 
     if (S.lines && M) {
@@ -826,7 +839,7 @@
         };
         // tylko dla położeń, których nie ma na żadnym zdjęciu — gdy jest zdjęcie z pedałem na dole albo z przodu, liczy się pomiar z niego
         const shot = p => S.res && S.res.per.some((m, i) => m && S.photos[i] && S.photos[i].kind === 'side' && m.phase === p);
-        const rngOf = (id, val) => { const m = S.res && S.res.metrics.find(q => q.id === id && q.range); return m ? { range: m.range, value: val, after: null, unit: m.unit } : null; };
+        const rngOf = (id, val) => { const m = S.res && S.res.metrics.find(q => q.id === id && q.range); return m ? { range: m.range, value: val, after: null, unit: m.unit, db: m.db } : null; };
         if (G.bottom && M.phase !== 'bottom' && !shot('bottom')) { ghostLeg(G.bottom); note(G.bottom.knee, 'Kolano przy 6:00 (szacunek)', `~${F.N(G.bottom.flex)}°`, mcol('kneeBottom'), rngOf('kneeBottom', G.bottom.flex)); }
         if (G.front && M.phase !== 'front' && !shot('front')) {
           const g = G.front; ghostLeg(g);
@@ -1099,7 +1112,7 @@
       // pasek strefami (czerwony — poza, żółty — martwa strefa, zielony — norma), gruba ciągła kreska — teraz, cienka przerywana — po zmianach.
       const groups = []; let shown = 0, okN = 0;
       const sfx = m => m.unit === '°' || m.unit === '%' ? m.unit : ' ' + m.unit;
-      const dbOf = m => m.unit === 'mm' ? F.DEADBAND.mm : m.unit === '°' ? F.DEADBAND.deg : 0.15 * ((m.range[1] ?? 0) - (m.range[0] ?? 0) || 1);
+      const dbOf = m => m.db ? m.db : m.unit === 'mm' ? F.DEADBAND.mm : m.unit === '°' ? F.DEADBAND.deg : 0.15 * ((m.range[1] ?? 0) - (m.range[0] ?? 0) || 1);
       const gauge = (m, aft) => {
         // ta sama skala co na kafelku na zdjęciu: norma w środku, martwa strefa i „poza” po bokach; wartość poza skalą stoi przy brzegu
         const [lo0, hi0] = m.range, lo = lo0 ?? hi0 - 25, hi = hi0 ?? lo0 + 25, db = dbOf(m), span = Math.max(db * 2.5, 0.45 * (hi - lo));
@@ -1250,7 +1263,7 @@
     for (const m of S.res.metrics) if (m.src != null && !m.est && m.value != null && m.range) S.col[m.src][ARC[m.id] || m.id] = m.soft ? 'info' : stOf(m);
     S.rng = S.photos.map(() => ({})); // zakres do paska normy przy łuku
     const PA = S.res.plan ? S.res.plan.after : {};
-    for (const m of S.res.metrics) if (m.src != null && !m.est && m.value != null && m.range) S.rng[m.src][ARC[m.id] || m.id] = { range: m.range, value: m.value, unit: m.unit, after: PA[m.id] != null && Math.abs(PA[m.id] - m.value) >= 0.5 ? PA[m.id] : null };
+    for (const m of S.res.metrics) if (m.src != null && !m.est && m.value != null && m.range) S.rng[m.src][ARC[m.id] || m.id] = { range: m.range, value: m.value, unit: m.unit, db: m.db, after: PA[m.id] != null && Math.abs(PA[m.id] - m.value) >= 0.5 ? PA[m.id] : null };
     calcAt = performance.now(); calcMs = calcAt - t0;
   }
 
