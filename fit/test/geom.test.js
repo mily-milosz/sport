@@ -109,7 +109,9 @@ t('styl zmienia ocenę tej samej pozycji; lemondka liczy podłokietniki od łokc
   assert.deepStrictEqual(Object.keys(F.STYLES), ['race', 'endurance', 'tt', 'clip', 'xc']);
   assert.strictEqual(run('gravel').style, F.STYLES.endurance, 'zapisany styl, którego już nie ma, wraca do domyślnego');
   for (const st of ['tt', 'clip']) { const c = rec(run(st), 'cockpit'); assert(c && c.move.at === 'elbow' && /podłokietniki/i.test(c.title), st + ': ' + (c && c.title)); }
-  assert.strictEqual(rec(run('endurance'), 'cockpit').move.at, 'wrist');
+  // kierownicę rusza tułów poza zakresem (sam łokieć albo bark tuż za granicą to nie powód — ustalenie po filmie 7)
+  const p2 = F.demo({ torso: 33, saddleH: 695 }).pts;
+  assert.strictEqual(rec(A([{ kind: 'side', pts: p2, phase: 'auto' }], { style: 'endurance' }), 'cockpit').move.at, 'wrist');
   for (const k in F.STYLES) for (const key of ['knee', 'torso', 'shoulder', 'elbow', 'kops', 'drop', 'tilt']) assert(F.STYLES[k][key] === null && key === 'kops' && F.STYLES[k].aero || F.STYLES[k][key][0] < F.STYLES[k][key][1], k + '.' + key);
 });
 
@@ -197,8 +199,10 @@ t('kilkanaście centymetrów do celu to pytanie o zdjęcie, nie zalecenie zmiany
   const lk = lock({ spacers: -70 }), ch = lk.recs.filter(x => x.id === 'cockpit');
   assert(lk.metrics.find(m => m.id === 'elbow').value >= F.ELBOW_FULL && ch.length === 1 && !ch[0].hold && ch[0].move.dx === 0 && ch[0].move.dy > 60, JSON.stringify(ch));
   assert(/^Kierownica: \d+ mm w górę$/.test(ch[0].title) && ch[0].step.dy >= 60 && /Ruch do przodu pomijam: łokieć ma już/.test(ch[0].text), ch[0].title + ' | ' + ch[0].text);
-  const fr = lock({ spacers: 0 }), cm = rec(fr, 'cockpit'); // ten sam tułów, ale łokieć ugięty — ruch do przodu zostaje
-  assert(fr.metrics.find(m => m.id === 'elbow').value < F.ELBOW_FULL && !cm.hold && cm.move.dx > 10 && /do przodu/.test(cm.title), cm.title);
+  // ten sam tułów, ale łokieć ugięty — rada zostaje (bez blokady ruchu do przodu); ugięcie łokcia zostaje takie jak teraz
+  // (wybór zawodnika, ustalenie po filmie 7), więc tułów prostuje głównie kierownica w górę
+  const fr = lock({ spacers: 0 }), cm = rec(fr, 'cockpit');
+  assert(fr.metrics.find(m => m.id === 'elbow').value < F.ELBOW_FULL && !cm.hold && cm.move.dx > 0 && cm.move.dy > 10 && !/Ruch do przodu pomijam/.test(cm.text), cm.title);
 });
 
 t('pozycja aero przy stylu szosowym: pytanie o styl zamiast zaleceń dla kierownicy i cofania siodła', () => {
