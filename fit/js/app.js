@@ -273,7 +273,18 @@
     const okK = g.filter(o => o.pts.hip && shoeSrc(o, 'knee') && o.pts.ankle);
     let L1 = null, L2 = null;
     if (okK.length >= 3) {
-      L1 = med(okK.map(o => F.dist(o.pts.hip, shoeSrc(o, 'knee')))); L2 = med(okK.map(o => F.dist(shoeSrc(o, 'knee'), o.pts.ankle)));
+      // długości uda i podudzia: z kolan postawionych ręcznie (im wierzę), a bez nich mediana z modelu pozy — przy medianie z trzech
+      // poprawka kolana na jednym zdjęciu nic nie zmieniała ani w liczbach, ani w animacji
+      const man = okK.filter(o => o.pts.knee && !o.pts.knee.auto), src = man.length ? man : okK, avg = a => a.reduce((p, q) => p + q, 0) / a.length;
+      const agg = man.length ? avg : med;
+      L1 = agg(src.map(o => F.dist(o.pts.hip, shoeSrc(o, 'knee')))); L2 = agg(src.map(o => F.dist(shoeSrc(o, 'knee'), o.pts.ankle)));
+      // noga musi sięgnąć kostki na każdym zdjęciu i nie być przy tym całkiem prosta (na rowerze kolano zostaje zgięte co najmniej ~10°);
+      // przy prawie prostej nodze kąt na dole jest bardzo czuły na długość — 3–5 px za krótko dawało 0°
+      S.shoeWarn = null;
+      if (man.length) {
+        const dmax = Math.max(...okK.filter(o => !man.includes(o)).map(o => F.dist(o.pts.hip, o.pts.ankle)), 0), reach = Math.sqrt(L1 * L1 + L2 * L2 + 2 * L1 * L2 * Math.cos(10 / 57.2958));
+        if (dmax > reach) { const k = dmax / reach; L1 *= k; L2 *= k; S.shoeWarn = `Po poprawce kolana noga ledwo sięga pedału na innym zdjęciu (brakuje ${Math.round((k - 1) * 100)}% długości) — wydłużyłem ją do zgięcia 10°. Sprawdź biodro i kostkę albo postaw kolano także na zdjęciu z pedałem na dole.`; }
+      }
       for (const o of okK) {
         if (o.pts.knee && !o.pts.knee.auto) continue;
         const H = o.pts.hip, A = o.pts.ankle, K0 = o.raw.knee || o.pts.knee, d0 = F.dist(H, A); if (d0 < 1) continue;
@@ -433,7 +444,7 @@
     if (id === 'pedal' && ph.pts.bb && ph.pts.bb.cr > 5) return false; // korba zablokowana: zmiana godziny tylko na tym zdjęciu
     const sh = S.shoe; if (!sh || !SHOE_K.concat(['knee', 'hip']).includes(id) || !sh.photos.includes(ph)) return false;
     const g = sh.photos.filter(o => S.photos.includes(o)); if (g.length < 3 || g.length !== sh.photos.length) return false;
-    try { shoeApply(g, FITS.refit(sh.R, shoeShots(g, sh.ring, sh.facing), sh.ring, { w: g[0].w, h: g[0].h }, sh.facing), sh.facing, sh.ring); }
+    try { shoeApply(g, FITS.refit(sh.R, shoeShots(g, sh.ring, sh.facing), sh.ring, { w: g[0].w, h: g[0].h }, sh.facing), sh.facing, sh.ring); if (S.shoeWarn && id === 'knee') toast(S.shoeWarn); }
     catch (e) { console.error(e); return false; }
     return true;
   }
