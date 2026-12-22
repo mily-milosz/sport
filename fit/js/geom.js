@@ -148,7 +148,8 @@
   }
 
   // ── zdjęcie z boku ──
-  function sideMetrics(P, cfg, phaseSet) {
+  // footRot: obrót stopy w układzie roweru w funkcji kąta korby (°), z dopasowania buta na kilku zdjęciach — zamiast typowego footTilt
+  function sideMetrics(P, cfg, phaseSet, footRot) {
     cfg = Object.assign({}, DEFAULTS, cfg);
     const has = (...ids) => ids.every(i => P[i]);
     // kierunek jazdy i poziom: linia osi kół; bez niej — poziom zdjęcia i kierunek z ułożenia ciała
@@ -217,8 +218,10 @@
     // Z suportu albo pedału ustawionego automatycznie nie szacuję wcale — to byłoby zgadywanie na zgadywaniu.
     if (has('hip', 'knee', 'ankle', 'bb', 'pedal') && !M.rough.crank) {
       const c = mmWheel && cfg.crank ? cfg.crank / mmWheel : M.crankPx, ped = mul(unit(Q.pedal), c);
-      const off = sub(Q.ankle, ped), t0 = footTilt(v.crankDeg);
-      const at = (deg, H) => { const p = mul({ x: Math.sin(deg / DEG), y: Math.cos(deg / DEG) }, c); return Object.assign(leg(H || Q.hip, add(p, rot(off, t0 - footTilt(deg))), M.L1, M.L2), { pedal: p }); }; // H: biodro przesunięte (symulacja siodła)
+      const off = sub(Q.ankle, ped), t0 = footTilt(v.crankDeg), f0 = footRot ? footRot(v.crankDeg) : 0;
+      const turn = deg => footRot ? footRot(deg) - f0 : t0 - footTilt(deg); // obrót stopy względem tego zdjęcia: zmierzony z buta albo typowy
+      M.footFrom = footRot ? 'shoe' : 'typical';
+      const at = (deg, H) => { const p = mul({ x: Math.sin(deg / DEG), y: Math.cos(deg / DEG) }, c); return Object.assign(leg(H || Q.hip, add(p, rot(off, turn(deg))), M.L1, M.L2), { pedal: p }); }; // H: biodro przesunięte (symulacja siodła)
       const away = deg => { const d = Math.abs(wrap(v.crankDeg - deg)); return Math.min(d, 360 - d); };
       M.legAt = at; // do sprawdzenia, czy zdjęcia w różnych położeniach korby pasują do siebie
       // dół to godzina 6: korba pionowo w dół (180°), a nie miejsce największego wyprostu — tam mierzy się kolano przy fittingu
@@ -229,7 +232,7 @@
       const fr = at(90);
       // „duch” nogi w innym położeniu korby, w pikselach zdjęcia — strona rysuje, jak noga ułoży się przy 6:00 i 3:00
       const ghost = (deg, r) => {
-        const p = mul({ x: Math.sin(deg / DEG), y: Math.cos(deg / DEG) }, c), tw = t0 - footTilt(deg), g = { deg, flex: r.flex, hip: back(Q.hip), knee: back(r.knee), ankle: back(add(p, rot(off, tw))), pedal: back(p), bb: back({ x: 0, y: 0 }) };
+        const p = mul({ x: Math.sin(deg / DEG), y: Math.cos(deg / DEG) }, c), tw = turn(deg), g = { deg, flex: r.flex, hip: back(Q.hip), knee: back(r.knee), ankle: back(add(p, rot(off, tw))), pedal: back(p), bb: back({ x: 0, y: 0 }) };
         if (Q.heel) g.heel = back(add(p, rot(sub(Q.heel, ped), tw))); if (Q.toe) g.toe = back(add(p, rot(sub(Q.toe, ped), tw)));
         return g;
       };
@@ -451,7 +454,7 @@
     const per = photos.map(p => {
       if (p.kind === 'skip') return { kind: 'skip' };
       if (p.kind === 'front') return Object.assign(frontMetrics(p.pts), { kind: 'front' });
-      const M = Object.assign(sideMetrics(p.pts, cfg, p.phase), { kind: 'side', avg: p.avg || null, more: p.more || null });
+      const M = Object.assign(sideMetrics(p.pts, cfg, p.phase, p.footRot), { kind: 'side', avg: p.avg || null, more: p.more || null });
       // Skala z samej korby (trenażer bez kół) zależy od dwóch punktów odległych o kilkanaście centymetrów: 2 cm błędu suportu albo pedału
       // to kilkanaście procent na wszystkich milimetrach. Sprawdzam tylko to, co pewne: noga (udo + podudzie) ma 650–1050 mm, a przy
       // wpisanym przekroku najwyżej ±15% od niego. Siodła do tego nie biorę, dopóki jego punkty są propozycją (jest zgadywane z biodra).

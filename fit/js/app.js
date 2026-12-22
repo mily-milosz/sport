@@ -926,7 +926,10 @@
   function update(light) {
     const nb = pedBB();
     if (nb && Date.now() - pedToast > 4000) { pedToast = Date.now(); toast(`Suport — ze środka okręgu przez osie pedału z ${nb > 1 ? 'kilku zdjęć' : 'zdjęć'} (pewniejszy niż środek tarczy).`); }
-    S.res = F.analyze(S.photos.map(p => ({ kind: p.kind, pts: ptsOf(p), phase: p.phase })), cfg);
+    // z dopasowanego buta: prawdziwy obrót stopy w całym obrocie (z 3–4 zdjęć) — przeliczenie kolana u góry i na dole bez typowej stopy
+    const sh = S.shoe, th = sh && sh.R && sh.R.per && sh.R.per.length >= 3 ? FITS.periodic(sh.R.per.map(q => q.deg), sh.R.per.map(q => q.footRot)) : null;
+    const footRot = th ? deg => -sh.facing * th(deg) : null; // obraz → układ roweru (oś y w górę, x w kierunku jazdy)
+    S.res = F.analyze(S.photos.map(p => ({ kind: p.kind, pts: ptsOf(p), phase: p.phase, footRot: footRot && sh.photos.includes(p) ? footRot : null })), cfg);
     S.col = S.photos.map(() => ({}));
     for (const m of S.res.metrics) if (m.src != null && !m.est && m.value != null && m.range) S.col[m.src][ARC[m.id] || m.id] = m.soft ? 'info' : stOf(m);
     S.rng = S.photos.map(() => ({})); // zakres do paska normy przy łuku
