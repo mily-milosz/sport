@@ -64,6 +64,7 @@ if (cmd === 'where') {
   all.sort((a, b) => a.id < b.id ? -1 : 1);
   const to = target(H.file, opt.out); write(to, H.data);
   console.log(`Zapisane: ${id} (${e.date}, ${e.positions.length} pozycje) → ${to}`);
+  if (!(r.quality && (r.quality.mirrorCheck || r.quality.calib))) console.log('Uwaga: ten film nie ma podwójnego sprawdzenia w lustrze — zrób je (lustro.js) i dopisz film jeszcze raz z tym samym --id.');
 } else if (cmd === 'log') {
   if (!opt.text) { console.error('Podaj --text "…"'); process.exit(2); }
   H.data.log.push({ date: opt.date || today(), text: opt.text });
@@ -102,6 +103,7 @@ if (cmd === 'where') {
   out.push('  ' + 'spłaszczenie okręgu'.padEnd(24) + all.map(f => cell(f.quality.crank ? f.quality.crank.ratio.toFixed(2) : '—')).join(''));
   out.push('  ' + 'rozrzut stopy'.padEnd(24) + all.map(f => cell(f.quality.crank ? f.quality.crank.rms.toFixed(3) : '—')).join(''));
   out.push('  ' + 'suport z'.padEnd(24) + all.map(f => cell(!f.quality.crank ? '—' : !f.quality.crank.bb ? 'stopy' : f.quality.crank.bb.src === 'tarcza' ? 'tarczy' : f.quality.crank.bb.src === 'punkty' ? 'osi ped.' : f.quality.crank.bb.src === 'but' ? 'buta' : 'ręcznie')).join(''));
+  out.push('  ' + 'film i jego odbicie'.padEnd(24) + all.map(f => { const c = f.quality.mirrorCheck; return cell(!c ? '—' : c.ok ? `do ${c.deg}°` : `NIE, ${c.deg}°`); }).join('')); // podwójne sprawdzenie (lustro.js)
   out.push('  ' + 'kl./s nagrania'.padEnd(24) + all.map(f => cell(f.source.fps || '—')).join(''), '', 'FILMY');
   for (const f of all) {
     out.push(`${f.id} (${f.date}, styl ${f.settings.style}${f.settings.clipon ? ', lemondka' : ''})`);

@@ -49,6 +49,15 @@ def main():
     from PIL import Image, ImageDraw
     R = json.load(open(os.path.join(d, "ruch.json"), encoding="utf8"))
     res = json.load(open(os.path.join(d, "result.json"), encoding="utf8"))
+    # bez podwójnego sprawdzenia na filmie odbitym w lustrze nie ma wyniku (tak samo w wynik.js)
+    try:
+        chk = json.load(open(os.path.join(d, "lustro.json"), encoding="utf8"))
+    except Exception:
+        chk = None
+    if not chk and not (res.get("quality") or {}).get("calib") and "bez-lustra" not in opt:
+        sys.exit(f'Najpierw podwójne sprawdzenie na filmie odbitym w lustrze:\n  node {os.path.join(os.path.dirname(os.path.abspath(__file__)), "lustro.js")} "{film}" "{d}"')
+    if chk and not chk["ok"] and "mimo-lustra" not in opt:
+        sys.exit("Film i jego odbicie lustrzane nie zgadzają się: " + "; ".join(chk["problems"]) + ".\nNajpierw znajdź przyczynę na klatkach, potem rób wynik.")
     try:
         SIM = json.load(open(os.path.join(d, "symulacja.json"), encoding="utf8")); SJ = SIM["best"]
     except Exception:

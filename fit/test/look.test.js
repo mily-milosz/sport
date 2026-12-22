@@ -22,8 +22,12 @@ t('GIF: bez strat piksel w piksel, także po zapełnieniu słownika LZW', () => 
   g.add(a, 0, 0, W, H, 170); g.add(b, 30, 20, 90, 70, 8); const d = decode(g.end()); assert.deepStrictEqual(d.out.map(o => o.delay), [170, 8]); assert.deepStrictEqual(d.out[0].px, a); assert.deepStrictEqual(d.out[1].px, full);
 });
 t('GIF: strata nie większa niż dozwolona, a „bez zmian” zostaje bez zmian', () => {
-  const W = 200, H = 120, pal = Array.from({ length: 255 }, (_, i) => [i, i, i]), g = new G.Gif(W, H, pal, 9), a = Uint8Array.from({ length: W * H }, (_, i) => Math.min(254, 60 + Math.round(40 * Math.sin(i / 37)) + Math.floor(rnd() * 5))), b = a.map((v, i) => i % 3 ? 255 : Math.min(254, v + 10));
-  g.add(a, 0, 0, W, H, 10, 0); g.add(b, 0, 0, W, H, 10); const d = decode(g.end()), z = d.out[1].px; let m = 0; z.forEach((v, i) => { if (i % 3) assert.strictEqual(v, a[i]); else m = Math.max(m, Math.abs(v - b[i])); }); assert(m > 0 && m <= 9, `największa różnica ${m}`);
+  const W = 200, H = 120, pal = Array.from({ length: 255 }, (_, i) => [i, i, i]), g = new G.Gif(W, H, pal, 9), a = Uint8Array.from({ length: W * H }, (_, i) => Math.min(254, 60 + Math.round(40 * Math.sin(i / 37)) + Math.floor(rnd() * 5))), b = a.map((v, i) => i % 3 ? 255 : Math.min(254, v + 10)), want = b.slice();
+  g.add(a, 0, 0, W, H, 10, 0); g.add(b, 0, 0, W, H, 10); const d = decode(g.end()), z = d.out[1].px; let m = 0; z.forEach((v, i) => { if (i % 3) assert.strictEqual(v, a[i]); else m = Math.max(m, Math.abs(v - want[i])); }); assert(m > 0 && m <= 9, `największa różnica ${m}`);
+});
+t('GIF: kolor już na ekranie może zostać, a strata dalej w granicy; do idx wraca to, co widać', () => {
+  const W = 200, H = 120, pal = Array.from({ length: 255 }, (_, i) => [i, i, i]), a = Uint8Array.from({ length: W * H }, () => 60 + Math.floor(rnd() * 120)), want = a.map(v => Math.min(254, Math.max(0, v + Math.floor(rnd() * 31) - 15))), size = under => { const g = new G.Gif(W, H, pal, 9), s = a.slice(), o = want.map((v, i) => v === a[i] ? 255 : v); g.add(s, 0, 0, W, H, 10, 0); g.add(o, 0, 0, W, H, 10, 9, null, under ? a : null); return { b: g.end(), o }; };
+  const x = size(true), y = size(false), z = decode(x.b).out[1].px; z.forEach((v, i) => { assert(Math.abs(v - want[i]) <= 9, `piksel ${i}: ${v} zamiast ${want[i]}`); assert.strictEqual(v, x.o[i] === 255 ? a[i] : x.o[i]); }); assert(x.b.length < y.b.length, `${x.b.length} < ${y.b.length}`);
 });
 t('paleta: stałe kolory dokładnie, obraz blisko oryginału', () => {
   const px = new Uint8ClampedArray(4 * 40000); for (let i = 0; i < 40000; i++) { px[4 * i] = i % 200; px[4 * i + 1] = (i >> 8) + 40; px[4 * i + 2] = 90; px[4 * i + 3] = 255; }

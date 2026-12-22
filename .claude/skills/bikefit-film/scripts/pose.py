@@ -72,11 +72,31 @@ def ensure_gl():
     sys.exit("Brakuje bibliotek libEGL.so.1 / libGLESv2.so.2 i nie udało się ich zastąpić (brak kompilatora cc i apt-get). Zainstaluj libegl1 i libgles2.")
 
 
+class _Mirrored:
+    """Film odbity w lustrze przy czytaniu (BIKEFIT_LUSTRO=1, podwójne sprawdzenie z lustro.js): te same piksele, bez przekodowania."""
+    def __init__(self, cap, cv2):
+        self._cap, self._cv2 = cap, cv2
+
+    def __getattr__(self, name):
+        return getattr(self._cap, name)
+
+    def _flip(self, r):
+        return (r[0], self._cv2.flip(r[1], 1)) if r[0] else r
+
+    def retrieve(self, *a):
+        return self._flip(self._cap.retrieve(*a))
+
+    def read(self, *a):
+        return self._flip(self._cap.read(*a))
+
+
 def open_video(path):
     cv2 = need("cv2", "opencv-python-headless")
     cap = cv2.VideoCapture(path)
     if not cap.isOpened():
         sys.exit("Nie umiem otworzyć filmu: " + path)
+    if os.environ.get("BIKEFIT_LUSTRO") == "1":
+        cap = _Mirrored(cap, cv2)
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
     n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
     if not (fps > 1 and fps < 1000):
