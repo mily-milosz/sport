@@ -11,8 +11,9 @@ decyzji, nie raportu — wcześniejsze automatyczne wnioski zawiodły właśnie 
 jest podejrzany.
 
 Skrypty leżą w `scripts/` obok tego pliku (`SK` = katalog tego skilla). Potrzebują `python3` i `node`; brakujące
-biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstalują się same. Obrazek z zaleceniami
-(`picture.py`) pisze polskie znaki czcionką systemową (DejaVu, Liberation, Arial); bez niej wychodzi bez ogonków.
+biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstalują się same, tak samo `@napi-rs/canvas` z npm dla
+obrazka z wynikiem (`wynik.js`; ok. 35 MB, raz, do `~/.cache/bikefit-film/node`). Kroje strony są w skillu (`assets/fonts`).
+`picture.py` pisze polskie znaki czcionką systemową (DejaVu, Liberation, Arial); bez niej wychodzi bez ogonków.
 
 ## Przebieg
 
@@ -111,7 +112,7 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
    jednym zdaniem i podaj estymację. Wynik idzie też do `<katalog>/symulacja.json` (z niego korzystają edytor i filmiki).
    **Gdy decyzja jest inna niż estymacja** (także „zostaw") albo użytkownik przestawił rower po swojemu, policz to
    ustawienie przed edytorem i filmikami: `simulate.py <katalog> --saddle-h MM --saddle-x MM --bar-h MM --bar-x MM` —
-   paski „po zmianie" pokazują wtedy kąty dla decyzji. Model zakłada, że zawodnik siedzi i trzyma ręce tak jak na filmie,
+   paski „po zmianach" pokazują wtedy kąty dla decyzji. Model zakłada, że zawodnik siedzi i trzyma ręce tak jak na filmie,
    więc prognoza nogi jest pewniejsza niż łokcia, tułowia i kolana nad pedałem (film 7: noga ±2°, łokieć −30°).
 8. **Narysuj decyzję na obrazku z sylwetką:**
    `python3 SK/scripts/picture.py <film> <katalog> --saddle-h MM --saddle-x MM --bar-h MM --bar-x MM`
@@ -143,20 +144,29 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
    stopie jest błędem modelu na całym nagraniu, więc uwzględnij ją w ocenie średnich (np. kolano na dole).
    **Obejrzyj go przed wysłaniem:** strzałki mają stać przy siodle i kierownicy i mówić dokładnie to samo co tekst,
    karty nie mogą zasłaniać stawów, a kostka ma leżeć na stawie.
-9. **Zrób wynik jako dwa filmiki (to jest główny wynik analizy — ustalenie właściciela, 22.12.2026):**
-   `python3 SK/scripts/wynik.py <film> <katalog> --saddle-h MM --saddle-x MM --bar-h MM --bar-x MM` (te same milimetry co
-   w kroku 8; po kalibracji punktami — na katalogu po kalibracji). Powstają:
-   - `wynik.gif` — film z narysowaną sylwetką (noga, tułów, ręka, stopa, korba), kąty kolana, biodra, tułowia i łokcia
-     przy stawach zmieniają się na żywo (kolano przy dole obrotu w kolorze oceny); pod animacją decyzja dla siodła
-     i kierownicy oraz paski najważniejszych kątów od największej wagi: biały znacznik — teraz, przerywana — po zmianach;
-   - `po-zmianach.gif` — model po przestawieniu siodła i kierownicy kręcący na zdjęciu z filmu, obecna pozycja szarą
-     przerywaną linią, te same paski pod spodem.
-   Wydruk podaje kolano, tułów i łokieć przy 6:00 teraz → po zmianach: muszą się zgadzać z estymacją łączną co do 1–2°.
-   Obejrzyj po 2 klatki z każdego (`ffmpeg -ss 0.5 -i wynik.mp4 -frames:v 1 x.png`): kreski na ciele, napisy nie
-   nachodzą na siebie. Obok GIF-ów powstają MP4 (aplikacja na telefonie nie zawsze odtwarza większy GIF).
-10. **Odpowiedz** w formacie z sekcji „Odpowiedź" i dołącz `wynik.gif` i `po-zmianach.gif` (na claude.ai narzędziem do
-   przekazywania plików, SendUserFile; w Claude Code podaj ścieżki). `zalecenia.png` i `noga.gif` — gdy użytkownik o nie
-   prosi.
+9. **Zrób wynik jako jeden GIF w formie strony `/fit/` (to jest główny wynik analizy — ustalenie właściciela, 22.12.2026):**
+   `node SK/scripts/wynik.js <film> <katalog> --saddle-h MM --saddle-x MM --bar-h MM --bar-x MM [--note "Hasło: zdanie"]` (te same
+   milimetry co w kroku 8; po kalibracji punktami — na katalogu po kalibracji; ok. 15 s). Powstaje `<katalog>/wynik.gif` (3–5 MB, zapętlony)
+   i `wynik.mp4` z tych samych klatek. Układ jak na stronie: u góry chwyty z filmu (z wagą), pod nimi film z liniami, łukami i kafelkami
+   z paskiem normy, niżej werdykt (siodło, kierownica), rekomendacje oraz kąty i normy — najpierw te poza normą.
+   - W każdym chwycie jest jeden typowy obrót, zwolniony, z zatrzymaniem tam, gdzie mierzę kąt: pedał na dole, kolano najmocniej
+     zgięte, korba z przodu. Na kafelkach stoją średnie ze wszystkich obrotów chwytu, kąt kolana w ruchu — na żywo. W „Kąty i normy”
+     kolano to średnia ważona ze wszystkich chwytów (ta do decyzji), więc może się różnić o 1–2° od kafelka na zdjęciu.
+   - Gdy coś zmieniasz, dochodzi obraz „Po zmianach” (model po przestawieniu siodła i kierownicy na zdjęciu, obecna pozycja
+     przerywaną), a na paskach obok grubej kreski (teraz) stoi cienka przerywana (po zmianach). Kąty „po zmianach” są z
+     symulacja.json: gdy decyzja jest inna niż estymacja, policz najpierw `simulate.py` z tymi samymi milimetrami.
+   - Rekomendacje pisze skrypt (siodło, kierownica, łokcie, co zostaje poza normą). To, co wiesz tylko Ty — odczucia, inne obecne
+     ustawienie roweru, uwaga o nagraniu — dopisz przez `--note` (można kilka razy, jedno–dwa krótkie zdania każda).
+   - Rysuje ten sam kod co strona (`look.js`, `tiles.js`), więc zmiana wyglądu strony zmienia też wynik z filmu — nie poprawiaj wyglądu
+     tylko w skrypcie.
+   **Obejrzyj przed wysłaniem** klatki z `<katalog>/wynik-klatki/` (po jednej z każdego zatrzymania): kreski na ciele, kafelki nie
+   zasłaniają sylwetki, werdykt i milimetry zgodne z krokami 6–7. Wydruk podaje kolano, tułów i łokieć z linii przy 6:00 obok
+   pomiaru — różnica do 2–3° to jeden obrót wobec średniej, większa znaczy, że linie nie leżą na ciele.
+   Gdy `@napi-rs/canvas` nie da się zainstalować (brak dostępu do npm), zostaje `python3 SK/scripts/wynik.py …` z tymi samymi
+   parametrami: ta sama treść w dawnym wyglądzie, w dwóch plikach (`wynik.gif`, `po-zmianach.gif`).
+10. **Odpowiedz** w formacie z sekcji „Odpowiedź" i dołącz `wynik.gif` skopiowany pod czytelną nazwą, np. `Wynik filmu 2026-12-22.gif`
+   (na claude.ai narzędziem do przekazywania plików, SendUserFile, do pokazania od razu; w Claude Code podaj ścieżkę). `wynik.mp4`,
+   `zalecenia.png` i `noga.gif` — gdy użytkownik o nie prosi albo GIF u niego nie działa.
 11. **Zapisz liczby:** `node SK/scripts/history.js add <katalog>/result.json --changes "…" --feel "…" --note "…"`
     i postępuj z plikiem tak, jak mówi sekcja „Historia". Zmianę na rowerze albo odczucia zgłoszone bez filmu dopisz
     przez `history.js log --text "…"`. Prognozę zapisuj osobnym wpisem zaczynającym się od „PROGNOZA:".
@@ -336,9 +346,10 @@ albo „zostaw". Podawaj całość naraz dla siodła i kierownicy — użytkowni
 i korygować mniejszymi krokami po nowym filmie. Gdy ruch doszedł do granicy modelu albo jest większy, niż pozwala
 rower, powiedz to wprost. Tabelę liczb dawaj tylko na prośbę albo gdy uzasadnia decyzję.
 
-Do każdej odpowiedzi z decyzją dołącz dwa filmiki z kroku 9 — użytkownik chce zobaczyć na swojej sylwetce w ruchu, jak
-pracują kąty i gdzie będą po zmianach. Decyzja pod animacją musi się zgadzać z punktami „Wynik" co do kierunku
-i milimetrów; gdy coś poprawisz w tekście, zrób filmiki od nowa. Gdy nie ma decyzji (nagranie do powtórki), filmików nie rób.
+Do każdej odpowiedzi z decyzją dołącz GIF z kroku 9 — użytkownik chce dostać wynik w tej samej formie co strona, z rekomendacjami:
+swoją sylwetkę w ruchu z kątami, werdykt i normy. Werdykt na obrazku musi się zgadzać z punktami „Wynik" co do kierunku
+i milimetrów; gdy coś poprawisz w tekście, zrób GIF od nowa. Skoro GIF ma już werdykt i liczby, tekst odpowiedzi niech będzie krótki.
+Gdy nie ma decyzji (nagranie do powtórki), GIF-a nie rób.
 
 ## Historia
 

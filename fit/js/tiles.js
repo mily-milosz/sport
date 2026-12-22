@@ -40,7 +40,7 @@
   function field(w) {
     const th = Math.abs(w.d), rc = clamp(th > 0.02 ? 4 * w.r * Math.sin(th / 2) / (3 * th) : 2 * w.r / 3, 0.45 * w.r, 0.7 * w.r);
     const at = (f, t) => ({ x: w.v.x + Math.cos(w.a1 + w.d * f) * t, y: w.v.y + Math.sin(w.a1 + w.d * f) * t }), c = at(0.5, rc), q = [];
-    for (const f of FS) for (const t of TS) { const p = at(f, rc * t); q.push({ x: p.x, y: p.y, e: 1.2 * dist(p.x, p.y, c.x, c.y) }); }
+    for (const f of FS) for (const t of TS) { const p = at(f, rc * t); q.push({ x: p.x, y: p.y, e: 1.2 * dist(p.x, p.y, c.x, c.y), f, t }); }
     return { c, q: q.sort((a, b) => a.e - b.e) };
   }
   // przygotowanie kafelka: { w, h, p — kotwica, wedge: { v, a1, d, r, arms: [[punkt, pomocnicze?], …] } albo null }
@@ -60,19 +60,27 @@
     const kx = stub(B), ky = B.y, w = n.wedge; let bx = 0, by = 0, be = Infinity;
     for (const q of n.fld.q) {
       if (q.e >= be) break;
-      let e = q.e;
-      for (const [a, soft] of w.arms) if (cross(kx, ky, q.x, q.y, w.v.x, w.v.y, a.x, a.y)) e += soft ? 14 : 130;
-      for (let i = 0; i < pts.length && e < be; i += 2) { const d = dSeg(pts[i], pts[i + 1], kx, ky, q.x, q.y); if (d < 8) e += 40 + 5 * (8 - d); }
+      const e = endCost(w, q, kx, ky, pts, be);
       if (e < be) { be = e; bx = q.x; by = q.y; }
     }
     return { x: bx, y: by, e: be };
   }
+  // kara końca odnośnika q (z field) dla prostej od (kx, ky); max — powyżej tej wartości wynik nie ma znaczenia
+  function endCost(w, q, kx, ky, pts, max) {
+    let e = q.e;
+    for (const [a, soft] of w.arms) if (cross(kx, ky, q.x, q.y, w.v.x, w.v.y, a.x, a.y)) e += soft ? 14 : 130;
+    for (let i = 0; i < pts.length && e < max; i += 2) { const d = dSeg(pts[i], pts[i + 1], kx, ky, q.x, q.y); if (d < 8) e += 40 + 5 * (8 - d); }
+    return e;
+  }
 
   // env: { x0, y0, x1, y1 — gdzie wolno kłaść, caps: [{ ax, ay, bx, by, r, core, w }] — sylwetka i inne przeszkody, pts — punkty }
+  // Dodatkowo, dla wyniku z filmu (układ liczony raz, więc może trwać dłużej): env.fixed — kafelki, które już mają miejsce (pole spot
+  // wyniku), nowe ich nie zasłaniają i nie krzyżują odnośników; env.grid — [kolumny, wiersze] gęstszej siatki; env.all — wszystkie
+  // kolejności; n.home — { x, y } ulubiony środek kafelka (ten sam układ na każdym filmie, dopóki się tam mieści)
   // prev: dotychczasowe położenia [{ x, y }] — zostają, dopóki nie są wyraźnie gorsze (kafelki nie skaczą bez powodu)
-  // → [{ x, y }] (lewy górny róg)
+  // → [{ x, y, spot }] (lewy górny róg)
   function place(notes, env, prev) {
-    const { x0, y0, x1, y1, caps, pts } = env, N = notes.length; if (!N) return [];
+    const { x0, y0, x1, y1, caps, pts } = env, N = notes.length, fixed = env.fixed || [], [gx, gy] = env.grid || [GX, GY]; if (!N) return [];
     notes.forEach(ready);
     // kafelek na sylwetce
     const onBody = (X, Y, W, H) => {
@@ -95,10 +103,10 @@
     // siatka miejsc z ograniczeniem z dołu (sylwetka + odległość od środka pola), rosnąco; pełny koszt dopiero na żądanie
     const spots = notes.map(n => {
       const g = goal(n), q = [];
-      for (let i = 0; i <= GX; i++) for (let j = 0; j <= GY; j++) {
-        const X = x0 + EDGE + (x1 - x0 - 2 * EDGE - n.w) * i / GX, Y = y0 + EDGE + (y1 - y0 - 2 * EDGE - n.h) * j / GY;
+      for (let i = 0; i <= gx; i++) for (let j = 0; j <= gy; j++) {
+        const X = x0 + EDGE + (x1 - x0 - 2 * EDGE - n.w) * i / gx, Y = y0 + EDGE + (y1 - y0 - 2 * EDGE - n.h) * j / gy;
         if (X < x0 + EDGE - 1e-6 || Y < y0 + EDGE - 1e-6) continue;
-        const b = onBody(X, Y, n.w, n.h), B = attach(n, X, Y); q.push({ low: b + dist(g.x, g.y, B.x, B.y), b, X, Y, f: null });
+        const b = onBody(X, Y, n.w, n.h) + (n.home ? 0.8 * dist(X + n.w / 2, Y + n.h / 2, n.home.x, n.home.y) : 0), B = attach(n, X, Y); q.push({ low: b + dist(g.x, g.y, B.x, B.y), b, X, Y, f: null });
       }
       return q.sort((a, b) => a.low - b.low);
     });
@@ -113,6 +121,7 @@
         if (s.low >= be) break;
         const f = s.f || (s.f = full(n, s.X, s.Y, s.b)); let e = f.e;
         for (const o of others) { if (e >= be) break; if (o) e += pair(f, o); }
+        for (const o of fixed) { if (e >= be) break; e += pair(f, o); }
         if (e < be) { be = e; b = f; }
       }
       if (!b) { const X = clamp(n.p.x - n.w / 2, x0 + EDGE, Math.max(x0 + EDGE, x1 - EDGE - n.w)), Y = y0 + EDGE; b = full(n, X, Y, 0); } // nie ma miejsca: przy górnej krawędzi
@@ -120,7 +129,8 @@
     };
     // kilka kolejności układania, w każdej dwa przebiegi poprawek; zostaje najtańsza. Gdy każdy ma swoje najlepsze miejsce — od razu koniec
     const free = notes.map((_, i) => best(i, []).e).reduce((a, b) => a + b, 0), ids = notes.map((_, i) => i); let win = null;
-    for (const ord of [ids, ids.slice().reverse(), ids.map(i => (i + 1) % N), ids.map(i => (i + 2) % N)]) {
+    const perm = a => a.length < 2 ? [a] : a.flatMap((v, i) => perm(a.filter((_, j) => j !== i)).map(r => [v, ...r]));
+    for (const ord of env.all ? perm(ids) : [ids, ids.slice().reverse(), ids.map(i => (i + 1) % N), ids.map(i => (i + 2) % N)]) {
       const at = new Array(N).fill(null); let sum = 0;
       for (const i of ord) at[i] = best(i, at).f;
       for (let pass = 0; pass < 2; pass++) { sum = 0; for (const i of ord) { at[i] = null; const b = best(i, at); at[i] = b.f; sum += Math.min(b.e, 1e5); } }
@@ -132,7 +142,7 @@
       let sum = 0; for (let i = 0; i < N; i++) { sum += at[i].e; for (let j = 0; j < N; j++) if (j !== i) sum += pair(at[i], at[j]); }
       if (inside && sum <= 1.15 * win.sum + 12 * N) return prev;
     }
-    return win.at.map(f => ({ x: f.X, y: f.Y }));
+    return win.at.map(f => ({ x: f.X, y: f.Y, spot: f }));
   }
-  return { place, attach, aim, stub, ready, field, dSeg, dist };
+  return { place, attach, aim, endCost, stub, ready, field, dSeg, dist };
 });

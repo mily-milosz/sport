@@ -290,9 +290,10 @@ skillem; na trzech z nich kamera stała skośnie i silnik to wykrył (tor stopy 
 | `fit/js/geom.js` | silnik: punkty → kąty i wymiary, zakresy stylów, zalecenia — czyste funkcje |
 | `fit/js/detect.js` | wykrywanie kół i tarczy (suportu) na zdjęciu (głosowanie Hougha po krawędziach + dopasowanie okręgu; tarcza także na medianie kilku zdjęć) — czyste funkcje |
 | `fit/js/motion.js` | film: klatki z modelu pozy → obroty korby, podział na pozycje, średnie, klatki reprezentatywne, wnioski — czyste funkcje; używa go skill, strona go nie ładuje |
+| `fit/js/look.js`, `fit/js/tiles.js` | wygląd rysunku (kolory, kroje, kafelek z paskiem normy, linie) i miejsca kafelków na zdjęciu — wspólne dla strony i wyniku z filmu (`wynik.js` w skillu) |
 | `fit/js/app.js` | zdjęcia, model pozy, rysowanie, przeciąganie punktów, panel |
 | `fit/vendor/mediapipe/` | MediaPipe Tasks Vision 1.5.0 (silnik WASM ~14 MB) i model `pose_landmarker_full` (~9 MB), licencja Apache 2.0 (`LICENSE` obok) |
-| `fit/test/` | testy silnika na sylwetce zbudowanej z wymiarów: `node fit/test/geom.test.js`; testy filmu na filmie syntetycznym (`synth.js`): `node fit/test/motion.test.js`; wykrywanie tarczy na sztucznych zdjęciach: `node fit/test/detect.test.js` |
+| `fit/test/` | testy silnika na sylwetce zbudowanej z wymiarów: `node fit/test/geom.test.js`; testy filmu na filmie syntetycznym (`synth.js`): `node fit/test/motion.test.js`; wykrywanie tarczy na sztucznych zdjęciach: `node fit/test/detect.test.js`; kafelki, wygląd i zapis GIF: `tiles.test.js`, `look.test.js` |
 | `.claude/skills/bikefit-film/` | skill dla Claude'a: analiza filmu poza tabletem (patrz niżej) |
 | `fit/history/bikefit-historia.json` | historia fittingu: same liczby z filmów i notatki o rowerze |
 
@@ -308,6 +309,10 @@ resztę — ten sam silnik `fit/js/geom.js` i `motion.js` uruchomiony w Node.
 
 - `scripts/analyze.js <film>` — punkty ciała (`pose.py`), obroty, pozycje, kąty i wniosek z rachunku; zapisuje liczby
   (`result.json`) i klatki z naniesioną sylwetką. Minuta filmu liczy się ok. pół minuty.
+- `scripts/wynik.js <film> <katalog> --saddle-h … --saddle-x … --bar-h … --bar-x … [--note "Hasło: zdanie"]` — główny wynik
+  dla użytkownika: jeden zapętlony GIF w formie strony `/fit/` (chwyty z filmu, film z liniami i kafelkami z normą, werdykt,
+  rekomendacje, kąty i normy; przy zmianach także model po przestawieniu). Rysuje kodem strony (`look.js`, `tiles.js`) na płótnie
+  `@napi-rs/canvas`, a plik zapisuje `gif.js`.
 - `scripts/picture.py <film> <katalog> --saddle-h … --saddle-x … --bar-h … --bar-x … [--ankle X,Y]` — obrazek z
   decyzją dla użytkownika: łuki kątów z kartami i paskiem normy, tory kolana i biodra w obrocie (z kołysaniem biodra),
   okrąg korby i okrąg kostki (kostka krąży z pedałem; na klatce — przecięcie tego okręgu z okręgiem goleni wokół kolana,
