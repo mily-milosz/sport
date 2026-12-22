@@ -161,7 +161,7 @@ for (const s of SEG) {
   s.value = id => shown(s, id); s.level = (id, v) => lvl(v, s.m[id], id);
   s.after_ = id => s.after || s.pi !== lead ? null : id.startsWith('knee') ? legAft(s, id) : aft(id);
   s.tip = id => { const nm = RES.positions[s.pi].name, leg = id.startsWith('knee'), q = s.m[id];
-    return FR_.tip({ id, v: shown(s, id), range: q.range, unit: q.unit, saddle: sTxt, bar: bTxt, known: showAfter, rare: s.pi !== lead, final: !!s.after, mean: s.after ? (leg ? aft(id) : null) : legMean(id),
+    return FR_.tip({ id, v: shown(s, id), range: q.range, unit: q.unit, saddle: sTxt, bar: bTxt, known: showAfter, arms: !!best.armsLock, rare: s.pi !== lead, final: !!s.after, mean: s.after ? (leg ? aft(id) : null) : legMean(id),
       after: !showAfter ? null : leg ? legAft(s, id) : id === 'kops' ? (best.after.leg || {}).kops : ((best.afterAsFilmed || {})[nm] || best.after[nm] || {})[id] }); };
   s.bike = Object.assign({}, bikePts); if (s.after) { s.bikeNow = bikePts; for (const [ids, d] of [[['saddleBack', 'saddleNose'], dH], [['stemBase', 'bar'], dW]]) for (const id of ids) if (s.bike[id]) s.bike[id] = V.add(s.bike[id], d); } // po zmianach: siodło i kierownica w nowym miejscu
 }
@@ -241,12 +241,13 @@ function recommendations() {
   if (bTxt) {
     const o = []; if (showAfter) for (const id of ['hipTop', 'torso', 'shoulderWrist']) { const w = []; for (const p of RES.positions) { const q = p.m[id], a = (best.after[p.name] || {})[id], b0 = ND[p.name] && ND[p.name][id] != null ? ND[p.name][id] : ((SIM.now || {})[p.name] || {})[id]; if (q && q.range && a != null && b0 != null && F.excess(a, q.range, '°', 0) < F.excess(b0, q.range, '°', 0) && Math.round(a) !== Math.round(b0)) w.push(`${WHERE[p.kind]} ${deg(b0)} → ${deg(a)}`); } if (w.length) o.push(`${NM[id]} ${and(w)}`); }
     out.push({ lead: 'Kierownica', lv: 'warn', t: bTxt + '.' + (o.length ? ' ' + cap(o.slice(0, 2).join('; ')) + '.' : '') });
-  } else if (to) out.push({ lead: 'Kierownica', lv: 'ok', t: `zostaje. Tułów ${to.txt}${sw ? ` i bark do nadgarstka ${sw.txt}` : ''} ${[to, sw].filter(Boolean).every(a => a.st === 'ok') ? 'w normie' : 'blisko normy'}${eN && nd.torso != null ? ` (przy łokciu ${deg(eN)}: ${[nd.torso, nd.shoulderWrist].filter(v => v != null).map(deg).join(' i ')})` : ''}.` });
+  } else if (best.armsLock && sw) out.push({ lead: 'Kierownica', lv: 'ok', t: `zostaje. Bark do nadgarstka ${sw.txt} jest pod normą ${rg(sw.inf.range)}, ale przy prostych rękach kierownica prawie go nie zmienia.` });
+  else if (to) out.push({ lead: 'Kierownica', lv: 'ok', t: `zostaje. Tułów ${to.txt}${sw ? ` i bark do nadgarstka ${sw.txt}` : ''} ${[to, sw].filter(Boolean).every(a => a.st === 'ok') ? 'w normie' : 'blisko normy'}${eN && nd.torso != null ? ` (przy łokciu ${deg(eN)}: ${[nd.torso, nd.shoulderWrist].filter(v => v != null).map(deg).join(' i ')})` : ''}.` });
   const el = g('elbow'); if (el && el.st === 'bad' && !best.elbowTip) out.push({ lead: 'Łokcie', lv: 'info', t: `${el.txt} przy normie ${rg(el.inf.range)}. To Twój sposób trzymania rąk, nie powód do ruszania kierownicy.` });
   // co po decyzji zostaje wyraźnie poza normą (biodro, tułów)
   const o = []; for (const id of ['hipTop', 'torso']) { const w = []; for (const p of RES.positions) { const q = p.m[id], a = showAfter ? ((best.afterAsFilmed || best.after || {})[p.name] || {})[id] : null, v = a != null ? a : q && q.v; if (q && q.range && v != null && F.zoneOf(Math.round(v), q.range, '°') === 'out') w.push({ p, t: `${WHERE[p.kind]} ${deg(v)} (${rg(q.range)})` }); } if (w.length) o.push({ id, w }); }
   if (o.length) out.push({ lead: 'Poza normą', lv: 'info', t: o.map(x => `${NM[x.id]} ${and(x.w.map(q => q.t))}`).join('; ') + '.' + (o.every(x => x.w.every(q => q.p !== LP)) ? new Set(o.flatMap(x => x.w.map(q => q.p))).size > 1 ? ' To rzadsze chwyty, nie zmieniają decyzji.' : ' To rzadszy chwyt, nie zmienia decyzji.' : '') });
-  if (best.elbowTip) out.push({ lead: 'Łokcie', lv: 'warn', t: `${el ? el.txt + ', ' : ''}prawie proste. Ugnij je i rozluźnij barki; jeśli się nie da, kierownica 10 mm do tyłu.` });
+  if (best.elbowTip) out.push({ lead: 'Łokcie', lv: 'warn', t: `${el ? el.txt + ', ' : ''}prawie proste. Ugnij je i rozluźnij barki${best.armsLock ? '.' : '; jeśli się nie da, kierownica 10 mm do tyłu.'}` });
   for (const n of opt.note) { const i = n.indexOf(': '); out.push(i > 0 && i < 40 ? { lead: n.slice(0, i), lv: 'info', t: n.slice(i + 2) } : { lead: '', lv: 'info', t: n }); }
   return out;
 }

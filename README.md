@@ -274,6 +274,13 @@ tylko „Siodło” i „Kierownica” w milimetrach; kąty po zmianach, to, co 
 w „Szczegółach”. Na paskach w pomiarach i na kartach przy łukach gruba ciągła kreska to stan teraz, cienka przerywana —
 po zmianach z werdyktu; żółty cel przy dłoniach pokazuje miejsce z estymacji.
 
+**Trzy zasady estymacji po przeliczeniu filmu 5 (22.12.2026; `geom.js → estimate` i `simulate.py` tak samo).**
+1. Kolano na dole pilnuje wysokości siodła: siodło w górę dla kolana u góry nie wpycha kolana na dole w brzeg normy (30% szerokości),
+   a martwa strefa działa tylko po stronie, po której kąt już wyszedł. Film 5: było 28 mm w górę i kolano 31° (norma 33–43°), jest 18 mm i 36°.
+2. Bez zbędnych ruchów: ruch, bez którego wynik jest prawie tak samo dobry (`PLAN.little`), odpada — film 5: siodło 11 mm do tyłu dla 0,3°.
+3. Prawie proste ręce (szosa: łokieć od 155°) blokują kierownicę do przodu i siodło do tyłu (wyjątek: kolano za daleko przed osią pedału), a bark
+   do nadgarstka pod normą nie rusza wtedy roweru (`plan.armsLock`). Zdjęcia ze statywu: było „siodło 30 mm do tyłu”, jest „zostaw, ugnij łokcie”.
+
 **Werdykt.** Wynik zaczyna się od trzech linijek: siodło — wysokość, siodło — przód–tył, kierownica — każda z jedną decyzją
 („Zostaw”, „Podnieś siodło o ok. 10 mm”…) i jednym zdaniem dlaczego. Pełne zalecenia, priorytety i objaśnienia są zwinięte.
 Zalecenia zmieniają tylko siodło i kierownicę — o korbie strona nie mówi. Wynik zależy od suportu i osi pedału — dlatego suport jest z tarczy albo z osi pedału, a „duch”

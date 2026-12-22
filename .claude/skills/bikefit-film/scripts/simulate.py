@@ -48,6 +48,7 @@ NORM_K = ("torso", "shoulderWrist") + (("hipTop",) if NORM_HIP else ())  # do de
 MARGIN = {"kneeBottom": 0.3}      # jak głęboko w zakres ciągnę kąt, który dziś jest poza nim (część szerokości zakresu); reszta 0,1
 ELBOW_FULL = 165                  # jak w geom.js: dla zakresu bez górnej granicy; inaczej górna granica łokcia − 5°
 MIN_MOVE = 5.0  # najmniejszy ruch, jaki zalecam (mm)
+LITTLE = 0.5    # tyle kary (ok. 1/3° kolana u góry) nie uzasadnia osobnego ruchu
 HARD, REG, IDEAL, BAND = 4.0, 0.01, 0.3, 0.1  # kara twarda za wyjście z zakresu; koszt 1 mm ruchu; ciągnięcie ku środkowi zakresu (±10% szerokości i martwa strefa)
 IDEAL_K = ("kneeBottom", "kneeTop", "kops")  # noga: tylko te kąty ciągną w głąb zakresu i ku środkowi; reszta — tylko kara za wyjście z normy (jak geom.js LEG_IDS)
 LIM = {"su": 40, "sb": 30, "bf": 80, "bu": 80}
@@ -202,16 +203,25 @@ def main():
         # kolano nad pedałem z filmu: zmiana dopiero ponad 20 mm poza zakresem (pomiar różni się między nagraniami o 2–3 cm) — jak
         # wynik z filmu (motion.js) i strona (geom.js, tol)
         db = (20 if t["k"] == "kops" else 2) / max(0.2, t["pw"])
-        t["over0"] = raw(t, t["v0"]); t["db"] = db if t["over0"] > 0 else 0   # martwa strefa tylko dla kąta, który już jest za granicą
+        lo, hi = t["r"]; t["over0"] = raw(t, t["v0"])
+        # Martwa strefa tylko dla kąta, który już jest za granicą, i tylko po tej stronie. Do 22.12 działała po obu: film 5, kolano na dole
+        # 44° (norma 33–43), dostawał siodło 28 mm w górę i kolano 31° — poniżej normy „za darmo”, byle poprawić kolano u góry.
+        t["dlo"] = db if lo is not None and t["v0"] < lo else 0; t["dhi"] = db if hi is not None and t["v0"] > hi else 0
         t["db0"] = db                                                            # do ideału: różnica w martwej strefie to „zostaw”
         t["out0"] = t["over0"] > db                                             # dziś poza zakresem i martwą strefą
-        lo, hi = t["r"]; wd = (hi - lo) if lo is not None and hi is not None else 25
+        wd = (hi - lo) if lo is not None and hi is not None else 25
         t["mg"] = MARGIN.get(t["k"], 0.1) * wd
         t["scale"] = 0.2 if t["k"] == "kops" else 1.0                           # 5 mm = 1°
         t["in0"] = max((lo + t["mg"] - t["v0"]) if lo is not None else 0, (t["v0"] - hi + t["mg"]) if hi is not None else 0, 0)
+        # O wysokości siodła rozstrzyga kolano na dole: gdy siodło rusza dla innego kąta (zwykle kolana u góry), kolano na dole nie może
+        # wejść w brzeg normy (30% szerokości) głębiej, niż jest teraz. Gdy samo jest wyraźnie poza normą, pilnuje tego „inner” w cost().
+        t["glo"], t["ghi"] = (max(0, lo + t["mg"] - t["v0"]), max(0, t["v0"] - hi + t["mg"])) if t["k"] == "kneeBottom" and not t["out0"] and lo is not None and hi is not None else (None, None)
 
-    def out_of(t, v):
-        return max(0.0, raw(t, v) - t["db"])
+    def left_of(t, v):  # ile kąt wychodzi poza normę i martwą strefę
+        lo, hi = t["r"]
+        return max(0.0, lo - v - t["dlo"] if lo is not None else 0, v - hi - t["dhi"] if hi is not None else 0)
+    def out_of(t, v):  # to samo do rachunku: bez kąta, dla którego roweru nie ruszam (free — bark do nadgarstka przy prawie prostych rękach)
+        return left_of(t, max(v, t["r"][0])) if t.get("free") else left_of(t, v)
     def cost(x, ideal=IDEAL, ts=None):
         c = REG * (abs(x[0]) + abs(x[1]) + (abs(x[2]) + abs(x[3])) / 2)
         for t in (terms if ts is None else ts):
@@ -220,6 +230,7 @@ def main():
             lo, hi = t["r"]
             inner = max((lo + t["mg"] - v) if lo is not None else 0, (v - hi + t["mg"]) if hi is not None else 0, 0)
             if t["out0"] and t["k"] in IDEAL_K: e += inner  # noga poza zakresem — mocno w głąb
+            if t["glo"] is not None: e += max(0.0, lo + t["mg"] - v - t["glo"]) + max(0.0, v - hi + t["mg"] - t["ghi"])
             # ku środkowi zakresu (ideał) tylko kolano na dole i kolano nad pedałem, i dopiero poza martwą strefą — jak strona
             # (geom.js estimate): kąt, który już jest w normie, nie uzasadnia ruchu (22.12; klatki z filmu 7: siodło 16 mm w dół
             # tylko dla tułowia 42 → 44° w normie 40–55)
@@ -233,17 +244,26 @@ def main():
     el = next((t for t in terms if t["m"] is lead and t["k"] == "elbow"), None)
     elbow_full = el["r"][1] - 5 if el and el["r"] and el["r"][1] is not None else ELBOW_FULL
     hold_f = bool(el and el["now"] >= elbow_full)
+    # prawie proste ręce blokują wszystko, co oddala dłonie od biodra: kierownicę do przodu, a tak samo siodło do tyłu; wyjątek: kolano za
+    # daleko przed osią pedału (jak geom.js estimate)
+    kp = next((t for t in terms if t["k"] == "kops"), None)
+    hold_b = hold_f and not (kp and kp["out0"] and kp["r"][1] is not None and kp["v0"] > kp["r"][1])
+    # Bark do nadgarstka pod normą przy prawie prostych rękach nie rusza roweru (jak geom.js estimate): otwiera się, gdy dłonie oddalają się od
+    # biodra, a tego przy prostych rękach nie robię; sama kierownica w dół to ok. 1° na 50 mm i tułów 5° niżej (zdjęcia z 21.12).
+    for t in terms:
+        t["free"] = bool(hold_f and t["k"] == "shoulderWrist" and t["m"] is lead and t["r"][0] is not None and t["r"][0] - t["v0"] > t["db0"])
     en_ = [m for m in mods if m.get("elbowNorm") is not None]
     DIRS = [(1, 0, 0, 0), (-1, 0, 0, 0), (0, 1, 0, 0), (0, -1, 0, 0), (0, 0, 1, 0), (0, 0, -1, 0), (0, 0, 0, 1), (0, 0, 0, -1),
             (1, 1, 0, 0), (1, -1, 0, 0), (-1, 1, 0, 0), (-1, -1, 0, 0), (0, 0, 1, 1), (0, 0, 1, -1), (0, 0, -1, 1), (0, 0, -1, -1)]
     lim = (LIM["su"], LIM["sb"], LIM["bf"], LIM["bu"])
     trace = []; any_out = any(t["out0"] for t in terms)
-    def descend(x, ideal, bar_ok, ts=None):
+    def descend(x, ideal, bar_ok, ts=None, off=()):  # off — ruchy, które mają zostać na zerze (0 siodło w górę, 1 do tyłu, 2 kierownica do przodu, 3 w górę)
         c = cost(x, ideal, ts)
         for _ in range(2000):
             best = None
             for dv in DIRS:
-                if hold_f and dv[2] > 0: continue
+                if hold_f and dv[2] > 0 or hold_b and dv[1] > 0: continue
+                if any(dv[j] for j in off): continue
                 if (not bar_ok or bar_off) and (dv[2] or dv[3]): continue
                 y = tuple(x[j] + dv[j] * STEP for j in range(4))
                 if any(abs(y[j]) > lim[j] for j in range(4)): continue
@@ -271,6 +291,18 @@ def main():
         y = descend(x, 0.0, True, rest)
         if rest_pen(y) < rest_pen(x) - 0.3:
             bar_needed = True; x = descend(y, IDEAL, False)
+    # Mniej ruchów, gdy dodatkowy prawie nic nie daje: na filmie 5 „siodło 11 mm do tyłu” poprawiało tylko kolano u góry o 0,3°, czyli
+    # o ułamek dokładności pomiaru. Bez takiego ruchu liczę resztę od nowa i biorę ją, jeśli jest prawie tak samo dobra (LITTLE).
+    off = ()
+    for j in (1, 2, 3, 0):
+        if not x[j]: continue
+        was = [dict(s_) for s_ in trace]
+        y = descend(tuple(0.0 if i == j else v for i, v in enumerate(x)), IDEAL, False, None, off + (j,)) if j < 2 else \
+            descend(descend(tuple(0.0 if i == j else v for i, v in enumerate(x)), 0.0, True, rest, off + (j,)), IDEAL, False, None, off)
+        if cost(y) <= cost(x) + LITTLE:
+            x, off = y, off + (j,); bar_needed = bool(x[2] or x[3]); sd_ = (x[0], x[1], 0.0, 0.0)
+            trace[:] = ([{"what": "siodło", "from": (0.0, 0.0, 0.0, 0.0), "to": sd_}] if x[0] or x[1] else []) + ([{"what": "kierownica", "from": sd_, "to": x}] if bar_needed else [])
+        else: trace[:] = was
     bar_dropped = None
     if not bar_needed and not bar_off:  # co zrobiłby rachunek bez tej zasady — do wyjaśnienia (bez śladu w etapach dojścia)
         keep = [dict(s_) for s_ in trace]; a_ = descend((0.0, 0.0, 0.0, 0.0), IDEAL, True); trace[:] = keep
@@ -293,11 +325,12 @@ def main():
         trace[:] = clean
         bar_needed = bar_needed and bool(x[2] or x[3])
     best_x = x
+    arms = next((t for t in terms if t["free"] and left_of(t, val(t, x)) > 0.15), None)  # zostaje pod normą, bo ręce są prawie proste — do wyjaśnienia
     fmt = lambda v, k: (f"{v:+.0f} mm" if k == "kops" else f"{v:.0f}°")
     def rngs(t):
         lo, hi = t["r"]
         return f"{lo:g}…{hi:g}" if lo is not None and hi is not None else (f"do {hi:g}" if hi is not None else f"od {lo:g}")
-    mark = lambda t, v: " !" if out_of(t, v) > 0.15 else (" ~" if raw(t, v) > 0.15 else "")
+    mark = lambda t, v: " !" if left_of(t, v) > 0.15 else (" ~" if raw(t, v) > 0.15 else "")
     def one(t, x_):  # kąt jak na filmie; tułów i bark do nadgarstka przy łokciu poza normą — także wartość do decyzji
         v, vd = vf(t, x_), val(t, x_)
         n_ = f" (przy łokciu {t['m']['elbowNorm']:.0f}°: {fmt(vd, t['k'])})" if t["k"] in NORM_K and t["m"].get("elbowNorm") is not None else ""
@@ -334,6 +367,9 @@ def main():
         L += line(best_x)
     elif best_x == zero and not any_out:
         L.append("Wszystko w zakresach (z martwą strefą) — siodło i kierownica zostają.")
+    elif best_x == zero and p0 <= 0.15:
+        L.append("Siodło i kierownica zostają: kąty, które nimi ruszają, są w normie (z martwą strefą). Poza normą: " +
+                 "; ".join(f"{NAMES[t['k']]} ({t['m']['name']}) {fmt(vf(t, zero), t['k'])} [{rngs(t)}]" for t in terms if left_of(t, t["v0"]) > 0.15) + ".")
     elif best_x == zero:
         L.append(f"Ważona kara {p0:.1f}, ale żaden ruch siodła i kierownicy jej nie zmniejsza bez wyprowadzenia z zakresu czegoś ważniejszego — zostaw.")
     else:
@@ -350,7 +386,7 @@ def main():
         L.append(f"ESTYMACJA ŁĄCZNA (kara {p0:.1f} → {p1:.1f}): {move_text(*best_x)}")
         L.append("Po zmianie:")
         L += line(best_x)
-        left = [t for t in terms if out_of(t, val(t, best_x)) > 0.15 and t["k"] not in INFO_K]  # łokieć i bark do łokcia — tylko do wglądu
+        left = [t for t in terms if left_of(t, val(t, best_x)) > 0.15 and t["k"] not in INFO_K]  # łokieć i bark do łokcia — tylko do wglądu
         if left:
             L.append("Zostaje poza zakresem: " + "; ".join(f"{NAMES[t['k']]}{'' if t['k'] in LEG else ' (' + t['m']['name'] + ')'} {fmt(val(t, best_x), t['k'])} [{rngs(t)}]" for t in left))
             if any(t["k"] == "kneeTop" for t in left):
@@ -370,14 +406,18 @@ def main():
     elbow_tip = bool(el_after is not None and el_after >= elbow_full and best_x[2] > -5)
     if saddle_first and not given:
         L.append("Najpierw samo siodło. " + (("Nie wystarczyło — noga, biodro, tułów albo bark do nadgarstka zostają poza normą — więc kierownica" + (" (podkładki pod mostkiem, długość mostka)" if wheels else "") + ", tylko tyle, ile trzeba do normy.") if bar_needed
-                 else "Kierownica zostaje: noga, biodro, tułów i bark do nadgarstka są w normie z samym siodłem (kierownica nie rusza się dla łokcia, barku do łokcia ani kąta, który już jest w normie)."))
+                 else "Kierownica zostaje: jej ruch nie wprowadziłby do normy niczego, czego nie wprowadza samo siodło." if rest_pen(best_x) > 0.15
+                 else "Kierownica zostaje: noga, biodro" + (" i tułów" if arms else ", tułów i bark do nadgarstka") + " są w normie z samym siodłem (kierownica nie rusza się dla łokcia, barku do łokcia ani kąta, który już jest w normie)."))
+        if arms:
+            L.append(f"Bark do nadgarstka {val(arms, best_x):.0f}° zostaje pod normą {arms['r'][0]:.0f}–{arms['r'][1]:.0f}°: ręce są prawie proste, więc dalej kierownicy nie przesuwam, "
+                     "a niżej prawie nie zmienia tego kąta, tylko pochyla tułów.")
         if bar_dropped:
             o_ = [NAMES[k] for k in ("elbow", "shoulder") if k in bar_dropped["out"]]  # waga 0 — w praktyce nie wchodzą do rachunku
             L.append(f"Rachunek bez tej zasady: {move_text(0, 0, bar_dropped['barFwd'], bar_dropped['barUp'])} — " +
                      (f"dla {' i '.join(o_)} poza normą; odrzucone." if o_ else "tylko po to, żeby kąty w normie zbliżyć do środka; odrzucone."))
     if elbow_tip:
-        L.append(f"Łokieć {el_after:.0f}° — prawie prosty (norma {el['r'][0]:.0f}–{el['r'][1]:.0f}°). Model go nie zmienia, bo ugięcie to wybór zawodnika: "
-                 "najpierw ugnij łokcie i rozluźnij barki; jeśli się nie da, kierownica 10 mm do tyłu.")
+        L.append(f"Łokieć {el_after:.0f}° — prawie prosty (norma {el['r'][0]:.0f}–{el['r'][1]:.0f}°). Model go nie zmienia, bo ugięcie to wybór zawodnika: " +
+                 ("ugnij łokcie i rozluźnij barki." if arms else "najpierw ugnij łokcie i rozluźnij barki; jeśli się nie da, kierownica 10 mm do tyłu."))
     print("\n".join(L))
     after = {m["name"]: {t["k"]: round(val(t, best_x), 1) for t in terms if t["m"] is m and t["k"] in ARM} for m in mods}
     after_f = {m["name"]: {t["k"]: round(vf(t, best_x), 1) for t in terms if t["m"] is m and t["k"] in ARM} for m in mods}
@@ -388,7 +428,7 @@ def main():
            "best": {"move": dict(zip(("saddleUp", "saddleBack", "barFwd", "barUp"), best_x)), "text": move_text(*best_x), "penaltyNow": round(p0, 2), "penalty": round(p1, 2),
                     "after": {"leg": {t["k"]: round(val(t, best_x), 1) for t in terms if t["k"] in LEG}, **after},
                     "afterAsFilmed": after_f, "elbowNorm": {m["name"]: m["elbowNorm"] for m in en_},
-                    "atLimit": [abs(best_x[j]) >= lim[j] for j in range(4)], "elbowTip": elbow_tip, "given": given, "saddleFirst": saddle_first, "wheels": wheels, "barNeeded": bar_needed, "barDropped": bar_dropped, "outOfRange": [{"key": t["k"], "position": None if t["k"] in LEG else t["m"]["name"], "value": round(val(t, best_x), 1), "range": t["r"]} for t in terms if out_of(t, val(t, best_x)) > 0.15]},
+                    "atLimit": [abs(best_x[j]) >= lim[j] for j in range(4)], "elbowTip": elbow_tip, "armsLock": {"value": round(val(arms, best_x), 1), "range": arms["r"]} if arms else None, "given": given, "saddleFirst": saddle_first, "wheels": wheels, "barNeeded": bar_needed, "barDropped": bar_dropped, "outOfRange": [{"key": t["k"], "position": None if t["k"] in LEG else t["m"]["name"], "value": round(val(t, best_x), 1), "range": t["r"]} for t in terms if left_of(t, val(t, best_x)) > 0.15]},
            "trace": [{"what": s["what"], "to": dict(zip(("saddleUp", "saddleBack", "barFwd", "barUp"), s["to"])), "penalty": round(penalty(s["to"]), 2)} for s in trace],
            "model": dict(lead["info"], torsoFollowsBar=True, weights=WD, hard=HARD, reg=REG, margin=MARGIN, elbowNormFor=list(NORM_K))}
     json.dump(out, open(opt.get("json") or os.path.join(d, "symulacja.json"), "w", encoding="utf8"), ensure_ascii=False, indent=1)

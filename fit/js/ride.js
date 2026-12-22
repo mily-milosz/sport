@@ -31,11 +31,13 @@
   }
 
   // Rekomendacja przy czerwonym kącie: [co zrobić, dlaczego]. q: { id, v, range, unit, saddle, bar — ruchy słowami albo '', after — kąt po
-  // zmianach albo null, known — czy kąty po zmianach są policzone, rare — rzadszy chwyt, mean — kolano średnio z chwytów, final — obraz „po zmianach” }
+  // zmianach albo null, known — czy kąty po zmianach są policzone, arms — bark do nadgarstka pod normą przy prawie prostych rękach (kierownicy
+  // dla niego nie ruszam, armsLock z geom.js), rare — rzadszy chwyt, mean — kolano średnio z chwytów, final — obraz „po zmianach” }
   function tip(q) {
     const { id, v, range } = q, leg = id.startsWith('knee'), un = q.unit === 'mm' ? ' mm' : '°', cap = t => t[0].toUpperCase() + t.slice(1), high = range[1] != null && v > range[1];
-    if (id === 'elbow') return high ? ['Ugnij łokcie.', 'Jeśli się nie da, kierownica 10 mm do tyłu.'] : [q.bar ? 'To nie wina roweru.' : 'Kierownica zostaje.', 'To sposób trzymania rąk, nie błąd.'];
+    if (id === 'elbow') return high ? ['Ugnij łokcie.', q.arms ? 'Rozluźnij barki, będzie lżej na dłoniach.' : 'Jeśli się nie da, kierownica 10 mm do tyłu.'] : [q.bar ? 'To nie wina roweru.' : 'Kierownica zostaje.', 'To sposób trzymania rąk, nie błąd.'];
     if (q.final) return leg && q.mean != null && F.zoneOf(Math.round(q.mean), range, '°') !== 'out' ? ['Tak zostaje.', `Średnio z chwytów ${F.N(q.mean)}°, a siodło jest jedno.`] : ['Tyle da się zrobić.', 'Dalszy ruch zepsułby ważniejsze kąty.'];
+    if (id === 'shoulderWrist' && q.arms && !high) return q.bar ? ['Zmiana tego nie poprawi.', 'Przy prostych rękach kierownica prawie nie zmienia tego kąta.'] : ['Kierownica zostaje.', 'Przy prostych rękach prawie nie zmienia tego kąta.'];
     const mv = [q.saddle && `siodło ${q.saddle}`, q.bar && !leg && id !== 'kops' && `kierownica ${q.bar}`].filter(Boolean).join(', '), ex = x => F.excess(Math.round(x), range, q.unit, 0), better = q.after != null && ex(q.after) < ex(v) - 0.5; // liczy się to, co widać na kafelkach: „114° → 114°” to nie poprawa
     if (mv && (better || !q.known)) return [cap(mv) + '.', better ? `Po zmianie ${F.N(q.after)}${un}.` : 'Kąt po zmianie pokaże następny film.'];
     const keep = mv ? 'Zmiana tego nie poprawi.' : leg || id === 'kops' ? 'Siodło zostaje.' : 'Zostaw.';
