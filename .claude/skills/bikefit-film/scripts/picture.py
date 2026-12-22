@@ -29,7 +29,7 @@ BOLD = ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/font
         "/Library/Fonts/Arial Bold.ttf", "C:/Windows/Fonts/arialbd.ttf"]
 REGULAR = [f.replace("-Bold", "").replace(" Bold", "").replace("arialbd", "arial") for f in BOLD]
 PL = str.maketrans("ąćęłńóśźżĄĆĘŁŃÓŚŹŻ–—·✓°↕…−✎", "acelnoszzACELNOSZZ--.v |.-*")
-NAMES = {"kneeBottom": "KOLANO NA DOLE", "kneeTop": "KOLANO U GÓRY", "torso": "TUŁÓW", "shoulder": "BARK", "elbow": "ŁOKIEĆ"}
+NAMES = {"kneeBottom": "KOLANO NA DOLE", "kneeTop": "KOLANO U GÓRY", "torso": "TUŁÓW", "shoulderWrist": "BARK–NADGARSTEK", "shoulder": "BARK–ŁOKIEĆ", "elbow": "ŁOKIEĆ"}
 ROWS = [("kneeTop", "Kolano u góry (zgięcie)"), ("hipTop", "Biodro u góry"), ("kops", "Kolano względem osi pedału"), ("ankleRange", "Praca kostki w obrocie")]
 
 
@@ -216,10 +216,12 @@ def main():
                 return math.degrees(math.atan2(Q_["hip"][1] - Q_["shoulder"][1], (Q_["shoulder"][0] - Q_["hip"][0]) * (1 if Q_["wrist"][0] > Q_["hip"][0] else -1)))
             if key == "shoulder":
                 return A_(Q_["hip"], Q_["shoulder"], Q_["elbow"])
+            if key == "shoulderWrist":
+                return A_(Q_["hip"], Q_["shoulder"], Q_["wrist"])
             if key == "elbow":
                 return A_(Q_["shoulder"], Q_["elbow"], Q_["wrist"])
         uses = {"kneeBottom": {"hip", "knee", "ankle"}, "kneeTop": {"hip", "knee", "ankle"}, "torso": {"hip", "shoulder"},
-                "shoulder": {"hip", "shoulder", "elbow"}, "elbow": {"shoulder", "elbow", "wrist"}}
+                "shoulder": {"hip", "shoulder", "elbow"}, "shoulderWrist": {"hip", "shoulder", "wrist"}, "elbow": {"shoulder", "elbow", "wrist"}}
         here = {"dol": "kneeBottom", "gora": "kneeTop"}.get(frame)
         for key, need_ in uses.items():
             if key not in M or (key in ("kneeBottom", "kneeTop") and key != here) or not (need_ & manual):
@@ -354,7 +356,9 @@ def main():
     wedges = []
     if kneeKey and kneeKey in M:
         wedges.append((kneeKey, kn, ang(sub(kn, hp)), ang(sub(an, kn)), int(0.42 * math.dist(kn, an))))
-    for key, c_, p1, p2, f_ in (("torso", hp, None, sh, 0.40), ("shoulder", sh, hp, el, 0.50), ("elbow", el, sh, wr, 0.55)):
+    # bark: do nadgarstka, gdy ma zakres (szosa na klamkach — on decyduje); inaczej do łokcia
+    armK = "shoulderWrist" if (M.get("shoulderWrist") or {}).get("range") else "shoulder"
+    for key, c_, p1, p2, f_ in (("torso", hp, None, sh, 0.40), (armK, sh, hp, wr if armK == "shoulderWrist" else el, 0.50), ("elbow", el, sh, wr, 0.55)):
         if key in M:
             a1 = 0.0 if fwd > 0 else 180.0
             a1 = ang(sub(p1, c_)) if p1 else a1
@@ -511,8 +515,8 @@ def main():
         card([near_(kn, -fwd * 40 - (CW if fwd > 0 else 0), -CH // 2), near_(kn, fwd * 40 - (0 if fwd > 0 else CW), -CH // 2), near_(kn, -CW // 2, 60)], kneeKey)
     if "torso" in M:
         card([near_(hp, -fwd * 30 - (CW if fwd > 0 else 0), -CH - 100), near_(hp, -CW // 2, -CH - 140), near_(hp, -fwd * 60 - (CW if fwd > 0 else 0), -CH // 2)], "torso")
-    if "shoulder" in M:
-        card([near_(sh, -fwd * 80 - (CW if fwd > 0 else 0), -CH - 90), near_(sh, -CW // 2, -CH - 60), near_(sh, -fwd * 120 - (CW if fwd > 0 else 0), -CH // 2)], "shoulder")
+    if armK in M:
+        card([near_(sh, -fwd * 80 - (CW if fwd > 0 else 0), -CH - 90), near_(sh, -CW // 2, -CH - 60), near_(sh, -fwd * 120 - (CW if fwd > 0 else 0), -CH // 2)], armK)
     if "elbow" in M:
         card([near_(el, fwd * 100 - (0 if fwd > 0 else CW), -CH - 40), near_(el, fwd * 80 - (0 if fwd > 0 else CW), -CH // 2), near_(el, -CW // 2, -CH - 120)], "elbow")
     if "hip" in paths:

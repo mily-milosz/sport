@@ -71,7 +71,7 @@ def main():
     frames.sort(key=lambda f: f["key"] != first)
     M = P[pi]["m"]
     norm = {k: {"range": M[k].get("range"), "w": M[k].get("w"), "avg": round(M[k]["v"], 1)}
-            for k in ("kneeBottom", "kneeTop", "hipTop", "torso", "shoulder", "elbow", "kops") if k in M}
+            for k in ("kneeBottom", "kneeTop", "hipTop", "torso", "shoulderWrist", "shoulder", "elbow", "kops") if k in M}
     ac = P[pi].get("ankleCircle")
     data = {"pos": P[pi]["name"], "frames": frames, "names": dict(PTS), "order": [k for k, _ in PTS],
             "crank": R["settings"]["crank"], "ankleCircle": [ac["cx"], ac["cy"], ac["r"]] if ac else None, "norm": norm}
@@ -213,6 +213,7 @@ function angles(Q,f){
   if(h('hip','knee','ankle'))o.knee=180-ang(Q.hip,Q.knee,Q.ankle);
   if(h('shoulder','hip'))o.torso=Math.atan2(Q.hip[1]-Q.shoulder[1],(Q.shoulder[0]-Q.hip[0])*s)/deg;
   if(h('hip','shoulder','elbow'))o.shoulder=ang(Q.hip,Q.shoulder,Q.elbow);
+  if(h('hip','shoulder','wrist'))o.shoulderWrist=ang(Q.hip,Q.shoulder,Q.wrist);
   if(h('shoulder','elbow','wrist'))o.elbow=ang(Q.shoulder,Q.elbow,Q.wrist);
   if(h('shoulder','hip','knee'))o.hip=ang(Q.shoulder,Q.hip,Q.knee);
   if(h('knee','ankle','heel','toe'))o.ankle=ang(Q.knee,Q.ankle,[Q.ankle[0]+Q.toe[0]-Q.heel[0],Q.ankle[1]+Q.toe[1]-Q.heel[1]]);
@@ -224,7 +225,7 @@ function angles(Q,f){
 }
 // kąty z normą na każdej klatce: [klucz normy, nazwa, klucz kąta]
 const ROWS={dol:[['kneeBottom','Kolano na dole (zgięcie)','knee']],gora:[['kneeTop','Kolano u góry (zgięcie)','knee'],['hipTop','Biodro u góry','hip']],przod:[['kops','Kolano względem osi pedału','kops']],tyl:[]};
-const COMMON=[['torso','Tułów','torso'],['shoulder','Bark','shoulder'],['elbow','Łokieć','elbow']];
+const COMMON=[['torso','Tułów','torso'],['shoulderWrist','Bark do nadgarstka','shoulderWrist'],['shoulder','Bark do łokcia','shoulder'],['elbow','Łokieć','elbow']];
 function status(v,r,mm){if(!r||v==null||isNaN(v))return'';const lo=r[0]??-1e9,hi=r[1]??1e9,db=mm?10:2;return v>=lo&&v<=hi?'ok':(v>=lo-db&&v<=hi+db?'warn':'bad');}
 function corrected(f){const a=angles(P[f.key],f),a0=angles(MODEL[f.key],f),o={};
   for(const[nk,,k]of[...ROWS[f.key],...COMMON]){const nm=D.norm[nk];if(a[k]==null||isNaN(a[k]))continue;
@@ -244,7 +245,8 @@ function draw(){
   if(Q.hip&&Q.knee&&Q.ankle&&(cur==='dol'||cur==='gora'))W(cur==='dol'?'kneeBottom':'kneeTop',Q.knee,[2*Q.knee[0]-Q.hip[0],2*Q.knee[1]-Q.hip[1]],Q.ankle,0.42);
   if(cur==='gora'&&Q.shoulder&&Q.hip&&Q.knee)W('hipTop',Q.hip,Q.shoulder,Q.knee,0.33);
   if(Q.hip&&Q.shoulder)W('torso',Q.hip,[Q.hip[0]+s*100,Q.hip[1]],Q.shoulder,0.38);
-  if(Q.hip&&Q.shoulder&&Q.elbow)W('shoulder',Q.shoulder,Q.hip,Q.elbow,0.45);
+  if(Q.hip&&Q.shoulder&&Q.wrist&&D.norm.shoulderWrist&&D.norm.shoulderWrist.range)W('shoulderWrist',Q.shoulder,Q.hip,Q.wrist,0.6);
+  if(Q.hip&&Q.shoulder&&Q.elbow)W('shoulder',Q.shoulder,Q.hip,Q.elbow,0.3);
   if(Q.shoulder&&Q.elbow&&Q.wrist)W('elbow',Q.elbow,Q.shoulder,Q.wrist,0.5);
   if(Q.hip&&Q.shoulder)el('line',{x1:Q.hip[0],y1:Q.hip[1],x2:Q.hip[0]+s*Math.hypot(Q.shoulder[0]-Q.hip[0],Q.shoulder[1]-Q.hip[1])*0.5,y2:Q.hip[1],stroke:'#ddd','stroke-width':1.5*k,'stroke-dasharray':`${5*k} ${4*k}`},G);
   if(cur==='przod'&&Q.knee&&Q.pedal&&C.kops){const col=STC[status(C.kops.v,C.kops.nm&&C.kops.nm.range,1)]||'#fff';
@@ -338,7 +340,7 @@ hot?.ready?hot.ready(boot):boot(hot?.data??{});
 <script>
 (()=>{const V=/*VERD*/null,el=document.getElementById('verd');if(!V||!el)return;
 const esc=t=>String(t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])),n=v=>String(Math.round(Math.abs(v)));
-const NM={kneeBottom:'kolano na dole',kneeTop:'kolano u góry',kops:'kolano wzgl. osi pedału',hipTop:'biodro',torso:'tułów',shoulder:'bark',elbow:'łokieć'};
+const NM={kneeBottom:'kolano na dole',kneeTop:'kolano u góry',kops:'kolano wzgl. osi pedału',hipTop:'biodro',torso:'tułów',shoulderWrist:'bark do nadgarstka',shoulder:'bark do łokcia',elbow:'łokieć'};
 const mv=(a,b,pa,na,pb,nb)=>[a?`${n(a)} mm ${a>0?pa:na}`:'',b?`${n(b)} mm ${b>0?pb:nb}`:''].filter(Boolean).join(', ')||'zostaw';
 let dt='',h='<div class="vb"><h3>Werdykt'+(V.date?' · '+esc(V.date):'')+'</h3>';
 if(V.sim){const m=V.sim.move,A=V.sim.after,N=V.now||{};

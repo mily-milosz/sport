@@ -39,7 +39,7 @@
   // ── sygnały klatka po klatce ──
   function signals(frames, w, h, facing) {
     const n = frames.length, S = { t: new Float64Array(n), ok: new Uint8Array(n) };
-    for (const k of ['knee', 'hip', 'torso', 'shoulder', 'elbow', 'forearm', 'foot', 'ankle', 'wx', 'wy', 'hx', 'hy', 'trunk']) S[k] = new Float64Array(n).fill(NaN);
+    for (const k of ['knee', 'hip', 'torso', 'shoulder', 'shoulderWrist', 'elbow', 'forearm', 'foot', 'ankle', 'wx', 'wy', 'hx', 'hy', 'trunk']) S[k] = new Float64Array(n).fill(NaN);
     const ix = SIDE[facing >= 0 ? 'r' : 'l'];
     frames.forEach((fr, i) => {
       S.t[i] = fr.t; if (!fr.lm) return;
@@ -51,6 +51,7 @@
       S.hip[i] = angle(P.shoulder, P.hip, P.knee);
       S.torso[i] = Math.atan2(P.hip.y - P.shoulder.y, (P.shoulder.x - P.hip.x) * facing) * DEG;
       S.shoulder[i] = angle(P.hip, P.shoulder, P.elbow);
+      S.shoulderWrist[i] = angle(P.hip, P.shoulder, P.wrist);
       S.elbow[i] = angle(P.shoulder, P.elbow, P.wrist);
       S.forearm[i] = Math.atan2(P.elbow.y - P.wrist.y, (P.wrist.x - P.elbow.x) * facing) * DEG;
       S.trunk[i] = dist(P.shoulder, P.hip);
@@ -115,7 +116,7 @@
       if (hipMove > 0.12 || hipDrift > 0.08) continue; // wstawanie z siodła, wsiadanie, chodzenie
       const handMove = Math.max(...idx.map(i => Math.hypot(S.wx[i] - wx, S.wy[i] - wy)));
       out.push({ t0: a.t, t1: c.t, period: T, top: b, bottom: c, kneeMin: c.v, kneeMax: b.v, hipMin: vertex(hip, idx.reduce((m, i) => hip[i] < hip[m] ? i : m, idx[0])).v,
-        torso: av('torso'), shoulder: av('shoulder'), elbow: av('elbow'), forearm: av('forearm'), wx, wy, moving: handMove > 0.1,
+        torso: av('torso'), shoulder: av('shoulder'), shoulderWrist: av('shoulderWrist'), elbow: av('elbow'), forearm: av('forearm'), wx, wy, moving: handMove > 0.1,
         footBottom: around(foot, c.i), footTop: around(foot, b.i), ankleRange: swing(idx) });
     }
     return out;
@@ -282,7 +283,7 @@
     for (const x of classify(cluster(cyc, opts.minCycles), opts.grip, opts.clip)) {
       const m = x.g.m, st = {
         kneeBottom: robust(m.map(c => c.kneeMin)), kneeTop: robust(m.map(c => c.kneeMax)), hip: robust(m.map(c => c.hipMin)),
-        torso: robust(m.map(c => c.torso)), shoulder: robust(m.map(c => c.shoulder)), elbow: robust(m.map(c => c.elbow)),
+        torso: robust(m.map(c => c.torso)), shoulder: robust(m.map(c => c.shoulder)), shoulderWrist: robust(m.map(c => c.shoulderWrist)), elbow: robust(m.map(c => c.elbow)),
         footBottom: robust(m.map(c => c.footBottom)), footTop: robust(m.map(c => c.footTop)), ankleRange: robust(m.map(c => c.ankleRange)) // null, gdy stopy nie było widać
       };
       // Wartości z przebiegu uśrednionego po fazie obrotu (odporne na pojedyncze złe klatki); rozrzut i liczba obrotów zostają z obrotów.
@@ -328,8 +329,8 @@
       let b6 = cb.bottom.i;
       if (pcAll) { let bd = 1; const i1 = nx ? nx.top.i : Math.min(frames.length - 1, cb.bottom.i + (cb.bottom.i - cb.top.i));
         for (let i = cb.top.i; i <= i1; i++) if (S.ok[i] && pcAll[i] === pcAll[i] && Math.abs(pcAll[i] - 0.5) < bd && Math.abs(S.knee[i] - st.kneeBottom.mean) <= 5) { bd = Math.abs(pcAll[i] - 0.5); b6 = i; } }
-      const pose = i => ({ torso: st.torso.mean - raw('torso', i), shoulder: st.shoulder.mean - raw('shoulder', i), elbow: st.elbow.mean - raw('elbow', i) });
-      const avg = { torso: st.torso, shoulder: st.shoulder, elbow: st.elbow };
+      const pose = i => ({ torso: st.torso.mean - raw('torso', i), shoulder: st.shoulder.mean - raw('shoulder', i), shoulderWrist: st.shoulderWrist ? st.shoulderWrist.mean - raw('shoulderWrist', i) : NaN, elbow: st.elbow.mean - raw('elbow', i) });
+      const avg = { torso: st.torso, shoulder: st.shoulder, shoulderWrist: st.shoulderWrist, elbow: st.elbow };
       const footAdj = (s, i) => s ? { foot: s.mean - raw('foot', i) } : {}, footAvg = s => s ? { foot: s } : {};
       const rep = {
         bottom: { i: b6, t: S.t[b6], phase: 'bottom', adj: Object.assign(pose(b6), { kneeFlex: st.kneeBottom.mean - raw('knee', b6) }, footAdj(st.footBottom, b6)), avg: Object.assign({ kneeFlex: st.kneeBottom }, avg, footAvg(st.footBottom)), more: { ankleRange: st.ankleRange } },
@@ -471,7 +472,7 @@
     for (const b of D.bars) {
       const label = b.pads ? 'Podłokietniki' : 'Kierownica', key = b.pads ? 'pads' : 'bar', at = b.rows.length > 1 ? ` w pozycji „${b.lead.name}”` : '', hipAt = D.hip ? `biodro w pozycji „${D.hip.t.name}”` : 'biodro';
       if (b.state === 'wait') out.push({ key, label, level: 'info', text: 'na razie zostaw', why: 'najpierw siodło — jego zmiana przesuwa barki, więc kierownicę ocenisz dopiero na nowym filmie' });
-      else if (b.state === 'ok') out.push({ key, label, level: 'ok', text: elbowTip(b) ? 'zostaw, ugnij łokcie (albo 10 mm do tyłu)' : 'zostaw', why: `tułów${at} mieści się w zakresie (bark i łokieć nie ruszają kierownicy)` + (elbowTip(b) ? `; łokieć ${N(b.lead.m.elbow.value)}° jest prawie prosty — lżej na dłoniach i karku z ugiętymi łokciami` : '') });
+      else if (b.state === 'ok') out.push({ key, label, level: 'ok', text: elbowTip(b) ? 'zostaw, ugnij łokcie (albo 10 mm do tyłu)' : 'zostaw', why: `tułów i bark do nadgarstka${at} mieszczą się w zakresie przy łokciu w normie (łokieć i bark do łokcia nie ruszają kierownicy)` + (elbowTip(b) ? `; łokieć ${N(b.lead.m.elbow.value)}° jest prawie prosty — lżej na dłoniach i karku z ugiętymi łokciami` : '') });
       else if (b.state === 'hold') out.push({ key, label, level: 'ok', text: elbowTip(b) ? 'zostaw, ugnij łokcie (albo 10 mm do tyłu)' : 'zostaw', why: `łokieć${at} jest już prawie prosty${b.lead.m.elbow ? ` (${N(b.lead.m.elbow.value)}°)` : ''} — dalej oznaczałoby wyprostowane ręce i ciężar na dłoniach; niższą pozycję daje obniżanie kierownicy, nie odsuwanie` });
       else if (b.state === 'text') out.push({ key, label, level: 'warn', text: b.lead.cockpit[0].toLowerCase() + b.lead.cockpit.slice(1), why: '' });
       else if (b.state === 'none') out.push({ key, label, level: 'info', text: 'zostaw', why: b.hip === 'stop' ? `z rachunku wychodzi ${mvText(b.full.dx, b.full.dy)}, ale ${hipAt} jest już za ciasne` : b.split ? 'pozycje ciągną w przeciwne strony — żadna zmiana nie pomoże wszystkim' : 'różnica jest mniejsza niż 5 mm' });
