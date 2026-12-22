@@ -362,9 +362,9 @@
     return val >= lo && val <= hi ? 'ok' : val >= lo - tol && val <= hi + tol ? 'warn' : 'bad';
   };
   // przekroczenie zakresu po odjęciu martwej strefy (0 = w zakresie albo w granicach powtarzalności pomiaru)
-  const excess = (val, r, unit) => {
+  const excess = (val, r, unit, tol) => {
     if (val == null || !r) return 0;
-    const lo = r[0] == null ? -Infinity : r[0], hi = r[1] == null ? Infinity : r[1], db = unit === 'mm' ? DEADBAND.mm : DEADBAND.deg;
+    const lo = r[0] == null ? -Infinity : r[0], hi = r[1] == null ? Infinity : r[1], db = tol != null ? tol : unit === 'mm' ? DEADBAND.mm : DEADBAND.deg;
     return Math.max(0, lo - val - db, val - hi - db);
   };
   // Suport z osi pedału zaznaczonych na kilku zdjęciach (albo klatkach) z tego samego miejsca: oś pedału leży na końcu korby,
@@ -538,6 +538,16 @@
       else if (sides.some(s => s.m.avg)) ko = { val: null }; // film bez wiarygodnego okręgu: nie zgaduję
       const koRough = !fk && !!(ko.M && (ko.M.rough.crank || ko.M.rough.scale)); // środek pedału albo skala z propozycji strony, jeszcze niesprawdzone
       const mKo = put('kops', 'Kolano względem osi pedału', ko.val, 'mm', st.kops, 15, Object.assign(tag(ko), koRough ? { approx: true } : {}, fk ? { avg: { sd: fk.st.sd * cfg.crank, n: fk.st.n }, soft: true } : {}, st.kops ? (fk ? { note: 'z filmu: dokładność ok. 2–3 cm' } : {}) : { note: st.aero ? 'w pozycji aero nie oceniam — siedzisz celowo z przodu' : sides.some(s => s.m.avg) && ko.val == null ? 'w niskim chwycie nie mierzę — łokieć zasłania kolano' : 'oceniam tylko na klamkach — w innych chwytach siedzi się w innym miejscu siodła' }));
+      // Ile poza zakresem, zanim kolano nad pedałem coś zmienia (zalecenie, estymacja, kolor): z filmu 20 mm — pomiar różni się między
+      // nagraniami o 2–3 cm, a reguła jest umowna; zdjęcie w bezruchu — martwa strefa 10 mm. Klatki z jazdy: jeden obrót zamiast
+      // kilkunastu, a biodro z modelu pozy na jednej klatce przesuwa kolano przy 3:00 o 1–2 cm (klatki z filmu 7: −63 mm z biodrem
+      // z klatki, −32 mm ze wspólnym biodrem, z całego filmu −53 mm i decyzja „zostaw”) — tam tylko do wglądu.
+      const koView = isDyn && !fk; // klatki z jazdy: kolano nad pedałem tylko do wglądu (bez zalecenia i bez wpływu na estymację)
+      if (mKo.value != null && st.kops) {
+        mKo.tol = fk ? 20 : DEADBAND.mm;
+        const ov = Math.max(st.kops[0] - mKo.value, mKo.value - st.kops[1], 0); if (mKo.zone) mKo.zone = ov === 0 ? 'ok' : ov > mKo.tol ? 'out' : 'edge';
+        if (koView) { mKo.soft = true; mKo.view = true; mKo.note = 'z jazdy tylko do wglądu — biodro z jednej klatki przesuwa kolano przy 3:00 o 1–2 cm; przód–tył oceń na zdjęciu w bezruchu albo z całego filmu'; }
+      }
       const ft = from('bottom', 'foot');
       put('foot', 'Stopa, pedał na dole (palce w dół +)', ft.val, '°', FOOT, 8, tag(ft));
       const fTop = from('top', 'foot');
@@ -625,6 +635,10 @@
           text: 'Z tego ujęcia nie da się wiarygodnie przeliczyć kąta kolana w dolnym położeniu korby. Dodaj zdjęcie z boku z pedałem na dole (korba pionowo w dół, 6:00) — albo sprawdź punkty: biodro, kolano, kostka, suport i środek pedału.' });
       } else if (kb.val != null && mKb.status !== 'ok') {
         const low = kb.val > kneeR[1], goal = into(kb.val, kneeR), mmS = saddleShift(kb.M, kb.val, goal);
+        // Stopa na dole jest zmierzona — o „sięganie palcami” nie pytam (22.12). W normie: nie sięgasz, to argument przeciw obniżaniu
+        // siodła; palce mocno w dół — osobne zalecenie niżej („sięgasz palcami do pedału”). Bez pomiaru stopy nic o sięganiu.
+        // O odczucia pytam tylko tam, gdzie z boku nie widać: kołysanie bioder, ból z przodu albo z tyłu kolana.
+        const ftOk = ft.val != null && !ft.est && ft.val >= FOOT[0] && ft.val <= FOOT[1], ftToes = ft.val != null && !ft.est && ft.val > FOOT[1];
         const huge = mmS != null ? Math.abs(mmS) > 40 : Math.abs(goal - kb.val) > 16;
         if (huge) {
           // Różnica rzędu kilku centymetrów rzadko jest ustawieniem roweru — zwykle to chwila uchwycona na zdjęciu albo punkty.
@@ -639,7 +653,9 @@
           const off = low ? kb.val - kneeR[1] : kneeR[0] - kb.val;
           recs.push({ id: 'saddleH', level: 'info', group: 'Siodło', up: low, soft: true, title: 'Wysokość siodła na granicy zakresu — nie musisz zmieniać',
             text: `Zgięcie kolana w dolnym położeniu: ${N(kb.val)}°, zakres dla ${st.short}: ${rng(kneeR, '°')} — ${low ? 'ponad' : 'poniżej'} zakresu o ${N(Math.max(1, off))}°, a to mieści się w dokładności pomiaru${kb.est ? ' (szacunek z innego położenia korby)' : ''}. ` +
-              (low ? 'Jeśli czujesz ucisk z przodu kolana albo brak mocy, podnieś siodło o 3–5 mm i porównaj.' : 'Jeśli czujesz kołysanie bioder albo sięganie palcami do pedału, opuść siodło o 3–5 mm i porównaj.') });
+              (low ? 'Jeśli czujesz ból albo ucisk z przodu kolana, podnieś siodło o 3–5 mm i porównaj.'
+                : ftToes ? `Stopa ${N(ft.val)}°, sięgasz do pedału, siodło prawdopodobnie za wysoko — opuść je o 3–5 mm i porównaj.`
+                : (ftOk ? `Stopa ${N(ft.val)}°, nie sięgasz do pedału — to przemawia przeciw obniżaniu siodła. ` : '') + 'Jeśli czujesz kołysanie bioder albo ból z tyłu kolana, opuść siodło o 3–5 mm i porównaj.') });
         } else {
           // Całość z rachunku naraz (cel: 30% w głąb zakresu), zaokrąglona do 5 mm — tak chce właściciel: przestawić od razu tyle,
           // ile wychodzi, a potem korygować mniejszymi krokami na kolejnym zdjęciu albo filmie. To samo w wyniku z filmu i w symulatorze.
@@ -647,7 +663,8 @@
           const how = `o ${N(stp)} mm`, big = true;
           recs.push({ id: 'saddleH', level: kb.est ? 'warn' : mKb.status, group: 'Siodło', up: low, mm: mmS, step: stp, title: `${low ? 'Podnieś' : 'Opuść'} siodło ${how}`,
             text: `Zgięcie kolana w dolnym położeniu: ${N(kb.val)}°${kb.est ? ' (oszacowane z innego położenia korby)' : ''}, zakres dla ${st.short}: ${rng(kneeR, '°')}. ` +
-              (low ? 'Za niskie siodło obciąża przód kolana i zabiera moc.' : 'Za wysokie siodło to kołysanie bioder, sięganie palcami i ból z tyłu kolana.') +
+              (low ? 'Za niskie siodło obciąża przód kolana i zabiera moc.' : 'Za wysokie siodło to kołysanie bioder i ból z tyłu kolana.' +
+                (ftOk ? ` Stopa ${N(ft.val)}°, nie sięgasz do pedału — to przemawia przeciw obniżaniu, więc przed zmianą sprawdź punkty biodra, kolana i kostki.` : '')) +
               ` To całość z rachunku (cel: ${N(goal)}°${mmS == null ? '; szacunek 2–3 mm na każdy stopień' : ''}). Przestaw od razu, potem ${kb.M.avg ? 'nagraj nowy film' : 'zrób nowe zdjęcie'} i dokoryguj mniejszym krokiem.` +
               (kb.M.fitCrank ? ` Milimetry liczę z długości korby (${N(cfg.crank, 1)} mm) i okręgu, po którym krąży stopa na filmie.` : '') +
               (kb.est ? ' Dla pewności zrób zdjęcie z pedałem na dole (korba pionowo w dół, 6:00).' : '') });
@@ -706,11 +723,14 @@
       // przy 1:00 zamiast 12:00 nie jest więc błędem. Próg −15%…+20%: różna praca kostki zmienia wynik o kilka procent (na filmie 5
       // od −4 do +3%), a punkty modelu pozy o kolejne kilka. Łapie dopiero naprawdę niepasującą parę (np. 6 cm różnicy siodła).
       if (kb.val != null && kt.val != null && !kb.est && !kt.est && kb.M && kt.M && kb.M !== kt.M && !kb.M.avg && !kt.M.avg && kb.M.mm && kt.M.mm && cfg.crank) {
-        const ext = M => { const Q = M.Q; if (!(Q.hip && Q.knee && Q.ankle) || M.v.kneeFlex == null) return null; const t = dist(Q.hip, Q.knee), s = dist(Q.knee, Q.ankle); return Math.sqrt(t * t + s * s + 2 * t * s * Math.cos(M.v.kneeFlex / DEG)) * M.mm; };
+        // Z jazdy biodro rusza się w obrocie o ok. 3 cm (każde zdjęcie ma swoje): wydłużenie nogi liczę wtedy od jednego biodra —
+        // średniego z obu zdjęć — żeby ruch biodra nie udawał niepasujących zdjęć.
+        const Hc = isDyn && kb.M.Q.hip && kt.M.Q.hip ? mul(add(kb.M.Q.hip, kt.M.Q.hip), 0.5) : null;
+        const ext = M => { const Q = M.Q; if (!(Q.hip && Q.knee && Q.ankle) || M.v.kneeFlex == null) return null; if (Hc) return dist(Hc, Q.ankle) * M.mm; const t = dist(Q.hip, Q.knee), s = dist(Q.knee, Q.ankle); return Math.sqrt(t * t + s * s + 2 * t * s * Math.cos(M.v.kneeFlex / DEG)) * M.mm; };
         const eb = ext(kb.M), et = ext(kt.M);
         const ch = [];
-        if (eb != null && kb.M.legAt && kt.M.v.crankDeg != null) ch.push(eb - kb.M.legAt(kt.M.v.crankDeg).reach * kb.M.mm);
-        if (et != null && kt.M.legAt && kb.M.v.crankDeg != null) ch.push(kt.M.legAt(kb.M.v.crankDeg).reach * kt.M.mm - et);
+        if (eb != null && kb.M.legAt && kt.M.v.crankDeg != null) ch.push(eb - kb.M.legAt(kt.M.v.crankDeg, Hc || undefined).reach * kb.M.mm);
+        if (et != null && kt.M.legAt && kb.M.v.crankDeg != null) ch.push(kt.M.legAt(kb.M.v.crankDeg, Hc || undefined).reach * kt.M.mm - et);
         const E = ch.length ? ch.reduce((x, y) => x + y, 0) / ch.length : 2 * cfg.crank * 0.977;
         const q = eb != null && et != null && E > 0.5 * cfg.crank ? (eb - et) / E : null;
         if (q != null && (q < 0.85 || q > 1.2)) {
@@ -730,7 +750,7 @@
       // ── siodło: przód–tył i pochylenie ──
       // z filmu pomiar różni się między nagraniami o 2–3 cm: zmianę podpowiadam dopiero ponad 20 mm poza zakresem i tylko krokiem 10 mm (tak samo liczy wynik z filmu)
       const koOut = ko.val != null && st.kops ? Math.max(st.kops[0] - ko.val, ko.val - st.kops[1], 0) : 0;
-      if (ko.val != null && st.kops && !aeroPose && !ko.est && (fk ? koOut > 20 : koOut > DEADBAND.mm)) {
+      if (ko.val != null && st.kops && !aeroPose && !ko.est && !koView && koOut > (mKo.tol != null ? mKo.tol : DEADBAND.mm)) {
         const fwd = ko.val < st.kops[0], d = clamp(step(Math.abs(into(ko.val, st.kops) - ko.val), 5), fk ? 10 : 5, 30); // całość z rachunku (cel: 30% w głąb zakresu), co 5 mm
         const hFirst = fk && recs.some(r => r.id === 'saddleH' && r.mm != null && !r.soft && !r.unsure); // jak w wyniku z filmu: najpierw wysokość
         recs.push({ id: 'setback', level: 'info', group: 'Siodło', title: koRough ? `Siodło może być za bardzo z ${fwd ? 'tyłu' : 'przodu'} — najpierw sprawdź środek pedału` : `Przesuń siodło ${fwd ? 'do przodu' : 'do tyłu'} o ${N(d)} mm`, rough: koRough,
@@ -863,7 +883,7 @@
     recs.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || rank[a.level] - rank[b.level]);
     const checked = metrics.filter(m => m.range && m.value != null && !m.soft && m.id !== 'crank');
     // priorytety: kąty poza zakresem o więcej niż martwa strefa, od największej kary (waga × przekroczenie)
-    const focus = metrics.filter(m => m.w && m.value != null && m.range && !m.est).map(m => ({ id: m.id, label: m.label, w: m.w, soft: !!m.soft, over: excess(m.value, m.range, m.unit) }))
+    const focus = metrics.filter(m => m.w && m.value != null && m.range && !m.est).map(m => ({ id: m.id, label: m.label, w: m.w, soft: !!m.soft, over: excess(m.value, m.range, m.unit, m.tol) }))
       .filter(f => f.over > 0).map(f => Object.assign(f, { penalty: f.w * (f.over / (f.id === 'kops' ? MM_PER_DEG : 1)) })).sort((a, b) => b.penalty - a.penalty);
     const plan = sides.length ? estimate(metrics, per, st, recs, cfg) : null;
     return { metrics, recs, per, todo, style: st, focus, plan, allOk: checked.length >= 3 && checked.every(m => m.status === 'ok') };
@@ -879,6 +899,9 @@
   // kosztuje odrobinę, więc ruch pojawia się tylko tam, gdzie coś realnie zyskuje. Siodło przód–tył tylko przy kolanie nad osią pedału zmierzonym przy 3:00;
   // ruch kierownicy do przodu odpada przy łokciu od 165°. Zwraca { move: {su, sb, bf, bu} mm, now, after, out, atLimit, trace } albo null.
   const PLAN = { hard: 4, reg: 0.01, ideal: 0.3, band: 0.1, step: 1, lim: [40, 30, 80, 80], margin: { kneeBottom: 0.3 } };
+  // Noga: tylko te kąty ciągną w głąb zakresu (gdy są poza nim) i ku środkowi (gdy są w nim). Reszta — tułów, biodro, bark, łokieć —
+  // ma tylko karę za wyjście poza normę (ustalenie 22.12 po klatkach z filmu 7: tułów 42° w normie 40–55 obniżał siodło o 16 mm).
+  const LEG_IDS = ['kneeBottom', 'kneeTop', 'kops'];
   function estimate(metrics, per, st, recs, cfg) {
     cfg = cfg || {};
     const by = {}; metrics.forEach(m => { if (m.value != null && !(m.id in by)) by[m.id] = m; });
@@ -925,15 +948,21 @@
     const terms = [];
     for (const id of ['kneeBottom', 'kneeTop', 'hipTop', 'kops', 'torso', 'shoulder', 'elbow']) {
       const m = by[id]; if (!m || !m.range || !m.w || base[id] == null) continue;
-      if (id === 'kops' && (m.est || !st.kops)) continue; // przód–tył tylko z pomiaru przy 3:00
+      // przód–tył tylko z pomiaru przy 3:00 i nie z klatek z jazdy: tam biodro z jednej klatki przesuwa kolano przy 3:00 o 1–2 cm
+      // (klatki z filmu 7: −63 mm z biodrem z klatki, −32 mm ze wspólnym, a z całego filmu −53 mm) — tylko do wglądu
+      if (id === 'kops' && (m.est || !st.kops || cfg.dynamic)) continue;
       const raw = v => Math.max(m.range[0] != null ? m.range[0] - v : 0, m.range[1] != null ? v - m.range[1] : 0, 0);
-      const db0 = (id === 'kops' ? DEADBAND.mm : DEADBAND.deg) * (m.est ? 2 : 1), over0 = raw(m.value), wd = m.range[0] != null && m.range[1] != null ? m.range[1] - m.range[0] : 25;
+      const db0 = (id === 'kops' ? (m.tol != null ? m.tol : DEADBAND.mm) : DEADBAND.deg) * (m.est ? 2 : 1), over0 = raw(m.value), wd = m.range[0] != null && m.range[1] != null ? m.range[1] - m.range[0] : 25;
       const mg = (PLAN.margin[id] || 0.1) * wd, inner = v => Math.max(m.range[0] != null ? m.range[0] + mg - v : 0, m.range[1] != null ? v - m.range[1] + mg : 0, 0);
       // „ideał”: środek zakresu ±10% szerokości — kąt w normie też ciągnę ku środkowi, słabiej niż kąt spoza normy
-      // ku środkowi ciągnę dopiero poza niepewnością pomiaru (± przy liczbie: ze zdjęć 3° dla kolana, z filmu rozrzut obrotów) —
-      // kolano na dole 32° przy środku 35° ze zdjęć to „zostaw”, a nie kilka milimetrów siodła w dół (test na klatkach filmu 7)
-      const mid = m.range[0] != null && m.range[1] != null ? (m.range[0] + m.range[1]) / 2 : null, bandI = Math.max(PLAN.band * wd, m.pm || 0), toIdeal = v => mid == null ? 0 : Math.max(0, Math.abs(v - mid) - bandI);
-      terms.push({ id, m, raw, inner, toIdeal, mid, db: over0 > 0 ? db0 : 0, out0: over0 > db0, mg, sc: id === 'kops' ? 1 / MM_PER_DEG : 1 });
+      // ku środkowi ciągnę dopiero poza niepewnością pomiaru (± przy liczbie: ze zdjęć 3° dla kolana, z filmu rozrzut obrotów) i poza
+      // martwą strefą — różnica mniejsza niż dokładność pomiaru to „zostaw”, jak w wyniku z filmu. Klatki z filmu 7: kolano na dole 30°
+      // ±3 (z filmu 35°) dawało siodło 6 mm w dół, a kolano 63 mm za pedałem (z filmu 53, „zostaw”) — 30 mm do przodu.
+      // Ideał tylko dla nogi (LEG_IDS): zysk kąta, który już jest w normie, nie uzasadnia ruchu (22.12). Kąt tuż za granicą, w martwej
+      // strefie, zostaje jak jest — jak w wyniku z filmu: „na granicy, różnica mniejsza niż dokładność pomiaru”.
+      const legT = LEG_IDS.includes(id), edge0 = over0 > 0 && over0 <= db0;
+      const mid = legT && !edge0 && m.range[0] != null && m.range[1] != null ? (m.range[0] + m.range[1]) / 2 : null, bandI = Math.max(PLAN.band * wd, m.pm || 0) + db0, toIdeal = v => mid == null ? 0 : Math.max(0, Math.abs(v - mid) - bandI);
+      terms.push({ id, m, raw, inner, toIdeal, mid, leg: legT, db: over0 > 0 ? db0 : 0, out0: over0 > db0, mg, sc: id === 'kops' ? 1 / MM_PER_DEG : 1 });
     }
     if (!terms.length) return null;
     const lock = [!legM, !legM || !terms.some(t => t.id === 'kops'), !arm, !arm];
@@ -941,7 +970,7 @@
     const valOf = (t, mod) => t.m.value + (mod[t.id] - base[t.id]);
     const costW = ideal => x => { const mod = model(x); let c = PLAN.reg * (Math.abs(x[0]) + Math.abs(x[1]) + (Math.abs(x[2]) + Math.abs(x[3])) / 2);
       for (const t of terms) { const v = valOf(t, mod); let e = Math.max(0, t.raw(v) - t.db) * PLAN.hard;
-        e += (t.out0 ? t.inner(v) : 0) + ideal * t.toIdeal(v); // poza zakresem — mocno w głąb; każdy kąt — słabiej ku środkowi
+        if (t.leg) e += (t.out0 ? t.inner(v) : 0) + ideal * t.toIdeal(v); // noga: poza zakresem — mocno w głąb; w zakresie — słabiej ku środkowi
         c += t.m.w * t.sc * e; } return c; };
     const cost = costW(PLAN.ideal);
     const penalty = x => { const mod = model(x); return terms.reduce((s, t) => s + t.m.w * t.sc * Math.max(0, t.raw(valOf(t, mod)) - t.db), 0); };
@@ -971,7 +1000,7 @@
     const rest = terms.filter(t => t.id !== 'shoulder' && t.id !== 'elbow');
     const restPen = xx => { const mod = model(xx); return rest.reduce((c, t) => c + t.m.w * t.sc * Math.max(0, t.raw(valOf(t, mod)) - t.db), 0); };
     const costRest = xx => { const mod = model(xx); let c = PLAN.reg * (Math.abs(xx[0]) + Math.abs(xx[1]) + (Math.abs(xx[2]) + Math.abs(xx[3])) / 2);
-      for (const t of rest) { const v = valOf(t, mod); c += t.m.w * t.sc * (Math.max(0, t.raw(v) - t.db) * PLAN.hard + (t.out0 ? t.inner(v) : 0)); } return c; };
+      for (const t of rest) { const v = valOf(t, mod); c += t.m.w * t.sc * (Math.max(0, t.raw(v) - t.db) * PLAN.hard + (t.leg && t.out0 ? t.inner(v) : 0)); } return c; };
     let x = descend(zero.slice(), cost, false), barNeeded = false, barDropped = null;
     if (saddleFirst && restPen(x) > 0.15) {
       const y = descend(x, costRest, true);

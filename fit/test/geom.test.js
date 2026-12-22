@@ -454,7 +454,21 @@ t('siodło przód–tył: rada tylko z pomiaru przy 3:00; zdjęcie obok jest prz
   const raw = d => F.sideMetrics(F.demo({ crankDeg: d }).pts, {}).v.kops; assert(Math.abs(raw(70) - raw(110)) > 40, 'surowy odczyt w tym oknie różni się o kilka centymetrów');
   const est = run(130, { saddleX: 60 }); assert(met(est, 'kops').est && !rec(est, 'setback'), 'szacunek z 40° obok: liczba jest, rady nie ma');
   assert.strictEqual(met(run(180, {}), 'kops').value, null);
-  const fwd = run(90, { saddleX: 60 }); if (met(fwd, 'kops').zone === 'out') assert(rec(fwd, 'setback'));
+  // z jazdy (22.12): kolano nad pedałem tylko do wglądu — bez rady i bez wpływu na estymację; rada przód–tył ze zdjęcia w bezruchu
+  const fwd = run(90, { saddleX: 60 }); assert(met(fwd, 'kops').view && !rec(fwd, 'setback') && fwd.plan.locked.fore && fwd.plan.move.sb === 0, 'z jazdy: tylko do wglądu');
+  const still = F.analyze([{ kind: 'side', pts: F.demo({ crankDeg: 90, saddleX: 60 }).pts, phase: 'auto' }], { style: 'endurance', dynamic: false });
+  assert(met(still, 'kops').zone !== 'out' || rec(still, 'setback'), 'w bezruchu: rada przód–tył');
+});
+
+t('stopa zmierzona: „nie sięgasz do pedału” zamiast pytania o sięganie palcami; bez stopy nic o sięganiu', () => {
+  const run = (h, o) => F.analyze([{ kind: 'side', pts: Object.assign({}, F.demo({ crankDeg: 180, saddleH: h }).pts, o || {}), phase: 'auto' }], { style: 'endurance', dynamic: false });
+  for (const h of [710, 715]) { // kolano tuż pod zakresem (na granicy) i wyraźnie pod nim — siodło wyglądałoby na za wysokie
+    const r = run(h), sh = rec(r, 'saddleH'), ft = met(r, 'foot');
+    assert(sh && ft.value >= -2 && ft.value <= 28, String(h));
+    assert(/Stopa \d+°, nie sięgasz do pedału/.test(sh.text) && !/sięganie palcami/.test(sh.text), sh.text);
+  }
+  const nf = run(710, { heel: undefined, toe: undefined }), sh = rec(nf, 'saddleH');
+  assert(!nf.recs.some(x => /sięga/.test(x.text || '')), sh && sh.text);
 });
 
 t('trenażer bez kół: niewiarygodna skala z korby wyłącza milimetry zamiast dawać „siodło 933 mm”', () => {
@@ -517,6 +531,11 @@ t('estymacja łączna ze zdjęć: siodło i kierownica naraz, krok po kroku na m
     assert(out.every(id => id === 'elbow' || id === 'shoulder') && !f7.plan.move.bf && !f7.plan.move.bu, JSON.stringify({ out, move: f7.plan.move }));
     if (f7.plan.barDropped) assert(Math.abs(f7.plan.barDropped.bf) >= 3 || Math.abs(f7.plan.barDropped.bu) >= 3);
     assert(!f7.plan.trace.some(t => t.what === 'bar'), 'etapy dojścia bez kierownicy, której plan nie rusza: ' + JSON.stringify(f7.plan.trace));
+  }
+  // tułów w normie nie rusza siodła (22.12, klatki z filmu 7: tułów 42° w normie 40–55 obniżał siodło o 16 mm)
+  for (const torso of [41, 42, 43]) {
+    const r = run({ torso, saddleH: 690, stem: 60, spacers: 10 }, { trainer: true }), kbv = r.metrics.find(m => m.id === 'kneeBottom'), tv = r.metrics.find(m => m.id === 'torso');
+    if (kbv.zone === 'ok' && tv.zone === 'ok') assert(Math.abs(r.plan.move.su) < 3 && !r.plan.move.bf && !r.plan.move.bu, JSON.stringify({ torso: tv.value, move: r.plan.move }));
   }
   // kolano na dole w normie, ale kilka stopni od środka — w niepewności pomiaru ze zdjęć (±3°) siodło zostaje
   const mid = run({ saddleH: 690, torso: 46, stem: 60, spacers: 10 }, { trainer: true }), kbm = mid.metrics.find(m => m.id === 'kneeBottom');

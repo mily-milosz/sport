@@ -42,7 +42,8 @@ WD = {"kneeBottom": 3, "hipTop": 2, "kneeTop": 1.5, "torso": 1.5, "elbow": 1, "k
 LEG, ARM = ("kneeBottom", "kneeTop", "kops"), ("hipTop", "torso", "shoulder", "elbow")
 MARGIN = {"kneeBottom": 0.3}      # jak głęboko w zakres ciągnę kąt, który dziś jest poza nim (część szerokości zakresu); reszta 0,1
 ELBOW_FULL = 165                  # jak w geom.js: od tylu stopni kierownicy nie odsuwamy
-HARD, REG, IDEAL, BAND = 4.0, 0.01, 0.3, 0.1  # kara twarda za wyjście z zakresu; koszt 1 mm ruchu; ciągnięcie każdego kąta ku środkowi zakresu (±10% szerokości)
+HARD, REG, IDEAL, BAND = 4.0, 0.01, 0.3, 0.1  # kara twarda za wyjście z zakresu; koszt 1 mm ruchu; ciągnięcie ku środkowi zakresu (±10% szerokości i martwa strefa)
+IDEAL_K = ("kneeBottom", "kneeTop", "kops")  # noga: tylko te kąty ciągną w głąb zakresu i ku środkowi; reszta — tylko kara za wyjście z normy (jak geom.js LEG_IDS)
 LIM = {"su": 40, "sb": 30, "bf": 80, "bu": 80}
 
 
@@ -161,7 +162,7 @@ def main():
     def add(m, k, now, pw):
         q = m["M"].get(k) or {}
         if q.get("v") is None or not q.get("range"): return
-        terms.append(dict(m=m, k=k, now=now, r=q["range"], w=q.get("w") or WD.get(k, 1), pw=pw, unit="mm" if k == "kops" else "°"))
+        terms.append(dict(m=m, k=k, now=now, r=q["range"], w=q.get("w") or WD.get(k, 1), pw=pw, unit="mm" if k == "kops" else "°", sd=q.get("sd") or 0))
     for k in LEG:
         if k == "kops":
             if foot_ok and lead["kind"] == "hoods": add(lead, k, (lead["M"].get(k) or {}).get("v"), 1.0)
@@ -177,8 +178,11 @@ def main():
     for t in terms:
         # martwa strefa ważona czasem jazdy w pozycji (jak motion.js): w pozycji rzadkiej kąt musi wyjść dalej za granicę,
         # żeby ruszać siodło albo kierownicę — aero na klamkach (waga 0,2) dopiero 10° za granicą, dolny chwyt (0,6) 3,3°
-        db = (10 if t["k"] == "kops" else 2) / max(0.2, t["pw"])
+        # kolano nad pedałem z filmu: zmiana dopiero ponad 20 mm poza zakresem (pomiar różni się między nagraniami o 2–3 cm) — jak
+        # wynik z filmu (motion.js) i strona (geom.js, tol)
+        db = (20 if t["k"] == "kops" else 2) / max(0.2, t["pw"])
         t["over0"] = raw(t, t["now"]); t["db"] = db if t["over0"] > 0 else 0   # martwa strefa tylko dla kąta, który już jest za granicą
+        t["db0"] = db                                                            # do ideału: różnica w martwej strefie to „zostaw”
         t["out0"] = t["over0"] > db                                             # dziś poza zakresem i martwą strefą
         lo, hi = t["r"]; wd = (hi - lo) if lo is not None and hi is not None else 25
         t["mg"] = MARGIN.get(t["k"], 0.1) * wd
@@ -195,9 +199,12 @@ def main():
             v = val(t, x); e = out_of(t, v) * HARD
             lo, hi = t["r"]
             inner = max((lo + t["mg"] - v) if lo is not None else 0, (v - hi + t["mg"]) if hi is not None else 0, 0)
-            if t["out0"]: e += inner  # poza zakresem — mocno w głąb
-            if lo is not None and hi is not None:  # każdy kąt — słabiej ku środkowi zakresu (ideał, nie tylko „w normie”)
-                e += ideal * max(0.0, abs(v - (lo + hi) / 2) - BAND * (hi - lo))
+            if t["out0"] and t["k"] in IDEAL_K: e += inner  # noga poza zakresem — mocno w głąb
+            # ku środkowi zakresu (ideał) tylko kolano na dole i kolano nad pedałem, i dopiero poza martwą strefą — jak strona
+            # (geom.js estimate): kąt, który już jest w normie, nie uzasadnia ruchu (22.12; klatki z filmu 7: siodło 16 mm w dół
+            # tylko dla tułowia 42 → 44° w normie 40–55)
+            if t["k"] in IDEAL_K and lo is not None and hi is not None and not (0 < t["over0"] <= t["db0"]):  # tuż za granicą: zostaje
+                e += ideal * max(0.0, abs(v - (lo + hi) / 2) - max(BAND * (hi - lo), t["sd"]) - t["db0"])
             c += t["w"] * t["pw"] * t["scale"] * e
         return c
     def penalty(x):  # jak na wydruku analyze.js: waga × przekroczenie ponad martwą strefę (bez marginesu), pozycje z wagą czasu jazdy

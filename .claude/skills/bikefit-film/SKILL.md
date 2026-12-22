@@ -91,7 +91,11 @@ biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstaluj�
    krok po kroku, co 1 mm: w każdym kroku sprawdza na modelu ruch siodła (góra/dół, przód/tył) i kierownicy (góra/dół,
    dalej/bliżej), bierze ten, który najbardziej poprawia wynik we wszystkich pozycjach naraz (klamki z wagą 1, pozostałe
    0,5; wagi kątów jak w „Wagi kątów"), i liczy od nowa — aż żaden ruch nie pomaga. Kąt, który dziś jest poza zakresem,
-   ciągnie w głąb zakresu (kolano na dole 30% szerokości, reszta 10%); kąt, który jest w zakresie, nie może z niego wyjść;
+   ciągnie w głąb zakresu (kolano na dole 30% szerokości, reszta 10%); kąt, który jest w zakresie, nie może z niego wyjść.
+   W głąb zakresu i ku środkowi ciągnie tylko noga (kolano na dole, kolano u góry, kolano nad pedałem), i dopiero poza
+   martwą strefą i rozrzutem; tułów, biodro, bark i łokieć mają tylko karę za wyjście z normy (22.12: zysk kąta, który
+   już jest w normie, nie uzasadnia ruchu — tułów 42° obniżał siodło o 16 mm). Kolano nad pedałem z filmu liczy się
+   dopiero ponad 20 mm poza zakresem;
    ruch kierownicy do przodu odpada przy łokciu od 165°. Wydruk: stan teraz, wpływ pojedynczych ruchów o 10 mm, etapy
    dojścia i wiersz „ESTYMACJA ŁĄCZNA" — suma ruchów do przestawienia naraz, kąty po zmianie w każdej pozycji i to, co
    zostaje poza zakresem. Gdy któryś ruch dojdzie do granicy modelu (siodło 40/30 mm, kierownica 80 mm), wydruk mówi to
@@ -255,7 +259,7 @@ między filmami z tym samym źródłem suportu (wiersz „suport z" w historii);
 przy kolanie daleko za osią pedału nie jest powodem do cofania siodła — sprawdź najpierw, czy nos siodła nie opada.
 
 **Najpierw siodło — na każdym rowerze** (od 22.12; wcześniej tylko z kołami). Model najpierw walczy samym siodłem, także
-o ideał, a kierownicę proponuje dopiero, gdy po siodle noga, biodro, tułów albo kolano nad pedałem zostają poza
+o środek zakresu kolana, a kierownicę proponuje dopiero, gdy po siodle noga, biodro, tułów albo kolano nad pedałem zostają poza
 zakresem — i tylko tyle, ile trzeba do normy. Strona liczy tak samo. Na rowerze z kołami (szosa, MTB) kierownicę
 zmienia się podkładkami pod mostkiem albo innym mostkiem: uruchom wtedy `simulate.py … --bike road` (albo `mtb`)
 i opisuj kierownicę jako „podkładki pod/nad mostek” i „krótszy/dłuższy mostek”.
