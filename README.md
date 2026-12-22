@@ -227,6 +227,29 @@ do punktów modelu. Duży model pozy (`--model heavy`, pobierany do pamięci pod
 tylko do prób — przesuwają łokieć i kolano względem wcześniejszych filmów. Próba RTMPose (Halpe-26) na czterech klatkach:
 kostka 3 px, ale pięta i palce 8–10 px, więc but zostaje przy szablonie; rtmpose-s jest kandydatem na kolano i kostkę.
 
+**Podwójne sprawdzenie w lustrze (22.12.2026, decyzja właściciela).** Odbity kolarz ma te same kąty, więc każda różnica między
+zdjęciem a jego odbiciem to błąd pomiaru. Film sprawdza `lustro.js`, a stronę `app.js` („podwójne sprawdzenie w lustrze”) — tym samym
+porównaniem i tymi samymi granicami (`mirror.js`: kąty 2°, noga na klatkach z jazdy 3°, kolano nad pedałem 10 mm, ruch 5 mm). Strona pokazuje
+werdykt, zmiany i animację dopiero, gdy zgodzą się trzy rzeczy:
+1. dwa spojrzenia modelu pozy na każde zdjęcie, wprost i w lustrze (do wyniku idzie średnia; granice w `TOL.look`);
+2. całe liczenie powtórzone na odbitych zdjęciach: tarcza, but, kąty, ruch siodła i kierownicy;
+3. animacja złożona ze zdjęć i z odbić: kolano w całym obrocie do 4°.
+
+Gdy coś się nie zgadza, zamiast werdyktu jest „Popraw punkt” z nazwą punktu i numerem zdjęcia; po poprawce albo „Dobrze” wynik liczy się od
+razu. Zgodne kąty przy różnych ruchach: „zostaw” wygrywa, a z dwóch ruchów ten, który lepiej wypada w obu przebiegach. Sprawdzenie wykryło
+trzy błędy dopasowania buta na zdjęciach, wszystkie poprawione:
+- *szablon buta* bywał inny na zdjęciu i na odbiciu (3 z 9 zestawów klatek filmu 7 różniły się o 4°) — teraz wynik to średnia ważona wszystkich
+  dobrych dopasowań (`shoe.js → blend`), różnice do 1,4°;
+- *komplet trzech zdjęć* (pedał z przodu, na dole, u góry) był odrzucany w 7 z 10 zestawów, bo promień korby porównywałem z odległością
+  osłona–kostka; teraz ze skalą nogi. Animacja jest w 9 z 10 zestawów (było w 2), a kolano u góry o 2–3° bliżej wyniku z filmu;
+- *sylwetka buta* zlewała się z drugą stopą i bywała obrócona o 20–30° (kolano na dole o 16° za mało) — gdy słabo układa się w okrąg, wygrywa
+  szablon z krawędzi, jeśli pasuje lepiej.
+Nagrania małe i rozmyte (854×480) zwykle zatrzymują się na „Popraw punkt” — tam oba spojrzenia modelu różnią się o 9–24°.
+
+**Animacja obrotu (`ride.js`).** Strona i wynik z filmu rysują kolarza tym samym kodem: cała sylwetka w ruchu, kafelki z paskiem normy, na kącie
+żółtym postój 1 s z żółtą ramką, na czerwonym 3 s z ramką i rekomendacją, pierwszy obrót bez postojów. W małym oknie strony widać kolano i
+ten kąt, na którym obraz stoi.
+
 **Mostek (`detect.js → stem`).** Próg jest względny do kontrastu, wynik ma pewność `conf` (strona podmienia propozycję od
 `STEM_CONF` = 0,5), a krawędź skóry (przedramię nad kierownicą) jest odrzucana. W skillu szuka na tle filmu bez kolarza.
 
@@ -290,10 +313,13 @@ skillem; na trzech z nich kamera stała skośnie i silnik to wykrył (tor stopy 
 | `fit/js/geom.js` | silnik: punkty → kąty i wymiary, zakresy stylów, zalecenia — czyste funkcje |
 | `fit/js/detect.js` | wykrywanie kół i tarczy (suportu) na zdjęciu (głosowanie Hougha po krawędziach + dopasowanie okręgu; tarcza także na medianie kilku zdjęć), średnia punktów pozy ze zdjęcia i jego odbicia lustrzanego — czyste funkcje |
 | `fit/js/motion.js` | film: klatki z modelu pozy → obroty korby, podział na pozycje, średnie, klatki reprezentatywne, wnioski — czyste funkcje; używa go skill, strona go nie ładuje |
-| `fit/js/look.js`, `fit/js/tiles.js` | wygląd rysunku (kolory, kroje, kafelek z paskiem normy, linie) i miejsca kafelków na zdjęciu — wspólne dla strony i wyniku z filmu (`wynik.js` w skillu) |
+| `fit/js/shoe.js` | but na 3–4 zdjęciach jako jeden sztywny kształt: oś pedału, suport, kąt stopy, noga w całym obrocie — czyste funkcje |
+| `fit/js/mirror.js` | podwójne sprawdzenie w lustrze: granice i porównanie dwóch przebiegów — wspólne dla strony i filmu (`lustro.js` w skillu) |
+| `fit/js/look.js`, `fit/js/tiles.js`, `fit/js/ride.js` | wygląd rysunku (kolory, kroje, kafelek z paskiem normy, linie), miejsca kafelków na zdjęciu i kolarz w ruchu z postojami i rekomendacją — wspólne dla strony i wyniku z filmu (`wynik.js` w skillu) |
+| `fit/js/worker.js` | wątek w tle: model pozy i dopasowanie buta, żeby strona się nie zacinała |
 | `fit/js/app.js` | zdjęcia, model pozy, rysowanie, przeciąganie punktów, panel |
 | `fit/vendor/mediapipe/` | MediaPipe Tasks Vision 1.5.0 (silnik WASM ~14 MB) i model `pose_landmarker_full` (~9 MB), licencja Apache 2.0 (`LICENSE` obok) |
-| `fit/test/` | testy silnika na sylwetce zbudowanej z wymiarów: `node fit/test/geom.test.js`; testy filmu na filmie syntetycznym (`synth.js`): `node fit/test/motion.test.js`; wykrywanie tarczy na sztucznych zdjęciach: `node fit/test/detect.test.js`; kafelki, wygląd i zapis GIF: `tiles.test.js`, `look.test.js`; porównanie filmu z odbiciem: `lustro.test.js` |
+| `fit/test/` | testy silnika na sylwetce zbudowanej z wymiarów: `node fit/test/geom.test.js`; testy filmu na filmie syntetycznym (`synth.js`): `node fit/test/motion.test.js`; wykrywanie tarczy na sztucznych zdjęciach: `node fit/test/detect.test.js`; kafelki, wygląd i zapis GIF: `tiles.test.js`, `look.test.js`; porównanie filmu z odbiciem: `lustro.test.js`; podwójne sprawdzenie zdjęć, postoje i rady: `mirror.test.js`; but: `shoe.test.js` |
 | `.claude/skills/bikefit-film/` | skill dla Claude'a: analiza filmu poza tabletem (patrz niżej) |
 | `fit/history/bikefit-historia.json` | historia fittingu: same liczby z filmów i notatki o rowerze |
 
@@ -316,7 +342,7 @@ resztę — ten sam silnik `fit/js/geom.js` i `motion.js` uruchomiony w Node.
 - `scripts/wynik.js <film> <katalog> --saddle-h … --saddle-x … --bar-h … --bar-x … [--note "Hasło: zdanie"]` — główny wynik
   dla użytkownika: jeden zapętlony GIF w formie strony `/fit/` (po pięć obrotów na chwyt; na kącie żółtym
   film staje na 1 s, na czerwonym na 3 s z rekomendacją; linie i kafelki z normą, werdykt,
-  rekomendacje, kąty i normy; przy zmianach także model po przestawieniu). Rysuje kodem strony (`look.js`, `tiles.js`) na płótnie
+  rekomendacje, kąty i normy; przy zmianach także model po przestawieniu). Rysuje kodem strony (`look.js`, `tiles.js`, `ride.js`) na płótnie
   `@napi-rs/canvas`, a plik zapisuje `gif.js`.
 - `scripts/picture.py <film> <katalog> --saddle-h … --saddle-x … --bar-h … --bar-x … [--ankle X,Y]` — obrazek z
   decyzją dla użytkownika: łuki kątów z kartami i paskiem normy, tory kolana i biodra w obrocie (z kołysaniem biodra),

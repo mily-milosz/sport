@@ -11,8 +11,8 @@
 <meta name="theme-color" content="#f3f4f6">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../css/ironroad.css">
-<link rel="stylesheet" href="css/fonts.css?v=2026-12-22zb">
-<link rel="stylesheet" href="css/fit.css?v=2026-12-22zb">
+<link rel="stylesheet" href="css/fonts.css?v=2026-12-22zc">
+<link rel="stylesheet" href="css/fit.css?v=2026-12-22zc">
 <script src="../js/boot.js"></script>
 </head>
 <body class="bf-body">
@@ -52,12 +52,14 @@
       </details>
 
       <section class="bf-sec" id="s-anim" hidden>
-        <h2 class="bf-h">Ruch nogi <small id="anim-sum">z dopasowania buta</small></h2>
-        <canvas class="bf-anim" id="anim" aria-label="Animacja nogi na cały obrót korby"></canvas>
+        <h2 class="bf-h">Obrót korby <small id="anim-sum">z dopasowania buta</small></h2>
+        <canvas class="bf-anim" id="anim" aria-label="Animacja całego obrotu korby; dotknij, żeby zatrzymać albo puścić"></canvas>
         <p class="bf-note" id="anim-why"></p>
         <div class="bf-row"><button type="button" class="bf-btn" id="anim-gen">Generuj animację z punktów</button></div>
         <details class="bf-box bf-mini"><summary>Skąd ta animacja</summary>
-        <p class="bf-note">Z trzech albo czterech zdjęć z boku: ten sam but znaleziony na każdym zdjęciu wyznacza oś pedału, suport i kąt stopy przy każdym położeniu korby. Gdy buta nie da się dopasować albo po ręcznych poprawkach, przycisk „Generuj animację z punktów” buduje ten sam ruch wprost z punktów na zdjęciach (oś pedału, kostka, pięta, palce, biodro, kolano). Między zdjęciami kąt stopy jest interpolowany, kolano wynika z długości uda i podudzia, a biodro to średnia ze zdjęć. To przybliżenie ruchu, nie pomiar — liczby do decyzji są w „Kątach i normach”. Przerywana noga to położenie przy 6:00. Stuknij, żeby zatrzymać albo puścić.</p>
+        <p class="bf-note">Z trzech albo czterech zdjęć z boku: ten sam but znaleziony na każdym zdjęciu wyznacza oś pedału, suport i kąt stopy w całym obrocie, kolano wynika z długości uda i podudzia, a tułów i ręce są ze zdjęć. Pod liniami leży to zdjęcie, na którym korba stoi najbliżej.</p>
+        <p class="bf-note">Na kącie żółtym obraz staje na sekundę, na czerwonym na trzy sekundy z rekomendacją; kąt w normie go nie zatrzymuje. Dotknij, żeby zatrzymać albo puścić.</p>
+        <p class="bf-note">Drugi raz składam ją z odbitych zdjęć i pokazuję dopiero wtedy, gdy noga zgadza się w całym obrocie. Gdy buta nie da się dopasować albo po ręcznych poprawkach, przycisk „Generuj animację z punktów” buduje ten sam ruch wprost z punktów na zdjęciach. To przybliżenie ruchu — liczby do decyzji są w „Kątach i normach”.</p>
         </details>
       </section>
 
@@ -98,6 +100,7 @@
         <summary>Jak to liczę i czego nie wiem</summary>
         <ul class="bf-list">
           <li>Stawy znajduje model pozy (MediaPipe Pose) działający w przeglądarce. Myli się o kilka centymetrów — popraw punkty, zwłaszcza biodro (krętarz) i kolano.</li>
+          <li><b>Podwójne sprawdzenie w lustrze:</b> każde zdjęcie liczę dwa razy, wprost i w odbiciu — punkty, kąty, ruch siodła i kierownicy, a na końcu animację. Wynik pokazuję dopiero, gdy oba przebiegi się zgadzają (kąty do 2–3°, kolano nad pedałem do 10 mm). Gdy się nie zgadzają, wskazuję punkt do poprawienia. Błędu, który jest taki sam po obu stronach, to nie wyłapie, więc rzuć okiem na punkty.</li>
           <li>Suport, pedał, siodło i mostek proponuję z typowej geometrii roweru i z sylwetki — to przybliżenie o kilka centymetrów, dlatego są pustymi kółkami, a wymiary z nich mają „~”, dopóki ich nie sprawdzisz.</li>
           <li>Poziom to krawędź zdjęcia, a skala — długość korby. Z punktów wychodzą kąty w stawach i wymiary roweru w milimetrach.</li>
           <li>Kolano w innym położeniu korby szacuję tylko ze sprawdzonego suportu i pedału i tylko z bliska: kolano na dole i u góry najwyżej z 60° obrotu (dwie godziny na tarczy), kolano nad osią pedału z 45°. Dalej błąd rośnie do kilku stopni i kilku centymetrów, więc liczby nie pokazuję. Rada o siodle przód–tył jest tylko ze zdjęcia przy 3:00.</li>
@@ -143,7 +146,7 @@
   </div>
     <div class="bf-low" id="low" hidden>
       <section class="bf-sec" id="s-recs" hidden>
-        <h2 class="bf-h">Werdykt <small id="vd-sum"></small></h2>
+        <div class="bf-vh"><h2 class="bf-h">Werdykt <small id="vd-sum"></small></h2><p class="bf-chk" id="chk" hidden></p></div>
         <ul class="bf-vd" id="verdict"></ul>
         <details class="bf-box bf-mini" id="vd-more" hidden><summary>Szczegóły</summary><div class="bf-vdd" id="vd-det"></div></details>
         <details class="bf-box" id="recs-d">
@@ -165,11 +168,13 @@
     </div>
   </main>
 </div>
-<script src="js/geom.js?v=2026-12-22zb"></script>
-<script src="js/look.js?v=2026-12-22zb"></script>
-<script src="js/detect.js?v=2026-12-22zb"></script>
-<script src="js/shoe.js?v=2026-12-22zb"></script>
-<script src="js/tiles.js?v=2026-12-22zb"></script>
-<script src="js/app.js?v=2026-12-22zb"></script>
+<script src="js/geom.js?v=2026-12-22zc"></script>
+<script src="js/look.js?v=2026-12-22zc"></script>
+<script src="js/detect.js?v=2026-12-22zc"></script>
+<script src="js/shoe.js?v=2026-12-22zc"></script>
+<script src="js/mirror.js?v=2026-12-22zc"></script>
+<script src="js/tiles.js?v=2026-12-22zc"></script>
+<script src="js/ride.js?v=2026-12-22zc"></script>
+<script src="js/app.js?v=2026-12-22zc"></script>
 </body>
 </html>
