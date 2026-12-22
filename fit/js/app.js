@@ -10,7 +10,6 @@
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const MAX_SIDE = 2200; // dłuższy bok zdjęcia po wczytaniu, px
-  const COL = { body: '#5cc8ff', bike: '#c9a0ff', ok: '#3ddc84', warn: '#ffc233', bad: '#ff5c5c', info: '#ffffff', na: '#ffffff' };
   // Wygląd rysunku na zdjęciu (wybór właściciela 22.12: „Telemetria”): cienkie linie, przydymione kafelki, kroje Saira i Saira Condensed
   // (css/fonts.css, SIL OFL). Te same kolory ma panel (css/fit.css). fonts: [grubość, rozmiar w px ekranu, krój].
   const THEMES = {
@@ -21,6 +20,7 @@
       ink: { name: '#c5cfd9', val: '#ffffff', sub: '#a3afbb' },
       fonts: { name: [500, 9, 'Saira'], val: [700, 17, '"Saira Condensed"'], sub: [500, 8.6, 'Saira'] } }
   };
+  const COL = THEMES.telemetria.col, VER = document.currentScript ? new URL(document.currentScript.src).search : ''; // ?v=… — ta sama wersja dla wątku w tle
   const BIKE_ALL = ['bb', 'pedal', 'saddleBack', 'saddleNose', 'stemBase', 'bar', 'rearAxle', 'frontAxle', 'tire'];
   const BIKE_FIXED = ['bb', 'saddleBack', 'saddleNose', 'stemBase', 'bar', 'rearAxle', 'frontAxle', 'tire']; // nie zmieniają się między ujęciami z tego samego miejsca
 
@@ -40,7 +40,7 @@
   const bikeName = () => `${BIKE[cfg.cat].name} — ${SUB_NAME[cfg.sub]}`;
   const acts = a => (a || []).filter(x => !('grip' in x.set)); // strona nie ma wyboru chwytu
   if (!cfg.dynSet) cfg.dynamic = null; // do 21.12.2026 „w bezruchu” było domyślne — nie wiadomo, czy wybrane, więc pytam jeszcze raz
-  const S = { photos: [], cur: -1, sel: null, hover: null, layout: null, lines: true, view: { k: 1, x: 0, y: 0 }, res: null, col: [], rng: [], ringAt: {}, shoes: {}, shoeWhyAt: {}, anims: {}, lastCam: null };
+  const S = { photos: [], cur: -1, sel: null, hover: null, layout: null, moving: false, lines: true, view: { k: 1, x: 0, y: 0 }, res: null, col: [], rng: [], ringAt: {}, shoes: {}, shoeWhyAt: {}, anims: {}, lastCam: null };
   const cur = () => S.photos[S.cur] || null;
   // ── ustawienie aparatu ──
   // Zdjęcia z jednego miejsca (statyw) mają to samo tło. Same wymiary to za mało: dwie sesje z tego samego telefonu mają te same
@@ -48,15 +48,6 @@
   // Odcisk tła: jasność w kratce 96×72 i zgodność przy przesunięciu ±5 kratek. Ta sama sesja: ≥0,96 bez przesunięcia; inna: ok. 0,34.
   const camOf = o => o.cam || o.w + 'x' + o.h;
   const median = a => { const b = a.slice().sort((p, q) => p - q), k = b.length >> 1; return b.length % 2 ? b[k] : (b[k - 1] + b[k]) / 2; };
-  function camSig(img) {
-    const W = 96, H = 72, bw = Math.floor(img.width / W), bh = Math.floor(img.height / H), rw = W * bw;
-    const d = img.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, rw, H * bh).data, v = new Float32Array(W * H);
-    for (let y = 0; y < H * bh; y++) { const row = ((y / bh) | 0) * W; for (let x = 0; x < rw; x++) { const i = (y * rw + x) * 4; v[row + ((x / bw) | 0)] += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; } }
-    let m = 0; for (let i = 0; i < v.length; i++) m += v[i]; m /= v.length;
-    let q = 0; for (let i = 0; i < v.length; i++) { v[i] -= m; q += v[i] * v[i]; } q = Math.sqrt(q / v.length) || 1;
-    for (let i = 0; i < v.length; i++) v[i] /= q;
-    return { v, W, H };
-  }
   function camMatch(A, B, R = 5) {
     const W = A.W, H = A.H; let best = { s: -1, dx: 0, dy: 0 };
     for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
@@ -72,7 +63,7 @@
   let camN = 0;
   function assignCam(ph) { // przed dodaniem ph do S.photos
     if (ph.demo) return false;
-    try { ph.sig = camSig(ph.img); } catch (e) { console.error(e); return false; }
+    try { ph.sig = ph.sig || FITS.camSig(ph.img.getContext('2d').getImageData(0, 0, ph.w, ph.h)); } catch (e) { console.error(e); return false; }
     let best = null;
     for (const o of S.photos) {
       if (o.demo || !o.sig || o.w !== ph.w || o.h !== ph.h) continue;
@@ -133,8 +124,29 @@
     if (text && sticky !== true) toastT = setTimeout(() => { toastEl.hidden = true; }, sticky || (warn ? 7000 : 3200)); // sticky: true — do następnego komunikatu, liczba — tyle milisekund
   };
 
-  // ── model pozy: ładowany dopiero przy pierwszym zdjęciu (silnik ~14 MB + duży model ~30 MB, potem z pamięci przeglądarki).
-  // Duży model (od 21.12.2026): na filmie 5 trzymał stałe długości uda i podudzia we wszystkich chwytach, mały gubił kolano. ──
+  // ── ciężkie liczenie w osobnym wątku (worker.js): sylwetka i dopasowanie buta. Na stronie zatrzymywało wszystko na kilka–kilkanaście
+  // sekund. Gdy przeglądarka nie umie uruchomić wątku, to samo liczy się tutaj. Po minucie bez pracy wątek znika i oddaje pamięć. ──
+  let wk = null, wkBad = false, wkN = 0, wkT = 0, wkGen = 0; const wkQ = new Map(); // wkGen — który to już wątek (nowy nie pamięta zdjęć poprzedniego)
+  function wkEnd(err) { if (wk) wk.terminate(); wk = null; clearTimeout(wkT); const q = [...wkQ.values()]; wkQ.clear(); q.forEach(w => w.no(err || new Error('wątek zamknięty'))); }
+  function work(op, data, move) {
+    if (wkBad) return Promise.reject(new Error('bez wątku w tle'));
+    if (!wk) {
+      try { wk = new Worker('js/worker.js' + VER); wkGen++; } catch (e) { wkBad = true; return Promise.reject(e); }
+      wk.onerror = e => { e.preventDefault(); wkBad = true; wkEnd(new Error(e.message || 'wątek nie wystartował')); };
+      wk.onmessage = e => {
+        const m = e.data; if (m.prog != null) { if (S.loading) toast(m.prog < 1 ? `Wczytuję model pozy — ${Math.round(m.prog * 100)}% (tylko za pierwszym razem, ok. 32 MB)…` : 'Uruchamiam model pozy…', false, true); return; }
+        const w = wkQ.get(m.id); if (!w) return; wkQ.delete(m.id); if (!wkQ.size) wkT = setTimeout(wkEnd, 60000); if ('err' in m) w.no(new Error(m.err)); else w.ok(m.ok);
+      };
+    }
+    clearTimeout(wkT);
+    return new Promise((ok, no) => { const id = ++wkN; wkQ.set(id, { ok, no }); wk.postMessage({ id, op, data }, move || []); });
+  }
+  // model zaczyna się wczytywać już przy otwarciu wyboru zdjęć — zanim ktoś je wybierze, zwykle jest gotowy
+  const warm = () => { if (!wkBad && !S.poseOk && !(navigator.connection && navigator.connection.saveData)) work('warm').then(() => { S.poseOk = true; }).catch(() => {}); };
+
+  // ── model pozy na stronie — tylko gdy wątek w tle nie działa: ładowany dopiero przy pierwszym zdjęciu (silnik ~14 MB + duży model
+  // ~30 MB, potem z pamięci przeglądarki). Duży model (od 21.12.2026): na filmie 5 trzymał stałe długości uda i podudzia we wszystkich
+  // chwytach, mały gubił kolano. ──
   let poseP = null;
   const pose = () => poseP || (poseP = (async () => {
     const mp = await import('../vendor/mediapipe/vision_bundle.mjs');
@@ -143,7 +155,12 @@
     return mp.PoseLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: base + 'pose_landmarker_heavy.task', delegate: 'CPU' },
       runningMode: 'IMAGE', numPoses: 1, minPoseDetectionConfidence: 0.3, minPosePresenceConfidence: 0.3 });
   })().catch(e => { poseP = null; throw e; }));
+  const edgeK = o => 0.25 * 2200 / Math.max(o.w, o.h, 1); // skala krawędzi do dopasowania buta (szarość — dwa razy większa)
   async function detect(ph) {
+    try {
+      if (ph.fresh && ph.mem === wkGen) { ph.fresh = false; return await work('pose', { id: ph.id }); } // wątek ma to zdjęcie z otwierania
+      const bmp = await createImageBitmap(ph.img); return await work('pose', { id: ph.id, bmp }, [bmp]);
+    } catch (e) { console.warn('wątek w tle nie zadziałał — liczę na stronie:', e.message); wkBad = true; wkEnd(e); }
     const r = (await pose()).detect(ph.img);
     return r.landmarks && r.landmarks[0] ? r.landmarks[0].map(p => ({ x: p.x, y: p.y })) : null;
   }
@@ -166,12 +183,22 @@
     }
     const w0 = src.width || src.naturalWidth, h0 = src.height || src.naturalHeight, k = Math.min(1, MAX_SIDE / Math.max(w0, h0));
     const c = document.createElement('canvas'); c.width = Math.round(w0 * k); c.height = Math.round(h0 * k);
-    const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, c.width, c.height);
+    const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, c.width, c.height); // z tego płótna tylko czytam piksele; na ekran idą kopie (photoAt)
     if (src.close) src.close();
     return c;
   }
+  // zdjęcie z pliku: otwiera, zmniejsza i opisuje je wątek w tle; gdy nie umie (np. HEIC, którego nie zna) — strona
+  let phN = 0;
+  async function openPhoto(f) {
+    if (!wkBad) try {
+      const id = ++phN, q = await work('open', { file: f, id, max: MAX_SIDE }), c = document.createElement('canvas'); c.width = q.bmp.width; c.height = q.bmp.height;
+      c.getContext('2d', { willReadFrequently: true }).drawImage(q.bmp, 0, 0); q.bmp.close(); // z tego płótna tylko czytam piksele; na ekran idą kopie (photoAt)
+      return Object.assign(newPhoto(c, f.name, URL.createObjectURL(q.thumb)), { id, mem: wkGen, fresh: true, sig: q.sig, E: q.E, G: q.G, lv: [null, q.half] });
+    } catch (e) { console.warn('otwieram na stronie:', e.message); }
+    return newPhoto(await toCanvas(f), f.name);
+  }
   const thumbOf = img => { const h = 140, c = document.createElement('canvas'); c.height = h; c.width = Math.max(1, Math.round(img.width * h / img.height)); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.7); };
-  const newPhoto = (img, name) => ({ img, w: img.width, h: img.height, name, kind: 'side', pts: {}, skip: {}, phase: 'auto', lm: null, thumb: thumbOf(img), busy: false });
+  const newPhoto = (img, name, thumb) => ({ id: ++phN, img, w: img.width, h: img.height, name, kind: 'side', pts: {}, skip: {}, phase: 'auto', lm: null, thumb: thumb || thumbOf(img), busy: false });
 
   async function addFiles(list) {
     const isVid = f => /^video\//.test(f.type) || /\.(mp4|mov|m4v|webm|mkv|3gp)$/i.test(f.name);
@@ -179,23 +206,25 @@
     if ([...list].some(isVid)) toast('Filmów ta strona nie analizuje — wyślij film Claude’owi w rozmowie o fittingu. Tutaj dodaj zdjęcia.', true);
     if (!files.length) return;
     for (let i = S.photos.length - 1; i >= 0; i--) if (S.photos[i].demo) S.photos.splice(i, 1); // przykład znika, gdy przychodzą własne zdjęcia
-    let other = false;
-    for (const f of files) {
-      let ph;
-      try { ph = newPhoto(await toCanvas(f), f.name); }
+    toast(files.length > 1 ? 'Otwieram zdjęcia…' : 'Otwieram zdjęcie…', false, true);
+    let other = false, next = null; const t0 = Date.now(), open = i => { const p = openPhoto(files[i]); p.catch(() => {}); return p; }; hands = 0;
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i], p = next || open(i); let ph;
+      next = i + 1 < files.length ? p.then(() => open(i + 1), () => open(i + 1)) : null; if (next) next.catch(() => {}); // następne otwiera się, gdy na tym szukam sylwetki
+      try { ph = await p; }
       catch (e) { toast(`Nie umiem otworzyć „${f.name}” — spróbuj JPG albo PNG.`, true); continue; }
       if (assignCam(ph)) other = true;
-      S.photos.push(ph); select(S.photos.length - 1);
+      S.photos.push(ph); if (hands < t0) select(S.photos.length - 1); // gdy ktoś już pracuje na wcześniejszym zdjęciu, nie zabieram mu go sprzed oczu
       await runPose(ph, true);
     }
     if (other) toast(`Nowe zdjęcia są z innego ustawienia aparatu niż wcześniejsze — liczę je osobno (${sideCams().length} ustawienia; punkty nie przechodzą między nimi, a wynik jest dla ustawienia ze zdjęcia, które oglądasz). Jeśli to nowa sesja, usuń stare zdjęcia.`, true, 12000);
   }
   async function runPose(ph, fresh) {
     ph.busy = true; update();
-    toast(poseP ? 'Szukam sylwetki…' : 'Wczytuję model pozy (jednorazowo ok. 45 MB)…', false, true);
+    toast(S.poseOk ? 'Szukam sylwetki…' : 'Wczytuję model pozy (za pierwszym razem ok. 32 MB)…', false, true); S.loading = !S.poseOk;
     await new Promise(r => setTimeout(r, 30)); // niech komunikat zdąży się namalować
     try {
-      const lm = await detect(ph);
+      const lm = await detect(ph); S.poseOk = true; S.loading = false;
       if (!S.photos.includes(ph)) return;
       ph.lm = lm;
       if (lm) {
@@ -204,12 +233,12 @@
         Object.assign(ph.pts, fp);
         ph.raw = { heel: fp.heel, toe: fp.toe, ankle: fp.ankle, knee: fp.knee, hip: fp.hip, wrist: fp.wrist }; // punkty modelu przed dopasowaniem buta
       }
-      const bike = autoBike(ph), ring = bike ? ringBB(ph) : 0;
+      const bike = autoBike(ph), ring = bike ? await ringBBbg(ph) : 0; if (!S.photos.includes(ph)) return;
       if (bike && !cfg.trainer) stemSnap(ph);
       let shoeN = 0;
       if (lm) unifyStatic(ph);
       if (lm && ph.kind === 'side' && (ring || S.ringAt[camOf(ph)]) && S.photos.filter(o => o.kind === 'side' && o.lm && camOf(o) === camOf(ph)).length >= 3) {
-        toast('Dopasowuję but na zdjęciach…', false, true); await new Promise(r => setTimeout(r, 30)); shoeN = shoeGroup(ph);
+        toast('Dopasowuję but na zdjęciach…', false, true); shoeN = await shoeGroupBg(ph); if (!S.photos.includes(ph)) return;
       }
       if (shoeN) placeSaddle(ph);
       if (!shoeN) { unifyCrank(ph); placeSaddle(ph); if (S.shoeWhy) toast(`Buta nie dopasowałem: ${S.shoeWhy}. Suport i długość korby są wspólne dla zdjęć — popraw suport albo oś pedału na jednym zdjęciu.`); }
@@ -222,7 +251,7 @@
       else if (bike) toast('Sylwetka znaleziona, a punkty roweru zaproponowałam z niej. Sprawdź zwłaszcza suport i środek pedału.');
       else toast('Sylwetka znaleziona. Punkty roweru zaznacz ręcznie.', true);
     } catch (e) {
-      console.error(e); toast('Model pozy się nie wczytał — punkty zaznacz ręcznie.', true);
+      S.loading = false; console.error(e); toast('Model pozy się nie wczytał — punkty zaznacz ręcznie.', true);
     }
     ph.busy = false; shareBike();
     if (ph === cur()) S.sel = nextTodo(ph);
@@ -261,28 +290,25 @@
   // centymetrów. Przy co najmniej trzech zdjęciach z boku o tych samych wymiarach (statyw) szukam na medianie zdjęć, na której
   // nóg już nie ma; przy jednym–dwóch — na każdym zdjęciu osobno, z ostrzejszym progiem. Poprawiam tylko suport, który jest
   // jeszcze propozycją (także wcześniejszy z tarczy); przesuniętego albo zatwierdzonego nie ruszam. Zwraca liczbę poprawionych zdjęć.
-  function ringBB(ph) {
-    if (!window.FITD || !window.FITD.chainring || ph.kind !== 'side' || ph.demo) return 0;
+  const ringTodo = g => g.filter(o => o.pts.bb && o.pts.bb.auto && (o.pts.bb.guess || o.pts.bb.ring) && o.pts.pedal);
+  function ringPlan(ph) {
+    if (!window.FITD || !window.FITD.chainring || ph.kind !== 'side' || ph.demo) return null;
     const group = S.photos.filter(o => o.kind === 'side' && !o.demo && !o.busy && camOf(o) === camOf(ph)).concat(ph.busy ? [ph] : []);
-    const todo = group.filter(o => o.pts.bb && o.pts.bb.auto && (o.pts.bb.guess || o.pts.bb.ring) && o.pts.pedal);
-    if (!todo.length) return 0;
+    const todo = ringTodo(group); if (!todo.length) return null;
     const med = a => a.slice().sort((p, q) => p - q)[a.length >> 1];
     const hx = med(todo.map(o => o.pts.bb.x)), hy = med(todo.map(o => o.pts.bb.y)), r = med(todo.map(o => F.dist(o.pts.bb, o.pts.pedal)));
-    if (!(r > 6)) return 0;
+    if (!(r > 6)) return null;
     const R = 2.2 * r, x0 = Math.max(0, Math.floor(hx - R)), y0 = Math.max(0, Math.floor(hy - R));
     const cw = Math.min(ph.w, Math.ceil(hx + R)) - x0, chh = Math.min(ph.h, Math.ceil(hy + R)) - y0;
-    if (cw < 10 || chh < 10) return 0;
+    if (cw < 10 || chh < 10) return null;
     const crop = o => o.img.getContext('2d').getImageData(x0, y0, cw, chh), hint = { x: hx - x0, y: hy - y0, r };
-    let found = null;
-    try {
-      if (group.length >= 3) { const q = window.FITD.chainring(group.map(crop), hint); if (q && q.score >= 0.8) found = q; }
-      else {
-        const qs = group.map(o => window.FITD.chainring([crop(o)], hint)).filter(q => q && q.score >= 0.7);
-        if (qs.length === 1) found = qs[0];
-        else if (qs.length === 2 && Math.hypot(qs[0].x - qs[1].x, qs[0].y - qs[1].y) <= 0.15 * r) found = { x: (qs[0].x + qs[1].x) / 2, y: (qs[0].y + qs[1].y) / 2, r: (qs[0].r + qs[1].r) / 2 };
-      }
-    } catch (e) { console.error(e); return 0; }
-    if (!found) return 0;
+    return { group, x0, y0, q: { crops: group.map(crop), hint } };
+  }
+  function ringBB(ph) { const p = ringPlan(ph); if (!p) return 0; try { return ringDone(ph, p, window.FITD.ringOf(p.q.crops, p.q.hint)); } catch (e) { console.error(e); return 0; } }
+  async function ringBBbg(ph) { if (wkBad) return ringBB(ph); const p = ringPlan(ph); if (!p) return 0; let f; try { f = await work('ring', p.q); } catch (e) { return ringBB(ph); } return ringDone(ph, p, f); }
+  function ringDone(ph, { group, x0, y0 }, found) {
+    const todo = ringTodo(group), med = a => a.slice().sort((p, q) => p - q)[a.length >> 1];
+    if (!found || !todo.length) return 0;
     const bb = { x: found.x + x0, y: found.y + y0, auto: true, ring: true, rr: found.r };
     S.ringAt[camOf(ph)] = { x: bb.x, y: bb.y }; // środek osłony tarczy — podpowiedź dla dopasowania buta
     for (const o of todo) { o.pts.bb = Object.assign({}, bb); delete o.skip.bb; reguess(o); }
@@ -316,9 +342,9 @@
       return Math.abs(((d - q + 540) % 360) - 180) < 35 ? q : d;
     };
     return g.map(o => {
-      if (!o.E) { const id = o.img.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, o.w, o.h); o.E = FITS.edges(id, 0.25 * 2200 / Math.max(o.w, o.h, 1)); o.G = FITS.gray(id, 0.5 * 2200 / Math.max(o.w, o.h, 1)); }
+      if (!o.E) { const id = o.img.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, o.w, o.h); o.E = FITS.edges(id, edgeK(o)); o.G = FITS.gray(id, 2 * edgeK(o)); }
       const man = {}; for (const k of SHOE_K) man[k] = !!(o.pts[k] && !o.pts[k].auto);
-      return { E: o.E, G: o.G, P: { heel: shoeSrc(o, 'heel'), toe: shoeSrc(o, 'toe'), ankle: shoeSrc(o, 'ankle'), pedal: man.pedal ? o.pts.pedal : midOf(o) }, man, nom: nomOf(o) };
+      return { id: o.id, mem: o.mem, E: o.E, G: o.G, P: { heel: shoeSrc(o, 'heel'), toe: shoeSrc(o, 'toe'), ankle: shoeSrc(o, 'ankle'), pedal: man.pedal ? o.pts.pedal : midOf(o) }, man, nom: nomOf(o) };
     });
   }
   // kolano z długości uda i podudzia przy danym biodrze i kostce — z dwóch rozwiązań to bliższe kolanu z modelu pozy (K0)
@@ -386,7 +412,7 @@
   }
   // but z sylwetki (FITS.silFit, jak shoe.py w analizie filmu): wycinek wokół stopy ze wszystkich zdjęć, podpowiedź — środek stopy
   // z modelu pozy (albo z punktów poprawionych ręcznie), długość podudzia — mediana z modelu
-  function silOf(g, ring, facing) {
+  function silInput(g, ring, facing) { // dane do FITS.silFit
     if (!FITS.silFit) return null;
     const shots = shoeShots(g, ring, facing), F3 = o => ({ a: shoeSrc(o, 'ankle'), h: shoeSrc(o, 'heel'), t: shoeSrc(o, 'toe'), k: (o.raw && o.raw.knee) || o.pts.knee });
     const P = g.map(F3); if (P.some(q => !q.a || !q.h || !q.t)) return null;
@@ -398,7 +424,7 @@
     if (x1 - x0 < 20 || y1 - y0 < 20) return null;
     const box = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
     const crops = g.map(o => o.img.getContext('2d', { willReadFrequently: true }).getImageData(box.x, box.y, box.w, box.h));
-    return FITS.silFit({ crops, box, hints, shank, facing, ring, size: { w: g[0].w, h: g[0].h }, shots });
+    return { crops, box, hints, shank, facing, ring, size: { w: g[0].w, h: g[0].h }, shots };
   }
   // dopasowanie rozsądne: suport blisko osłony tarczy, promień korby jak odległość osłona–stopa, korba w różnych położeniach
   function shoeSane(R, ring, g) {
@@ -409,12 +435,12 @@
     if (!ok) console.warn('dopasowanie buta odrzucone', { bb: R.bb, r: R.r, rr, spread });
     return ok;
   }
-  function shoeGroup(now) { // now — zdjęcie właśnie wczytywane (jeszcze „busy”)
-    if (!window.FITS) return 0;
-    const G = {}; let n = 0;
+  // Trzy kroki: shoePlan zbiera dane dla każdego ustawienia aparatu i oddaje ciężkie liczenie (yield) temu, kto go prowadzi — na stronie
+  // (shoeGroup) albo w osobnym wątku (shoeGroupBg); shoeDone wpisuje wyniki na zdjęcia. now — zdjęcie właśnie wczytywane (jeszcze „busy”)
+  function* shoePlan(now) {
+    const G = {}, res = [], whys = {};
     for (const o of S.photos) if (o.kind === 'side' && !o.demo && (!o.busy || o === now) && o.lm && o.raw) (G[camOf(o)] = G[camOf(o)] || []).push(o);
-    S.shoes = {}; S.shoeWhyAt = {}; S.shoeWhy = null; S.anims = {};
-    const why = (g, t) => { S.shoeWhyAt[camOf(g[0])] = t; };
+    const why = (g, t) => { whys[camOf(g[0])] = t; };
     for (const g of Object.values(G)) {
       if (g.length < 3) continue;
       if (!g.every(o => ['heel', 'toe', 'ankle'].every(k => shoeSrc(o, k)))) { why(g, 'model pozy nie znalazł stopy na każdym zdjęciu'); continue; }
@@ -447,19 +473,41 @@
       }
       // najpierw jak w analizie filmu: sylwetka buta na tle z mediany zdjęć; gdy nie wyjdzie — szablon z krawędzi
       let R = null, silWhy = null;
-      try { const q = silOf(g, ring, facing); if (q && q.per) R = q; else silWhy = q && q.why; } catch (e) { console.error(e); }
+      { const inp = silInput(g, ring, facing), q = inp && (yield ['sil', inp]); if (q && q.per) R = q; else silWhy = q && q.why; }
       if (R && !shoeSane(R, ring, g)) { silWhy = 'oś pedału z sylwetki nie układa się w okrąg korby'; R = null; }
       if (!R) {
-        try { R = FITS.fit(shoeShots(g, ring, facing), ring, { w: g[0].w, h: g[0].h }, facing); } catch (e) { console.error(e); R = null; }
+        R = yield ['fit', { shots: shoeShots(g, ring, facing), ring, size: { w: g[0].w, h: g[0].h }, facing }];
         if (!R) { why(g, 'nie znalazłem tego samego buta na wszystkich zdjęciach'); continue; }
         if (!shoeSane(R, ring, g)) { why(g, 'oś pedału nie układa się w okrąg korby wokół osłony tarczy'); continue; }
         if (silWhy) R.silWhy = silWhy;
       }
-      shoeApply(g, R, facing, ring);
-      if (!now || g.includes(now)) n += g.length; // liczba dla ustawienia wczytywanego zdjęcia
+      res.push({ g, R, facing, ring });
     }
-    S.shoeWhy = (now ? S.shoeWhyAt[camOf(now)] : Object.values(S.shoeWhyAt)[0]) || null;
+    return { res, whys };
+  }
+  function shoeDone({ res, whys }, now) {
+    S.shoes = {}; S.shoeWhyAt = whys; S.anims = {}; let n = 0;
+    for (const q of res) { shoeApply(q.g, q.R, q.facing, q.ring); if (!now || q.g.includes(now)) n += q.g.length; } // liczba dla ustawienia wczytywanego zdjęcia
+    S.shoeWhy = (now ? whys[camOf(now)] : Object.values(whys)[0]) || null;
     return n;
+  }
+  const shoeRun = ([op, q]) => { try { return op === 'sil' ? (FITS.silFit ? FITS.silFit(q) : null) : FITS.fit(q.shots, q.ring, q.size, q.facing); } catch (e) { console.error(e); return null; } };
+  function shoeGroup(now) {
+    if (!window.FITS) return 0;
+    const it = shoePlan(now); let r = it.next(); while (!r.done) r = it.next(shoeRun(r.value));
+    return shoeDone(r.value, now);
+  }
+  // wszystko, od czego zależy dopasowanie — gdy ktoś w trakcie liczenia przesunie punkt albo usunie zdjęcie, liczę jeszcze raz
+  const shoeState = () => S.photos.map(o => [o.name, o.kind, o.phase, camOf(o)].concat(SHOE_K.concat('hip', 'knee', 'wrist').map(k => { const q = o.pts[k]; return q ? q.x.toFixed(1) + ',' + q.y.toFixed(1) + (q.auto ? 'a' : '') : '-'; })).join(';')).join('|');
+  const lean = q => Object.assign({}, q, { shots: q.shots.map(s => s.mem === wkGen && wk ? Object.assign({}, s, { E: null, G: null }) : s) }); // krawędzie i szarość wątek ma u siebie
+  async function shoeGroupBg(now) {
+    if (!window.FITS) return 0;
+    for (let k = 0; k < 3 && !wkBad; k++) {
+      const st = shoeState(), it = shoePlan(now); let r = it.next();
+      while (!r.done) { let v; try { v = await work(r.value[0], lean(r.value[1])); } catch (e) { console.warn('but liczę na stronie:', e.message); v = shoeRun(r.value); } r = it.next(v); }
+      if (st === shoeState()) return shoeDone(r.value, now);
+    }
+    return shoeGroup(now);
   }
   // poprawka punktu buta na jednym zdjęciu przenosi się na pozostałe: ten sam but, więc kostka, pięta i palce leżą w nim
   // w tym samym miejscu, a oś pedału przesunięta ręcznie ustala oś w bucie i od nowa suport z okręgiem korby
@@ -598,19 +646,20 @@
     const prev = cur(), v0 = S.view;
     S.cur = clamp(i, -1, S.photos.length - 1);
     const ph = cur(); S.sel = ph ? nextTodo(ph) : null;
-    if (!(keep && keepView(prev, ph, v0))) fit(); update();
+    if (!(keep && keepView(prev, ph, v0))) fit(); if (ph !== prev) dropLevels(ph); update();
   }
   // Przy przeskakiwaniu między zdjęciami zostaje powiększenie i miejsce (prośba właściciela 22.12): ten sam punkt kadru na środku
   // ekranu i to samo powiększenie względem „Całości”. Klatki z jednego ustawienia aparatu mają ten sam kadr, więc to to samo miejsce.
-  function keepView(prev, ph, v0) {
-    if (!prev || !ph || !v0 || prev === ph || !prev.w || !ph.w) return false;
-    const W = stage.clientWidth, H = stage.clientHeight, f0 = Math.min(W / prev.w, H / prev.h) * 0.97, f1 = Math.min(W / ph.w, H / ph.h) * 0.97;
-    const cx = (W / 2 - v0.x) / v0.k / prev.w, cy = (H / 2 - v0.y) / v0.k / prev.h, k = f1 * (v0.k / f0); // środek ekranu w ułamkach kadru
+  function keepView(prev, ph, v0) { return !!prev && prev !== ph && viewFor(prev, ph, v0, VB.W, VB.H); }
+  function viewFor(prev, ph, v0, W0, H0) { // widok v0 zdjęcia prev na scenie W0×H0 → ten sam kadr zdjęcia ph na obecnej scenie
+    if (!ph || !v0 || !prev.w || !ph.w || !(W0 > 0 && H0 > 0)) return false;
+    const W = VB.W, H = VB.H, f0 = Math.min(W0 / prev.w, H0 / prev.h) * 0.97, f1 = Math.min(W / ph.w, H / ph.h) * 0.97;
+    const cx = (W0 / 2 - v0.x) / v0.k / prev.w, cy = (H0 / 2 - v0.y) / v0.k / prev.h, k = f1 * (v0.k / f0); // środek ekranu w ułamkach kadru
     S.view = { k, x: W / 2 - cx * ph.w * k, y: H / 2 - cy * ph.h * k };
     return true;
   }
   function removePhoto(i) {
-    S.photos.splice(i, 1);
+    const [ph] = S.photos.splice(i, 1); if (ph && /^blob:/.test(ph.thumb)) URL.revokeObjectURL(ph.thumb);
     select(S.photos.length ? Math.min(S.cur >= i ? Math.max(0, S.cur - (S.cur > i || S.cur === S.photos.length ? 1 : 0)) : S.cur, S.photos.length - 1) : -1);
   }
   function setKind(kind) {
@@ -652,325 +701,232 @@
   }
 
   // ── widok ──
-  const cv = $('cv'), ctx = cv.getContext('2d'), stage = $('stage');
-  let dpr = 1;
-  function resize() {
-    dpr = window.devicePixelRatio || 1;
-    cv.width = Math.round(stage.clientWidth * dpr); cv.height = Math.round(stage.clientHeight * dpr);
-    draw();
+  // Rysowanie najwyżej raz na klatkę ekranu: ruchy palca, kółko myszy i przeliczenia tylko zamawiają klatkę (draw), a zdjęcie i linie
+  // rysuje drawNow. Rozmiary sceny i pasków na niej pamiętam z ResizeObservera — pytanie o nie przy każdym rysowaniu zmuszało
+  // przeglądarkę do przeliczania układu całej strony.
+  const cv = $('cv'), ctx = cv.getContext('2d', { alpha: false }), stage = $('stage');
+  const VB = { W: 0, H: 0, top: 0, bottom: 0 }; // scena (piksele CSS) i pasy zajęte przez podpowiedź u góry i przyciski u dołu
+  let dpr = 1, drawRaf = 0;
+  const draw = () => { if (!drawRaf) drawRaf = requestAnimationFrame(() => { drawRaf = 0; drawNow(); }); };
+  function sizeStage() {
+    const ph = cur(), W0 = VB.W, H0 = VB.H, v0 = S.view; dpr = Math.min(3, window.devicePixelRatio || 1); VB.W = stage.clientWidth; VB.H = stage.clientHeight;
+    const w = Math.round(VB.W * dpr), h = Math.round(VB.H * dpr); if (cv.width === w && cv.height === h) return;
+    if (ph && !(W0 && viewFor(ph, ph, v0, W0, H0))) fit();
+    cv.width = w; cv.height = h; relayout(); drawNow(); // zmiana rozmiaru czyści płótno — rysuję od razu
+  }
+  function sizeBars() {
+    const hint = $('hint'), tools = $('tools'), t = hint.hidden ? 0 : hint.offsetTop + hint.offsetHeight + 4, b = tools.hidden ? 0 : VB.H - tools.offsetTop + 4;
+    if (t !== VB.top || b !== VB.bottom) { VB.top = t; VB.bottom = b; relayout(); draw(); }
   }
   function fit() {
     const ph = cur(); if (!ph) return;
-    const W = stage.clientWidth, H = stage.clientHeight, k = Math.min(W / ph.w, H / ph.h) * 0.97;
+    const W = VB.W, H = VB.H, k = Math.min(W / ph.w, H / ph.h) * 0.97;
     S.view = { k, x: (W - ph.w * k) / 2, y: (H - ph.h * k) / 2 };
   }
   const toImg = (sx, sy) => ({ x: (sx - S.view.x) / S.view.k, y: (sy - S.view.y) / S.view.k });
   function zoomAt(sx, sy, factor) {
     const ph = cur(); if (!ph) return;
-    const min = Math.min(stage.clientWidth / ph.w, stage.clientHeight / ph.h) * 0.5, k = clamp(S.view.k * factor, min, 12), p = toImg(sx, sy);
+    const min = Math.min(VB.W / ph.w, VB.H / ph.h) * 0.5, k = clamp(S.view.k * factor, min, 12), p = toImg(sx, sy);
     S.view = { k, x: sx - p.x * k, y: sy - p.y * k }; draw();
   }
+  // gest (przesuwanie, szczypanie, kółko): kafelki jadą ze swoimi kątami, a na nowe miejsca — jeśli trzeba — przechodzą po zakończeniu
+  let moveT = 0;
+  const moving = ms => { S.moving = true; clearTimeout(moveT); if (ms) moveT = setTimeout(settle, ms); };
+  function settle() { clearTimeout(moveT); if (!S.moving) return; S.moving = false; relayout(); draw(); animKick(); }
+  const relayout = () => { if (S.layout) S.layout.old = true; };
+
+  // Do pokazania biorę zdjęcie pomniejszone o połowę albo ćwierć (najbliższe temu, co widać na ekranie): kopie powstają raz, a potem
+  // każda klatka to jedno szybkie przełożenie obrazu zamiast skalowania pełnych 2200 px. Pełny rozmiar tylko przy dużym powiększeniu.
+  function photoAt(ph, s) { // s — pikseli ekranu na piksel zdjęcia
+    const lv = ph.lv || (ph.lv = []), want = s > 0.58 ? 0 : s > 0.29 ? 1 : 2;
+    for (let i = want === 0 ? 0 : 1; i <= want; i++) if (!lv[i]) {
+      const src = i < 2 ? ph.img : lv[i - 1], c = document.createElement('canvas'), q = Math.pow(2, i); c.width = Math.max(1, Math.round(ph.w / q)); c.height = Math.max(1, Math.round(ph.h / q));
+      const x = c.getContext('2d', { alpha: false }); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, c.width, c.height); lv[i] = c;
+    }
+    return lv[want];
+  }
+  function dropLevels(keep) { for (const o of S.photos) if (o !== keep && o.lv && o.lv[0]) { o.lv[0].width = 0; o.lv[0] = null; } } // pełne kopie tylko dla oglądanego zdjęcia
+
+  // ── kafelki: raz narysowane, potem tylko kładzione na zdjęcie ──
+  const TL = THEMES.telemetria, TXT = new Map(), TILES = new Map();
+  const fontOf = (f, u) => `${f[0]} ${f[1] * u}px ${f[2]},system-ui,sans-serif`;
+  const mctx = document.createElement('canvas').getContext('2d');
+  const textW = (f, t) => { const k = f[0] + f[1] + f[2] + '|' + t; let w = TXT.get(k); if (w == null) { mctx.font = fontOf(f, 1); w = mctx.measureText(t).width; if (TXT.size > 600) TXT.clear(); TXT.set(k, w); } return w; };
+  const rngTxt = inf => {
+    if (!inf || !inf.range) return '';
+    const [lo, hi] = inf.range, un = inf.unit === 'mm' ? ' mm' : '°';
+    return 'norma ' + (lo == null ? `do ${F.N(hi)}${un}` : hi == null ? `od ${F.N(lo)}${un}` : `${F.N(lo)}–${F.N(hi)}${un}`).replace('–−', ' … −');
+  };
+  // treść i wymiary kafelka w pikselach ekranu
+  function sizeTile(n) {
+    const f = TL.fonts, inf = n.inf, L = TL.lineH;
+    n.aft = inf && inf.after != null ? '→ ' + F.N(inf.after) + (inf.unit === 'mm' ? ' mm' : '°') : '';
+    n.bar = !!(inf && inf.range && inf.value != null); // pasek zakresu; granice normy stoją pod nim zamiast linii „norma …”
+    n.sub = n.bar ? '' : rngTxt(inf);
+    n.wVal = textW(f.val, n.text);
+    n.w = Math.max(textW(f.name, n.name), n.wVal + (n.aft ? textW(f.sub, n.aft) + 5 : 0), n.sub ? textW(f.sub, n.sub) : 0) + 2 * TL.padX;
+    n.h = L[0] + L[1] + (n.sub ? L[2] : 0) + 2 * TL.padY;
+    if (n.bar) { n.w = Math.max(n.w, 2 * TL.padX + 78); n.h += 20; }
+    n.key = [n.name, n.text, n.aft, n.sub, n.color, n.bar ? [inf.range[0], inf.range[1], inf.value.toFixed(2), inf.after == null ? '' : inf.after.toFixed(2), inf.unit].join() : ''].join('|');
+  }
+  // kafelek w lewym górnym rogu układu c, w pikselach ekranu
+  function drawTile(c, n) {
+    const w = n.w, h = n.h, px = TL.padX, py = TL.padY, [h1, h2, h3] = TL.lineH, f = TL.fonts, ink = TL.ink, r = TL.box.r;
+    c.save(); c.shadowColor = TL.box.shadow; c.shadowBlur = 10; c.shadowOffsetY = 1.5;
+    c.fillStyle = TL.box.bg; c.beginPath(); if (c.roundRect) c.roundRect(0, 0, w, h, r); else c.rect(0, 0, w, h); c.fill(); c.restore();
+    if (n.bar) rangeBar(c, n); else { c.fillStyle = n.color; c.fillRect(r, h - 1.6, w - 2 * r, 1.6); }
+    c.textBaseline = 'alphabetic'; c.textAlign = 'left';
+    c.font = fontOf(f.name, 1); c.fillStyle = ink.name; c.fillText(n.name, px, py + h1 * 0.8);
+    c.font = fontOf(f.val, 1); c.fillStyle = ink.val; c.fillText(n.text, px, py + h1 + h2 * 0.82);
+    c.font = fontOf(f.sub, 1); c.fillStyle = ink.sub;
+    if (n.aft) c.fillText(n.aft, px + n.wVal + 5, py + h1 + h2 * 0.82);
+    if (n.sub) c.fillText(n.sub, px, py + h1 + h2 + h3 * 0.82);
+  }
+  // Pasek zakresu na dole kafelka (prośba właściciela 22.12): gdzie jest wartość względem normy. Skala: norma w środku, po obu stronach
+  // martwa strefa (2° / 10 mm) i „poza”. Kreski w poprzek: gruba pełna — teraz, cienka przerywana — po poprawkach ustawienia.
+  function rangeBar(c, n) {
+    const inf = n.inf, [lo0, hi0] = inf.range, lo = lo0 != null ? lo0 : hi0 - 25, hi = hi0 != null ? hi0 : lo0 + 25, C = TL.col;
+    const tol = inf.unit === 'mm' ? F.DEADBAND.mm : F.DEADBAND.deg, span = Math.max(tol * 2.5, 0.45 * (hi - lo)), A = lo - span, B = hi + span;
+    const x0 = TL.padX, x1 = n.w - TL.padX, y = n.h - TL.padY - 13, X = t => x0 + (clamp(t, A, B) - A) / (B - A) * (x1 - x0);
+    const zone = (a, b, col, h, al) => { c.fillStyle = col; c.globalAlpha = al; c.fillRect(X(a), y - h / 2, X(b) - X(a), h); c.globalAlpha = 1; };
+    c.fillStyle = 'rgba(200,210,220,.35)'; c.fillRect(x0, y - 0.5, x1 - x0, 1);
+    if (lo0 != null) { zone(A, lo - tol, C.bad, 1.2, 0.55); zone(lo - tol, lo, C.warn, 2, 1); }
+    zone(lo, hi, C.ok, 3, 1);
+    if (hi0 != null) { zone(hi, hi + tol, C.warn, 2, 1); zone(hi + tol, B, C.bad, 1.2, 0.55); }
+    c.font = fontOf(TL.fonts.sub, 1); c.textBaseline = 'alphabetic'; c.textAlign = 'center';
+    for (const t of [lo0, hi0]) if (t != null) { c.fillStyle = 'rgba(230,238,245,.85)'; c.fillRect(X(t) - 0.5, y - 3, 1, 6); c.fillStyle = TL.ink.sub; c.fillText(F.N(t) + (inf.unit === 'mm' ? '' : '°'), X(t), y + 11.5); }
+    const mark = (t, w, h, dash) => { const x = X(t); c.lineCap = 'butt'; c.beginPath(); c.moveTo(x, y - h); c.lineTo(x, y + h);
+      c.strokeStyle = 'rgba(8,12,18,.85)'; c.lineWidth = w + (dash ? 1.2 : 1.8); c.stroke(); if (dash) c.setLineDash([2, 1.4]); c.strokeStyle = '#fff'; c.lineWidth = w; c.stroke(); c.setLineDash([]); };
+    if (inf.after != null && Math.abs(X(inf.after) - X(inf.value)) > 0.4) mark(inf.after, 1, 6, true);
+    mark(inf.value, 2.6, 5, false);
+  }
+  const TM = 14; // margines na cień
+  function tileImg(n, q) { // q — pikseli urządzenia na piksel kafelka
+    const key = q + '|' + n.key; let t = TILES.get(key);
+    if (t) { TILES.delete(key); TILES.set(key, t); return t; } // ostatnio użyte na koniec
+    let c = null; if (TILES.size >= 24) { const [k0, t0] = TILES.entries().next().value; TILES.delete(k0); c = t0; } // najdawniej użyte płótno idzie do ponownego użycia
+    c = c || document.createElement('canvas'); c.width = Math.ceil((n.w + 2 * TM) * q); c.height = Math.ceil((n.h + 2 * TM) * q);
+    const x = c.getContext('2d'); x.setTransform(q, 0, 0, q, TM * q, TM * q); drawTile(x, n); TILES.set(key, c);
+    return c;
+  }
+  // Miejsca kafelków (tiles.js). Liczę je tylko, gdy coś się zmieniło: inne zdjęcie, inne kąty, koniec gestu, inny rozmiar sceny. Podczas
+  // gestu i przeciągania punktu zostają: przy tym samym powiększeniu leżą na zdjęciu tam, gdzie leżały, przy zmianie powiększenia
+  // trzymają odległość od swojego kąta. Na nowe miejsce przechodzą płynnie w 0,16 s. Pozycje w pikselach ekranu względem zdjęcia (÷ u).
+  const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function layTiles(notes, env, u, idx) {
+    const sig = idx + '|' + notes.map(n => n.name).join('|'), L = S.layout && S.layout.sig === sig ? S.layout : null, now = performance.now();
+    const keepAt = L && notes.map((n, i) => { // położenia z poprzedniego układu przy obecnym powiększeniu
+      const p = L.pos[i]; let q = p; if (L.from) { const t = Math.min(1, (now - L.t0) / 160), e = 1 - (1 - t) ** 3, a = L.from[i]; q = { x: a.x + (p.x - a.x) * e, y: a.y + (p.y - a.y) * e }; }
+      return Math.abs(u / L.u - 1) < 1e-6 ? q : { x: n.p.x + q.x - L.p[i].x, y: n.p.y + q.y - L.p[i].y };
+    });
+    if (L && (S.moving || (drag && drag.moved) || !L.old)) {
+      if (L.from) { if (now - L.t0 < 160) draw(); else L.from = null; }
+      return keepAt;
+    }
+    const pos = FITT.place(notes, env, keepAt), anim = keepAt && pos !== keepAt && !calm;
+    S.layout = { sig, u, pos, p: notes.map(n => ({ x: n.p.x, y: n.p.y })), old: false, from: anim ? keepAt : null, t0: now };
+    if (anim) draw();
+    return anim ? keepAt : pos;
+  }
+
+  // tor kostki i inne rzeczy liczone z modelu buta — raz na model, nie przy każdej klatce
+  const PATHS = new WeakMap();
 
   // ── rysowanie (to samo na ekranie i w zapisywanym obrazie; u = ile pikseli zdjęcia ma jeden piksel ekranu) ──
-  // region — gdzie wolno położyć karty opisów (współrzędne zdjęcia): na ekranie widoczna część sceny, w zapisie zdjęcie z pasami
-  function paint(c, ph, M, u, idx, sel, region) {
-    const P = ptsOf(ph), has = (...ids) => ids.every(i => P[i]);
-    const colOf = id => COL[(S.col[idx] || {})[id]] || '#fff';
-    const line = (a, b, color, w, dash) => {
-      const th = THEMES.telemetria;
-      c.setLineDash(dash ? dash.map(d => d * u) : []); c.lineCap = 'round';
-      c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y);
-      c.strokeStyle = th.halo; c.lineWidth = (w + 1.6) * u; c.stroke();
-      c.strokeStyle = color; c.lineWidth = w * u; c.stroke(); c.setLineDash([]);
+  // Wygląd (prośby właściciela 22.12): delikatnie i lekko — cienkie linie, małe punkty (większe pod myszą i przy przesuwaniu), łuki
+  // dokładnie między liniami, z których liczę kąt (brakujące ramię kąta — przerywaną linią), a wartości z normą na kafelkach obok
+  // sylwetki, z cienkim odnośnikiem w pole kąta.
+  // region — gdzie wolno położyć kafelki (współrzędne zdjęcia); live — płótno na ekranie (gotowe kafelki, zapamiętany układ)
+  function paint(c, ph, M, u, idx, sel, region, live) {
+    const P = ptsOf(ph), has = (...ids) => ids.every(i => P[i]), COLS = S.col[idx] || {}, RNG = S.rng[idx] || {};
+    const colOf = id => COL[COLS[id]] || '#fff', halo = TL.halo, halo2 = 'rgba(6,10,16,.7)', ref = TL.ref;
+    const ln = (list, color, w, dash, hl) => { // list: [a, b, c, d, …] — odcinki a–b, c–d …; jedna ścieżka, najpierw ciemna obwódka
+      c.beginPath(); for (let i = 0; i < list.length; i += 2) { c.moveTo(list[i].x, list[i].y); c.lineTo(list[i + 1].x, list[i + 1].y); }
+      if (dash) c.setLineDash([dash[0] * u, dash[1] * u]);
+      c.strokeStyle = hl || halo; c.lineWidth = (w + 1.6) * u; c.stroke(); c.strokeStyle = color; c.lineWidth = w * u; c.stroke();
+      if (dash) c.setLineDash([]);
     };
+    const line = (a, b, color, w, dash) => ln([a, b], color, w, dash);
+    const ring = (p, r, color, w, dash) => { c.setLineDash([dash[0] * u, dash[1] * u]); c.strokeStyle = color; c.lineWidth = w * u; c.beginPath(); c.arc(p.x, p.y, r, 0, 7); c.stroke(); c.setLineDash([]); };
+    const dot = (p, r, color) => { c.beginPath(); c.arc(p.x, p.y, r * u, 0, 7); c.fillStyle = color; c.fill(); };
     const label = (p, text, color, dx, dy) => {
-      c.font = `600 ${10.5 * u}px Saira,system-ui,sans-serif`;
-      const w = c.measureText(text).width + 12 * u, h = 18 * u, x = p.x + (dx || 0) * u - w / 2, y = p.y + (dy || 0) * u - h / 2;
-      c.fillStyle = 'rgba(16,22,30,.78)'; c.beginPath();
-      if (c.roundRect) c.roundRect(x, y, w, h, 4 * u); else c.rect(x, y, w, h);
-      c.fill(); c.fillStyle = color || '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, x + w / 2, y + h / 2 + 0.5 * u);
+      const f = [600, 10.5, 'Saira'], w = (textW(f, text) + 12) * u, h = 18 * u, x = p.x + (dx || 0) * u - w / 2, y = p.y + (dy || 0) * u - h / 2;
+      c.fillStyle = 'rgba(16,22,30,.78)'; c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, 4 * u); else c.rect(x, y, w, h);
+      c.fill(); c.font = fontOf(f, u); c.fillStyle = color || '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, x + w / 2, y + h / 2 + 0.5 * u);
     };
-    // ── wygląd (prośby właściciela 22.12): delikatnie i lekko — cienkie linie, małe punkty (większe pod myszą i przy przesuwaniu),
-    // łuki dokładnie między liniami, z których liczę kąt (brakujące ramię kąta — przerywaną linią), a opisy z wartością i normą na
-    // zdjęciu obok sylwetki, nie na niej, z cienkim odnośnikiem. Trzy motywy do wyboru (THEMES): studio, telemetria, atlas.
-    const TH = Object.assign({}, THEMES.telemetria); Object.assign(COL, TH.col);
-    const notes = []; // { p — kotwica na łuku, name, text, color, inf, sub — norma, arc — punkty łuku }
+    c.lineCap = 'round'; c.lineJoin = 'round'; c.setLineDash([]);
+    const notes = []; // { p — kotwica, wedge — pole kąta, name, text, color, inf } w pikselach ekranu względem zdjęcia (÷ u)
     const extra = []; // dodatkowe przeszkody dla kafelków: znacznik „cel: dłonie tutaj”
-    let bodyLines = () => {};
-    const stOfCol = col => Object.keys(TH.col).find(k => ['ok', 'warn', 'bad', 'info'].includes(k) && TH.col[k] === col) || 'info';
-    const note = (p, name, text, color, inf, row, sub, arcPts) => notes.push({ p, name, text, color, inf, sub, arc: arcPts, st: stOfCol(color) });
-    const rngTxt = inf => {
-      if (!inf || !inf.range) return '';
-      const [lo, hi] = inf.range, un = inf.unit === 'mm' ? ' mm' : '°';
-      return 'norma ' + (lo == null ? `do ${F.N(hi)}${un}` : hi == null ? `od ${F.N(lo)}${un}` : `${F.N(lo)}–${F.N(hi)}${un}`).replace('–−', ' … −');
-    };
-    const font = (w, px, fam, it) => `${it ? 'italic ' : ''}${w} ${px * u}px ${fam},system-ui,sans-serif`;
-    TH.f = { name: font(...TH.fonts.name), val: font(...TH.fonts.val), sub: font(...TH.fonts.sub) };
-    const tw = (f, t) => { c.font = f; return c.measureText(t).width; };
-    // wymiary opisu w danym motywie
-    const sizeNote = n => {
-      if (n.sub == null) n.sub = rngTxt(n.inf);
-      n.aft = n.inf && n.inf.after != null ? F.N(n.inf.after) + (n.inf.unit === 'mm' ? ' mm' : '°') : '';
-      const f = TH.f;
-      n.wName = tw(f.name, n.name); n.wVal = tw(f.val, n.text); n.wSub = n.sub ? tw(f.sub, n.sub) : 0; n.wAft = n.aft ? tw(f.sub, '→ ' + n.aft) + 5 * u : 0;
-      const line2 = n.wVal + n.wAft;
-      // pasek zakresu na dole kafelka (motyw z paskiem): linia z normą i liczbami granic
-      n.bar = !!(TH.rangeBar && n.inf && n.inf.range && n.inf.value != null);
-      const noSub = n.bar; // granice normy stoją pod paskiem zamiast linii „norma …”
-      n.w = Math.max(n.wName, line2, noSub ? 0 : n.wSub) + 2 * TH.padX * u; n.h = (TH.lineH[0] + TH.lineH[1] + (n.sub && !noSub ? TH.lineH[2] : 0)) * u + 2 * TH.padY * u;
-      if (n.bar) { n.w = Math.max(n.w, 2 * TH.padX * u + 78 * u); n.h += 20 * u; n.noSub = noSub; }
-    };
-    // przeszkody: sylwetka jako „kapsuły” wokół odcinków ciała i głowa (z długości tułowia), korba ze stopą
-    const obstacles = () => {
-      const T = P.hip && P.shoulder ? F.dist(P.hip, P.shoulder) : P.hip && P.knee ? 1.2 * F.dist(P.hip, P.knee) : 300 * u, pad = 5 * u, caps = [];
-      const cap = (a, b, r, w) => { if (P[a] && P[b]) caps.push({ a: P[a], b: P[b], r: r * T + pad, core: r * T, w: w || 1 }); };
-      cap('hip', 'shoulder', 0.23); cap('shoulder', 'elbow', 0.09); cap('elbow', 'wrist', 0.08); cap('hip', 'knee', 0.16); cap('knee', 'ankle', 0.12); cap('heel', 'toe', 0.07); cap('ankle', 'heel', 0.07); cap('wrist', 'wrist', 0.09);
-      if (P.hip && P.shoulder && M && M.f) { const ux = (P.shoulder.x - P.hip.x) / T, uy = (P.shoulder.y - P.hip.y) / T, hc = { x: P.shoulder.x + ux * 0.32 * T + M.f.x * 0.14 * T, y: P.shoulder.y + uy * 0.32 * T + M.f.y * 0.14 * T }; caps.push({ a: hc, b: hc, r: 0.22 * T + pad, core: 0.2 * T, w: 1 }); }
-      if (P.bb && P.pedal) { const rc = F.dist(P.bb, P.pedal); caps.push({ a: P.bb, b: P.bb, r: rc + 0.05 * T + pad, core: rc, w: 0.5 }); }
-      return caps;
-    };
-    const dSeg = (q, a, b) => { const vx = b.x - a.x, vy = b.y - a.y, l2 = vx * vx + vy * vy, t = l2 ? clamp(((q.x - a.x) * vx + (q.y - a.y) * vy) / l2, 0, 1) : 0; return Math.hypot(q.x - a.x - t * vx, q.y - a.y - t * vy); };
-    const inR = (q, R) => q.x >= R.x && q.x <= R.x + R.w && q.y >= R.y && q.y <= R.y + R.h;
-    const dPtR = (q, R) => Math.hypot(Math.max(R.x - q.x, 0, q.x - R.x - R.w), Math.max(R.y - q.y, 0, q.y - R.y - R.h));
-    const cross = (a, b, p, q) => { const d = (b.x - a.x) * (q.y - p.y) - (b.y - a.y) * (q.x - p.x); if (Math.abs(d) < 1e-9) return false; const t = ((p.x - a.x) * (q.y - p.y) - (p.y - a.y) * (q.x - p.x)) / d, s2 = ((p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x)) / d; return t > 0 && t < 1 && s2 > 0 && s2 < 1; };
-    const corners = R => [{ x: R.x, y: R.y }, { x: R.x + R.w, y: R.y }, { x: R.x + R.w, y: R.y + R.h }, { x: R.x, y: R.y + R.h }];
-    const segHitsR = (a, b, R) => inR(a, R) || inR(b, R) || corners(R).some((q, i, A) => cross(a, b, q, A[(i + 1) % 4]));
-    const dSegR = (a, b, R) => segHitsR(a, b, R) ? 0 : Math.min(dPtR(a, R), dPtR(b, R), ...corners(R).map(q => dSeg(q, a, b)));
-    // punkt zaczepienia odnośnika: środek boku opisu bliższego kotwicy (dla opisu nad / pod kotwicą — środek dolnej / górnej krawędzi)
-    const attach = (n, R) => {
-      const cx = R.x + R.w / 2, cy = R.y + R.h / 2, p = n.wedge ? n.wedge.c : n.p;
-      if (p.x < R.x - 14 * u || p.x > R.x + R.w + 14 * u) return { x: p.x < R.x ? R.x : R.x + R.w, y: cy, side: p.x < R.x ? 'l' : 'r' };
-      return { x: clamp(p.x, R.x + 8 * u, R.x + R.w - 8 * u), y: p.y < cy ? R.y : R.y + R.h, side: p.y < cy ? 't' : 'b' };
-    };
-    // Odnośnik to jedna prosta od kafelka w pole kąta — bez załamania na łuku (prośba właściciela 22.12). Punkt końcowy: jak najbliżej
-    // środka pola, ale taki, żeby prosta nie przecinała ramion kąta (przecięcie linii pomocniczej jest tańsze niż linii ciała).
-    const stub = B => B.side === 'l' ? { x: B.x - 10 * u, y: B.y } : B.side === 'r' ? { x: B.x + 10 * u, y: B.y } : B;
-    const aim = (n, B) => {
-      const W = n.wedge; if (!W) return { q: n.p, e: 0 };
-      const K = stub(B); let b = null;
-      for (const f of [0.5, 0.38, 0.62, 0.27, 0.73]) for (const t of [1, 0.8, 1.2]) {
-        const q = W.at(f, W.rc * t); let e = F.dist(q, W.c) / u * 1.2;
-        for (const [a, soft] of W.arms) if (cross(K, q, W.v, a)) e += soft ? 14 : 130;
-        for (const id in P) if (P[id] && P[id].x != null) { const dd = dSeg(P[id], K, q) / u; if (dd < 8) e += 40 + 5 * (8 - dd); }
-        if (!b || e < b.e) b = { q, e };
-      }
-      return b;
-    };
-    // Układ: każdy opis szuka miejsca na zdjęciu (w widocznej części) obok sylwetki — jak najbliżej swojego łuku, nie na ciele, bez
-    // nakładania na inne opisy i bez krzyżowania odnośników. Siatka miejsc, kara za: długość odnośnika, wejście opisu na sylwetkę,
-    // odnośnik przez ciało, nakładanie, krzyżowanie. Dwa przebiegi (drugi poprawia kolejność). Przy przesuwaniu punktu układ zostaje.
-    const placeAll = () => {
-      const V = region || { x0: 0, y0: 0, x1: ph.w, y1: ph.h }, m = 6 * u;
-      const Rg = { x0: Math.max(V.x0, 0), y0: Math.max(V.y0, 0), x1: Math.min(V.x1, ph.w), y1: Math.min(V.y1, ph.h) };
-      const key = [idx, Math.round(Rg.x0), Math.round(Rg.y0), Math.round(Rg.x1), Math.round(Rg.y1), ...notes.map(n => n.name + Math.round(n.w))].join('|');
-      const old = S.layout && S.layout.key === key && S.layout;
-      if (old && drag && drag.moved && old.pos.length === notes.length) { notes.forEach((n, i) => Object.assign(n, old.pos[i])); return; }
-      const caps = obstacles().concat(extra), gx = 26, gy = 18;
-      // koszt miejsca bez innych kafelków (sylwetka, długość i droga odnośnika) liczę raz na kafelek; posortowane miejsca przeglądam tylko do
-      // pierwszego, którego sam ten koszt przekracza najlepszy wynik — kara za sąsiadów może go tylko podnieść
-      const spots = n => {
-        const L0 = [];
-        for (let i = 0; i <= gx; i++) for (let j = 0; j <= gy; j++) {
-          const R = { x: Rg.x0 + m + (Rg.x1 - Rg.x0 - 2 * m - n.w) * i / gx, y: Rg.y0 + m + (Rg.y1 - Rg.y0 - 2 * m - n.h) * j / gy, w: n.w, h: n.h };
-          if (R.x < Rg.x0 + m - 1e-6 || R.y < Rg.y0 + m - 1e-6) continue;
-          let e = 0;
-          for (const k of caps) { const dd = k.a === k.b ? dPtR(k.a, R) : dSegR(k.a, k.b, R); if (dd < k.r) e += 70 * k.w * (k.r - dd) / u + 60 * k.w; }
-          const B = attach(n, R), am = aim(n, B), A = am.q, L = F.dist(A, B), steps = Math.max(4, Math.round(L / (6 * u))); e += am.e + L / u;
-          for (let q0 = 1; q0 < steps; q0++) { const q = { x: A.x + (B.x - A.x) * q0 / steps, y: A.y + (B.y - A.y) * q0 / steps }; if (F.dist(q, A) < (n.wedge ? n.wedge.r * 0.6 : 10 * u)) continue; for (const k of caps) if ((k.a === k.b ? F.dist(q, k.a) : dSeg(q, k.a, k.b)) < k.core) { e += 2.5 * L / steps / u; break; } }
-          L0.push({ e, R, A, B });
-        }
-        return L0.sort((a, b) => a.e - b.e);
-      };
-      const SP = new Map(notes.map(n => [n, spots(n)]));
-      const best = (n, placed) => {
-        let b = null;
-        for (const s0 of SP.get(n)) {
-          if (b && s0.e >= b.e) break;
-          const { R, A, B } = s0; let e = s0.e;
-          for (const q of placed) {
-            const ox = Math.min(R.x + R.w, q.R.x + q.R.w) - Math.max(R.x, q.R.x) + 6 * u, oy = Math.min(R.y + R.h, q.R.y + q.R.h) - Math.max(R.y, q.R.y) + 6 * u;
-            if (ox > 0 && oy > 0) { e = Infinity; break; }
-            if (cross(A, B, q.A, q.B)) e += 160; if (segHitsR(A, B, q.R)) e += 400; if (segHitsR(q.A, q.B, R)) e += 400;
-          }
-          if (e < (b ? b.e : Infinity)) b = { e, R };
-        }
-        if (!b) b = { e: Infinity, R: { x: clamp(n.p.x - n.w / 2, Rg.x0 + m, Math.max(Rg.x0 + m, Rg.x1 - m - n.w)), y: Rg.y0 + m, w: n.w, h: n.h } }; // nie ma miejsca: przy górnej krawędzi
-        return b;
-      };
-      const put = n => { const B = attach(n, n.R); return { R: n.R, A: aim(n, B).q, B }; };
-      let win = null; const N = notes.length, orders = [notes.map((_, q) => q), notes.map((_, q) => N - 1 - q), notes.map((_, q) => (q + 1) % N), notes.map((_, q) => (q + 2) % N)];
-      for (const ord of orders) {
-        const placed = []; let sum = 0;
-        for (const q of ord) { notes[q].R = best(notes[q], placed.filter(Boolean)).R; placed[q] = put(notes[q]); }
-        for (let pass = 0; pass < 2; pass++) { sum = 0; for (const q of ord) { const b = best(notes[q], placed.filter((_, z) => z !== q)); notes[q].R = b.R; placed[q] = put(notes[q]); sum += Math.min(b.e, 1e5); } }
-        if (!win || sum < win.sum) win = { sum, R: notes.map(n => n.R) };
-      }
-      notes.forEach((n, q) => { n.R = win.R[q]; });
-      S.layout = { key, pos: notes.map(n => ({ R: n.R })) };
-    };
-    // odnośnik: cienka linia od łuku do opisu — w motywie studio z poziomym „ramieniem”, w telemetrii z ukosem, w atlasie łuk krzywej
-    const leader = n => {
-      const B = attach(n, n.R), col = TH.leaderCol || n.color, k = B.side === 'l' ? -1 : B.side === 'r' ? 1 : 0;
-      if (n.wedge) {
-        const K = stub(B), Q = aim(n, B).q, pts = K === B ? [B, Q] : [B, K, Q], l = F.dist(K, Q) || 1;
-        n.end = Q; n.endDir = { x: (Q.x - K.x) / l, y: (Q.y - K.y) / l };
-        c.setLineDash([]); c.lineCap = 'round'; c.lineJoin = 'round';
-        const path = () => { c.beginPath(); pts.forEach((q, i) => i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)); };
-        path(); c.strokeStyle = TH.halo; c.lineWidth = (TH.leaderW + 1.6) * u; c.stroke();
-        path(); c.strokeStyle = col; c.lineWidth = TH.leaderW * u; c.stroke();
-        return;
-      }
-      const A = n.p;
-      c.setLineDash([]); c.lineCap = 'round'; c.lineJoin = 'round';
-      const path = () => { c.beginPath(); c.moveTo(A.x, A.y);
-        if (k) { const K = { x: B.x + k * 12 * u, y: B.y }; c.lineTo(K.x, K.y); c.lineTo(B.x, B.y); }
-        else c.lineTo(B.x, B.y); };
-      path(); c.strokeStyle = TH.halo; c.lineWidth = (TH.leaderW + 1.6) * u; c.stroke();
-      path(); c.strokeStyle = col; c.lineWidth = TH.leaderW * u; c.stroke();
-    };
-    const anchorDot = n => {
-      if (n.wedge && n.end) {
-        const e = n.end;
-        c.beginPath(); c.arc(e.x, e.y, 2.8 * u, 0, 7); c.fillStyle = TH.halo; c.fill(); c.beginPath(); c.arc(e.x, e.y, 2 * u, 0, 7); c.fillStyle = n.color; c.fill();
-        return;
-      }
-      c.beginPath(); c.arc(n.p.x, n.p.y, 2.6 * u, 0, 7); c.fillStyle = TH.halo; c.fill();
-      c.beginPath(); c.arc(n.p.x, n.p.y, 1.8 * u, 0, 7); c.fillStyle = n.color; c.fill();
-    };
-    // opis w motywie
-    // Pasek zakresu na dole kafelka (prośba właściciela 22.12): gdzie jest wartość względem normy.
-    // Skala: norma w środku, po obu stronach martwa strefa (2° / 10 mm) i „poza”.
-    const rangeBar = n => {
-      const inf = n.inf, R = n.R, [lo0, hi0] = inf.range, lo = lo0 != null ? lo0 : hi0 - 25, hi = hi0 != null ? hi0 : lo0 + 25;
-      const tol = inf.unit === 'mm' ? F.DEADBAND.mm : F.DEADBAND.deg, span = Math.max(tol * 2.5, 0.45 * (hi - lo));
-      const A = lo - span, B = hi + span, x0 = R.x + TH.padX * u, x1 = R.x + R.w - TH.padX * u, X = t => x0 + (clamp(t, A, B) - A) / (B - A) * (x1 - x0);
-      const C = { ok: TH.col.ok, warn: TH.col.warn, bad: TH.col.bad };
-      const zones = [[A, lo - tol, lo0 == null ? C.ok : C.bad], [lo - tol, lo, lo0 == null ? C.ok : C.warn], [lo, hi, C.ok], [hi, hi + tol, hi0 == null ? C.ok : C.warn], [hi + tol, B, hi0 == null ? C.ok : C.bad]];
-      const v = inf.value, aft = inf.after;
-      {
-        const y = R.y + R.h - TH.padY * u - 13 * u;
-        c.fillStyle = 'rgba(200,210,220,.35)'; c.fillRect(x0, y - 0.5 * u, x1 - x0, 1 * u);
-        for (const [z0, z1, col] of zones) if (col !== C.ok || (z0 === lo && z1 === hi)) { const a = X(z0), b = X(z1); c.fillStyle = col; c.globalAlpha = col === C.bad ? 0.55 : 1; const hh = col === C.ok ? 3 : col === C.warn ? 2 : 1.2; c.fillRect(a, y - hh / 2 * u, b - a, hh * u); c.globalAlpha = 1; }
-        for (const t of [lo0, hi0]) if (t != null) { c.fillStyle = 'rgba(230,238,245,.85)'; c.fillRect(X(t) - 0.5 * u, y - 3 * u, 1 * u, 6 * u); }
-        c.font = TH.f.sub; c.fillStyle = TH.ink.sub; c.textBaseline = 'alphabetic';
-        const un = inf.unit === 'mm' ? '' : '°';
-        if (lo0 != null) { c.textAlign = 'center'; c.fillText(F.N(lo0) + un, X(lo0), y + 11.5 * u); }
-        if (hi0 != null) { c.textAlign = 'center'; c.fillText(F.N(hi0) + un, X(hi0), y + 11.5 * u); }
-        c.textAlign = 'left';
-        // kreski w poprzek paska (prośba właściciela 22.12): gruba pełna — teraz, cienka przerywana — po poprawkach ustawienia
-        const mark = (t, w, h, dash) => { const x = X(t); c.lineCap = 'butt';
-          c.setLineDash([]); c.beginPath(); c.moveTo(x, y - h * u); c.lineTo(x, y + h * u); c.strokeStyle = 'rgba(8,12,18,.85)'; c.lineWidth = (w + (dash ? 1.2 : 1.8)) * u; c.stroke();
-          c.setLineDash(dash ? [2 * u, 1.4 * u] : []); c.beginPath(); c.moveTo(x, y - h * u); c.lineTo(x, y + h * u); c.strokeStyle = '#fff'; c.lineWidth = w * u; c.stroke(); c.setLineDash([]); };
-        if (aft != null && Math.abs(X(aft) - X(v)) > 0.4 * u) mark(aft, 1, 6, true);
-        mark(v, 2.6, 5, false);
-      }
-    };
-    const drawLabel = (n) => {
-      const R = n.R, f = TH.f, px = TH.padX * u, py = TH.padY * u, [h1, h2, h3] = TH.lineH.map(x => x * u);
-      const ink = TH.ink;
-      if (TH.box) {
-        c.save(); c.shadowColor = TH.box.shadow; c.shadowBlur = 10 * u; c.shadowOffsetY = 1.5 * u;
-        c.fillStyle = TH.box.bg; c.beginPath(); if (c.roundRect) c.roundRect(R.x, R.y, R.w, R.h, TH.box.r * u); else c.rect(R.x, R.y, R.w, R.h); c.fill(); c.restore();
-        if (TH.box.under && !n.bar) { c.fillStyle = n.color; c.fillRect(R.x + TH.box.r * u, R.y + R.h - 1.6 * u, R.w - 2 * TH.box.r * u, 1.6 * u); }
-        if (n.bar) rangeBar(n);
-      }
-      const right = !TH.box && n.p.x > R.x + R.w / 2; // atlas: tekst wyrównany do strony odnośnika
-      const X = (w) => right ? R.x + R.w - px - w : R.x + px;
-      c.save(); c.textBaseline = 'alphabetic'; c.textAlign = 'left';
-      c.font = f.name; c.fillStyle = ink.name; c.fillText(n.name, X(n.wName), R.y + py + h1 * 0.8);
-      const line2 = n.wVal + n.wAft; let x = X(line2); const yb = R.y + py + h1 + h2 * 0.82;
-      c.font = f.val; c.fillStyle = ink.val; c.fillText(n.text, x, yb); x += n.wVal;
-      if (n.aft) { c.font = f.sub; c.fillStyle = ink.sub; c.fillText('→ ' + n.aft, x + 5 * u, yb); }
-      if (n.sub && !n.noSub) { c.font = f.sub; c.fillStyle = ink.sub; c.fillText(n.sub, X(n.wSub), R.y + py + h1 + h2 + h3 * 0.82); }
-      c.restore();
-    };
-    const placeNotes = redraw => {
-      if (!notes.length) { if (redraw) redraw(); return; }
-      notes.forEach(sizeNote); placeAll();
-      notes.forEach(leader);
-      if (redraw) redraw(); // szkielet i punkty nad odnośnikami
-      notes.forEach(anchorDot); notes.forEach(drawLabel);
-    };
+    const note = (p, name, text, color, inf, wedge) => notes.push({ p: { x: p.x / u, y: p.y / u }, name, text, color, inf, wedge: wedge || null });
+    let body = null;
     // łuk przy wierzchołku v między kierunkami do a i do b (krótszą drogą) — dokładnie między ramionami kąta; cienki, w kolorze oceny
-    const arc = (v, a, b, r, color, text, id, name, soft) => { // soft — które ramię jest tylko linią pomocniczą (przerywaną)
-      const a1 = Math.atan2(a.y - v.y, a.x - v.x); let d = Math.atan2(b.y - v.y, b.x - v.x) - a1;
+    const arc = (v, a, b, r, id, val, name, soft) => { // soft — które ramię jest tylko linią pomocniczą (przerywaną)
+      const color = colOf(id), a1 = Math.atan2(a.y - v.y, a.x - v.x); let d = Math.atan2(b.y - v.y, b.x - v.x) - a1;
       while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
-      if (TH.arcFill) { c.beginPath(); c.moveTo(v.x, v.y); c.arc(v.x, v.y, r * u, a1, a1 + d, d < 0); c.closePath(); c.globalAlpha = TH.arcFill; c.fillStyle = color; c.fill(); c.globalAlpha = 1; }
-      c.setLineDash([]); c.lineCap = 'round';
-      c.beginPath(); c.arc(v.x, v.y, r * u, a1, a1 + d, d < 0); c.strokeStyle = TH.halo; c.lineWidth = (TH.arcW + 1.6) * u; c.stroke();
-      c.beginPath(); c.arc(v.x, v.y, r * u, a1, a1 + d, d < 0); c.strokeStyle = color; c.lineWidth = TH.arcW * u; c.stroke();
+      c.beginPath(); c.moveTo(v.x, v.y); c.arc(v.x, v.y, r * u, a1, a1 + d, d < 0); c.closePath(); c.globalAlpha = TL.arcFill; c.fillStyle = color; c.fill(); c.globalAlpha = 1;
+      c.beginPath(); c.arc(v.x, v.y, r * u, a1, a1 + d, d < 0); c.strokeStyle = halo; c.lineWidth = (TL.arcW + 1.6) * u; c.stroke(); c.strokeStyle = color; c.lineWidth = TL.arcW * u; c.stroke();
       // na zdjęciu, z którego nie pochodzi ocena kąta, opis i tak podaje normę (bez koloru oceny)
-      const own = (S.rng[idx] || {})[id], mm = !own && S.res && S.res.metrics.find(q => q.id === id && q.range), vNow = M && M.v[id];
-      if (text) { const mA = a1 + d / 2, inf = own || (mm && vNow != null ? { range: mm.range, value: vNow, unit: mm.unit, after: null } : null), pts = []; for (let i = 1; i < 10; i++) { const t = a1 + d * i / 10; pts.push({ x: v.x + Math.cos(t) * r * u, y: v.y + Math.sin(t) * r * u }); }
-        note({ x: v.x + Math.cos(mA) * r * u, y: v.y + Math.sin(mA) * r * u }, name, text, color, inf, null, null, pts); const W = { v, a1, d, r: r * u, arms: [[a, !!(soft && soft[0])], [b, !!(soft && soft[1])]] }, th = Math.abs(d);
-        W.at = (f, t) => ({ x: v.x + Math.cos(a1 + d * f) * t, y: v.y + Math.sin(a1 + d * f) * t });
-        W.rc = clamp(th > 0.02 ? 4 * W.r * Math.sin(th / 2) / (3 * th) : 2 * W.r / 3, 0.45 * W.r, 0.7 * W.r); W.c = W.at(0.5, W.rc);
-        notes[notes.length - 1].wedge = W; }
+      const own = RNG[id], mm = !own && S.res && S.res.metrics.find(q => q.id === id && q.range), vNow = M && M.v[id];
+      const inf = own || (mm && vNow != null ? { range: mm.range, value: vNow, unit: mm.unit, after: null } : null), mA = a1 + d / 2, U = p => ({ x: p.x / u, y: p.y / u });
+      note({ x: v.x + Math.cos(mA) * r * u, y: v.y + Math.sin(mA) * r * u }, name, F.N(val) + '°', color, inf, { v: U(v), a1, d, r, arms: [[U(a), !!(soft && soft[0])], [U(b), !!(soft && soft[1])]] });
     };
-    const deg = x => F.N(x) + '°';
 
     if (S.lines && M) {
       if (ph.kind === 'side') {
         const v = M.v;
         // rower
-        const TB = THEMES.telemetria, bw = TB.bodyW, ref = TB.ref;
         if (has('rearAxle', 'frontAxle')) line(P.rearAxle, P.frontAxle, COL.bike, 0.9, [5, 5]);
-        if (has('frontAxle', 'tire')) { const r = F.dist(P.frontAxle, P.tire); c.setLineDash([4 * u, 6 * u]); c.strokeStyle = COL.bike; c.lineWidth = 0.9 * u; for (const a of [P.frontAxle, P.rearAxle]) if (a) { c.beginPath(); c.arc(a.x, a.y, r, 0, 7); c.stroke(); } c.setLineDash([]); }
-        if (has('bb') && P.bb.rr) { c.setLineDash([4 * u, 5 * u]); c.strokeStyle = COL.bike; c.lineWidth = 0.9 * u; c.beginPath(); c.arc(P.bb.x, P.bb.y, P.bb.rr, 0, 7); c.stroke(); c.setLineDash([]); } // tarcza, z której jest suport
-        if (has('bb', 'pedal')) { const rc = P.bb.cr > 5 ? P.bb.cr : F.dist(P.bb, P.pedal); if (rc > 4 * u) { c.setLineDash([3 * u, 5 * u]); c.strokeStyle = ref; c.globalAlpha = 0.7; c.lineWidth = 0.9 * u; c.beginPath(); c.arc(P.bb.x, P.bb.y, rc, 0, 7); c.stroke(); c.globalAlpha = 1; c.setLineDash([]); } line(P.bb, P.pedal, COL.bike, 1.3); } // okrąg korby (promień zablokowany)
+        if (has('frontAxle', 'tire')) for (const a of [P.frontAxle, P.rearAxle]) if (a) ring(a, F.dist(P.frontAxle, P.tire), COL.bike, 0.9, [4, 6]);
+        if (has('bb') && P.bb.rr) ring(P.bb, P.bb.rr, COL.bike, 0.9, [4, 5]); // tarcza, z której jest suport
+        if (has('bb', 'pedal')) { const rc = P.bb.cr > 5 ? P.bb.cr : F.dist(P.bb, P.pedal); if (rc > 4 * u) { c.globalAlpha = 0.7; ring(P.bb, rc, ref, 0.9, [3, 5]); c.globalAlpha = 1; } line(P.bb, P.pedal, COL.bike, 1.3); } // okrąg korby (promień zablokowany)
         { const ap = anklePath(ph); // tor kostki z modelu buta (albo z animacji z punktów): kostka chodzi z butem po jednym torze
           if (ap) { c.setLineDash([2 * u, 5 * u]); c.strokeStyle = 'rgba(255,190,120,.6)'; c.lineWidth = 1 * u; c.beginPath(); ap.forEach((q, i) => i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)); c.closePath(); c.stroke(); c.setLineDash([]); } }
-        if (has('saddleBack', 'saddleNose')) line(P.saddleBack, P.saddleNose, COL.bike, 1.5);
-        if (has('stemBase', 'bar')) line(P.stemBase, P.bar, COL.bike, 1.5);
-        if (has('bb', 'saddleBack', 'saddleNose')) { const m = { x: (P.saddleBack.x + P.saddleNose.x) / 2, y: (P.saddleBack.y + P.saddleNose.y) / 2 }; line(P.bb, m, COL.bike, 0.9, [5, 5]); } // wysokość siodła i mostek — na liście pomiarów (mniej opisów na zdjęciu)
-        // ciało
-        bodyLines = () => {
-          const fw = bw * 0.8;
-          if (has('ankle', 'heel')) line(P.ankle, P.heel, COL.body, fw); if (has('heel', 'toe')) line(P.heel, P.toe, COL.body, fw); if (has('ankle', 'toe')) line(P.ankle, P.toe, COL.body, fw);
-          if (has('hip', 'knee')) line(P.hip, P.knee, COL.body, bw); if (has('knee', 'ankle')) line(P.knee, P.ankle, COL.body, bw);
-          if (has('hip', 'shoulder')) line(P.hip, P.shoulder, COL.body, bw);
-          if (has('shoulder', 'elbow')) line(P.shoulder, P.elbow, COL.body, bw); if (has('elbow', 'wrist')) line(P.elbow, P.wrist, COL.body, bw);
+        const bike = []; if (has('saddleBack', 'saddleNose')) bike.push(P.saddleBack, P.saddleNose); if (has('stemBase', 'bar')) bike.push(P.stemBase, P.bar); if (bike.length) ln(bike, COL.bike, 1.5);
+        if (has('bb', 'saddleBack', 'saddleNose')) line(P.bb, { x: (P.saddleBack.x + P.saddleNose.x) / 2, y: (P.saddleBack.y + P.saddleNose.y) / 2 }, COL.bike, 0.9, [5, 5]); // wysokość siodła — na liście pomiarów
+        // ciało — rysowane na końcu, nad odnośnikami
+        body = () => {
+          const foot = [], leg = [], seg = (l, a, b) => { if (P[a] && P[b]) l.push(P[a], P[b]); };
+          seg(foot, 'ankle', 'heel'); seg(foot, 'heel', 'toe'); seg(foot, 'ankle', 'toe');
+          seg(leg, 'hip', 'knee'); seg(leg, 'knee', 'ankle'); seg(leg, 'hip', 'shoulder'); seg(leg, 'shoulder', 'elbow'); seg(leg, 'elbow', 'wrist');
+          if (foot.length) ln(foot, COL.body, TL.bodyW * 0.8, null, halo2); if (leg.length) ln(leg, COL.body, TL.bodyW, null, halo2);
         };
-        bodyLines();
         // Jak noga ułoży się przy 6:00 (wyprost na dole) i 3:00 (kolano nad osią pedału), gdy zdjęcie jest w innym położeniu korby:
         // pedał obrócony wokół suportu, stopa obrócona jak u typowego kolarza, kolano z długości uda i podudzia. Przerywane linie
         // pokazują, skąd biorą się liczby ze znakiem ~ — przesuń suport albo oś pedału, a „duch” pójdzie za nimi.
-        const G = M.ghost || {}, gc = ref;
+        const G = M.ghost || {};
         const mcol = id => { const m = S.res && S.res.metrics.find(q => q.id === id && q.src === idx && q.value != null); return m && m.range ? COL[stOf(m)] || '#fff' : '#fff'; };
         const ghostLeg = g => {
-          line(g.bb, g.pedal, gc, 0.9, [3, 4]); line(g.hip, g.knee, gc, 1, [4, 4]); line(g.knee, g.ankle, gc, 1, [4, 4]);
-          if (g.heel && g.toe) { line(g.ankle, g.heel, gc, 0.8, [3, 4]); line(g.heel, g.toe, gc, 0.8, [3, 4]); line(g.toe, g.ankle, gc, 0.8, [3, 4]); }
-          for (const q of [g.knee, g.ankle, g.pedal]) { c.beginPath(); c.arc(q.x, q.y, 2.2 * u, 0, 7); c.fillStyle = TB.halo; c.fill(); c.lineWidth = 1 * u; c.strokeStyle = gc; c.stroke(); }
+          line(g.bb, g.pedal, ref, 0.9, [3, 4]); ln([g.hip, g.knee, g.knee, g.ankle], ref, 1, [4, 4]);
+          if (g.heel && g.toe) ln([g.ankle, g.heel, g.heel, g.toe, g.toe, g.ankle], ref, 0.8, [3, 4]);
+          for (const q of [g.knee, g.ankle, g.pedal]) { dot(q, 2.2, halo); c.lineWidth = 1 * u; c.strokeStyle = ref; c.stroke(); }
         };
         // tylko dla położeń, których nie ma na żadnym zdjęciu — gdy jest zdjęcie z pedałem na dole albo z przodu, liczy się pomiar z niego
         const shot = p => S.res && S.res.per.some((m, i) => m && S.photos[i] && S.photos[i].kind === 'side' && m.phase === p);
         const rngOf = (id, val) => { const m = S.res && S.res.metrics.find(q => q.id === id && q.range); return m ? { range: m.range, value: val, after: null, unit: m.unit } : null; };
-        if (G.bottom && M.phase !== 'bottom' && !shot('bottom')) { ghostLeg(G.bottom); note(G.bottom.knee, 'Kolano przy 6:00 (szacunek)', `~${F.N(G.bottom.flex)}°`, mcol('kneeBottom'), rngOf('kneeBottom', G.bottom.flex), 'bottom'); }
+        if (G.bottom && M.phase !== 'bottom' && !shot('bottom')) { ghostLeg(G.bottom); note(G.bottom.knee, 'Kolano przy 6:00 (szacunek)', `~${F.N(G.bottom.flex)}°`, mcol('kneeBottom'), rngOf('kneeBottom', G.bottom.flex)); }
         if (G.front && M.phase !== 'front' && !shot('front')) {
           const g = G.front; ghostLeg(g);
           const t = (g.knee.x - g.pedal.x) * M.up.x + (g.knee.y - g.pedal.y) * M.up.y, top = { x: g.pedal.x + M.up.x * t, y: g.pedal.y + M.up.y * t };
           line(g.pedal, top, mcol('kops'), 0.9, [3, 4]);
-          note(top, 'Kolano przy 3:00 (szacunek)', `~${g.kops > 0 ? '+' : ''}${F.N(g.kops)} mm`, mcol('kops'), rngOf('kops', g.kops), 'bottom');
+          note(top, 'Kolano przy 3:00 (szacunek)', `~${g.kops > 0 ? '+' : ''}${F.N(g.kops)} mm`, mcol('kops'), rngOf('kops', g.kops));
         }
         // kąty: promień łuku najwyżej ok. 1/3 krótszego z ramion kąta — łuki nie wchodzą na sąsiednie stawy ani na siebie (na małym ekranie
         // zdjęcie jest drobne, a łuki mają stały rozmiar w pikselach ekranu)
         const rr = (r, f, ...ab) => Math.min(r, ...ab.map(([a, b]) => f * F.dist(a, b) / u));
-        if (v.kneeFlex != null) { const ext = { x: 2 * P.knee.x - P.hip.x, y: 2 * P.knee.y - P.hip.y }, e2 = { x: P.knee.x + (ext.x - P.knee.x) * 0.3, y: P.knee.y + (ext.y - P.knee.y) * 0.3 }; line(P.knee, e2, ref, 0.9, [3, 3]); arc(P.knee, e2, P.ankle, rr(40, 0.35, [P.hip, P.knee], [P.knee, P.ankle]), colOf('knee'), deg(v.kneeFlex), 'knee', M.phase === 'top' ? 'Kolano u góry' : M.phase === 'bottom' ? 'Kolano na dole' : 'Kolano', [true, false]); }
-        if (v.torso != null) { const L = Math.min(84 * u, 0.5 * F.dist(P.hip, P.shoulder)), hz = { x: P.hip.x + M.f.x * L, y: P.hip.y + M.f.y * L }; line(P.hip, hz, ref, 0.9, [3, 3]); arc(P.hip, hz, P.shoulder, rr(62, 0.33, [P.hip, P.shoulder]), colOf('torso'), deg(v.torso), 'torso', 'Tułów', [true, false]); }
-        if (v.hip != null && M.phase === 'top') arc(P.hip, P.shoulder, P.knee, rr(36, 0.25, [P.hip, P.shoulder], [P.hip, P.knee]), colOf('hip'), deg(v.hip), 'hip', 'Biodro u góry', null);
-        // bark do nadgarstka: drugie ramię kąta to linia bark–nadgarstek — rysuję ją cienko, żeby łuk miał między czym leżeć
-        if (v.shoulderWrist != null) { line(P.shoulder, P.wrist, ref, 0.9, [3, 3]); arc(P.shoulder, P.hip, P.wrist, rr(60, 0.42, [P.shoulder, P.hip], [P.shoulder, P.wrist]), colOf('shoulderWrist'), deg(v.shoulderWrist), 'shoulderWrist', 'Bark do nadgarstka', [false, true]); }
-        // bark do łokcia — tylko do wglądu, na zdjęciu go nie rysuję (prośba o mniej zamieszania 22.12); jest na liście pomiarów
-        if (v.elbow != null) arc(P.elbow, P.shoulder, P.wrist, rr(32, 0.4, [P.elbow, P.shoulder], [P.elbow, P.wrist]), colOf('elbow'), deg(v.elbow), 'elbow', 'Łokieć');
+        if (v.kneeFlex != null) { const e2 = { x: P.knee.x + (P.knee.x - P.hip.x) * 0.3, y: P.knee.y + (P.knee.y - P.hip.y) * 0.3 }; line(P.knee, e2, ref, 0.9, [3, 3]); arc(P.knee, e2, P.ankle, rr(40, 0.35, [P.hip, P.knee], [P.knee, P.ankle]), 'knee', v.kneeFlex, M.phase === 'top' ? 'Kolano u góry' : M.phase === 'bottom' ? 'Kolano na dole' : 'Kolano', [true, false]); }
+        if (v.torso != null) { const L = Math.min(84 * u, 0.5 * F.dist(P.hip, P.shoulder)), hz = { x: P.hip.x + M.f.x * L, y: P.hip.y + M.f.y * L }; line(P.hip, hz, ref, 0.9, [3, 3]); arc(P.hip, hz, P.shoulder, rr(62, 0.33, [P.hip, P.shoulder]), 'torso', v.torso, 'Tułów', [true, false]); }
+        if (v.hip != null && M.phase === 'top') arc(P.hip, P.shoulder, P.knee, rr(36, 0.25, [P.hip, P.shoulder], [P.hip, P.knee]), 'hip', v.hip, 'Biodro u góry');
+        // bark do nadgarstka: drugie ramię kąta to linia bark–nadgarstek — rysuję ją cienko, żeby łuk miał między czym leżeć. Bark do łokcia
+        // jest tylko na liście pomiarów (prośba o mniej zamieszania 22.12)
+        if (v.shoulderWrist != null) { line(P.shoulder, P.wrist, ref, 0.9, [3, 3]); arc(P.shoulder, P.hip, P.wrist, rr(60, 0.42, [P.shoulder, P.hip], [P.shoulder, P.wrist]), 'shoulderWrist', v.shoulderWrist, 'Bark do nadgarstka', [false, true]); }
+        if (v.elbow != null) arc(P.elbow, P.shoulder, P.wrist, rr(32, 0.4, [P.elbow, P.shoulder], [P.elbow, P.wrist]), 'elbow', v.elbow, 'Łokieć');
         // pion przez oś pedału, gdy korba jest poziomo z przodu
         if (v.kops != null && M.phase === 'front') {
           const t = (P.knee.x - P.pedal.x) * M.up.x + (P.knee.y - P.pedal.y) * M.up.y, top = { x: P.pedal.x + M.up.x * t, y: P.pedal.y + M.up.y * t };
           line(P.pedal, top, colOf('kops'), 0.9, [3, 3]); line(top, P.knee, colOf('kops'), 1.3);
-          note({ x: (top.x + P.knee.x) / 2, y: (top.y + P.knee.y) / 2 }, 'Kolano nad pedałem', (v.kops > 0 ? '+' : '') + F.N(v.kops) + ' mm', colOf('kops'), (S.rng[idx] || {}).kops, 'bottom');
-          notes[notes.length - 1].badge = { x: top.x + (top.x - P.knee.x > 0 ? 1 : -1) * 14 * u, y: (top.y + P.pedal.y) / 2 }; // numer przy pionie, nie na kolanie
+          note({ x: (top.x + P.knee.x) / 2, y: (top.y + P.knee.y) / 2 }, 'Kolano nad pedałem', (v.kops > 0 ? '+' : '') + F.N(v.kops) + ' mm', colOf('kops'), RNG.kops);
         }
-        // dokąd przesunąć dłonie
-        // cel z werdyktu (estymacja łączna), a bez niego — z zalecenia jednym rzutem
+        // dokąd przesunąć dłonie: cel z werdyktu (estymacja łączna), a bez niego — z zalecenia jednym rzutem
         const PL = S.res && S.res.plan, pm = PL && !PL.locked.bar && PL.armFrom === idx && M.mm && (PL.move.bf || PL.move.bu) ? PL.move : null;
         const rc = pm ? { move: { at: 'wrist', to: { x: M.Q.wrist.x + pm.bf / M.mm, y: M.Q.wrist.y + pm.bu / M.mm } } } : S.res && !PL && S.res.recs.find(r => r.id === 'cockpit' && r.src === idx && r.move && r.move.to);
         if (rc && has(rc.move.at)) {
@@ -980,17 +936,18 @@
             const ux = (t.x - from.x) / d, uy = (t.y - from.y) / d, tip = { x: t.x - ux * 11 * u, y: t.y - uy * 11 * u };
             line(from, tip, COL.warn, 2, [3, 5]);
             const wing = s => ({ x: tip.x - (ux * 9 - s * uy * 5) * u, y: tip.y - (uy * 9 + s * ux * 5) * u });
-            line(wing(1), tip, COL.warn, 2); line(wing(-1), tip, COL.warn, 2);
+            ln([wing(1), tip, wing(-1), tip], COL.warn, 2);
             c.setLineDash([3 * u, 3 * u]); c.beginPath(); c.arc(t.x, t.y, 9 * u, 0, 7); c.strokeStyle = 'rgba(10,12,16,.55)'; c.lineWidth = 4.4 * u; c.stroke(); c.strokeStyle = COL.warn; c.lineWidth = 2.2 * u; c.stroke(); c.setLineDash([]);
-            for (const [ax, ay] of [[1, 0], [0, 1]]) line({ x: t.x - ax * 4 * u, y: t.y - ay * 4 * u }, { x: t.x + ax * 4 * u, y: t.y + ay * 4 * u }, COL.warn, 1.6);
-            label(t, rc.move.at === 'elbow' ? 'cel: łokcie tutaj' : 'cel: dłonie tutaj', COL.warn, 0, -24); extra.push({ a: { x: t.x - 34 * u, y: t.y - 24 * u }, b: { x: t.x + 34 * u, y: t.y - 24 * u }, r: 15 * u, core: 8 * u, w: 2 }, { a: t, b: t, r: 14 * u, core: 8 * u, w: 1 });
-            if (c === ctx) S.target = { x: t.x, y: t.y, at: rc.move.at };
+            ln([{ x: t.x - 4 * u, y: t.y }, { x: t.x + 4 * u, y: t.y }, { x: t.x, y: t.y - 4 * u }, { x: t.x, y: t.y + 4 * u }], COL.warn, 1.6);
+            label(t, rc.move.at === 'elbow' ? 'cel: łokcie tutaj' : 'cel: dłonie tutaj', COL.warn, 0, -24);
+            const tx = t.x / u, ty = t.y / u; extra.push({ ax: tx - 34, ay: ty - 24, bx: tx + 34, by: ty - 24, r: 15, core: 8, w: 2 }, { ax: tx, ay: ty, bx: tx, by: ty, r: 14, core: 8, w: 1 });
+            if (live) S.target = { x: t.x, y: t.y, at: rc.move.at };
           }
         }
       } else {
-        const v = M.v;
-        for (const [a, b] of [['lShoulder', 'rShoulder'], ['lHip', 'rHip'], ['lShoulder', 'lElbow'], ['lElbow', 'lWrist'], ['rShoulder', 'rElbow'], ['rElbow', 'rWrist'], ['lHip', 'lKnee'], ['lKnee', 'lAnkle'], ['rHip', 'rKnee'], ['rKnee', 'rAnkle']])
-          if (has(a, b)) line(P[a], P[b], COL.body, 3);
+        const v = M.v, seg = [];
+        for (const [a, b] of [['lShoulder', 'rShoulder'], ['lHip', 'rHip'], ['lShoulder', 'lElbow'], ['lElbow', 'lWrist'], ['rShoulder', 'rElbow'], ['rElbow', 'rWrist'], ['lHip', 'lKnee'], ['lKnee', 'lAnkle'], ['rHip', 'rKnee'], ['rKnee', 'rAnkle']]) if (has(a, b)) seg.push(P[a], P[b]);
+        if (seg.length) ln(seg, COL.body, 3);
         for (const s of ['l', 'r']) {
           if (!has(s + 'Hip', s + 'Ankle')) continue;
           line(P[s + 'Hip'], P[s + 'Ankle'], colOf(s + 'Knee'), 1.5, [6, 6]);
@@ -1001,35 +958,58 @@
         if (v.shoulders != null) label({ x: (P.lShoulder.x + P.rShoulder.x) / 2, y: (P.lShoulder.y + P.rShoulder.y) / 2 }, 'barki ' + F.N(Math.abs(v.shoulders), 1) + '°', colOf('shoulders'), 0, -18);
       }
     }
-    // punkty: pewne — pełne, z modelu i jeszcze nietknięte — puste w środku
-    const drawPoints = () => { for (const d of defs(ph)) {
+    // kafelki: miejsca i odnośniki (pod szkieletem i punktami)
+    let at = null, pts = null;
+    if (notes.length) {
+      notes.forEach(sizeTile); pts = []; for (const id in P) if (P[id] && P[id].x != null) pts.push(P[id].x / u, P[id].y / u);
+      const V = region, env = { x0: Math.max(V.x0, 0) / u, y0: Math.max(V.y0, 0) / u, x1: Math.min(V.x1, ph.w) / u, y1: Math.min(V.y1, ph.h) / u, caps: capsOf(P, M, u).concat(extra), pts };
+      at = live ? layTiles(notes, env, u, idx) : FITT.place(notes, env, null);
+      notes.forEach((n, i) => {
+        FITT.ready(n); const B = FITT.attach(n, at[i].x, at[i].y), Q = FITT.aim(n, B, pts), kx = FITT.stub(B); n.end = { x: Q.x * u, y: Q.y * u };
+        c.beginPath(); c.moveTo(B.x * u, B.y * u); if (kx !== B.x) c.lineTo(kx * u, B.y * u); c.lineTo(n.end.x, n.end.y);
+        c.strokeStyle = halo; c.lineWidth = (TL.leaderW + 1.6) * u; c.stroke(); c.strokeStyle = n.color; c.lineWidth = TL.leaderW * u; c.stroke();
+      });
+    }
+    if (body) body();
+    // punkty: pewne — pełne, z modelu i jeszcze nietknięte — puste w środku; małe, żeby nie zasłaniały zdjęcia, a pod myszą, przy
+    // przesuwaniu i wybrany — większe (prośba właściciela 22.12)
+    for (const d of defs(ph)) {
       const p = P[d.id]; if (!p) continue;
-      // małe kółka nie zasłaniają zdjęcia; pod myszą, przy przesuwaniu i wybrany punkt — większy (prośba właściciela 22.12)
-      const big = d.id === sel || d.id === S.hover || (drag && drag.id === d.id), col = COL[d.g], r = (big ? 6.5 : 3) * u, th = THEMES.telemetria;
-      c.beginPath(); c.arc(p.x, p.y, r + 1 * u, 0, 7); c.fillStyle = th.halo; c.fill();
-      c.beginPath(); c.arc(p.x, p.y, r, 0, 7);
+      const big = d.id === sel || (live && (d.id === S.hover || (drag && drag.id === d.id))), col = COL[d.g], r = big ? 6.5 : 3;
+      dot(p, r + 1, halo2); c.beginPath(); c.arc(p.x, p.y, r * u, 0, 7);
       if (p.auto) { c.lineWidth = (big ? 1.6 : 1.2) * u; c.strokeStyle = col; c.stroke(); } else { c.fillStyle = col; c.fill(); }
-      if (d.id === sel) { c.beginPath(); c.arc(p.x, p.y, r + 4 * u, 0, 7); c.lineWidth = 1.6 * u; c.strokeStyle = '#fff'; c.stroke(); label(p, d.name, '#fff', 0, 26); }
-    } };
-    drawPoints();
-    // opisy z dala od sylwetki: linie odnośników pod szkieletem i punktami (rysuję je jeszcze raz), karty na wierzchu
-    placeNotes(() => { bodyLines(); drawPoints(); });
+      if (d.id === sel) { c.beginPath(); c.arc(p.x, p.y, (r + 4) * u, 0, 7); c.lineWidth = 1.6 * u; c.strokeStyle = '#fff'; c.stroke(); label(p, d.name, '#fff', 0, 26); }
+    }
+    notes.forEach(n => { dot(n.end, 2.8, halo); dot(n.end, 2, n.color); });
+    if (at) notes.forEach((n, i) => {
+      if (!live) { c.save(); c.translate(at[i].x * u, at[i].y * u); c.scale(u, u); drawTile(c, n); c.restore(); return; }
+      // gotowy obrazek kafelka na pełnych pikselach ekranu — tekst zostaje ostry
+      const { k, x, y } = S.view, q = +(dpr * u * k).toFixed(4), img = tileImg(n, q);
+      c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(img, Math.round((at[i].x * u * k + x) * dpr - TM * q), Math.round((at[i].y * u * k + y) * dpr - TM * q));
+    });
   }
-  function draw() {
-    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
-    const ph = cur(); if (!ph) return;
-    const { k, x, y } = S.view;
-    ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * x, dpr * y);
-    ctx.imageSmoothingQuality = 'high'; ctx.drawImage(ph.img, 0, 0);
+  // przeszkody dla kafelków: sylwetka jako „kapsuły” wokół odcinków ciała i głowa (z długości tułowia), korba ze stopą
+  function capsOf(P, M, u) {
+    const T = P.hip && P.shoulder ? F.dist(P.hip, P.shoulder) : P.hip && P.knee ? 1.2 * F.dist(P.hip, P.knee) : 300 * u, pad = 5, out = [], t = T / u;
+    const cap = (a, b, r, w) => { if (P[a] && P[b]) out.push({ ax: P[a].x / u, ay: P[a].y / u, bx: P[b].x / u, by: P[b].y / u, r: r * t + pad, core: r * t, w: w || 1 }); };
+    cap('hip', 'shoulder', 0.23); cap('shoulder', 'elbow', 0.09); cap('elbow', 'wrist', 0.08); cap('hip', 'knee', 0.16); cap('knee', 'ankle', 0.12); cap('heel', 'toe', 0.07); cap('ankle', 'heel', 0.07); cap('wrist', 'wrist', 0.09);
+    if (P.hip && P.shoulder && M && M.f) { const ux = (P.shoulder.x - P.hip.x) / T, uy = (P.shoulder.y - P.hip.y) / T, x = (P.shoulder.x + ux * 0.32 * T + M.f.x * 0.14 * T) / u, y = (P.shoulder.y + uy * 0.32 * T + M.f.y * 0.14 * T) / u; out.push({ ax: x, ay: y, bx: x, by: y, r: 0.22 * t + pad, core: 0.2 * t, w: 1 }); }
+    if (P.bb && P.pedal) { const rc = F.dist(P.bb, P.pedal) / u, x = P.bb.x / u, y = P.bb.y / u; out.push({ ax: x, ay: y, bx: x, by: y, r: rc + 0.05 * t + pad, core: rc, w: 0.5 }); }
+    return out;
+  }
+  function drawNow() {
+    if (drawRaf) { cancelAnimationFrame(drawRaf); drawRaf = 0; }
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = '#0b1016'; ctx.fillRect(0, 0, cv.width, cv.height);
+    const ph = cur(); if (!ph || !VB.W) return;
+    const { k, x, y } = S.view, s = dpr * k;
+    ctx.setTransform(s, 0, 0, s, dpr * x, dpr * y);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'low'; ctx.drawImage(photoAt(ph, s), 0, 0, ph.w, ph.h);
     S.target = null;
-    const W = stage.clientWidth, H = stage.clientHeight, hint = $('hint'), tools = $('tools');
-    const t0 = hint && !hint.hidden && hint.offsetHeight ? hint.offsetTop + hint.offsetHeight + 4 : 0, b0 = tools && !tools.hidden && tools.offsetHeight ? H - tools.offsetTop + 4 : 0;
-    const region = { x0: -x / k, y0: (t0 - y) / k, x1: (W - x) / k, y1: (H - b0 - y) / k };
-    paint(ctx, ph, S.res && S.res.per[S.cur], (W < 520 ? 0.8 : 1) / k, S.cur, S.sel, region); // na wąskim ekranie drobniejsze opisy
+    paint(ctx, ph, S.res && S.res.per[S.cur], (VB.W < 520 ? 0.8 : 1) / k, S.cur, S.sel, { x0: -x / k, y0: (VB.top - y) / k, x1: (VB.W - x) / k, y1: (VB.H - VB.bottom - y) / k }, true); // na wąskim ekranie drobniejsze opisy
   }
-  const loupeEl = $('loupe'), lctx = loupeEl.getContext('2d');
+  const loupeEl = $('loupe'), lctx = loupeEl.getContext('2d', { willReadFrequently: true }); // w pamięci procesora, jak samo zdjęcie — mały wycinek kopiuje się od razu
   function loupe(p, sx) {
-    const ph = cur(); if (!ph || !p) { loupeEl.hidden = true; return; }
+    const ph = cur(); if (!ph || !p) { if (!loupeEl.hidden) loupeEl.hidden = true; return; }
     const z = Math.max(S.view.k * 3, 1.5), r = 75 / z;
     lctx.fillStyle = '#000'; lctx.fillRect(0, 0, 150, 150);
     lctx.imageSmoothingEnabled = z < 4;
@@ -1037,7 +1017,7 @@
     lctx.strokeStyle = 'rgba(255,255,255,.9)'; lctx.lineWidth = 1;
     lctx.beginPath(); lctx.moveTo(75, 0); lctx.lineTo(75, 63); lctx.moveTo(75, 87); lctx.lineTo(75, 150); lctx.moveTo(0, 75); lctx.lineTo(63, 75); lctx.moveTo(87, 75); lctx.lineTo(150, 75); lctx.stroke();
     lctx.strokeStyle = '#ff5c5c'; lctx.beginPath(); lctx.arc(75, 75, 3, 0, 7); lctx.stroke();
-    loupeEl.hidden = false; loupeEl.classList.toggle('left', sx > stage.clientWidth / 2);
+    if (loupeEl.hidden) loupeEl.hidden = false; loupeEl.classList.toggle('left', sx > VB.W / 2);
   }
 
   // ── panel ──
@@ -1139,33 +1119,48 @@
     const M = S.res && S.res.per[i];
     return 'Bok' + (M && (M.phaseSure || ph.phase !== 'auto') ? ' · pedał ' + F.PHASES[M.phase] : '');
   }
+  // Do strony wpisuję tylko to, co się zmieniło — przeglądarka nie przelicza wtedy układu całego panelu ani nie dekoduje od nowa miniatur
+  const HTML = new WeakMap();
+  const put = (el, h) => { if (HTML.get(el) === h) return; HTML.set(el, h); el.innerHTML = h; };
+  const txt = (el, t) => { if (el.textContent !== t) el.textContent = t; };
+  // lista kątów kafelek po kafelku: gdy skład listy jest ten sam, podmieniam tylko te, w których zmieniła się treść
+  let MET = null;
+  function putCells(el, groups) { // groups: [[nazwa, [html kafelka, …]], …]
+    const shape = groups.map(([n, c]) => n + c.length).join('|'), cells = groups.flatMap(g => g[1]);
+    if (!MET || MET.shape !== shape) {
+      el.innerHTML = groups.map(([n, c]) => `<h3>${n}</h3><div class="gw">${c.join('')}</div>`).join(''); MET = { shape, cells, els: [...el.querySelectorAll('.gw > *')] }; return;
+    }
+    cells.forEach((h, i) => { if (h === MET.cells[i]) return; const t = document.createElement('template'); t.innerHTML = h; const q = t.content.firstElementChild; MET.els[i].replaceWith(q); MET.els[i] = q; });
+    MET.cells = cells;
+  }
   function renderPanel() {
     const ph = cur(), R = S.res, any = S.photos.length > 0;
     $('empty').hidden = any; $('strip').hidden = $('low').hidden = !any; $('tools').hidden = !any; $('save-png').hidden = !any; $('copy').hidden = !any;
     const cams = sideCams(), act = activeCam(), camNo = p => cams.length > 1 && p.kind === 'side' ? ` · ust. ${cams.indexOf(camOf(p)) + 1}` : '';
-    $('photos').innerHTML = S.photos.map((p, i) => `<button type="button" class="bf-photo${cams.length > 1 && p.kind === 'side' && camOf(p) !== act ? ' oth' : ''}" data-i="${i}" aria-pressed="${i === S.cur}" title="${esc(p.name)}${cams.length > 1 ? ' — inne ustawienie aparatu liczę osobno' : ''}"><img src="${p.thumb}" alt=""><span>${esc(photoLabel(p, i) + camNo(p))}</span><i data-x="${i}" title="Usuń zdjęcie" aria-label="Usuń zdjęcie">×</i></button>`).join('');
+    put($('photos'), S.photos.map((p, i) => `<button type="button" class="bf-photo${cams.length > 1 && p.kind === 'side' && camOf(p) !== act ? ' oth' : ''}" data-i="${i}" title="${esc(p.name)}${cams.length > 1 ? ' — inne ustawienie aparatu liczę osobno' : ''}"><img src="${p.thumb}" alt=""><span>${esc(photoLabel(p, i) + camNo(p))}</span><i data-x="${i}" title="Usuń zdjęcie" aria-label="Usuń zdjęcie">×</i></button>`).join(''));
+    [...$('photos').children].forEach((b, i) => { const v = String(i === S.cur); if (b.getAttribute('aria-pressed') !== v) b.setAttribute('aria-pressed', v); });
     // które ujęcia już są (położenie korby pewne dopiero po zaznaczeniu suportu i osi pedału albo wskazane ręcznie)
     const have = { bottom: false, front: false, top: false, face: false };
     if (R) R.per.forEach((m, i) => { if (m.kind === 'skip') return; if (m.kind === 'front') have.face = true; else if (m.phaseSure || S.photos[i].phase !== 'auto') have[m.phase] = true; });
     $('cover').hidden = !any;
-    $('cover').innerHTML = [['bottom', 'bok: pedał na dole'], ['front', 'bok: korba poziomo'], ['top', 'bok: pedał u góry'], ['face', 'z przodu']].map(([k, t]) => `<span class="${have[k] ? 'on' : ''}">${have[k] ? '✓ ' : ''}${t}</span>`).join('');
+    put($('cover'), [['bottom', 'bok: pedał na dole'], ['front', 'bok: korba poziomo'], ['top', 'bok: pedał u góry'], ['face', 'z przodu']].map(([k, t]) => `<span class="${have[k] ? 'on' : ''}">${have[k] ? '✓ ' : ''}${t}</span>`).join(''));
     const n = R ? R.recs.length : 0;
     const np = S.photos.length;
-    $('quick').textContent = any ? `${np} ${np === 1 ? 'zdjęcie' : np > 1 && np < 5 ? 'zdjęcia' : 'zdjęć'} · ${n} ${n === 1 ? 'zalecenie' : n > 1 && n < 5 ? 'zalecenia' : 'zaleceń'}` : '';
-    $('wheel-t').textContent = `Zdjęcia ${cfg.sub === 'tri' ? 'w pozycji na lemondce' : cfg.cat === 'mtb' ? 'z rękami na kierownicy' : 'na klamkomanetkach'}. Skala z długości korby, poziom z krawędzi zdjęcia — trzymaj aparat poziomo.`;
+    txt($('quick'), any ? `${np} ${np === 1 ? 'zdjęcie' : np > 1 && np < 5 ? 'zdjęcia' : 'zdjęć'} · ${n} ${n === 1 ? 'zalecenie' : n > 1 && n < 5 ? 'zalecenia' : 'zaleceń'}` : '');
+    txt($('wheel-t'), `Zdjęcia ${cfg.sub === 'tri' ? 'w pozycji na lemondce' : cfg.cat === 'mtb' ? 'z rękami na kierownicy' : 'na klamkomanetkach'}. Skala z długości korby, poziom z krawędzi zdjęcia — trzymaj aparat poziomo.`);
 
     // punkty bieżącego zdjęcia
     $('s-pts').hidden = !ph;
     if (ph) {
       const ds = defs(ph), done = ds.filter(d => ph.pts[d.id]).length;
-      $('pts-sum').textContent = `${done} z ${ds.length}`;
+      txt($('pts-sum'), `${done} z ${ds.length}`);
       for (const b of $('kind').children) b.setAttribute('aria-pressed', b.dataset.v === ph.kind);
       const chip = d => `<button type="button" data-id="${d.id}" style="--c:${COL[d.g]}" class="${!ph.pts[d.id] ? 'todo' : ph.pts[d.id].auto ? 'auto' : ''}" aria-pressed="${d.id === S.sel}" title="${esc(d.hint || '')}">${esc(d.name)}</button>`;
       const body = ds.filter(d => d.g === 'body'), bike = ds.filter(d => d.g === 'bike');
-      $('chips').innerHTML = `<b>Ciało — z modelu, popraw</b>${body.map(chip).join('')}` + (bike.length ? `<b>Rower — ${bike.some(d => ph.pts[d.id] && ph.pts[d.id].auto) ? 'propozycje, popraw' : 'zaznacz'}</b>${bike.map(chip).join('')}` : '');
+      put($('chips'), `<b>Ciało — z modelu, popraw</b>${body.map(chip).join('')}` + (bike.length ? `<b>Rower — ${bike.some(d => ph.pts[d.id] && ph.pts[d.id].auto) ? 'propozycje, popraw' : 'zaznacz'}</b>${bike.map(chip).join('')}` : ''));
       $('phase-f').hidden = ph.kind !== 'side'; $('phase').value = ph.phase;
       const M = R && R.per[S.cur];
-      $('phase').options[0].textContent = 'rozpoznaj sama' + (ph.kind === 'side' && M && M.v.crankDeg != null ? ` — ${F.PHASES[M.phaseAuto]}, godz. ${F.clock(M.v.crankDeg)}` : '');
+      txt($('phase').options[0], 'rozpoznaj sama' + (ph.kind === 'side' && M && M.v.crankDeg != null ? ` — ${F.PHASES[M.phaseAuto]}, godz. ${F.clock(M.v.crankDeg)}` : ''));
       $('redetect').hidden = !!ph.demo;
       $('copybike').hidden = !(ph.kind === 'side' && donor(ph));
     }
@@ -1174,23 +1169,23 @@
     $('s-recs').hidden = !any;
     if (R) {
       const V = verdictRows(R), vd = V.rows, chg = vd.filter(x => x.change).length;
-      $('verdict').innerHTML = vd.map(x => `<li class="${x.level}"><b>${esc(x.label)}</b><strong>${esc(x.text)}</strong>${acts(x.actions).length ? `<div class="bf-acts">${acts(x.actions).map(a => `<button type="button" class="bf-btn" data-set="${esc(JSON.stringify(a.set))}">${esc(a.label)}</button>`).join('')}</div>` : ''}</li>`).join('');
-      $('vd-det').innerHTML = V.det.map(d => typeof d === 'string' ? `<p>${esc(d)}</p>` : `<p>Jak do tego doszedł model (${d.n} etapów):</p><ol>${d.trace.map(t => `<li>${esc(t)}</li>`).join('')}${d.n > d.trace.length ? `<li>… i ${d.n - d.trace.length} dalszych drobnych etapów, do wyniku wyżej</li>` : ''}</ol>`).join('');
+      put($('verdict'), vd.map(x => `<li class="${x.level}"><b>${esc(x.label)}</b><strong>${esc(x.text)}</strong>${acts(x.actions).length ? `<div class="bf-acts">${acts(x.actions).map(a => `<button type="button" class="bf-btn" data-set="${esc(JSON.stringify(a.set))}">${esc(a.label)}</button>`).join('')}</div>` : ''}</li>`).join(''));
+      put($('vd-det'), V.det.map(d => typeof d === 'string' ? `<p>${esc(d)}</p>` : `<p>Jak do tego doszedł model (${d.n} etapów):</p><ol>${d.trace.map(t => `<li>${esc(t)}</li>`).join('')}${d.n > d.trace.length ? `<li>… i ${d.n - d.trace.length} dalszych drobnych etapów, do wyniku wyżej</li>` : ''}</ol>`).join(''));
       $('vd-more').hidden = !V.det.length;
-      $('vd-sum').textContent = chg ? 'całość naraz, potem korekty' : 'nic nie zmieniaj';
-      $('recs').innerHTML = R.recs.map(r => `<li class="${r.level}"><small>${esc(r.group)}</small><strong>${esc(r.title)}</strong><p>${esc(r.text)}</p>${acts(r.actions).length ? `<div class="bf-acts">${acts(r.actions).map(a => `<button type="button" class="bf-btn" data-set="${esc(JSON.stringify(a.set))}">${esc(a.label)}</button>`).join('')}</div>` : ''}</li>`).join('') ||
-        (R.allOk ? `<li class="ok"><strong>Pozycja mieści się w zakresach dla ${esc(R.style.short)}</strong><p>Nie ma czego poprawiać na podstawie tych zdjęć. Jeśli coś mimo to boli albo drętwieje, zmierz jeszcze raz na zdjęciu z jazdy.</p></li>` : '');
-      $('todo').innerHTML = R.todo.map(t => `<li>${esc(t)}</li>`).join('');
+      txt($('vd-sum'), chg ? 'całość naraz, potem korekty' : 'nic nie zmieniaj');
+      put($('recs'), R.recs.map(r => `<li class="${r.level}"><small>${esc(r.group)}</small><strong>${esc(r.title)}</strong><p>${esc(r.text)}</p>${acts(r.actions).length ? `<div class="bf-acts">${acts(r.actions).map(a => `<button type="button" class="bf-btn" data-set="${esc(JSON.stringify(a.set))}">${esc(a.label)}</button>`).join('')}</div>` : ''}</li>`).join('') ||
+        (R.allOk ? `<li class="ok"><strong>Pozycja mieści się w zakresach dla ${esc(R.style.short)}</strong><p>Nie ma czego poprawiać na podstawie tych zdjęć. Jeśli coś mimo to boli albo drętwieje, zmierz jeszcze raz na zdjęciu z jazdy.</p></li>` : ''));
+      put($('todo'), R.todo.map(t => `<li>${esc(t)}</li>`).join(''));
       const fo = (R.focus || []).filter(f => !f.soft), edge = R.metrics.filter(m => m.zone === 'edge' && !m.est);
       const fmtO = f => `${String(Math.round(f.over * 10) / 10).replace('.', ',')}${f.id === 'kops' ? ' mm' : '°'}`;
-      $('focus').innerHTML = fo.length ? `<b>Priorytety</b> <small>(waga × przekroczenie ponad martwą strefę)</small><ol>${fo.map(f => `<li><span>${esc(f.label)}</span> <em>${fmtO(f)} ponad · ×${String(f.w).replace('.', ',')}</em></li>`).join('')}</ol>`
+      const foH = fo.length ? `<b>Priorytety</b> <small>(waga × przekroczenie ponad martwą strefę)</small><ol>${fo.map(f => `<li><span>${esc(f.label)}</span> <em>${fmtO(f)} ponad · ×${String(f.w).replace('.', ',')}</em></li>`).join('')}</ol>`
         : edge.length ? `<b>Priorytety</b> <small>— nic poza martwą strefą; tuż za granicą (do 2°): ${edge.map(m => esc(m.label.toLowerCase())).join(', ')}</small>` : '';
-      $('focus').hidden = !$('focus').innerHTML;
+      put($('focus'), foH); $('focus').hidden = !foH;
       // pomiary
       const by = {}; R.metrics.forEach(m => { by[m.id] = m; });
       // Kąty i normy w formie jak w edytorze klatek filmu: nazwa z wagą, duża liczba w kolorze oceny, po strzałce — po zmianach z werdyktu,
       // pasek strefami (czerwony — poza, żółty — martwa strefa, zielony — norma), gruba ciągła kreska — teraz, cienka przerywana — po zmianach.
-      let html = '', shown = 0, okN = 0;
+      const groups = []; let shown = 0, okN = 0;
       const sfx = m => m.unit === '°' || m.unit === '%' ? m.unit : ' ' + m.unit;
       const dbOf = m => m.unit === 'mm' ? F.DEADBAND.mm : m.unit === '°' ? F.DEADBAND.deg : 0.15 * ((m.range[1] ?? 0) - (m.range[0] ?? 0) || 1);
       const gauge = (m, aft) => {
@@ -1210,7 +1205,7 @@
       for (const [name, ids] of GROUPS) {
         const rows = ids.map(id => by[id]).filter(m => m && m.value != null);
         if (!rows.length) continue;
-        html += `<h3>${name}</h3><div class="gw">`;
+        const cells = []; groups.push([name, cells]);
         for (const m of rows) {
           shown++; if (stOf(m) === 'ok') okN++;
           const pa = R.plan && R.plan.after[m.id] != null && Math.abs(R.plan.after[m.id] - m.value) >= 0.5 ? R.plan.after[m.id] : null;
@@ -1219,16 +1214,15 @@
           if (m.range && (m.range[0] != null || m.range[1] != null)) {
             const st = m.soft && stOf(m) !== 'ok' ? 'info' : stOf(m);
             const foot = [sub, m.w ? `<span title="Waga kąta: jak mocne są dowody i co grozi, gdy jest zły">waga ×${String(m.w).replace('.', ',')}</span>` : '', tag].filter(Boolean).join(' · ');
-            html += `<div class="g ${st}"${src(m)}><div class="gn" title="${esc(m.label)}">${lbl(m.label)}</div>` +
+            cells.push(`<div class="g ${st}"${src(m)}><div class="gn" title="${esc(m.label)}">${lbl(m.label)}</div>` +
               `<div class="gv">${m.est || m.approx ? '~' : ''}${esc(m.text)}${pa != null ? ` <span class="to">→ ${esc(F.N(pa) + sfx(m))}</span>` : ''}</div>` +
-              gauge(m, pa) + (foot ? `<div class="gs">${foot}</div>` : '') + `</div>`;
-          } else html += `<div class="r"${src(m)}><span title="${esc(m.label)}">${lbl(m.label)}${sub ? `<small>${sub}</small>` : ''}</span><b>${m.est || m.approx ? '~' : ''}${esc(m.text)}</b></div>`;
+              gauge(m, pa) + (foot ? `<div class="gs">${foot}</div>` : '') + `</div>`);
+          } else cells.push(`<div class="r"${src(m)}><span title="${esc(m.label)}">${lbl(m.label)}${sub ? `<small>${sub}</small>` : ''}</span><b>${m.est || m.approx ? '~' : ''}${esc(m.text)}</b></div>`);
         }
-        html += '</div>';
       }
-      $('met').innerHTML = html; $('s-met').hidden = !shown;
+      putCells($('met'), groups); $('s-met').hidden = !shown;
       const ranged = R.metrics.filter(m => m.value != null && m.range).length;
-      $('met-sum').textContent = ranged ? `${okN} z ${ranged} w zakresie` : '';
+      txt($('met-sum'), ranged ? `${okN} z ${ranged} w zakresie` : '');
     }
 
     // podpowiedź nad zdjęciem
@@ -1239,10 +1233,10 @@
       hint.hidden = false;
       const M = R && R.per[S.cur], pic = d && ph.kind === 'side' && d.g === 'bike' ? bikeSvg(d.id, M && M.facing < 0) : '';
       const btn = (act, text, title) => `<button type="button" data-act="${act}" title="${esc(title)}">${text}</button>`;
-      if (ph.busy) hint.innerHTML = 'Szukam sylwetki…';
-      else if (d && !ph.pts[d.id]) hint.innerHTML = `${pic}<span>Kliknij na zdjęciu: <b>${esc(d.name)}</b>${d.hint ? ` <small>— ${esc(d.hint)}</small>` : ''} <small>(zostało ${left})</small></span>${btn('skip', 'Pomiń', 'Nie zaznaczaj tego punktu (np. gdy go nie widać) — przejdź do następnego')}`;
-      else if (d) hint.innerHTML = `${pic}<span><b>${esc(d.name)}</b>${d.hint ? ` <small>— ${esc(d.hint)}</small>` : ''} <small>· przeciągnij, żeby poprawić</small></span>${ph.pts[d.id].auto ? btn('ok', 'Dobrze', 'Punkt leży na miejscu — zatwierdź i pokaż następny do sprawdzenia') : ''}${btn('del', 'Usuń punkt', 'Zdejmij ten punkt ze zdjęcia (Delete)')}`;
-      else if (ds.some(x => ph.pts[x.id] && ph.pts[x.id].auto)) hint.innerHTML = `<span>Puste kółka to moje propozycje — przeciągnij te, które nie trafiły. Dotknij punktu, żeby zobaczyć, co oznacza.</span>${btn('okall', 'Wszystkie dobrze', 'Wszystkie punkty leżą na miejscu — zatwierdź je naraz')}`;
+      if (ph.busy) put(hint, 'Szukam sylwetki…');
+      else if (d && !ph.pts[d.id]) put(hint, `${pic}<span>Kliknij na zdjęciu: <b>${esc(d.name)}</b>${d.hint ? ` <small>— ${esc(d.hint)}</small>` : ''} <small>(zostało ${left})</small></span>${btn('skip', 'Pomiń', 'Nie zaznaczaj tego punktu (np. gdy go nie widać) — przejdź do następnego')}`);
+      else if (d) put(hint, `${pic}<span><b>${esc(d.name)}</b>${d.hint ? ` <small>— ${esc(d.hint)}</small>` : ''} <small>· przeciągnij, żeby poprawić</small></span>${ph.pts[d.id].auto ? btn('ok', 'Dobrze', 'Punkt leży na miejscu — zatwierdź i pokaż następny do sprawdzenia') : ''}${btn('del', 'Usuń punkt', 'Zdejmij ten punkt ze zdjęcia (Delete)')}`);
+      else if (ds.some(x => ph.pts[x.id] && ph.pts[x.id].auto)) put(hint, `<span>Puste kółka to moje propozycje — przeciągnij te, które nie trafiły. Dotknij punktu, żeby zobaczyć, co oznacza.</span>${btn('okall', 'Wszystkie dobrze', 'Wszystkie punkty leżą na miejscu — zatwierdź je naraz')}`);
       else hint.hidden = true;
     }
     cv.classList.toggle('place', !!(ph && S.sel && !ph.pts[S.sel]));
@@ -1290,7 +1284,6 @@
 
   // kolor z martwą strefą dla kątów z wagą (do 2° / 10 mm za granicą — żółty, dalej — czerwony); pozostałe jak w silniku
   const ZONE = { ok: 'ok', edge: 'warn', out: 'bad' }, stOf = m => m.zone ? ZONE[m.zone] : m.status;
-  let raf = 0;
   let pedToast = 0;
   // Jedno ustawienie aparatu = jedna skala: promień korby w pikselach (cr) ten sam na wszystkich zdjęciach z boku. Bez tego ta sama
   // wysokość siodła wychodziła 690 mm na dwóch zdjęciach i 713 mm na trzecim (klatki z filmu 7, 22.12) — suport skopiowany bez cr
@@ -1311,7 +1304,23 @@
       }
     }
   }
+  // Pełne przeliczenie (update) — po zakończonej zmianie. Podczas przeciągania punktu (light) najwyżej raz na klatkę: kąty i rysunek na
+  // zdjęciu na bieżąco, a panel z listą kątów co ok. 0,15 s — jego przebudowa kosztuje najwięcej, a i tak nikt nie czyta go w ruchu.
+  let liveRaf = 0, panelT = 0, panelAt = 0, calcMs = 0, calcAt = 0;
+  function live() {
+    if (!liveRaf) liveRaf = requestAnimationFrame(now => {
+      liveRaf = 0; if (drag && drag.lp) loupe(...drag.lp);
+      if (now - calcAt >= 2 * calcMs) compute(); else live(); // na wolnym telefonie rachunek co drugą–trzecią klatkę, a punkt i tak idzie za palcem
+      drawNow(); if (!panelT) panelT = setTimeout(() => { panelT = 0; panelAt = performance.now(); renderPanel(); animSetup(); }, Math.max(0, panelAt + 150 - performance.now()));
+    });
+  }
   function update(light) {
+    if (light) { live(); return; }
+    cancelAnimationFrame(liveRaf); liveRaf = 0; clearTimeout(panelT); panelT = 0;
+    compute(); relayout(); renderPanel(); draw(); animSetup();
+  }
+  function compute() {
+    const t0 = performance.now();
     const nb = pedBB(); syncScale();
     if (nb && Date.now() - pedToast > 4000) { pedToast = Date.now(); toast(`Suport — ze środka okręgu przez osie pedału z ${nb > 1 ? 'kilku zdjęć' : 'zdjęć'} (pewniejszy niż środek tarczy).`); }
     // z dopasowanego buta: prawdziwy obrót stopy w całym obrocie (z 3–4 zdjęć) — przeliczenie kolana u góry i na dole bez typowej stopy
@@ -1330,8 +1339,7 @@
     S.rng = S.photos.map(() => ({})); // zakres do paska normy przy łuku
     const PA = S.res.plan ? S.res.plan.after : {};
     for (const m of S.res.metrics) if (m.src != null && !m.est && m.value != null && m.range) S.rng[m.src][ARC[m.id] || m.id] = { range: m.range, value: m.value, unit: m.unit, after: PA[m.id] != null && Math.abs(PA[m.id] - m.value) >= 0.5 ? PA[m.id] : null };
-    if (light) { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { renderPanel(); draw(); animSetup(); }); }
-    else { renderPanel(); draw(); animSetup(); }
+    calcAt = performance.now(); calcMs = calcAt - t0;
   }
 
   // ── animacja nogi na cały obrót: z dopasowania buta (shoe.js) albo z punktów na zdjęciach (przycisk) ──
@@ -1359,25 +1367,32 @@
   function anklePath(ph) {
     const a = S.anims[camOf(ph)], M = a && a.photos.includes(ph) ? a : shoeOf(ph);
     if (!M || !M.R || !M.R.shoe || !M.R.per || M.R.per.length < 3 || !window.FITS) return null;
+    if (PATHS.has(M.R)) return PATHS.get(M.R);
     const R = M.R, f = M.facing, th = FITS.periodic(R.per.map(q => q.deg), R.per.map(q => q.footRot)), off = { x: R.shoe.ankle.x - R.shoe.axle.x, y: R.shoe.ankle.y - R.shoe.axle.y }, out = [];
     for (let d = 0; d < 360; d += 6) { const t = th(d) * Math.PI / 180, cs = Math.cos(t), sn = Math.sin(t), r = d * Math.PI / 180; out.push({ x: R.bb.x + R.r * f * Math.sin(r) + cs * off.x - sn * off.y, y: R.bb.y - R.r * Math.cos(r) + sn * off.x + cs * off.y }); }
+    PATHS.set(M.R, out);
     return out;
   }
   const animModel = () => { const c = activeCam(), a = c && S.anims[c]; return a && a.photos.every(o => S.photos.includes(o)) ? a : (c && S.shoes[c]) || null; };
-  const AN = { src: null, play: true, t0: 0, raf: 0, box: null, bg: null, kb: null };
+  // Nieruchome tło (przyciemnione zdjęcie, okrąg korby, noga przy 6:00) rysuję raz, a potem tylko nogę — 30 razy na sekundę i tylko wtedy,
+  // gdy animację widać na ekranie; na czas gestu, przeciągania punktu i szukania sylwetki staje. Wcześniej całe zdjęcie rysowało się 60 razy
+  // na sekundę przez cały czas.
+  const AN = { src: null, play: true, raf: 0, last: 0, deg: 0, box: null, kb: null, layer: null, dirty: false, seen: false, W: 0 }; // dirty — narysuj raz, nawet gdy zatrzymana
+  const animOn = () => AN.src && AN.seen && !S.moving && !(drag && drag.moved) && !S.photos.some(o => o.busy);
+  function animKick() { if (!AN.raf && (AN.play || AN.dirty) && animOn()) { AN.last = 0; AN.raf = requestAnimationFrame(animFrame); } }
   function animSetup() {
     const sec = $('s-anim'), sh = animModel(), cam = activeCam();
     const n = cam ? S.photos.filter(o => o.kind === 'side' && !o.demo && !o.busy && camOf(o) === cam).length : 0;
     const ok = !!(sh && sh.L1 && sh.hip && window.FITS && sh.photos.every(o => S.photos.includes(o)));
     sec.hidden = !ok && n < 3;
     $('anim').hidden = !ok;
-    $('anim-gen').textContent = ok ? 'Przelicz animację z punktów' : 'Generuj animację z punktów';
-    $('anim-sum').textContent = ok ? (sh.model === 'points' ? 'z punktów na zdjęciach' : 'z dopasowania buta') : '';
-    $('anim-why').textContent = ok ? (sh.model === 'points' ? 'Po przesunięciu punktów wygeneruj jeszcze raz.' : '') :
-      `${S.shoeWhyAt[cam] ? `Buta nie dopasowałem: ${S.shoeWhyAt[cam]}. ` : ''}Sprawdź na zdjęciach oś pedału, kostkę, piętę i palce, a potem wygeneruj animację z punktów.`;
-    if (!ok) { cancelAnimationFrame(AN.raf); AN.src = null; return; }
+    txt($('anim-gen'), ok ? 'Przelicz animację z punktów' : 'Generuj animację z punktów');
+    txt($('anim-sum'), ok ? (sh.model === 'points' ? 'z punktów na zdjęciach' : 'z dopasowania buta') : '');
+    txt($('anim-why'), ok ? (sh.model === 'points' ? 'Po przesunięciu punktów wygeneruj jeszcze raz.' : '') :
+      `${S.shoeWhyAt[cam] ? `Buta nie dopasowałem: ${S.shoeWhyAt[cam]}. ` : ''}Sprawdź na zdjęciach oś pedału, kostkę, piętę i palce, a potem wygeneruj animację z punktów.`);
+    if (!ok) { AN.src = null; return; }
     const kb = S.res && S.res.metrics.find(m => m.id === 'kneeBottom'); AN.kb = kb && kb.value != null ? kb : null;
-    if (AN.src === sh) return;
+    if (AN.src === sh) { AN.dirty = true; animKick(); return; }
     AN.src = sh;
     const R = sh.R, f = sh.facing, pts = [];
     for (let d = 0; d < 360; d += 15) { const L = FITS.legAt(R, d, sh.hip, sh.L1, sh.L2, f); pts.push(L.hip, L.knee, L.ankle, L.toe, L.heel); }
@@ -1386,35 +1401,44 @@
     const m = 0.12 * Math.max(x1 - x0, y1 - y0); x0 -= m; x1 += m; y0 -= 2.2 * m; y1 += m;
     if ((x1 - x0) < 0.75 * (y1 - y0)) { const c = (x0 + x1) / 2, h = 0.375 * (y1 - y0); x0 = c - h; x1 = c + h; }
     AN.box = { x0, y0, w: x1 - x0, h: y1 - y0 };
-    AN.bg = sh.photos[R.tpl].img;
-    cancelAnimationFrame(AN.raf); AN.t0 = performance.now(); AN.raf = requestAnimationFrame(animFrame);
+    $('anim').style.aspectRatio = `${AN.box.w} / ${AN.box.h}`; // miejsce na animację od razu, choć rysuje się dopiero, gdy ją widać
+    AN.layer = null; AN.dirty = true; animKick();
+  }
+  function animLine(x, T, a, b, col, w, dash) { x.beginPath(); if (dash) x.setLineDash(dash); x.strokeStyle = col; x.lineWidth = w; x.lineCap = 'round'; x.moveTo(...T(a)); x.lineTo(...T(b)); x.stroke(); if (dash) x.setLineDash([]); }
+  function animDraw() {
+    const sh = AN.src, c = $('anim'), B = AN.box; AN.dirty = false; if (!sh || !B) return;
+    const q = Math.min(2, window.devicePixelRatio || 1), Wc = Math.min(560, AN.W || c.parentElement.clientWidth || 304), Hc = Math.round(Wc * B.h / B.w), w = Math.round(Wc * q), h = Math.round(Hc * q);
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; AN.layer = null; }
+    const R = sh.R, f = sh.facing, k = w / B.w, T = p => [(p.x - B.x0) * k, (p.y - B.y0) * k], lw = Math.max(2, 3 * q);
+    if (!AN.layer) {
+      const L = AN.layer = document.createElement('canvas'), ph = sh.photos[R.tpl], img = photoAt(ph, k), z = img.width / ph.w, G = FITS.legAt(R, 180, sh.hip, sh.L1, sh.L2, f); L.width = w; L.height = h;
+      const x = L.getContext('2d', { alpha: false }); x.fillStyle = '#0b1016'; x.fillRect(0, 0, w, h);
+      x.globalAlpha = 0.35; x.drawImage(img, B.x0 * z, B.y0 * z, B.w * z, B.h * z, 0, 0, w, h); x.globalAlpha = 1;
+      x.beginPath(); x.arc(...T(R.bb), R.r * k, 0, 2 * Math.PI); x.strokeStyle = 'rgba(180,180,180,.7)'; x.lineWidth = q; x.stroke();
+      animLine(x, T, G.hip, G.knee, 'rgba(170,170,170,.8)', lw, [6 * q, 6 * q]); animLine(x, T, G.knee, G.ankle, 'rgba(170,170,170,.8)', lw, [6 * q, 6 * q]);
+    }
+    const x = AN.ctx || (AN.ctx = c.getContext('2d', { alpha: false })), L = FITS.legAt(R, AN.deg, sh.hip, sh.L1, sh.L2, f);
+    x.drawImage(AN.layer, 0, 0);
+    animLine(x, T, R.bb, L.pedal, '#9aa0a6', lw * 1.2);
+    for (const [a, b] of [['hip', 'knee'], ['knee', 'ankle']]) { animLine(x, T, L[a], L[b], 'rgba(6,10,16,.6)', lw + 2 * q); animLine(x, T, L[a], L[b], '#eef6fb', lw); }
+    animLine(x, T, L.heel, L.toe, '#141414', lw * 1.5 + 4 * q); animLine(x, T, L.heel, L.toe, '#ebebeb', lw * 1.5);
+    const rng = AN.kb && AN.kb.range, bottom = Math.abs(((AN.deg - 180 + 540) % 360) - 180) < 25, col = bottom && rng && (L.flex < rng[0] || L.flex > rng[1]) ? COL.warn : COL.ok;
+    for (const p of [L.hip, L.knee, L.ankle]) { x.beginPath(); x.arc(...T(p), 4.5 * q, 0, 2 * Math.PI); x.fillStyle = '#fff'; x.fill(); x.lineWidth = 2 * q; x.strokeStyle = '#141414'; x.stroke(); }
+    x.font = `700 ${Math.round(24 * q)}px "Saira Condensed",system-ui,sans-serif`; x.fillStyle = col; x.fillText(`kolano ${Math.round(L.flex)}°`, 10 * q, 28 * q);
+    x.font = `500 ${Math.round(12 * q)}px Saira,system-ui,sans-serif`; x.fillStyle = '#c5cfd9';
+    x.fillText(`${AN.kb ? `zmierzone przy 6:00: ${Math.round(AN.kb.value)}°` : ''}${rng ? ` · norma ${rng[0]}–${rng[1]}°` : ''}`, 10 * q, 48 * q); x.fillText(`korba ${F.clock(AN.deg)}`, 10 * q, 64 * q);
   }
   function animFrame(now) {
-    const sh = animModel(), c = $('anim'); if (!sh || !AN.box || $('s-anim').hidden) return;
-    const B = AN.box, dpr = window.devicePixelRatio || 1, Wc = Math.min(560, c.parentElement.clientWidth || 560), Hc = Math.round(Wc * B.h / B.w);
-    if (c.width !== Math.round(Wc * dpr)) { c.width = Math.round(Wc * dpr); c.height = Math.round(Hc * dpr); c.style.height = Hc + 'px'; }
-    const x = c.getContext('2d'), k = c.width / B.w, T = p => [(p.x - B.x0) * k, (p.y - B.y0) * k];
-    x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#0b1016'; x.fillRect(0, 0, c.width, c.height);
-    x.globalAlpha = 0.35; x.drawImage(AN.bg, B.x0, B.y0, B.w, B.h, 0, 0, c.width, c.height); x.globalAlpha = 1;
-    if (AN.play) AN.deg = ((now - AN.t0) / 2600 * 360) % 360; // jeden obrót w 2,6 s
-    const R = sh.R, f = sh.facing, L = FITS.legAt(R, AN.deg || 0, sh.hip, sh.L1, sh.L2, f), G = FITS.legAt(R, 180, sh.hip, sh.L1, sh.L2, f);
-    const lw = Math.max(2, 3 * dpr), line = (a, b, col, w, dash) => { x.beginPath(); x.setLineDash(dash || []); x.strokeStyle = col; x.lineWidth = w; x.lineCap = 'round'; x.moveTo(...T(a)); x.lineTo(...T(b)); x.stroke(); x.setLineDash([]); };
-    x.beginPath(); x.arc(...T(R.bb), R.r * k, 0, 2 * Math.PI); x.strokeStyle = 'rgba(180,180,180,.7)'; x.lineWidth = dpr; x.stroke();
-    line(G.hip, G.knee, 'rgba(170,170,170,.8)', lw, [6 * dpr, 6 * dpr]); line(G.knee, G.ankle, 'rgba(170,170,170,.8)', lw, [6 * dpr, 6 * dpr]);
-    line(R.bb, L.pedal, '#9aa0a6', lw * 1.2);
-    for (const [a, b] of [['hip', 'knee'], ['knee', 'ankle']]) { line(L[a], L[b], 'rgba(6,10,16,.6)', lw + 2 * dpr); line(L[a], L[b], '#eef6fb', lw); }
-    line(L.heel, L.toe, '#141414', lw * 1.5 + 4 * dpr); line(L.heel, L.toe, '#ebebeb', lw * 1.5);
-    const rng = AN.kb && AN.kb.range, bottom = Math.abs(((AN.deg - 180 + 540) % 360) - 180) < 25, col = bottom && rng && (L.flex < rng[0] || L.flex > rng[1]) ? THEMES.telemetria.col.warn : THEMES.telemetria.col.ok;
-    for (const p of [L.hip, L.knee, L.ankle]) { x.beginPath(); x.arc(...T(p), 4.5 * dpr, 0, 2 * Math.PI); x.fillStyle = '#fff'; x.fill(); x.lineWidth = 2 * dpr; x.strokeStyle = '#141414'; x.stroke(); }
-    x.font = `700 ${Math.round(24 * dpr)}px "Saira Condensed",system-ui,sans-serif`; x.fillStyle = col; x.fillText(`kolano ${Math.round(L.flex)}°`, 10 * dpr, 28 * dpr);
-    x.font = `500 ${Math.round(12 * dpr)}px Saira,system-ui,sans-serif`; x.fillStyle = '#c5cfd9';
-    x.fillText(`${AN.kb ? `zmierzone przy 6:00: ${Math.round(AN.kb.value)}°` : ''}${rng ? ` · norma ${rng[0]}–${rng[1]}°` : ''}`, 10 * dpr, 48 * dpr); x.fillText(`korba ${F.clock(AN.deg || 0)}`, 10 * dpr, 64 * dpr);
+    AN.raf = 0; if (!animOn()) return;
+    if (!AN.play) { if (AN.dirty) animDraw(); return; }
+    if (!AN.last) AN.last = now - 33;
+    if (now - AN.last >= 31) { AN.deg = (AN.deg + Math.min(100, now - AN.last) / 2600 * 360) % 360; AN.last = now; animDraw(); } // jeden obrót w 2,6 s
     AN.raf = requestAnimationFrame(animFrame);
   }
 
   // ── mysz, dotyk, klawiatura ──
   const ptrs = new Map();
-  let drag = null, pinch = null, shoeToast = 0;
+  let drag = null, pinch = null, shoeToast = 0, hands = 0; // hands — kiedy ostatnio ktoś dotknął zdjęcia
   const at = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   function hit(s, tol) {
     const ph = cur(); if (!ph) return null;
@@ -1424,9 +1448,10 @@
   }
   cv.addEventListener('pointerdown', e => {
     const ph = cur(); if (!ph || ph.busy) return;
-    cv.setPointerCapture(e.pointerId);
+    cv.setPointerCapture(e.pointerId); hands = Date.now();
     const s = at(e); ptrs.set(e.pointerId, s);
-    if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, k: S.view.k }; drag = null; loupe(null); return; }
+    if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, k: S.view.k, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; drag = null; loupe(null); return; }
+    settle();
     const id = hit(s, e.pointerType === 'mouse' ? 13 : 26);
     if (id) { const p = ph.pts[id], q = toImg(s.x, s.y); drag = { id, ox: p.x - q.x, oy: p.y - q.y, moved: false, sx: s.x, sy: s.y }; }
     else if (S.target && Math.hypot(S.target.x * S.view.k + S.view.x - s.x, S.target.y * S.view.k + S.view.y - s.y) < (e.pointerType === 'mouse' ? 14 : 24)) drag = { target: true, sx: s.x, sy: s.y, moved: false };
@@ -1437,8 +1462,9 @@
     const s = at(e);
     if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, s);
     if (pinch && ptrs.size === 2) {
-      const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
-      zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, pinch.k * d / pinch.d / S.view.k); return;
+      const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y) || 1, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      moving(); S.view.x += mx - pinch.x; S.view.y += my - pinch.y; pinch.x = mx; pinch.y = my; // dwa palce naraz przesuwają i powiększają
+      zoomAt(mx, my, pinch.k * d / pinch.d / S.view.k); return;
     }
     if (!drag) { // sama mysz nad zdjęciem: lupa, gdy czeka punkt do postawienia; punkt pod myszą rośnie
       if (e.pointerType === 'mouse' && S.sel && !ph.pts[S.sel]) loupe(toImg(s.x, s.y), s.x); else if (!loupeEl.hidden) loupe(null);
@@ -1454,14 +1480,16 @@
       const q = toImg(s.x, s.y); let p = { x: clamp(q.x + drag.ox, 0, ph.w), y: clamp(q.y + drag.oy, 0, ph.h) };
       if (drag.id === 'pedal') p = crankLock(ph, p); // długość korby zablokowana: oś pedału tylko po okręgu
       if (drag.id === 'bb') keepCrank(ph, p, ph.pts.bb); // przesunięcie od poprzedniego położenia — korba jedzie razem z suportem
-      ph.pts[drag.id] = p; loupe(p, s.x); update(true);
-    } else { S.view.x = drag.vx + s.x - drag.sx; S.view.y = drag.vy + s.y - drag.sy; draw(); }
+      ph.pts[drag.id] = p; drag.lp = [p, s.x]; update(true);
+    } else { moving(); S.view.x = drag.vx + s.x - drag.sx; S.view.y = drag.vy + s.y - drag.sy; draw(); }
   });
   const up = e => {
     const ph = cur(), s = at(e), d = drag;
     ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null;
-    drag = null; cv.classList.remove('drag'); loupe(null);
+    drag = null; cv.classList.remove('drag'); loupe(null); if (!ptrs.size || !pinch) settle();
+    if (ph && d && d.id && d.moved && e.type === 'pointercancel') update();
     if (!ph || !d || e.type === 'pointercancel') return;
+    if (d.pan && d.moved) return; // samo przesunięcie zdjęcia niczego nie zmienia w pomiarach
     if (d.target && (d.moved || !(S.sel && !ph.pts[S.sel]))) { // próba złapania celu z zalecenia
       toast(`To nie punkt, tylko cel z zalecenia: tu powinny trafić ${S.target && S.target.at === 'elbow' ? 'łokcie' : 'dłonie'} po zmianie kierownicy. Przesunie się sam, gdy poprawisz punkty albo zmienisz styl.`, false, false);
       return;
@@ -1478,7 +1506,7 @@
   };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('pointerleave', () => { if (!drag) loupe(null); if (S.hover) { S.hover = null; cv.style.cursor = ''; draw(); } });
-  cv.addEventListener('wheel', e => { e.preventDefault(); const s = at(e); zoomAt(s.x, s.y, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018))); }, { passive: false });
+  cv.addEventListener('wheel', e => { e.preventDefault(); const s = at(e); moving(160); zoomAt(s.x, s.y, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018))); }, { passive: false });
   document.addEventListener('keydown', e => {
     const ph = cur(); if (!ph || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
     const p = S.sel && ph.pts[S.sel], step = e.shiftKey ? 5 : 1;
@@ -1537,15 +1565,16 @@
   const num = (id, key, lo, hi, opt) => $(id).addEventListener('input', e => { const v = parseFloat(String(e.target.value).replace(',', '.')); if (v >= lo && v <= hi) cfg[key] = v; else if (opt && !e.target.value) cfg[key] = null; else return; saveCfg(); });
   num('crank', 'crank', 140, 185); num('inseam', 'inseam', 60, 105, true);
   // przełączenie „w bezruchu” / „z jazdy” zmienia, czy biodro jest wspólne — punkty, dopasowanie buta i siodło liczę od nowa
-  const dynChanged = () => { if (!S.photos.some(o => o.kind === 'side' && !o.demo && !o.busy)) return; unifyStatic(); shoeGroup(); placeSaddle(); };
+  const dynChanged = async () => { if (!S.photos.some(o => o.kind === 'side' && !o.demo && !o.busy)) return; unifyStatic(); await shoeGroupBg(); placeSaddle(); saveCfg(); };
   $('dyn').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; cfg.dynamic = b.dataset.v === '1'; cfg.dynSet = true; setDyn(); dynChanged(); saveCfg(); });
 
   // ── przyciski ──
+  for (const id of ['files', 'files2']) $(id).addEventListener('click', warm);
   for (const id of ['files', 'files2']) $(id).addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; addFiles(f); });
   $('demo').addEventListener('click', () => addDemo());
   $('photos').addEventListener('click', e => {
     const x = e.target.closest('[data-x]'); if (x) { e.stopPropagation(); removePhoto(+x.dataset.x); return; }
-    const b = e.target.closest('[data-i]'); if (b) select(+b.dataset.i, true);
+    const b = e.target.closest('[data-i]'); if (b) { hands = Date.now(); select(+b.dataset.i, true); }
   });
   $('kind').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setKind(b.dataset.v); });
   $('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.sel = S.sel === b.dataset.id ? null : b.dataset.id; const ph = cur(); if (ph && S.sel) delete ph.skip[S.sel]; update(); });
@@ -1565,7 +1594,7 @@
       S.sel = nx ? nx.id : nextTodo(ph); shareBike(); update();
     } else removePoint();
   });
-  $('anim').addEventListener('click', () => { AN.play = !AN.play; if (AN.play) AN.t0 = performance.now() - (AN.deg || 0) / 360 * 2600; });
+  $('anim').addEventListener('click', () => { AN.play = !AN.play; animKick(); });
   $('anim-gen').addEventListener('click', () => {
     const cam = activeCam(); if (!cam) return;
     const M = pointsModel(cam);
@@ -1589,9 +1618,9 @@
     S.sel = nextTodo(ph); update(); toast('Punkty roweru przeniesione — sprawdź, czy leżą na miejscu, zwłaszcza środek pedału.');
   });
   $('met').addEventListener('click', e => { const r = e.target.closest('[data-src]'); if (r && +r.dataset.src !== S.cur) select(+r.dataset.src, true); });
-  $('z-in').addEventListener('click', () => zoomAt(stage.clientWidth / 2, stage.clientHeight / 2, 1.4));
-  $('z-out').addEventListener('click', () => zoomAt(stage.clientWidth / 2, stage.clientHeight / 2, 1 / 1.4));
-  $('z-fit').addEventListener('click', () => { fit(); draw(); });
+  $('z-in').addEventListener('click', () => { zoomAt(VB.W / 2, VB.H / 2, 1.4); relayout(); });
+  $('z-out').addEventListener('click', () => { zoomAt(VB.W / 2, VB.H / 2, 1 / 1.4); relayout(); });
+  $('z-fit').addEventListener('click', () => { fit(); relayout(); draw(); });
   $('lines').addEventListener('click', e => { S.lines = !S.lines; e.currentTarget.setAttribute('aria-pressed', S.lines); draw(); });
   $('save-png').addEventListener('click', savePng);
   $('copy').addEventListener('click', async () => {
@@ -1605,9 +1634,11 @@
   stage.addEventListener('drop', e => { e.preventDefault(); stage.classList.remove('over'); addFiles(e.dataTransfer.files); });
   document.addEventListener('paste', e => { const f = [...(e.clipboardData ? e.clipboardData.files : [])]; if (f.length) addFiles(f); });
 
-  new ResizeObserver(() => { const had = cur(); resize(); if (had && !drag) { fit(); draw(); } }).observe(stage);
-  const BF = window.BF = { S, cfg, update, select, addFiles, addDemo, undo, hist, autoBike, shoeGroup, shoeRefit, sharePoint, ringBB, unifyCrank, unifyStatic, placeSaddle, shoeShots, camOf }; // do testów w przeglądarce
-  resize(); update();
+  { const RO = new ResizeObserver(es => { for (const e of es) if (e.target === stage) sizeStage(); else if (e.target.id === 's-anim') { const w = Math.round(e.contentRect.width); if (w && w !== AN.W) { AN.W = w; AN.dirty = true; animKick(); } } sizeBars(); });
+    for (const el of [stage, $('hint'), $('tools'), $('s-anim')]) RO.observe(el); }
+  if (window.IntersectionObserver) new IntersectionObserver(es => { AN.seen = es[es.length - 1].isIntersecting; animKick(); }).observe($('anim')); else AN.seen = true;
+  const BF = window.BF = { S, cfg, VB, update, compute, drawNow, work, wkEnd, select, addFiles, addDemo, undo, hist, autoBike, shoeGroup, shoeRefit, sharePoint, ringBB, unifyCrank, unifyStatic, placeSaddle, shoeShots, camOf }; // do testów w przeglądarce
+  sizeStage(); update();
   // kroje opisów (css/fonts.css) — canvas użyje ich dopiero po wczytaniu
-  if (document.fonts && document.fonts.load) Promise.all(['500 12px Saira', '600 12px Saira', '700 12px "Saira Condensed"'].map(f => document.fonts.load(f))).then(() => draw()).catch(() => {});
+  if (document.fonts && document.fonts.load) Promise.all(['500 12px Saira', '600 12px Saira', '700 12px "Saira Condensed"'].map(f => document.fonts.load(f))).then(() => { TXT.clear(); TILES.clear(); relayout(); draw(); AN.dirty = true; animKick(); }).catch(() => {});
 })();

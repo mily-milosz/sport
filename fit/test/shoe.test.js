@@ -36,4 +36,14 @@ for (const [degs, facing] of [[[180, 90, 0], -1], [[180, 90, 0, 270], 1], [[175,
   const hip = { x: bb.x - facing * 120, y: bb.y - 330 }, L = S.legAt(F, 135, hip, 240, 250, facing);
   assert(Math.abs(Math.hypot(L.pedal.x - F.bb.x, L.pedal.y - F.bb.y) - F.r) < 1e-6 && L.flex > 20 && L.flex < 120, JSON.stringify(L));
 });
+// szukanie szablonu odcina miejsca, które na pewno przegrają — wynik musi być ten sam co przy sprawdzeniu wszystkich miejsc do końca
+t('szukanie buta z odcinaniem = pełne szukanie', () => {
+  const bb = { x: 470, y: 420 }, A = shot(180, 0, bb, 110, 1, 0), B = shot(95, 12, bb, 110, 1, 1), EA = S.edges(A.img, 0.2), EB = S.edges(B.img, 0.2), T = S.template(EA, S.shoeBox(A.P));
+  const g = { x: (B.P.heel.x + B.P.toe.x) / 2 * 0.2, y: (B.P.heel.y + B.P.toe.y) / 2 * 0.2 - 4 }, L = 34, lam = 0.25;
+  const score = (a, x, y) => { const th = a * Math.PI / 180, c = Math.cos(th), s = Math.sin(th); let st = 0, si = 0; for (const p of T.pts) { const X = Math.round(x + (c * p.dx - s * p.dy)), Y = Math.round(y + (s * p.dx + c * p.dy)); if (X < 0 || Y < 0 || X >= EB.w || Y >= EB.h) continue; const v = EB.e[Y * EB.w + X]; st += p.v * v; si += v * v; } return si > 0 ? st / (T.norm * Math.sqrt(si)) : 0; };
+  let b = { v: -Infinity };
+  const all = (as, r, st, o) => { for (const a of as) for (let dy = -r; dy <= r; dy += st) for (let dx = -r; dx <= r; dx += st) { const x = o.x + dx, y = o.y + dy, s = score(a, x, y), v = s - lam * ((x - g.x) ** 2 + (y - g.y) ** 2) / (L * L); if (v > b.v) b = { v, s, a, x, y }; } };
+  all(Array.from({ length: 21 }, (_, i) => 10 - 30 + 3 * i), 12, 2, g); const c = b; all(Array.from({ length: 13 }, (_, i) => c.a - 3 + 0.5 * i), 3, 1, c);
+  const f = S.find(T, EB, g, 10, 30, 12, L, lam); assert(Math.abs(f.v - b.v) < 1e-9 && f.a === b.a && Math.abs(f.x - b.x) < 1e-9 && Math.abs(f.y - b.y) < 1e-9, JSON.stringify([f, b]));
+});
 console.log(`\n${n} testów OK`);
