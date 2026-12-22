@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#f3f4f6">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../css/ironroad.css">
-<link rel="stylesheet" href="css/fit.css?v=2026-12-22r">
+<link rel="stylesheet" href="css/fit.css?v=2026-12-22s">
 <script src="../js/boot.js"></script>
 </head>
 <body class="bf-body">
@@ -26,7 +26,7 @@
     <div class="bf-toast" id="toast" role="status" aria-live="polite" hidden></div>
     <div class="bf-empty" id="empty">
       <h2>Pozycja na rowerze ze zdjęć</h2>
-      <p>Wrzuć zdjęcia z boku (i z przodu). Strona sama znajdzie stawy i koła, zaproponuje punkty roweru, policzy kąty i długości i powie, co zmienić w siodle i kierownicy. Ty tylko poprawiasz punkty, które nie trafiły.</p>
+      <p>Wrzuć zdjęcia z boku (i z przodu). Strona sama znajdzie stawy, zaproponuje punkty roweru, policzy kąty i długości i powie, co zmienić w siodle i kierownicy. Ty tylko poprawiasz punkty, które nie trafiły.</p>
       <div class="bf-row">
         <label class="bf-btn bf-primary">Dodaj zdjęcia<input type="file" id="files" accept="image/*" multiple hidden></label>
         <button class="bf-btn" id="demo" type="button">Zobacz przykład</button>
@@ -67,14 +67,11 @@
 
       <details class="bf-box" id="setup" open>
         <summary>Rower i styl jazdy</summary>
-        <label class="bf-field"><span>Styl</span><select class="bf-in" id="style"></select></label>
-        <label class="bf-field" id="grip-f" title="Zakresy tułowia, barku i łokcia zależą od tego, gdzie trzymasz ręce. Ustaw tak, jak na zdjęciu."><span>Chwyt</span><select class="bf-in" id="grip"></select></label>
-        <div class="bf-seg" id="mount" role="group" aria-label="Na czym stoi rower">
-          <button type="button" data-v="0" title="Na zdjęciu widać oba koła — z nich biorę poziom i skalę">Rower z kołami</button><button type="button" data-v="1" title="Rower stacjonarny albo trenażer, na którym nie widać obu kół — poziom z krawędzi zdjęcia, skala z długości korby">Trenażer bez kół</button>
+        <div class="bf-seg" id="cat" role="group" aria-label="Rower">
+          <button type="button" data-v="road">Szosa</button><button type="button" data-v="mtb">MTB</button><button type="button" data-v="trainer" title="Rama trenażera bez kół, np. Zwift Ride — bez mostka, kierownicę opisuję jako wyżej–niżej i bliżej–dalej">Trenażer</button>
         </div>
-        <div class="bf-pair" id="wheel-f">
-          <label class="bf-field"><span>Koło</span><select class="bf-in" id="bsd"></select></label>
-          <label class="bf-field"><span>Opona</span><input class="bf-in" type="number" id="tire" min="18" max="80" step="1" inputmode="numeric"><i>mm</i></label>
+        <div class="bf-seg" id="sub" role="group" aria-label="Rodzaj roweru">
+          <button type="button" data-v="endurance">Endurance</button><button type="button" data-v="race">Wyścig</button><button type="button" data-v="tri" title="Pozycja na lemondce">Tri</button>
         </div>
         <div class="bf-pair">
           <label class="bf-field"><span>Korba</span><input class="bf-in" type="number" id="crank" min="140" max="185" step="2.5" inputmode="decimal"><i>mm</i></label>
@@ -130,8 +127,9 @@
           <li><b>Z boku:</b> aparat prostopadle do roweru, na wysokości siodła–suportu, z co najmniej 3–4 m (lepiej przybliżyć zoomem, niż podejść). W kadrze cały rower i Ty.</li>
           <li><b>Komplet ujęć z boku:</b> noga od strony aparatu <i>na dole</i> (korba pionowo w dół, 6:00) — wysokość siodła; korba <i>poziomo z przodu</i> — kolano nad pedałem; noga <i>u góry</i> — kąt biodra i zgięcie kolana. Wrzuć wszystkie naraz: strona sama rozpozna, które jest które. Gdy korba stoi trochę obok (do ok. godziny), strona przeliczy odczyt na dokładne 6:00, 3:00 i 12:00. Z jednego zdjęcia oceni tylko to, co na nim widać z bliska — z 6:00 nie da się wiarygodnie ocenić kolana nad osią pedału.</li>
           <li><b>Nie ruszaj aparatu</b> między ujęciami (statyw) — punkty roweru sprawdzisz raz, a strona przeniesie je na pozostałe zdjęcia; tam zostaje do sprawdzenia tylko środek pedału.</li>
-          <li><b>Trenażer bez kół albo rower stacjonarny:</b> wybierz „Trenażer bez kół”. Poziomu nie ma wtedy z czego wziąć, więc aparat musi stać poziomo (poziomica w telefonie), a długość korby wpisz dokładnie — z niej jest skala.</li>
-          <li><b>Ręce</b> tam, gdzie trzymasz je najczęściej, łokcie lekko ugięte, wzrok przed siebie. Jeśli to dolny chwyt, wybierz go w polu „Chwyt”.</li>
+          <li><b>Aparat poziomo</b> (poziomica w telefonie) — poziom biorę z krawędzi zdjęcia, więc przechył przekłamuje kąt tułowia, pochylenie siodła i kolano nad osią pedału. Długość korby wpisz dokładnie — z niej jest skala.</li>
+          <li><b>Rower:</b> szosa, MTB albo trenażer (rama trenażera, np. Zwift Ride) i jego rodzaj — endurance, wyścig albo tri. Od tego zależą zakresy.</li>
+          <li><b>Ręce</b> w głównej pozycji: na szosie i trenażerze na klamkomanetkach, w tri na lemondce, w MTB na kierownicy. Łokcie lekko ugięte, wzrok przed siebie.</li>
           <li><b>Z przodu:</b> aparat na wprost, na wysokości kierownicy, trzymany poziomo; korby poziomo.</li>
           <li><b>Strój</b> obcisły, tło spokojne. Najlepsza jest klatka z filmu nagranego podczas pedałowania — wtedy wybierz „Z jazdy”.</li>
         </ul>
@@ -141,14 +139,14 @@
         <summary>Jak to liczę i czego nie wiem</summary>
         <ul class="bf-list">
           <li>Stawy znajduje model pozy (MediaPipe Pose) działający w przeglądarce. Myli się o kilka centymetrów — popraw punkty, zwłaszcza biodro (krętarz) i kolano.</li>
-          <li>Koła znajduję na zdjęciu jako okręgi. Suport, pedał, siodło i mostek proponuję z typowej geometrii roweru i z sylwetki — to przybliżenie o kilka centymetrów, dlatego są pustymi kółkami, a wymiary z nich mają „~”, dopóki ich nie sprawdzisz. Na zdjęciach robionych pod kątem albo z zasłoniętymi kołami wykrywanie może się nie udać.</li>
-          <li>Poziom to linia osi kół, skala — promień koła z oponą (w zapasie długość korby). Na trenażerze bez kół poziom to krawędź zdjęcia, a skala — długość korby. Z punktów wychodzą kąty w stawach i wymiary roweru w milimetrach.</li>
+          <li>Suport, pedał, siodło i mostek proponuję z typowej geometrii roweru i z sylwetki — to przybliżenie o kilka centymetrów, dlatego są pustymi kółkami, a wymiary z nich mają „~”, dopóki ich nie sprawdzisz.</li>
+          <li>Poziom to krawędź zdjęcia, a skala — długość korby. Z punktów wychodzą kąty w stawach i wymiary roweru w milimetrach.</li>
           <li>Kolano w innym położeniu korby szacuję tylko ze sprawdzonego suportu i pedału i tylko z bliska: kolano na dole i u góry najwyżej z 60° obrotu (dwie godziny na tarczy), kolano nad osią pedału z 45°. Dalej błąd rośnie do kilku stopni i kilku centymetrów, więc liczby nie pokazuję. Rada o siodle przód–tył jest tylko ze zdjęcia przy 3:00.</li>
           <li><b>Potwierdzone w badaniach:</b> zgięcie kolana w dolnym położeniu korby — podczas jazdy 30–40°, a na zdjęciu z zatrzymanymi pedałami o ok. 8° mniej (22–32°), bo w bezruchu pięta opada i noga się prostuje. Dlatego trzeba wybrać „Zdjęcie w bezruchu” albo „Z jazdy” — bez tego strona nie ocenia wysokości siodła, gdy wynik od tego zależy.</li><li><b>Dokładność:</b> punkty postawione co do centymetra dają kolano ±3°, tułów ±2°, łokieć ±5°, kolano nad osią pedału ±12 mm. Do 2° (10 mm) za granicą zakresu nic nie zalecam; dla szacunku z innego położenia korby — do 4°.</li>
           <li><b>Tylko praktyka fitterów:</b> kąt tułowia, barku i biodra, wysokość kierownicy, tor kolan. Przeglądy literatury mówią wprost, że dla tych wielkości nie ma ustalonych zaleceń, a jakość badań jest słaba — traktuj je jako punkt wyjścia.</li>
           <li><b>Bez podstaw naukowych:</b> reguła „kolano nad osią pedału” — pokazuję ją tylko jako wskazówkę, a w pozycji aero (czasówka, lemondka) nie oceniam jej wcale.</li>
-          <li><b>Styl musi pasować do zdjęcia:</b> gdy przedramiona leżą poziomo, a wybrany jest styl szosowy, pytam o styl (czasówka, lemondka, aero na klamkach) zamiast zalecać przebudowę kierownicy.</li>
-          <li><b>Chwyt ma znaczenie:</b> zakresy tułowia, barku i łokcia opisują jazdę na klamkomanetkach. Dla zdjęcia w dolnym chwycie albo w pozycji aero na klamkach ustaw „Chwyt” — inaczej strona uzna niską pozycję za błąd.</li>
+          <li><b>Styl musi pasować do zdjęcia:</b> gdy przedramiona leżą poziomo, a wybrana jest szosa albo MTB, pytam, czy to tri, zamiast zalecać przebudowę kierownicy.</li>
+          <li><b>Pozycja rąk ma znaczenie:</b> zakresy tułowia, barku i łokcia opisują główną pozycję — na szosie klamkomanetki. Zdjęcie w dolnym chwycie strona uzna za za niską pozycję; takie ujęcia (kilka chwytów naraz) analizuje film.</li>
           <li><b>Zdjęcie z wyścigu to nie zdjęcie do fittingu:</b> na zjeździe, w luzie albo na nosie siodła kolano bywa zgięte o kilkanaście stopni bardziej. Gdy z rachunku wychodzi kilka centymetrów zmiany siodła, strona każe najpierw sprawdzić zdjęcie.</li>
           <li><b>Stopa i kostka:</b> mierzę pochylenie stopy (pięta → palce) na dole i u góry obrotu. Uniesiona pięta zgina kolano, opuszczona je prostuje — dlatego wysokość siodła oceniam z kolana i stopy razem (Millour i in. 2020). Zakresy dla stopy są umowne; narzucanie sobie innej pracy kostki pogarsza sprawność (Cannon i in. 2007), więc nie każę jej zmieniać.</li>
           <li><b>Bloki:</b> pokazuję tylko, gdzie pod stopą wypada oś pedału (z dokładnością 1–2 cm, a blok przesuwa się o milimetry). Badania nie znajdują lepszego położenia bloku przód–tył (Van Sickle, Hull 2007; Paton 2009; przegląd Husband i in. 2024), a skrętu bloku i rozstawu stóp z boku nie widać — dlatego nie zalecam tu zmian.</li>
@@ -161,9 +159,9 @@
     </div>
   </aside>
 </div>
-<script src="js/geom.js?v=2026-12-22r"></script>
-<script src="js/detect.js?v=2026-12-22r"></script>
-<script src="js/shoe.js?v=2026-12-22r"></script>
-<script src="js/app.js?v=2026-12-22r"></script>
+<script src="js/geom.js?v=2026-12-22s"></script>
+<script src="js/detect.js?v=2026-12-22s"></script>
+<script src="js/shoe.js?v=2026-12-22s"></script>
+<script src="js/app.js?v=2026-12-22s"></script>
 </body>
 </html>
