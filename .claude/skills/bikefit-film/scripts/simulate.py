@@ -2,6 +2,10 @@
 """Symulacja ustawienia roweru: estymacja łączna siodła i kierownicy na modelu zawodnika z tego filmu.
 
   simulate.py <katalog> [--json PLIK] [--step MM] [--bike trainer|road|mtb] [--bar off]
+                        [--saddle-h MM] [--saddle-x MM] [--bar-h MM] [--bar-x MM]
+
+--saddle-h … --bar-x (znaki jak w wynik.py i picture.py: plus = w górę / do przodu) — kąty dla podanego ustawienia zamiast
+szukania najlepszego: gdy decyzja jest inna niż estymacja albo użytkownik przestawił rower po swojemu. Pominięte = 0.
 
 --bike road / mtb — rower z kołami: najpierw samo siodło, kierownica (podkładki, mostek) dopiero, gdy siodłem nie da się
 wprowadzić kątów do normy. Domyślnie trainer — rama z regulowaną kierownicą, siodło i kierownica liczone razem.
@@ -235,6 +239,12 @@ def main():
                 bar_needed = True; x = descend(y, IDEAL, False)
     else:
         x = descend((0.0, 0.0, 0.0, 0.0), IDEAL, True)
+    # podane ustawienie (decyzja) zamiast szukania: te same kąty trafiają do symulacja.json, więc paski w filmikach i edytorze mówią to samo co decyzja
+    given = any(k in opt for k in ("saddle-h", "saddle-x", "bar-h", "bar-x"))
+    if given:
+        g_ = lambda k: float(str(opt.get(k, 0)).replace(",", "."))
+        x = (g_("saddle-h"), -g_("saddle-x") + 0.0, g_("bar-x"), g_("bar-h"))
+        trace, bar_needed = [], False
     best_x = x
     zero = (0.0, 0.0, 0.0, 0.0)
     fmt = lambda v, k: (f"{v:+.0f} mm" if k == "kops" else f"{v:.0f}°")
@@ -265,7 +275,11 @@ def main():
         L.append(f"  {lab:27s} " + ", ".join(f"{NAMES[k]} {v:+.1f}" for k, v in dlt.items() if abs(v) >= 0.3))
     L.append("")
     p0, p1 = penalty(zero), penalty(best_x)
-    if best_x == zero and not any_out:
+    if given:
+        L.append(f"USTAWIENIE PODANE (kara {p0:.1f} → {p1:.1f}): {move_text(*best_x)}")
+        L.append("Kąty przy tym ustawieniu:")
+        L += line(best_x)
+    elif best_x == zero and not any_out:
         L.append("Wszystko w zakresach (z martwą strefą) — siodło i kierownica zostają.")
     elif best_x == zero:
         L.append(f"Ważona kara {p0:.1f}, ale żaden ruch siodła i kierownicy jej nie zmniejsza bez wyprowadzenia z zakresu czegoś ważniejszego — zostaw.")
@@ -296,7 +310,7 @@ def main():
         L.append(f"Łokieć na klamkach ma {el['now']:.0f}° — ruchów kierownicy do przodu nie rozważam (ręce by się wyprostowały).")
     V = {v.get("key"): v for v in R.get("verdict", [])}
     vs_, vb_ = V.get("saddle") or {}, V.get("bar") or {}
-    if (isinstance(vs_.get("mm"), (int, float)) and abs(vs_["mm"] - best_x[0]) >= 8) or (isinstance(vb_.get("dy"), (int, float)) and (abs(vb_["dy"] - best_x[3]) >= 15 or abs(vb_.get("dx", 0) - best_x[2]) >= 15)):
+    if not given and ((isinstance(vs_.get("mm"), (int, float)) and abs(vs_["mm"] - best_x[0]) >= 8) or (isinstance(vb_.get("dy"), (int, float)) and (abs(vb_["dy"] - best_x[3]) >= 15 or abs(vb_.get("dx", 0) - best_x[2]) >= 15))):
         L.append("Uwaga: „Wynik z rachunku” (jednym strzałem, bez modelu) mówi inaczej — siodło: " + str(vs_.get("text", "—")) + "; kierownica: " + str(vb_.get("text", "—")) +
                  ". Estymacja liczy wszystko razem i po kolei na modelu, więc to ją bierz do przestawienia; różnicę powiedz wprost.")
     el_after = val(el, best_x) if el else None
@@ -313,7 +327,7 @@ def main():
            "sensitivity": sens,
            "best": {"move": dict(zip(("saddleUp", "saddleBack", "barFwd", "barUp"), best_x)), "text": move_text(*best_x), "penaltyNow": round(p0, 2), "penalty": round(p1, 2),
                     "after": {"leg": {t["k"]: round(val(t, best_x), 1) for t in terms if t["k"] in LEG}, **after},
-                    "atLimit": [abs(best_x[j]) >= lim[j] for j in range(4)], "elbowTip": elbow_tip, "saddleFirst": saddle_first, "barNeeded": bar_needed, "outOfRange": [{"key": t["k"], "position": None if t["k"] in LEG else t["m"]["name"], "value": round(val(t, best_x), 1), "range": t["r"]} for t in terms if out_of(t, val(t, best_x)) > 0.15]},
+                    "atLimit": [abs(best_x[j]) >= lim[j] for j in range(4)], "elbowTip": elbow_tip, "given": given, "saddleFirst": saddle_first, "barNeeded": bar_needed, "outOfRange": [{"key": t["k"], "position": None if t["k"] in LEG else t["m"]["name"], "value": round(val(t, best_x), 1), "range": t["r"]} for t in terms if out_of(t, val(t, best_x)) > 0.15]},
            "trace": [{"what": s["what"], "to": dict(zip(("saddleUp", "saddleBack", "barFwd", "barUp"), s["to"])), "penalty": round(penalty(s["to"]), 2)} for s in trace],
            "model": dict(lead["info"], torsoFollowsBar=True, weights=WD, hard=HARD, reg=REG, margin=MARGIN)}
     json.dump(out, open(opt.get("json") or os.path.join(d, "symulacja.json"), "w", encoding="utf8"), ensure_ascii=False, indent=1)

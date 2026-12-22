@@ -172,6 +172,25 @@ def _pose_part(a):
     return dict(frames=frames, bg=bg, size=size)
 
 
+def _dense(film, fps, src_fps, ks, side, P):
+    """Wycinki stopy (układ śledzenia) ze wszystkich próbek ks — do szukania szablonu buta, gdy rzadka próbka nie wystarczyła."""
+    import shoe
+    cv2, cap, _, _ = open_video(film)
+    out, st = [], [-1]
+    for k in ks:
+        img = _seek(cap, st, int(round(k / fps * src_fps)))
+        if img is None:
+            break
+        vh, vw = img.shape[:2]
+        kw = min(1.0, side / max(vw, vh))
+        w, h = round(vw * kw), round(vh * kw)
+        if (w, h) != (vw, vh):
+            img = cv2.resize(img, (w, h), interpolation=cv2.INTER_AREA)
+        out.append((k, shoe.prep(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), P)))
+    cap.release()
+    return out
+
+
 def _shoe_part(a):
     """Jeden kawałek filmu: położenie buta na próbkach `ks`. Podpowiedź — stopa z modelu pozy; gdy pod nią buta nie ma
     (model zamienił nogi), druga próba pod stopą drugiej nogi."""
@@ -319,6 +338,8 @@ def track(film, out, fps_arg=0.0, side=1280, model="auto", shoe_mode="on", contr
             else:
                 bgt = shoe.prep(bg, P)
                 tmpl, why = shoe.build_template([(k, shoe.prep(g, P)) for k, g in bgs if k < len(frames) and frames[k]["lm"]], bgt, P)
+                if tmpl is None:  # na rzadkich klatkach tła zabrakło buta dobrze odciętego od tła — te same progi na wszystkich próbkach
+                    tmpl, why = shoe.build_template(_dense(film, fps, src_fps, [k for k, f in enumerate(frames) if f["lm"] and P["spin0"].get(k)], side, P), bgt, P)
                 if tmpl is None:
                     sh["why"] = why
                 else:
