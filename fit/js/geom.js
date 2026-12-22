@@ -167,7 +167,7 @@
 
     // skala: promień koła (pewniejszy, bo dłuższy), w zapasie długość korby
     const mmWheel = has('frontAxle', 'tire') ? wheelRadius(cfg) / dist(P.frontAxle, P.tire) : null;
-    const mmCrank = has('bb', 'pedal') && cfg.crank ? cfg.crank / dist(P.bb, P.pedal) : null;
+    const mmCrank = has('bb', 'pedal') && cfg.crank ? cfg.crank / (P.bb.cr > 5 ? P.bb.cr : dist(P.bb, P.pedal)) : null; // cr — wspólny promień korby z kilku zdjęć
     const mm = mmWheel || mmCrank, v = {}, est = {};
     // Suport i okrąg korby dopasowane do toru stopy na filmie (bb.fit): skala z korby jest wtedy pewna i leży w płaszczyźnie nogi,
     // więc milimetry dla siodła liczę z niej, a nie z koła, które jest kilkanaście centymetrów dalej od kamery.
@@ -191,7 +191,7 @@
       M.kneeIfFoot = d => { const r = leg(Q.hip, add(ball, rot(sub(Q.ankle, ball), -d)), M.L1, M.L2); return r.over ? null : r.flex - k0; };
     }
 
-    if (has('bb', 'pedal')) { v.crankDeg = wrap(Math.atan2(Q.pedal.x, Q.pedal.y) * DEG); M.crankPx = len(Q.pedal); if (mmWheel) v.crankSeen = M.crankPx * mmWheel; }
+    if (has('bb', 'pedal')) { v.crankDeg = wrap(Math.atan2(Q.pedal.x, Q.pedal.y) * DEG); M.crankPx = P.bb.cr > 5 ? P.bb.cr : len(Q.pedal); /* cr — wspólny promień korby z kilku zdjęć (dopasowanie buta): ta sama skala na każdym */ if (mmWheel) v.crankSeen = M.crankPx * mmWheel; }
     M.phaseAuto = v.crankDeg != null ? phaseOf(v.crankDeg) : 'other'; // bez suportu i osi pedału nie zgaduję, gdzie jest korba
     M.phaseSure = v.crankDeg != null;
     M.phase = phaseSet && phaseSet !== 'auto' ? phaseSet : M.phaseAuto;
