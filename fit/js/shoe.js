@@ -177,19 +177,24 @@
         out.push((A.x - Q.x) / 3, (A.y - Q.y) / 3);
         if (nom[j] != null) out.push((((x[o + 3 + j] - nom[j] + 540) % 360) - 180) / 8);
       }
-      const Bp = add(c0, mul(sub(ring, c0), m)); out.push((bb.x - Bp.x) / 4, (bb.y - Bp.y) / 4, (m - 1.05) / 0.03);
+      // Suport blisko tarczy: jej środek znajduję z dokładnością 1–2 px, a powiększenie pedał/osłona to na nagraniach 1,02–1,04.
+      // Luźniej (do 22.12: 1,05 ± 0,03 i 4 px) złe położenie buta na jednym zdjęciu przesuwało suport o 3–7 cm.
+      const Bp = add(c0, mul(sub(ring, c0), m)); out.push((bb.x - Bp.x) / 2.5, (bb.y - Bp.y) / 2.5, (m - 1.035) / 0.015);
+      if (size.r > 0) out.push((r - size.r) / (0.06 * size.r)); // korba w skali nogi
       return out;
     };
     const withP = shots.filter(q => q.P.pedal), r0 = withP.length ? withP.reduce((s, q) => s + len(sub(q.P.pedal, ring)), 0) / withP.length : 100;
     const ang0 = nom.map((v, j) => v != null ? v : Math.atan2(facing * (shots[j].P.toe.x - ring.x), -(shots[j].P.toe.y - ring.y)) * DEG);
-    const sol = lm(res, (axle ? [] : [a0.x, a0.y]).concat([ring.x, ring.y, r0], ang0, [1.05]));
+    const sol = lm(res, (axle ? [] : [a0.x, a0.y]).concat([ring.x, ring.y, r0], ang0, [1.035]));
     const x = sol.x;
     return { cost: sol.cost, axle: axle || { x: x[0], y: x[1] }, bb: { x: x[o], y: x[o + 1] }, r: x[o + 2], deg: x.slice(o + 3, o + 3 + n).map(v => ((v % 360) + 360) % 360), m: x[o + 3 + n] };
   }
   // punkty buta w układzie szablonu: ze zdjęć z punktem przesuniętym ręcznie (gdy są), inaczej średnia z modelu pozy ze wszystkich
+  // (S: pięta i palce z modelu przeniesione na podeszwę — F.sole w geom.js)
+  const ptOf = (s, key) => (s.S && s.S[key] && !(s.man && s.man[key]) ? s.S : s.P)[key];
   function inShoe(shots, back, key) {
     const man = shots.map((s, j) => [s, j]).filter(([s]) => s.man && s.man[key]), use = man.length ? man : shots.map((s, j) => [s, j]);
-    const q = use.map(([s, j]) => back(s.P[key], j));
+    const q = use.map(([s, j]) => back(ptOf(s, key), j));
     return { x: q.reduce((v, p) => v + p.x, 0) / q.length, y: q.reduce((v, p) => v + p.y, 0) / q.length };
   }
   function finish(shots, tf, cT, ring, size, facing, tpl, a0, shape) { // shape: kostka, pięta, palce z sylwetki buta (układ szablonu)
@@ -227,23 +232,32 @@
       shoe: { axle: S.axle, ankle: ank, heel, toe }, // w układzie zdjęcia-szablonu — do animacji obrotu
     };
   }
+  function mirrorE(E) { // siła krawędzi odbita w poziomie
+    const e = new Float32Array(E.e.length);
+    for (let y = 0; y < E.h; y++) for (let x = 0, o = y * E.w; x < E.w; x++) e[o + x] = E.e[o + E.w - 1 - x];
+    return { w: E.w, h: E.h, k: E.k, e };
+  }
   function fit(shots, ring, size, facing) { // fit.lam — siła kary za odejście od stopy z modelu pozy (zob. find)
     if (shots.length < 3 || !ring) return null;
+    // Szukam zawsze w układzie „jedzie w prawo” (jak sylwetka w silFit): szablon i położenia są liczone na całych pikselach, a remisy
+    // rozstrzyga kolejność, więc to samo zdjęcie odbite w lustrze dawało inne dopasowanie (kolano o 2–8° inne, 22.12.2026).
+    const fl = facing < 0, mir = p => fl ? { x: size.w - p.x, y: p.y } : p;
+    const E = shots.map(s => fl ? mirrorE(s.E) : s.E), F = shots.map(s => ({ heel: mir(s.P.heel), toe: mir(s.P.toe), ankle: mir(s.P.ankle) }));
     let best = null;
     for (let ti = 0; ti < shots.length; ti++) {
-      const S0 = shots[ti], E0 = S0.E, k = E0.k, T = template(E0, shoeBox(S0.P));
+      const S0 = shots[ti], E0 = E[ti], k = E0.k, T = template(E0, shoeBox(F[ti]));
       if (T.pts.length < 60) continue;
-      const cT = mul(T.c, 1 / k); // środek szablonu w pełnych pikselach
+      const cM = mul(T.c, 1 / k), cT = mir(cM); // środek szablonu w pełnych pikselach
       const tf = [];
       let bad = false;
       for (let j = 0; j < shots.length; j++) {
         if (j === ti) { tf.push({ th: 0, c: cT, s: 1 }); continue; }
-        const Sj = shots[j], dA = Math.atan2(Sj.P.toe.y - Sj.P.heel.y, Sj.P.toe.x - Sj.P.heel.x) - Math.atan2(S0.P.toe.y - S0.P.heel.y, S0.P.toe.x - S0.P.heel.x);
-        const guess = mul(add(cT, mul(sub(add(Sj.P.heel, Sj.P.toe), add(S0.P.heel, S0.P.toe)), 0.5)), k);
-        const Lj = len(sub(Sj.P.toe, Sj.P.heel)) * k;
-        const b = find(T, Sj.E, guess, Math.round(((dA * DEG + 540) % 360) - 180), 30, Math.round(90 * k / 0.5 / 2) * 2, Lj, fit.lam);
+        const Pj = F[j], P0 = F[ti], dA = Math.atan2(Pj.toe.y - Pj.heel.y, Pj.toe.x - Pj.heel.x) - Math.atan2(P0.toe.y - P0.heel.y, P0.toe.x - P0.heel.x);
+        const guess = mul(add(cM, mul(sub(add(Pj.heel, Pj.toe), add(P0.heel, P0.toe)), 0.5)), k);
+        const Lj = len(sub(Pj.toe, Pj.heel)) * k;
+        const b = find(T, E[j], guess, Math.round(((dA * DEG + 540) % 360) - 180), 30, Math.round(90 * k / 0.5 / 2) * 2, Lj, fit.lam);
         if (b.s < 0.45) { bad = true; break; }
-        tf.push({ th: b.a / DEG, c: { x: b.x / k, y: b.y / k }, s: b.s });
+        tf.push({ th: (fl ? -b.a : b.a) / DEG, c: mir({ x: b.x / k, y: b.y / k }), s: b.s });
       }
       if (bad) continue;
       const R0 = finish(shots, tf, cT, ring, size, facing, ti, S0.P.pedal || mul(add(S0.P.heel, S0.P.toe), 0.5)), why = R0 ? implausible(R0, shots) : 'solve';
@@ -262,7 +276,7 @@
   // na klatce z jazdy palce wyszły 2 cm za wysoko, z tego „9:00” zamiast prawdziwych ok. 7:00 (214°), i dobre dopasowanie odpadało.
   function implausible(R, shots, tolDeg) {
     for (let j = 0; j < shots.length; j++) {
-      const P = shots[j].P, q = R.per[j], L = Math.max(len(sub(P.toe, P.heel)), 0.8 * R.r);
+      const P = { heel: ptOf(shots[j], 'heel'), toe: ptOf(shots[j], 'toe'), ankle: shots[j].P.ankle }, q = R.per[j], L = Math.max(len(sub(P.toe, P.heel)), 0.8 * R.r);
       if (len(sub(q.heel, P.heel)) > 0.3 * L || len(sub(q.ankle, P.ankle)) > 0.3 * L) return 'stopa ' + j;
       if (shots[j].nom != null && Math.abs(((q.deg - shots[j].nom + 540) % 360) - 180) > (tolDeg || 45)) return 'korba ' + j;
     }
@@ -275,7 +289,7 @@
   // Na każdym zdjęciu szablon obrócony i przesunięty tak, żeby przykrył jak najwięcej „ciemne, nie tło” i nic jasnego, z karą za
   // ciemne tuż obok (żeby nie wsunął się w większą ciemną plamę); tam, gdzie tło samo jest ciemne, bez nagrody i kary.
   // Wszystko w „układzie śledzenia”: wycinek wokół stopy w skali, w której podudzie ma 125 px, odbity, gdy rower jedzie w lewo.
-  const SIL = { SHANK: 125, MIN: 0.45, A0: -35, A1: 61, LAM: 1.5, MU: 0.6, ISO: 0.45 }; // ISO: na filmie 0,6 (setki klatek do wyboru), przy 3–4 zdjęciach łagodniej
+  const SIL = { SHANK: 125, MIN: 0.45, A0: -35, A1: 61, LAM: 1.5, MU: 0.6, ISO: 0.45, MEAN: 0.77 }; // ISO: na filmie 0,6 (setki klatek do wyboru), przy 3–4 zdjęciach łagodniej
   const pct = (arr, p) => { const a = Float64Array.from(arr).sort(); if (!a.length) return NaN; const i = (a.length - 1) * p / 100, lo = Math.floor(i), hi = Math.ceil(i); return a[lo] + (a[hi] - a[lo]) * (i - lo); };
   function grayCrop(id, s, flip) { // ImageData → szarość w skali s (uśrednianie), odbita w poziomie, gdy flip
     const W = Math.max(8, Math.round(id.width * s)), H = Math.max(8, Math.round(id.height * s)), g = new Float32Array(W * H), d = id.data, iw = id.width, ih = id.height;
@@ -442,6 +456,10 @@
     if (silFit.debug) silFit.debug.push({ step: 'poses', tpl: T.j, poses: poses.map(p => p && { x: Math.round(p.x), y: Math.round(p.y), deg: p.deg, score: +p.score.toFixed(2), raw: +p.raw.toFixed(2), seen: +p.seen.toFixed(2), edge: p.edge }), hints: H2.map(h => [Math.round(h.x), Math.round(h.y)]), W, H, s: +s.toFixed(3) });
     const bad = poses.findIndex(p => !p || p.score < SIL.MIN || p.edge);
     if (bad >= 0) return { why: 'na jednym ze zdjęć buta nie widać na tle', poses };
+    // średnia zgodność na pozostałych zdjęciach: na zdjęciach ze statywu 0,81–0,84 (oś pedału i kostka dobre), na klatkach z jazdy, gdzie
+    // druga stopa stoi w tym samym miejscu, 0,73 — tam korba wychodziła o 6% za długa, a położenie o 10–20° obok
+    const rest = poses.filter((p, j) => j !== T.j), mean = rest.reduce((a, p) => a + p.score, 0) / rest.length;
+    if (mean < SIL.MEAN) return { why: 'but słabo odcina się od tła', poses };
     // do układu dopasowania (pełne piksele): środek szablonu na jego zdjęciu i obrót każdego zdjęcia względem szablonu
     const p0 = poses[T.j], cT = fromTs(p0), un = q => ({ x: (flip ? -q.x : q.x) / s, y: q.y / s });
     const rotT = (q, d) => { const a = d / DEG, c = Math.cos(a), si = Math.sin(a); return { x: c * q.x - si * q.y, y: si * q.x + c * q.y }; };

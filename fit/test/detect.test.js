@@ -116,4 +116,13 @@ t('mostek: ciemny na ciemnym tle — nic', () => {
   assert.strictEqual(D.stem(c.img, { a, b, pxmm: c.px }), null, 'przy skoku 10 odcieni na tle rozpiętości ponad 100 krawędzi nie ma');
 });
 
+t('punkty pozy ze zdjęcia i odbicia: średnia, zamiana lewej i prawej, daleko od siebie — pewniejszy; odbite zdjęcie daje to samo', () => {
+  const M = [0, 4, 5, 6, 1, 2, 3, 8, 7, 10, 9, 12, 11, 14, 13, 16, 15, 18, 17, 20, 19, 22, 21, 24, 23, 26, 25, 28, 27, 30, 29, 32, 31];
+  const a = Array.from({ length: 33 }, (_, i) => ({ x: 0.2 + i * 0.01, y: 0.3 + i * 0.005, v: 0.9 })), m = M.map((j, i) => ({ x: 1 - a[j].x - 0.004, y: a[j].y + 0.006, v: 0.8 })); // odbicie widzi wszystko o 4‰ dalej i 6‰ niżej
+  m[M[25]] = { x: 1 - 0.9, y: 0.9, v: 0.95 }; m[M[27]] = { x: 1 - 0.9, y: 0.9, v: 0.2 }; // dwie pomyłki: jedna „pewna”, druga nie
+  const q = D.bothSides(a, m, 1000, 800), z = D.bothSides(m, a, 1000, 800), ok = (p, x, y) => Math.abs(p.x - x) < 1e-9 && Math.abs(p.y - y) < 1e-9;
+  assert(ok(q[11], a[11].x + 0.002, a[11].y + 0.003) && ok(q[25], 0.9, 0.9) && ok(q[27], a[27].x, a[27].y), JSON.stringify([q[11], q[25], q[27]]));
+  q.forEach((p, i) => assert(ok(z[M[i]], 1 - p.x, p.y), 'odbicie ' + i));
+  assert(D.bothSides(null, null, 10, 10) === null && D.bothSides(a, null, 10, 10) === a && ok(D.bothSides(null, m, 10, 10)[11], 1 - m[12].x, m[12].y));
+});
 console.log(`\n${n} testów OK`);

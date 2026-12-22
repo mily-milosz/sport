@@ -463,6 +463,23 @@ t('bezruch czy jazda: bez wyboru silnik pyta i nie radzi o wysokości siodła, g
   assert(!rec(film, 'mode') && met(film, 'kneeBottom').range[0] === 33);
 });
 
+t('pięta i palce z modelu pozy przeniesione na podeszwę: tak samo dla jazdy w lewo i w prawo', () => {
+  const S = { h: { x: 100, y: 300 }, L: 200, th: 6 / 57.2958 }, u = { x: Math.cos(S.th), y: Math.sin(S.th) }, n = { x: u.y, y: -u.x }, at = (a, b) => ({ x: S.h.x + S.L * (a * u.x + b * n.x), y: S.h.y + S.L * (a * u.y + b * n.y) });
+  // punkty, jakie daje model: pięta 6,5% przed tyłem i 11,5% nad podeszwą, palce w kierunku o 12° bardziej w dół, 75% długości dalej
+  const heel = at(0.065, 0.115), a = S.th + 12 / 57.2958, toe = { x: heel.x + 0.75 * S.L * Math.cos(a), y: heel.y + 0.75 * S.L * Math.sin(a) }, ank = at(0.25, 0.4), m = p => ({ x: 1000 - p.x, y: p.y });
+  for (const leg of [0, S.L / F.POSE_SOLE.leg]) for (const f of [p => p, m]) {
+    const s = F.sole(f(ank), f(heel), f(toe), leg), d = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+    assert(d(f(s.heel), S.h) < 0.01 && d(f(s.toe), at(1, 0)) < 0.01 && d(f(s.axle), at(0.695, -0.13)) < 0.01, JSON.stringify(s));
+  }
+  assert(F.sole(null, heel, toe) === null);
+});
+t('ruch siodła i kierownicy poniżej 5 mm to „zostaw”', () => {
+  for (let h = 660; h <= 690; h += 1) {
+    const r = F.analyze([{ kind: 'side', pts: F.demo({ saddleH: h, crankDeg: 180 }).pts, phase: 'bottom' }, { kind: 'side', pts: F.demo({ saddleH: h, crankDeg: 0 }).pts, phase: 'top' }], { style: 'endurance', dynamic: true });
+    if (r.plan) for (const v of Object.values(r.plan.move)) assert(v === 0 || Math.abs(v) >= 5, `${h}: ${JSON.stringify(r.plan.move)}`);
+  }
+});
+
 t('jedna martwa strefa: kolor, zalecenie i priorytety zmieniają się w tym samym miejscu; dla szacunku jest podwójna', () => {
   const at = (h, deg, phase) => F.analyze([{ kind: 'side', pts: F.demo({ saddleH: h, crankDeg: deg }).pts, phase }], { style: 'endurance', dynamic: true });
   let seen = { edge: 0, out: 0 };
@@ -472,12 +489,16 @@ t('jedna martwa strefa: kolor, zalecenie i priorytety zmieniają się w tym samy
     if (kb.zone === 'out' && Math.abs(kb.value - 35) < 15) { seen.out++; assert(ch && fo, `poza strefą ${kb.text}: zmiana i priorytet (${sr && sr.title})`); }
   }
   assert(seen.edge >= 3 && seen.out >= 10, JSON.stringify(seen));
-  // szacunek z 40° obok (140°): do 4° za granicą bez rady, dalej rada
+  // pojedyncza klatka z jazdy: noga ma 3° martwej strefy; film i zdjęcie w bezruchu 2°
+  { const r = at(640, 180, 'bottom'); assert(met(r, 'kneeBottom').db === 3 && met(r, 'torso').db === 2);
+    const s = F.analyze([{ kind: 'side', pts: F.demo({ crankDeg: 180 }).pts, phase: 'bottom' }], { style: 'endurance', dynamic: false }); assert(met(s, 'kneeBottom').db === 2);
+    const f = F.analyze([{ kind: 'side', pts: F.demo({ crankDeg: 180 }).pts, phase: 'bottom', avg: { kneeFlex: { mean: 0, sd: 1, n: 12 } } }], { style: 'endurance' }); assert(met(f, 'kneeBottom').db === 2); }
+  // szacunek z 40° obok (140°): do 6° za granicą bez rady (2 × 3°), dalej rada
   for (let h = 630; h <= 720; h += 2) {
     const r = at(h, 140, 'auto'), kb = met(r, 'kneeBottom'), sr = rec(r, 'saddleH'); if (kb.value == null) continue;
     assert(kb.est, 'szacunek'); const off = Math.max(kb.range[0] - kb.value, kb.value - kb.range[1]);
-    if (off > 0 && off <= 4) assert(!sr || sr.soft, `szacunek ${kb.text}: w podwójnej strefie bez rady`);
-    if (off > 4.5 && off < 9) assert(sr && /^(Podnieś|Opuść)/.test(sr.title), `szacunek ${kb.text}: rada`);
+    if (off > 0 && off <= 6) assert(!sr || sr.soft, `szacunek ${kb.text}: w podwójnej strefie bez rady`);
+    if (off > 6.5 && off < 9.5) assert(sr && /^(Podnieś|Opuść)/.test(sr.title), `szacunek ${kb.text}: rada`);
   }
 });
 

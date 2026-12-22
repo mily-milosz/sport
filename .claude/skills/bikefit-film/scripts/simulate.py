@@ -47,6 +47,7 @@ NORM_HIP = False                # jak geom.js: biodro przy łokciu w normie dopi
 NORM_K = ("torso", "shoulderWrist") + (("hipTop",) if NORM_HIP else ())  # do decyzji przy łokciu w normie
 MARGIN = {"kneeBottom": 0.3}      # jak głęboko w zakres ciągnę kąt, który dziś jest poza nim (część szerokości zakresu); reszta 0,1
 ELBOW_FULL = 165                  # jak w geom.js: dla zakresu bez górnej granicy; inaczej górna granica łokcia − 5°
+MIN_MOVE = 5.0  # najmniejszy ruch, jaki zalecam (mm)
 HARD, REG, IDEAL, BAND = 4.0, 0.01, 0.3, 0.1  # kara twarda za wyjście z zakresu; koszt 1 mm ruchu; ciągnięcie ku środkowi zakresu (±10% szerokości i martwa strefa)
 IDEAL_K = ("kneeBottom", "kneeTop", "kops")  # noga: tylko te kąty ciągną w głąb zakresu i ku środkowi; reszta — tylko kara za wyjście z normy (jak geom.js LEG_IDS)
 LIM = {"su": 40, "sb": 30, "bf": 80, "bu": 80}
@@ -281,8 +282,17 @@ def main():
         g_ = lambda k: float(str(opt.get(k, 0)).replace(",", "."))
         x = (g_("saddle-h"), -g_("saddle-x") + 0.0, g_("bar-x"), g_("bar-h"))
         trace, bar_needed = [], False
-    best_x = x
     zero = (0.0, 0.0, 0.0, 0.0)
+    if not given:  # ruch poniżej 5 mm to „zostaw” — mniej niż podziałka kierownicy i dokładność pomiaru (tak samo liczy strona)
+        small = [abs(v) < MIN_MOVE for v in x]
+        cut = lambda y: tuple(0.0 if small[j] else v for j, v in enumerate(y))
+        x, clean = cut(x), []
+        for s_ in trace:
+            fr = clean[-1]["to"] if clean else zero
+            if cut(s_["to"]) != fr: clean.append({**s_, "from": fr, "to": cut(s_["to"])})
+        trace[:] = clean
+        bar_needed = bar_needed and bool(x[2] or x[3])
+    best_x = x
     fmt = lambda v, k: (f"{v:+.0f} mm" if k == "kops" else f"{v:.0f}°")
     def rngs(t):
         lo, hi = t["r"]

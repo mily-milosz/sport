@@ -50,7 +50,7 @@ const L = JSON.parse(fs.readFileSync(lmFile, 'utf8')), w = L.op.w, h = L.op.h, V
 // but śledzony szablonem (pose.py + shoe.py): kostka, pięta i palce są już w punktach ciała; --shoe off przywraca punkty modelu pozy
 if (opt.shoe === 'off' && L.mp) { L.frames.forEach((f, i) => { if (f.lm && L.mp.pts[i]) L.mp.idx.forEach((j, n) => { f.lm[j] = L.mp.pts[i][n]; }); }); L.shoe = { used: false, why: 'wyłączone (--shoe off)' }; L.kneeIK = null; }
 const SH = L.shoe && L.shoe.used ? L.shoe : null;
-const frames = L.frames.map(f => ({ t: f.t, lm: f.lm && f.lm.map(q => ({ x: q[0], y: q[1], v: q[2] })) }));
+const frames = L.frames.map(f => ({ t: f.t, n: f.n, lm: f.lm && f.lm.map(q => ({ x: q[0], y: q[1], v: q[2] })) }));
 
 // ── 2. obroty, pozycje, klatki reprezentatywne (motion.js) i pomiary każdej pozycji (geom.js) — tak samo jak app.js na stronie ──
 const aOpts = { w, h, grip: cfg.grip, clip: !!opt.clipon || cfg.style === 'tt' };
@@ -226,7 +226,7 @@ const positions = segs.map((s, k) => {
     positions: segs.map((s, k) => ({ name: rows[k].name, kind: s.kind, spans: s.spans,
       kneeBottom: positions[k].m.kneeBottom ? positions[k].m.kneeBottom.v : null, kneeTop: positions[k].m.kneeTop ? positions[k].m.kneeTop.v : null,
       frames: frames.map((f, i) => ({ f, i })).filter(({ f }) => f.lm && s.spans.some(([a, b]) => f.t >= a && f.t <= b)).map(({ f, i }) => {
-        const q = BP[i], o = { t: f.t, ph: phAll[i] === phAll[i] ? +phAll[i].toFixed(4) : null };
+        const q = BP[i], o = { t: f.t, n: f.n, ph: phAll[i] === phAll[i] ? +phAll[i].toFixed(4) : null };
         for (const j of ['shoulder', 'elbow', 'wrist', 'hip', 'knee', 'ankle', 'heel', 'toe']) if (q[j]) o[j] = P2(q[j]);
         if (c) { const pd = F.pedalAt({ ankle: q.ankle, heel: q.heel, toe: q.toe }, { x: c.cx, y: c.cy }, c.r); if (pd) o.pedal = P2(pd); }
         o.knee_deg = +(180 - F.angle(q.hip, q.knee, q.ankle)).toFixed(1);
@@ -250,7 +250,7 @@ const result = {
   quality: { frames: frames.length, found: res.found, cycles: res.cycles, crank: c && { ratio: +c.ratio.toFixed(3), rms: +c.rms.toFixed(3), ok: c.ok,
     bb: c.bb ? { src: c.bb, fwd: Math.round(c.sx * mmPx * Fc), up: Math.round(-c.sy * mmPx) } : null },
     shoe: L.shoe ? { used: !!L.shoe.used, rms: L.shoe.rms == null ? null : L.shoe.rms, why: L.shoe.used ? null : L.shoe.why || null, frames: L.shoe.frames || 0, src: L.shoe.src || null } : null,
-    model: L.model || 'full', kneeIK: L.kneeIK ? { used: !!L.kneeIK.used, why: L.kneeIK.used ? null : L.kneeIK.why || null } : null, stem: stemQ,
+    model: L.model || 'full', mirror: !!L.mirror, kneeIK: L.kneeIK ? { used: !!L.kneeIK.used, why: L.kneeIK.used ? null : L.kneeIK.why || null } : null, stem: stemQ,
     calib: calib ? { frames: calib.n, fixed: calib.frames, points: calib.points, bb: { x: +calib.BB.x.toFixed(1), y: +calib.BB.y.toFixed(1) }, r: +calib.r.toFixed(1), ankleMm: calib.ankleMm } : null },
   positions, verdict: verdict.map(v => Object.assign({ key: v.key, level: v.level, label: v.label, text: v.text, why: v.why || '' }, v.mm != null ? { mm: v.mm } : {}, v.dx != null ? { dx: v.dx, dy: v.dy } : {})), summary, // mm: siodło (+ w górę / + do tyłu), dx, dy: kierownica (+ dalej, + wyżej)
 };
@@ -261,7 +261,7 @@ const T = [`Film ${result.source.file}: ${N(V.dur)} s, ${V.w}×${V.h}, ${N(V.fps
   q ? `Okrąg korby: spłaszczenie ${N(q.ratio, 2)} (dobre 0,90–1,10), rozrzut ${N(q.rms, 3)} (dobre ≤ 0,100) → ${q.ratio < 0.9 || q.ratio > 1.1 ? 'KAMERA SKOŚNIE: milimetry i kolano nad pedałem niewiarygodne' : q.rms > 0.1 ? 'stopa rozmyta: milimetry orientacyjne' : 'pomiar pewny'}` : 'Okrąg korby: nie udało się dopasować (stopa niewidoczna?)',
   c ? (c.bb ? `Suport: ${c.bb === 'but' ? 'środek okręgu osi pedału z buta śledzonego szablonem' + (SH.src === 'but+tarcza' ? ' (poziomo z tarczy na tle)' : '') : c.bb === 'tarcza' ? 'środek tarczy z tła filmu' : c.bb === 'punkty' ? 'z osi pedału wskazanych przez użytkownika' : 'podany ręcznie'} —względem toru stopy ${N(Math.abs(c.sx * mmPx))} mm ${c.sx * Fc >= 0 ? 'do przodu' : 'do tyłu'}, ${N(Math.abs(c.sy * mmPx))} mm ${c.sy <= 0 ? 'w górę' : 'w dół'}; w klatkach kontrolnych ${N(c.cx * k0)},${N(c.cy * k0)} px (sprawdź klatki/suport.png)`
     : `Suport: środek toru stopy${bbNote ? ' — ' + bbNote : ''}; bywa przesunięty o kilka cm do tyłu${opt.bb === 'off' ? '' : ' (sprawdź klatki/suport.png, popraw przez --bb X,Y)'}`) : 'Suport: brak',
-  `Punkty: model pozy ${L.model === 'heavy' ? 'duży' : 'dołączony'}${L.modelNote ? ' (' + L.modelNote + ')' : ''}; stopa ${SH ? `z buta śledzonego szablonem (${SH.frames} klatek, rozrzut toru ${N(SH.rms, 3)})` : 'z modelu pozy' + (L.shoe && L.shoe.why ? ' — ' + L.shoe.why : '')}; kolano ${L.kneeIK && L.kneeIK.used ? 'z długości uda i podudzia' : 'z modelu pozy'}; łokieć ${elbowIK ? `z długości ramienia i przedramienia (stosunek ${N(elbowIK.ratio, 2)})` : 'z modelu pozy'}${stemQ ? `; mostek ${stemQ.used ? 'z tła filmu' : 'z sylwetki'}` : ''}`,
+  `Punkty: model pozy ${L.model === 'heavy' ? 'duży' : 'dołączony'}${L.modelNote ? ' (' + L.modelNote + ')' : ''}${L.mirror ? ', średnia z klatki i jej odbicia lustrzanego' : ''}; stopa ${SH ? `z buta śledzonego szablonem (${SH.frames} klatek, rozrzut toru ${N(SH.rms, 3)})` : 'z modelu pozy' + (L.shoe && L.shoe.why ? ' — ' + L.shoe.why : '')}; kolano ${L.kneeIK && L.kneeIK.used ? 'z długości uda i podudzia' : 'z modelu pozy'}; łokieć ${elbowIK ? `z długości ramienia i przedramienia (stosunek ${N(elbowIK.ratio, 2)})` : 'z modelu pozy'}${stemQ ? `; mostek ${stemQ.used ? 'z tła filmu' : 'z sylwetki'}` : ''}`,
   `Ustawienia: styl ${style}${opt.clipon ? ', lemondka' : ''}, korba ${cfg.crank} mm; historia: ${hist.file || 'brak'}`,
   ...(calib ? [`Kalibracja z punktów użytkownika (${calib.n} klatki): suport ${N(calib.BB.x)},${N(calib.BB.y)} px, korba ${N(calib.r, 1)} px; poprawione w ${calib.frames} klatkach: ${calib.points.join(', ')}; kostka ${calib.ankleMm} mm od osi pedału`] : []),
   '', 'WYNIK Z RACHUNKU (do oceny, nie do przepisania):', ...result.verdict.map(v => `  [${v.level}] ${v.label}: ${v.text} — ${v.why}`), '', 'POZYCJE (średnia ± odchylenie z obrotów; ! = poza zakresem i martwą strefą 2° / 10 mm, ~ = tuż za granicą, w martwej strefie; ×N = waga):'];

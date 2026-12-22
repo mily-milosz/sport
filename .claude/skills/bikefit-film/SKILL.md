@@ -24,7 +24,7 @@ obrazka z wynikiem (`wynik.js`; ok. 35 MB, raz, do `~/.cache/bikefit-film/node`)
 2. **Historii i prognoz jeszcze nie czytaj.** Sprawdź tylko `node SK/scripts/history.js where`, czy plik historii jest na
    miejscu (patrz „Historia") — korbę i styl `analyze.js` bierze z niego sam. Porównania i prognozy dopiero po własnym
    odczycie filmu (krok 6 i „Analiza niezależna od prognoz").
-3. **Policz film** (ok. pół minuty na minutę nagrania):
+3. **Policz film** (ok. trzy minuty na minutę nagrania w pełnym HD, minuta przy małym nagraniu):
    `node SK/scripts/analyze.js <film> --out <katalog roboczy>`
    Dodaj `--clipon`, gdy na rowerze jest lemondka (wtedy najniższa pozycja to podłokietniki, nie „aero na klamkach"; liczona zakresami tri).
    Styl i długość korby biorą się z profilu w historii; `--style race|endurance` i `--crank MM` je zmieniają.
@@ -47,6 +47,11 @@ obrazka z wynikiem (`wynik.js`; ok. 35 MB, raz, do `~/.cache/bikefit-film/node`)
    z pozycji na klamkach): model gubił łokieć, gdy ręka bliżej aparatu nakłada się na dalszą (stosunek ramię/przedramię
    skakał 0,93–1,16 między chwytami). Film 5: klamki 154°, na kierownicy 176° (ręce proste), dolny chwyt 105°, aero 86°.
    `--elbow model` wraca do łokcia z modelu.
+   **Film i jego odbicie lustrzane dają to samo** (od 22.12.2026, pytanie właściciela). Model pozy nie jest symetryczny: na
+   odbitym filmie 7 kolano na klamkach przy pedale na dole wychodziło 39° zamiast 34°, a tarcza o ćwierć za duża. Teraz każdą
+   klatkę model ogląda dwa razy — wprost i w odbiciu — a punkty są średnią; tarczę szukam w obu kierunkach (film 7: 36,5° i
+   37,2°, pozostałe kąty do 0,7°). Starsze wpisy historii (bez „mirror" w `quality`) mogą się od nowych różnić o 2–5° w kolanie
+   na dole, zależnie od strony, z której stała kamera — film 7 zmienił się z 34 na 36°. Przy porównaniu powiedz to wprost.
    Obok `landmarks.json` powstaje `tlo.gray` (tło filmu bez kolarza — z niego jest tarcza i mostek).
 4. **Oceń nagranie, zanim uwierzysz liczbom** — pierwsze linie wydruku: okrąg korby, liczba obrotów i skąd jest suport.
 5. **Obejrzyj klatki kontrolne** z `<katalog>/klatki/` (co najmniej `…-dol.png` i `…-przod.png` każdej pozycji): czy
@@ -110,6 +115,7 @@ obrazka z wynikiem (`wynik.js`; ok. 35 MB, raz, do `~/.cache/bikefit-film/node`)
    wydruk ma wiersz „Rachunek bez tej zasady”, powiedz jednym zdaniem, czego kierownica nie dostała i dlaczego. Właściciel chce przestawiać od razu całość z estymacji, a potem korygować mniejszymi krokami na nowym filmie; nie dziel zmian na etapy i nie każ czekać
    z kierownicą na siodło. „Wynik z rachunku" z analyze.js liczy jednym strzałem i bez modelu — gdy się różni, powiedz to
    jednym zdaniem i podaj estymację. Wynik idzie też do `<katalog>/symulacja.json` (z niego korzystają edytor i filmiki).
+   Ruch poniżej 5 mm estymacja zeruje (to „zostaw"): mniej niż podziałka kierownicy i dokładność pomiaru.
    **Gdy decyzja jest inna niż estymacja** (także „zostaw") albo użytkownik przestawił rower po swojemu, policz to
    ustawienie przed edytorem i filmikami: `simulate.py <katalog> --saddle-h MM --saddle-x MM --bar-h MM --bar-x MM` —
    paski „po zmianach" pokazują wtedy kąty dla decyzji. Model zakłada, że zawodnik siedzi i trzyma ręce tak jak na filmie,
@@ -146,11 +152,13 @@ obrazka z wynikiem (`wynik.js`; ok. 35 MB, raz, do `~/.cache/bikefit-film/node`)
    karty nie mogą zasłaniać stawów, a kostka ma leżeć na stawie.
 9. **Zrób wynik jako jeden GIF w formie strony `/fit/` (to jest główny wynik analizy — ustalenie właściciela, 22.12.2026):**
    `node SK/scripts/wynik.js <film> <katalog> --saddle-h MM --saddle-x MM --bar-h MM --bar-x MM [--note "Hasło: zdanie"]` (te same
-   milimetry co w kroku 8; po kalibracji punktami — na katalogu po kalibracji; ok. 15 s). Powstaje `<katalog>/wynik.gif` (3–5 MB, zapętlony)
-   i `wynik.mp4` z tych samych klatek. Układ jak na stronie: u góry chwyty z filmu (z wagą), pod nimi film z liniami, łukami i kafelkami
+   milimetry co w kroku 8; po kalibracji punktami — na katalogu po kalibracji; ok. 20 s). Powstaje `<katalog>/wynik.gif` (ok. 4 MB, pół
+   minuty, zapętlony; większy niż 4,6 MB rysuje się sam jeszcze raz w mniejszej skali — 5 MB nie otwierało się w telefonie) i `wynik.mp4`
+   z tych samych klatek. Układ jak na stronie: u góry chwyty z filmu (z wagą), pod nimi film z liniami, łukami i kafelkami
    z paskiem normy, niżej werdykt (siodło, kierownica), rekomendacje oraz kąty i normy — najpierw te poza normą.
-   - W każdym chwycie jest jeden typowy obrót, zwolniony, z zatrzymaniem tam, gdzie mierzę kąt: pedał na dole, kolano najmocniej
-     zgięte, korba z przodu. Na kafelkach stoją średnie ze wszystkich obrotów chwytu, kąt kolana w ruchu — na żywo. W „Kąty i normy”
+   - W każdym chwycie są trzy kolejne obroty (życzenie właściciela; `--revs N` zmienia): dwa płynne i trzeci zwolniony, z zatrzymaniem
+     tam, gdzie mierzę kąt: pedał na dole, kolano najmocniej zgięte, korba z przodu. Na kafelkach stoją średnie ze wszystkich obrotów
+     chwytu, kąt kolana w ruchu — na żywo. W „Kąty i normy”
      kolano to średnia ważona ze wszystkich chwytów (ta do decyzji), więc może się różnić o 1–2° od kafelka na zdjęciu.
    - Gdy coś zmieniasz, dochodzi obraz „Po zmianach” (model po przestawieniu siodła i kierownicy na zdjęciu, obecna pozycja
      przerywaną), a na paskach obok grubej kreski (teraz) stoi cienka przerywana (po zmianach). Kąty „po zmianach” są z

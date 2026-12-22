@@ -288,7 +288,7 @@ skillem; na trzech z nich kamera stała skośnie i silnik to wykrył (tor stopy 
 |---|---|
 | `fit/index.html`, `fit/css/fit.css` | strona i style (kolory i motyw z `css/ironroad.css`) |
 | `fit/js/geom.js` | silnik: punkty → kąty i wymiary, zakresy stylów, zalecenia — czyste funkcje |
-| `fit/js/detect.js` | wykrywanie kół i tarczy (suportu) na zdjęciu (głosowanie Hougha po krawędziach + dopasowanie okręgu; tarcza także na medianie kilku zdjęć) — czyste funkcje |
+| `fit/js/detect.js` | wykrywanie kół i tarczy (suportu) na zdjęciu (głosowanie Hougha po krawędziach + dopasowanie okręgu; tarcza także na medianie kilku zdjęć), średnia punktów pozy ze zdjęcia i jego odbicia lustrzanego — czyste funkcje |
 | `fit/js/motion.js` | film: klatki z modelu pozy → obroty korby, podział na pozycje, średnie, klatki reprezentatywne, wnioski — czyste funkcje; używa go skill, strona go nie ładuje |
 | `fit/js/look.js`, `fit/js/tiles.js` | wygląd rysunku (kolory, kroje, kafelek z paskiem normy, linie) i miejsca kafelków na zdjęciu — wspólne dla strony i wyniku z filmu (`wynik.js` w skillu) |
 | `fit/js/app.js` | zdjęcia, model pozy, rysowanie, przeciąganie punktów, panel |
@@ -308,9 +308,10 @@ Skill `bikefit-film` nie potrzebuje przeglądarki: punkty ciała liczy MediaPipe
 resztę — ten sam silnik `fit/js/geom.js` i `motion.js` uruchomiony w Node.
 
 - `scripts/analyze.js <film>` — punkty ciała (`pose.py`), obroty, pozycje, kąty i wniosek z rachunku; zapisuje liczby
-  (`result.json`) i klatki z naniesioną sylwetką. Minuta filmu liczy się ok. pół minuty.
+  (`result.json`) i klatki z naniesioną sylwetką. Każdą klatkę model ogląda wprost i w odbiciu lustrzanym (średnia), więc
+  wynik nie zależy od strony, z której stoi kamera. Minuta filmu w pełnym HD liczy się ok. trzy minuty.
 - `scripts/wynik.js <film> <katalog> --saddle-h … --saddle-x … --bar-h … --bar-x … [--note "Hasło: zdanie"]` — główny wynik
-  dla użytkownika: jeden zapętlony GIF w formie strony `/fit/` (chwyty z filmu, film z liniami i kafelkami z normą, werdykt,
+  dla użytkownika: jeden zapętlony GIF w formie strony `/fit/` (po trzy obroty na chwyt, linie i kafelki z normą, werdykt,
   rekomendacje, kąty i normy; przy zmianach także model po przestawieniu). Rysuje kodem strony (`look.js`, `tiles.js`) na płótnie
   `@napi-rs/canvas`, a plik zapisuje `gif.js`.
 - `scripts/picture.py <film> <katalog> --saddle-h … --saddle-x … --bar-h … --bar-x … [--ankle X,Y]` — obrazek z

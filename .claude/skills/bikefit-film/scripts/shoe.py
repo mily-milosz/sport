@@ -497,9 +497,53 @@ def knee_ik(frames, poses, P):
 
 
 # ── tarcza na tle ──
+def _rim(g, x, y, r, n=96):
+    """Brzeg tarczy na promieniach wokół (x, y): w pobliżu promienia r miejsce największej zmiany jasności o wspólnym znaku
+    (tarcza ciemniejsza albo jaśniejsza od otoczenia). Zwraca (punkty brzegu, jaka część obwodu ma wyraźny brzeg)."""
+    a = np.arange(n) * 2 * math.pi / n
+    rs = np.arange(0.82 * r, 1.18 * r, 0.5)
+    mx, my = (x + np.outer(np.cos(a), rs)).astype(np.float32), (y + np.outer(np.sin(a), rs)).astype(np.float32)
+    V = cv2.remap(g, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE).astype(np.float32)
+    k = 5                                                    # różnica średnich po 2,5 px z obu stron
+    c = np.cumsum(np.pad(V, ((0, 0), (1, 0))), axis=1)
+    D = (c[:, 2 * k:] - 2 * c[:, k:-k] + c[:, :-2 * k]) / k   # na zewnątrz minus w środku
+    best = (None, 0.0)
+    for sg in (1, -1):
+        j = np.argmax(sg * D, axis=1)
+        v = (sg * D)[np.arange(n), j]
+        ok = v > 14
+        if ok.mean() > best[1]:
+            q = rs[j + k] - 0.25
+            best = (np.c_[x + np.cos(a) * q, y + np.sin(a) * q][ok], float(ok.mean()))
+    return best
+
+
+def _refine(g, x, y, r):
+    """Okrąg dopasowany do brzegu tarczy (kilka przebiegów, odrzucając punkty z innych krawędzi). Zwraca (x, y, r, ocena):
+    ocena — część obwodu, na której brzeg leży na tym okręgu."""
+    sc = 0.0
+    for tol in (0.12, 0.07, 0.045, 0.03):
+        P, _ = _rim(g, x, y, r)
+        if P is None or len(P) < 20:
+            return x, y, r, 0.0
+        for _ in range(4):
+            e = np.abs(np.hypot(P[:, 0] - x, P[:, 1] - y) - r) <= tol * r
+            if e.sum() < 16:
+                return x, y, r, 0.0
+            q = P[e]
+            A = np.c_[2 * q, np.ones(len(q))]
+            s_, *_r = np.linalg.lstsq(A, (q ** 2).sum(1), rcond=None)
+            x, y, r = float(s_[0]), float(s_[1]), math.sqrt(max(1.0, s_[2] + s_[0] ** 2 + s_[1] ** 2))
+        sc = float((np.abs(np.hypot(P[:, 0] - x, P[:, 1] - y) - r) <= tol * r).sum()) / 96
+    return x, y, r, sc
+
+
 def chainring(bg, cx, cy, r):
     """Środek tarczy albo jej osłony na medianie tła (okrąg współśrodkowy z suportem), szukany w pobliżu (cx, cy);
-    r — promień korby w pikselach tła. Zwraca {ok, x, y, disc, votes} — jak dotąd `pose.py bb`."""
+    r — promień korby w pikselach tła. Zwraca {ok, x, y, disc, votes, rim} — rim: na jakiej części obwodu widać brzeg.
+    Okręgi z głosowania Hougha (także na odbiciu lustrzanym — kolejność głosów zależała od strony, z której stoi rower) dociągam
+    do brzegu tarczy i biorę ten, którego brzeg widać na największej części obwodu. Wcześniej wygrywał pierwszy z głosowania: na
+    odbitym filmie 7 był to okrąg o 26 % za duży i suport uciekał o 11 mm (22.12.2026)."""
     R = 2.2 * r
     h, w = bg.shape[:2]
     x0, y0, x1, y1 = int(max(0, cx - R)), int(max(0, cy - R)), int(min(w, cx + R)), int(min(h, cy + R))
@@ -508,12 +552,25 @@ def chainring(bg, cx, cy, r):
         return res
     S = 2.0 * 40.0 / max(8.0, r)                              # tarcza zawsze w tej samej wielkości (korba ok. 80 px)
     g = cv2.GaussianBlur(cv2.resize(bg[y0:y1, x0:x1], None, fx=S, fy=S, interpolation=cv2.INTER_CUBIC), (5, 5), 1.5)
+    m = cv2.flip(g, 1)
+    first, C = None, []
     for p2 in (40, 32, 25, 20):                               # od najpewniejszych okręgów do słabszych
-        C = cv2.HoughCircles(g, cv2.HOUGH_GRADIENT, dp=1, minDist=2, param1=60, param2=p2, minRadius=int(0.3 * r * S), maxRadius=int(1.3 * r * S))
-        if C is None:
-            continue
-        near = [(float(a) / S + x0, float(b) / S + y0, float(c) / S) for a, b, c in C[0] if math.hypot(a / S + x0 - cx, b / S + y0 - cy) <= 0.8 * r]
-        if near:
-            res.update(ok=True, x=near[0][0], y=near[0][1], disc=near[0][2], votes=p2)
+        for im, mir in ((g, False), (m, True)):
+            H = cv2.HoughCircles(im, cv2.HOUGH_GRADIENT, dp=1, minDist=2, param1=60, param2=p2, minRadius=int(0.3 * r * S), maxRadius=int(1.3 * r * S))
+            for a, b, c in ([] if H is None else H[0][:40]):
+                a = g.shape[1] - 1 - a if mir else a
+                if math.hypot(a / S + x0 - cx, b / S + y0 - cy) <= 0.8 * r:
+                    C.append((float(a), float(b), float(c)))
+                    if first is None:
+                        first = (float(a), float(b), float(c), p2)
+        if len(C) >= 12:
             break
+    if not C:
+        return res
+    best = max((_refine(g, *q) for q in C), key=lambda q: q[3])
+    if best[3] >= 0.5 and 0.3 * r * S <= best[2] <= 1.3 * r * S and math.hypot(best[0] / S + x0 - cx, best[1] / S + y0 - cy) <= 0.8 * r:
+        x, y, d, rim = best
+    else:                                                     # brzegu nie widać na połowie obwodu — jak dotąd najmocniejszy okrąg
+        x, y, d, rim = first[0], first[1], first[2], best[3]
+    res.update(ok=True, x=x / S + x0, y=y / S + y0, disc=d / S, votes=first[3], rim=round(rim, 2))
     return res

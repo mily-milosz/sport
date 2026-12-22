@@ -59,8 +59,9 @@ const OPS = {
   // punkty modelu pozy; zdjęcie z „open” albo przysłane (ponowne szukanie)
   pose: async ({ id, bmp }) => {
     const m = MEM.get(id) || {}, b = bmp || m.bmp; if (!b) throw new Error('brak zdjęcia');
-    const r = (await pose()).detect(b); b.close(); m.bmp = null;
-    return r.landmarks && r.landmarks[0] ? r.landmarks[0].map(p => ({ x: p.x, y: p.y })) : null;
+    const P = await pose(), pts = im => { const r = P.detect(im); return r.landmarks && r.landmarks[0] ? r.landmarks[0].map(p => ({ x: p.x, y: p.y, v: p.visibility })) : null; };
+    const [c, x] = canvas(b.width, b.height), a = pts(b); x.translate(c.width, 0); x.scale(-1, 1); x.drawImage(b, 0, 0); b.close(); m.bmp = null;
+    return FITD.bothSides(a, pts(c), c.width, c.height); // średnia ze zdjęcia i jego odbicia
   },
   ring: q => FITD.ringOf(q.crops, q.hint),
   sil: q => FITS.silFit(Object.assign(q, { shots: full(q.shots) })),

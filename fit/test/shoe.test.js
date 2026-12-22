@@ -36,6 +36,15 @@ for (const [degs, facing] of [[[180, 90, 0], -1], [[180, 90, 0, 270], 1], [[175,
   const hip = { x: bb.x - facing * 120, y: bb.y - 330 }, L = S.legAt(F, 135, hip, 240, 250, facing);
   assert(Math.abs(Math.hypot(L.pedal.x - F.bb.x, L.pedal.y - F.bb.y) - F.r) < 1e-6 && L.flex > 20 && L.flex < 120, JSON.stringify(L));
 });
+t('zdjęcia odbite w lustrze dają ten sam but, suport i kąty korby', () => {
+  const c0 = { x: W / 2, y: H / 2 }, bb = { x: 470, y: 420 }, ring = { x: c0.x + (bb.x - c0.x) / 1.05, y: c0.y + (bb.y - c0.y) / 1.05 }, degs = [168, 94, 8, 262], foot = d => -9 * Math.cos((d - 100) * Math.PI / 180);
+  const shots = degs.map((d, k) => shot(d, foot(d), bb, 110, -1, k)), mp = p => ({ x: W - p.x, y: p.y });
+  const flip = im => { const o = new Uint8ClampedArray(im.data.length); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let c = 0; c < 4; c++) o[(y * W + x) * 4 + c] = im.data[(y * W + W - 1 - x) * 4 + c]; return { width: W, height: H, data: o }; };
+  const A = S.fit(shots.map((s, i) => ({ E: S.edges(s.img, 0.4), P: s.P, nom: degs[i] })), ring, { w: W, h: H, r: 108 }, -1);
+  const B = S.fit(shots.map((s, i) => ({ E: S.edges(flip(s.img), 0.4), P: { heel: mp(s.P.heel), toe: mp(s.P.toe), ankle: mp(s.P.ankle) }, nom: degs[i] })), mp(ring), { w: W, h: H, r: 108 }, 1);
+  assert(A && B && A.tpl === B.tpl && Math.hypot(A.bb.x - (W - B.bb.x), A.bb.y - B.bb.y) < 0.6 && Math.abs(A.r - B.r) < 0.4, JSON.stringify([A && A.bb, B && B.bb, A && A.r, B && B.r]));
+  A.per.forEach((p, j) => { const q = B.per[j]; for (const k of ['ankle', 'heel', 'toe', 'pedal']) assert(Math.hypot(p[k].x - (W - q[k].x), p[k].y - q[k].y) < 0.8, `${k} ${j}`); assert(Math.abs(p.deg - q.deg) < 0.4); });
+});
 // szukanie szablonu odcina miejsca, które na pewno przegrają — wynik musi być ten sam co przy sprawdzeniu wszystkich miejsc do końca
 t('szukanie buta z odcinaniem = pełne szukanie', () => {
   const bb = { x: 470, y: 420 }, A = shot(180, 0, bb, 110, 1, 0), B = shot(95, 12, bb, 110, 1, 1), EA = S.edges(A.img, 0.2), EB = S.edges(B.img, 0.2), T = S.template(EA, S.shoeBox(A.P));
