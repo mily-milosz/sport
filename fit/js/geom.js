@@ -408,7 +408,9 @@
     if (!(Q.hip && Q.shoulder && Q.elbow && Q.wrist)) return null;
     const line = wrap(ang(sub(Q.wrist, Q.shoulder)) - ang(sub(Q.hip, Q.shoulder))); // od tułowia do linii bark–nadgarstek, przeciwnie do zegara
     if (line > 180) return null; // ręce za plecami — tego model nie opisuje
-    const t = { torso: into(v.torso, st.torso, 0.1), shoulder: into(v.shoulder, st.shoulder, 0.1), elbow: into(v.elbow, st.elbow, 0.1) };
+    // ugięcie łokcia to wybór zawodnika (film 7: na klamkach 121°, bo tak mu wygodnie) — kierownica go nie „naprawia”;
+    // na lemondce łokieć to podparcie, więc tam zostaje w zakresie
+    const t = { torso: into(v.torso, st.torso, 0.1), shoulder: into(v.shoulder, st.shoulder, 0.1), elbow: st.aero ? into(v.elbow, st.elbow, 0.1) : v.elbow };
     if (t.torso === v.torso && t.shoulder === v.shoulder && t.elbow === v.elbow) return { dx: 0, dy: 0, target: t, ok: true };
     const Lt = dist(Q.hip, Q.shoulder), Lu = dist(Q.shoulder, Q.elbow), Lf = dist(Q.elbow, Q.wrist);
     const D = Math.sqrt(Lu * Lu + Lf * Lf - 2 * Lu * Lf * Math.cos(t.elbow / DEG));
@@ -750,7 +752,9 @@
       //  · biodro poniżej minimum kasuje ruchy, które je zamykają (w dół i do przodu).
       const up = to.M && to.M.v.shoulder != null && to.M.v.elbow != null ? to.M : null;
       const c = up && !aeroPose ? cockpit(up, st) : null;
-      const barOut = [mTo, mSh, mEl].some(m => m.zone === 'out');
+      // Powód do ruszania kierownicy: tułów poza zakresem; sam bark (waga 0,5) dopiero daleko poza nim (ponad 10°), a sam łokieć
+      // nigdy — ugięcie rąk to wybór zawodnika (ustalenie po filmie 7). Na lemondce łokieć jest podparciem i dalej się liczy.
+      const barOut = mTo.zone === 'out' || excess(sh.val, st.shoulder, '°') > 10 || (st.aero && mEl.zone === 'out');
       const hipShut = ht.val != null && ht.val < st.hipMin - DEADBAND.deg * (ht.est ? 2 : 1);
       if (c && !c.ok && barOut) {
         const why = [];
@@ -875,6 +879,7 @@
   // kosztuje odrobinę, więc ruch pojawia się tylko tam, gdzie coś realnie zyskuje. Siodło przód–tył tylko przy kolanie nad osią pedału zmierzonym przy 3:00;
   // ruch kierownicy do przodu odpada przy łokciu od 165°. Zwraca { move: {su, sb, bf, bu} mm, now, after, out, atLimit, trace } albo null.
   const PLAN = { hard: 4, reg: 0.01, ideal: 0.3, band: 0.1, step: 1, lim: [40, 30, 80, 80], margin: { kneeBottom: 0.3 } };
+  const BAR_GAIN = 0.5; // ile musi zyskać noga, biodro i tułów (ważone stopnie ponad ideał), żeby kierownica się ruszyła
   function estimate(metrics, per, st, recs, cfg) {
     cfg = cfg || {};
     const by = {}; metrics.forEach(m => { if (m.value != null && !(m.id in by)) by[m.id] = m; });
@@ -965,13 +970,24 @@
       x = descend(zero.slice(), cost, false);
       if (penalty(x) > 0.15) { const y = descend(x, costW(0), true); if (penalty(y) < penalty(x) - 0.3) { barNeeded = true; x = descend(y, cost, false); } }
     } else x = descend(zero.slice(), cost, true);
+    // Ruch kierownicy, który poprawia tylko bark (waga 0,5) albo łokieć (ugięcie to wybór zawodnika), odrzucam — jak w analizie
+    // filmu (filmy 6 i 7: estymacja chciała kierownicy 76–80 mm do przodu tylko dla barku; prognoza łokcia myliła się o 30°).
+    // Porównuję z najlepszym ustawieniem samego siodła: zostaje ruch kierownicy, który pomaga reszcie kątów (noga, biodro, tułów).
+    let barDropped = null;
+    if (Math.abs(x[2]) >= 1 || Math.abs(x[3]) >= 1) {
+      const eOf = (t, v) => Math.max(0, t.raw(v) - t.db) * PLAN.hard + (t.out0 ? t.inner(v) : 0) + PLAN.ideal * t.toIdeal(v);
+      const rest = terms.filter(t => t.id !== 'shoulder' && t.id !== 'elbow');
+      const part = xx => { const mod = model(xx); return rest.reduce((c, t) => c + t.m.w * t.sc * eOf(t, valOf(t, mod)), 0); };
+      const y = descend([0, 0, 0, 0], cost, false), gain = part(y) - part(x);
+      if (gain < BAR_GAIN) { barDropped = { bf: x[2], bu: x[3], gain }; x = y; }
+    }
     trace.forEach(t => { t.penalty = penalty(t.to); });
     const mod = model(x), now = {}, after = {};
     for (const t of terms) { now[t.id] = t.m.value; after[t.id] = valOf(t, mod); }
     const ideal = {}; for (const t of terms) if (t.mid != null) ideal[t.id] = t.mid;
     // łokieć prawie prosty, a model go nie zmienia (ugięcie to wybór zawodnika): rada — ugnij łokcie albo kierownica 10 mm bliżej
     const elbowTip = !!(arm && after.elbow != null && after.elbow >= ELBOW_FULL && x[2] > -5);
-    return { elbowTip, saddleFirst, barNeeded, move: { su: x[0], sb: x[1], bf: x[2], bu: x[3] }, now, after, ideal, penaltyNow: penalty(zero), penalty: penalty(x),
+    return { barDropped, elbowTip, saddleFirst, barNeeded, move: { su: x[0], sb: x[1], bf: x[2], bu: x[3] }, now, after, ideal, penaltyNow: penalty(zero), penalty: penalty(x),
       out: terms.filter(t => Math.max(0, t.raw(after[t.id]) - t.db) > 0.15).map(t => t.id), atLimit: x.map((v, j) => Math.abs(v) >= PLAN.lim[j]),
       locked: { height: lock[0], fore: lock[1], bar: lock[2] }, trace, legFrom: legM ? per.indexOf(legM) : null, armFrom: armM ? per.indexOf(armM) : null, model, cost };
   }
