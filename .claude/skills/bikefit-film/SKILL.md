@@ -406,8 +406,8 @@ Jeden plik `bikefit-historia.json`: profil roweru (korba, styl), dziennik zmian 
   `/mnt/project/claude_bikefit-historia.json`; skrypt znajduje go sam). Jeśli `where` pokazuje zalążek ze
   skilla, a projekt ma swój plik, znajdź go (`find / -name "*bikefit-historia*.json"`) albo zapisz jego treść do pliku i
   podaj przez `--history`. Po `add` skrypt zapisuje nową wersję do katalogu plików wyjściowych. Gdy masz narzędzie do
-  dokumentów projektu (Projects), zapisz ją tam sam: `project_write` z `path: claude/bikefit-historia.json` i `local_path`
-  do tego pliku. Gdy nie — udostępnij ją użytkownikowi i poproś jednym zdaniem, żeby podmienił plik w projekcie. Bez tego
+  dokumentów projektu (Projects), zapisz ją tam sam: przeczytaj nowy plik w całości (Read — bez tego narzędzie odmówi), a potem
+  `project_write` z `path: claude/bikefit-historia.json` i `local_path` do tego pliku. Gdy nie — udostępnij ją użytkownikowi i poproś jednym zdaniem, żeby podmienił plik w projekcie. Bez tego
   następna rozmowa nie zobaczy tego filmu.
 - **Claude Code w repozytorium `sport`:** plik leży w `fit/history/` (decyzja właściciela — repozytorium jest publiczne,
   więc trafiają tam wyłącznie liczby i rzeczowe notatki o rowerze). Po `add` zrób commit na gałęzi roboczej. Całego pliku z
