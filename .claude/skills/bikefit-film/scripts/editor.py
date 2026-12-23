@@ -78,7 +78,7 @@ def main():
     # werdykt nad punktami: estymacja łączna z symulacji (simulate.py → symulacja.json), a bez niej „Wynik z rachunku”
     sim_p = os.path.join(d, "symulacja.json")
     sim = json.load(open(sim_p, encoding="utf8")) if os.path.exists(sim_p) else None
-    verd = {"sim": sim["best"] if sim else None, "trace": sim.get("trace") if sim else None, "now": sim.get("now") if sim else None, "rows": R.get("verdict", []),
+    verd = {"sim": sim["best"] if sim else None, "better": sim.get("better") if sim else None, "trace": sim.get("trace") if sim else None, "now": sim.get("now") if sim else None, "rows": R.get("verdict", []),
             "pos": P[pi]["name"], "date": R.get("analyzed"), "shoe": bool(((R.get("quality") or {}).get("shoe") or {}).get("used")), "calib": bool((R.get("quality") or {}).get("calib"))}
     # na paskach norm: o ile zmieni się każdy kąt tej pozycji po zmianach z estymacji (po − teraz z modelu); strona dodaje to do
     # bieżącej wartości, więc znacznik planu idzie za poprawionymi punktami
@@ -343,11 +343,12 @@ const esc=t=>String(t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[
 const NM={kneeBottom:'kolano na dole',kneeTop:'kolano u góry',kops:'kolano wzgl. osi pedału',hipTop:'biodro',torso:'tułów',shoulderWrist:'bark do nadgarstka',shoulder:'bark do łokcia',elbow:'łokieć'};
 const mv=(a,b,pa,na,pb,nb)=>[a?`${n(a)} mm ${a>0?pa:na}`:'',b?`${n(b)} mm ${b>0?pb:nb}`:''].filter(Boolean).join(', ')||'zostaw';
 let dt='',h='<div class="vb"><h3>Werdykt'+(V.date?' · '+esc(V.date):'')+'</h3>';
-if(V.sim){const m=V.sim.move,A=V.sim.after,N=V.now||{};
- h+=`<div class="mv"><small>Siodło</small>${mv(m.saddleUp,m.saddleBack,'w górę','w dół','do tyłu','do przodu')}</div>`;
+if(V.sim){const m=V.sim.move,A=V.sim.after,N=V.now||{},B=V.better; // B — nieobowiązkowa podpowiedź ku środkowi normy
+ const pl=k=>B&&B[k]&&B[k].length?`<small>Można lepiej: ${k==='saddle'?mv(B.move.saddleUp,B.move.saddleBack,'w górę','w dół','do tyłu','do przodu'):mv(B.move.barUp,B.move.barFwd,'w górę','w dół','do przodu','do tyłu')}, ${B[k].map(g=>`${NM[g.key]||g.key} ${Math.round(g.now)} → ${Math.round(g.after)}°`).join(', ')}</small>`:'';
+ h+=`<div class="mv"><small>Siodło</small>${mv(m.saddleUp,m.saddleBack,'w górę','w dół','do tyłu','do przodu')}${pl('saddle')}</div>`;
  const wh=V.sim.wheels!=null?V.sim.wheels:V.sim.saddleFirst,bt=wh?mv(m.barUp,m.barFwd,'w górę (podkładki pod mostek)','w dół (podkładki nad mostek)','dalej (dłuższy mostek)','bliżej (krótszy mostek)'):mv(m.barUp,m.barFwd,'w górę','w dół','do przodu','do tyłu');
- if(V.sim.saddleFirst)dt+=V.sim.barNeeded?'<p>Siodło liczę z nogi, a kierownicę z tułowia, biodra i barku do nadgarstka — tylko tyle, ile trzeba do normy.</p>':'<p>Kierownica zostaje: jej ruch nie wprowadziłby do normy niczego więcej. Siodło liczę z nogi, a łokieć i bark do łokcia nie ruszają kierownicy.</p>';
- h+=`<div class="mv"><small>Kierownica</small>${bt}${V.sim.elbowTip?(bt==='zostaw'?' — ugnij łokcie'+(V.sim.armsLock?'':' albo 10 mm do tyłu'):'; łokcie lekko ugnij'):''}</div>`;
+ if(V.sim.saddleFirst)dt+=V.sim.barNeeded?'<p>Siodło liczę z nogi, a kierownicę z tułowia, biodra i barku do nadgarstka: do normy i dalej ku jej środkowi.</p>':'<p>Kierownica zostaje: jej ruch nie wprowadziłby do normy niczego więcej. Siodło liczę z nogi, a łokieć i bark do łokcia nie ruszają kierownicy.</p>';
+ h+=`<div class="mv"><small>Kierownica</small>${bt}${V.sim.elbowTip?(bt==='zostaw'?' — ugnij łokcie'+(V.sim.armsLock?'':' albo 10 mm do tyłu'):'; łokcie lekko ugnij'):''}${pl('bar')}</div>`;
  if(V.sim.elbowTip)dt+='<p>Łokieć prawie prosty (przy górnej granicy normy). Model go nie zmienia — ugięcie to Twój wybór: najpierw ugnij łokcie i rozluźnij barki'+(V.sim.armsLock?'':', a jeśli się nie da, kierownica 10 mm do tyłu')+'.</p>';
  const ch=(o,a)=>Object.keys(a||{}).map(k=>`${NM[k]||k} <b>${Math.round((o||{})[k])}→${Math.round(a[k])}${k==='kops'?' mm':'°'}</b>`).join(', ');
  dt+=`<p>Noga: ${ch(N.leg,A.leg)}</p>`;

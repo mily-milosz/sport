@@ -17,6 +17,11 @@
   const rg = (r, un) => { const u = un === 'mm' ? ' mm' : '°'; return r[0] == null ? `do ${F.N(r[1])}${u}` : r[1] == null ? `od ${F.N(r[0])}${u}` : `${F.N(r[0])}–${F.N(r[1])}${u}`.replace('–−', '…−'); };
   const glue = t => t.replace(/ → /g, '\u00A0→\u00A0').replace(/(\d) mm/g, '$1\u00A0mm').replace(/(^| |\()([a-zA-Z]) /g, '$1$2\u00A0'); // liczba z jednostką, „48° → 38°” i jednoliterowe słowa trzymają się razem
 
+  // Nieobowiązkowa podpowiedź („można lepiej”, 23.12): co się poprawi po ruchu ku środkowi normy. list: [{ id, now, after, mid }] z geom.js (better)
+  const LOW = { kneeBottom: 'kolano na dole', kops: 'kolano nad pedałem', torso: 'tułów', shoulderWrist: 'bark do nadgarstka' };
+  const gain = (list, short) => list.map(g => { const u = g.id === 'kops' ? ' mm' : '°', t = `${LOW[g.id] || g.id} ${F.N(g.now)} → ${F.N(g.after)}${u}`; // short — bez słów o środku normy
+    return short ? t : `${t}, ${Math.abs(g.after - g.mid) <= (g.id === 'kops' ? 5 : 1) ? 'środek normy' : `środek normy to ${String(g.mid).replace('.', ',').replace('-', '−')}${u}`}`; }).join(short ? ', ' : '; ');
+
   // Pozycja (seg): { at(d, f) → punkty przy kącie korby d, flex(d) → kąt kolana na żywo, dTop — kąt największego zgięcia, facing,
   //   q(id) → { range, unit } albo null, value(id) → liczba na kafelku, level(id, v) → 'ok' | 'warn' | 'bad' | 'info', after(id) → po zmianach
   //   albo null, tip(id) → [co zrobić, dlaczego], bike — punkty roweru, now(d) — obecna pozycja przerywaną (obraz „po zmianach”) }
@@ -184,5 +189,5 @@
     const tall = (o.fit ? 1.1 : 1.05) * (by1 - by0), k = Math.min((o.W - 2 * o.side) / (bx1 - bx0), o.HMAX / Math.min(o.h, tall)), HS = Math.floor(Math.min(o.fit ? Math.min(o.HMAX, tall * k) : o.HMAX, o.h * k) / 2) * 2, cw = o.W / k, ch = HS / k;
     return { k, HS, by0, view: { x: cw < o.w ? clamp((bx0 + bx1) / 2 - cw / 2, 0, o.w - cw) : (o.w - cw) / 2, y: ch < o.h ? clamp((by0 + by1) / 2 - ch / 2, 0, o.h - ch) : (o.h - ch) / 2, w: cw, h: ch } };
   }
-  return { scene, frame, stops, tip, rg, glue, NAME, ORDER, AT, STOP, UI };
+  return { scene, frame, stops, tip, gain, rg, glue, NAME, ORDER, AT, STOP, UI };
 });

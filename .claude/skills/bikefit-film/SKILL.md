@@ -124,20 +124,23 @@ Są zdjęcia zamiast filmu — przejdź do sekcji „Zdjęcia”.
    dalej/bliżej) z tułowia, biodra i barku do nadgarstka. Dlatego siodło wychodzi takie samo w stylu endurance i wyścigowym. Przedtem kąty
    liczyły się razem i siodło szło w górę także po to, żeby obniżyć tułów (klatki z filmu 7 w stylu wyścigowym: 15 mm w górę, kolano 33 → 27°).
    W każdej części bierze ruch, który najbardziej poprawia wynik we wszystkich pozycjach naraz (pozycje z wagą czasu jazdy, wagi kątów jak w
-   „Wagi kątów"). Kąt nogi, który dziś jest poza zakresem,
-   ciągnie w głąb zakresu (kolano na dole 30% szerokości, reszta 10%); kąt, który jest w zakresie, może z niego wyjść najwyżej o
-   dokładność pomiaru (kąty 2°, kolano nad pedałem 20 mm) — kolano na dole i u góry wcale. Ta zasada jest od 23.12: wcześniej 3 mm różnicy w
-   pomiarze zmieniały radę dla filmu 4 z „17 mm w górę i 11 do przodu” na „8 mm w górę”, teraz film, jego odbicie i mała kopia dają to samo.
-   W głąb zakresu i ku środkowi ciągnie tylko noga (kolano na dole, kolano u góry, kolano nad pedałem), i dopiero poza
-   martwą strefą i rozrzutem; tułów, biodro i bark do nadgarstka mają tylko karę za wyjście z normy, a łokieć i bark do łokcia nie liczą się wcale (22.12: zysk kąta, który
-   już jest w normie, nie uzasadnia ruchu — tułów 42° obniżał siodło o 16 mm). Kolano nad pedałem z filmu liczy się
-   dopiero ponad 20 mm poza zakresem;
+   „Wagi kątów"). Czy trzeba coś ruszyć, rozstrzyga norma z martwą strefą: wyjście poza normę o dokładność pomiaru (kąty 2°, kolano nad pedałem 20 mm) nie
+   jest powodem do ruchu. **Ile ruszyć — ku środkowi normy** (życzenie właściciela, 23.12: „ciągnij do środka normy, czyli maksymalnie ulepszaj, nawet jak
+   człowiek jest w normie; może nie zmieniać, ale jak zmieni o tyle, poprawi sobie widełki”):
+   - *Trzeba ruszyć siodło albo kierownicę* → siodło idzie od razu do środka normy kolana, kierownica do samej normy i dalej ku środkowi, najwyżej do 30 mm razem.
+   - *Nic nie trzeba ruszać* → werdykt „zostaw”, a wydruk ma wiersz **„MOŻNA LEPIEJ (nie trzeba)”**: ruch co 5 mm i kąty, które przybliża do środka normy
+     (`better` w symulacja.json). Podaj go zawsze, gdy jest, wyraźnie jako nieobowiązkowy: „zostaw; można lepiej: 5 mm w dół, kolano na dole 35 → 38°,
+     środek normy”. Gdy go nie ma, powiedz, że kąty są blisko środka. Nie wymyślaj podpowiedzi sam i nie zamieniaj jej w zalecenie.
+     Warunki: poprawa co najmniej 2°, żaden kąt nie wychodzi z normy, siodło tylko z nogi, kierownica jednym ruchem (przy prawie prostych rękach wcale —
+     najpierw ugnij łokcie), kolano nad pedałem z filmu nie ciągnie (dokładność 2–3 cm). Musi wyjść też w odbiciu — lustro.js zapisuje wspólną część w
+     lustro.json, a simulate.py bierze ją stamtąd sam, dlatego uruchom go po kroku 4. Gdy odczucia mówią co innego (np. nacisk na dłonie), odczucia ważą więcej.
+   Łokieć i bark do łokcia nie liczą się wcale;
    ruch kierownicy do przodu odpada przy łokciu 5° przed górną granicą jego zakresu (szosa: 155°). Wydruk: stan teraz, wpływ pojedynczych ruchów o 10 mm, etapy
    dojścia i wiersz „ESTYMACJA ŁĄCZNA" — suma ruchów do przestawienia naraz, kąty po zmianie w każdej pozycji i to, co
    zostaje poza zakresem. Gdy któryś ruch dojdzie do granicy modelu (siodło 40/30 mm, kierownica 80 mm), wydruk mówi to
    wprost: to znaczy „ile się da", a nie dokładna liczba — powiedz to użytkownikowi. Kierownicę symulacja rusza tylko
-   wtedy, gdy tułów, biodro albo bark do nadgarstka są poza normą (po ruchu siodła), i tylko tyle, ile trzeba do normy — nie
-   dla barku do łokcia ani łokcia (waga 0 — ugięcie to wybór zawodnika) ani kąta, który już jest w normie (filmy 6 i 7:
+   wtedy, gdy tułów, biodro albo bark do nadgarstka są poza normą (po ruchu siodła) — nie
+   dla barku do łokcia ani łokcia (waga 0 — ugięcie to wybór zawodnika) ani kąta, który już jest w normie; taki kąt daje najwyżej podpowiedź (filmy 6 i 7:
    76–80 mm do przodu tylko dla barku do łokcia; klatki z filmu 7 na stronie: 80 mm w górę i 68 do przodu dla tułowia
    43 → 46° w normie i łokcia). Łokieć poza normą: tułów i bark do nadgarstka symulacja liczy przy łokciu przyciętym do
    najbliższej granicy (wydruk: „przy łokciu 140°: …”, w symulacja.json `nowForDecision`, `elbowNorm`; kąty jak na filmie
@@ -205,6 +208,7 @@ Są zdjęcia zamiast filmu — przejdź do sekcji „Zdjęcia”.
    - Gdy coś zmieniasz, dochodzi obraz „Po zmianach” (model po przestawieniu siodła i kierownicy na zdjęciu, obecna pozycja
      przerywaną), a na paskach obok grubej kreski (teraz) stoi cienka przerywana (po zmianach). Kąty „po zmianach” są z
      symulacja.json: gdy decyzja jest inna niż estymacja, policz najpierw `simulate.py` z tymi samymi milimetrami.
+   - Podpowiedź „Można lepiej” pojawia się sama pod werdyktem, w rekomendacjach i na paskach (cienka przerywana kreska), gdy decyzja jest ta sama co estymacja.
    - Rekomendacje pisze skrypt (siodło, kierownica, łokcie, co zostaje poza normą). To, co wiesz tylko Ty — odczucia, inne obecne
      ustawienie roweru, uwaga o nagraniu — dopisz przez `--note` (można kilka razy, jedno–dwa krótkie zdania każda).
    - Rysuje ten sam kod co strona (`look.js`, `tiles.js`, `ride.js`), więc zmiana wyglądu strony zmienia też wynik z filmu — nie poprawiaj
@@ -270,14 +274,17 @@ na podstawie zestawienia 22 źródeł (literatura, fitterzy, aplikacje). W ruchu
 
 | | kolano na dole | kolano u góry | biodro u góry | tułów | bark do nadgarstka | bark do łokcia | łokieć | kolano nad pedałem |
 |---|---|---|---|---|---|---|---|---|
-| szosa endurance | 33–43° | do 112° | 55–65° | 40–50° | 80–90° | 65–90° | 140–160° | −40…0 mm |
-| szosa wyścig | 33–43° | do 112° | 55–65° | 30–45° | 80–90° | 65–90° | 150–160° | −40…0 mm |
-| tri (lemondka) | 32–45° | do 112° | 35–55° | 15–25° | — | 75–90° | 90–100° | — |
-| MTB endurance | 30–40° | 107–113° | 48–76° | 50–65° | — | 60–70° | 140–168° | −35…−5 mm |
-| MTB wyścig (XC) | 32–42° | 107–113° | 50–76° | 45–65° | — | 60–90° | 140–168° | −35…−5 mm |
+| szosa endurance | 33–43° | do 115° | od 45° | 40–50° | 80–90° | 65–90° | 140–160° | −40…0 mm |
+| szosa wyścig | 33–43° | do 115° | od 45° | 30–45° | 80–90° | 65–90° | 140–160° | −40…0 mm |
+| tri (lemondka) | 33–43° | do 115° | od 35° | 15–25° | — | 75–90° | 90–100° | — |
+| MTB endurance | 33–43° | do 115° | od 45° | 50–65° | — | 60–90° | 140–160° | −40…0 mm |
+| MTB wyścig (XC) | 33–43° | do 115° | od 45° | 45–65° | — | 60–90° | 140–160° | −40…0 mm |
 
-Noga ma na szosie te same normy w obu stylach (23.12; wyścig miał kolano na dole 33–40°) — styl zmienia tylko tułów i łokieć.
-Kostka na szosie pracuje 20–30°. Na zdjęciu w bezruchu kolano na dole ma o 8° mniej. Dla barku, biodra i łokcia badania
+**Audyt norm (23.12, zatwierdzony przez właściciela):** noga i łokieć mają te same normy na każdym rowerze, od stylu zależy tułów. Stare normy przeczyły
+sobie: kolano u góry do 112° z kolanem na dole mogło spełnić naraz ok. 60% sylwetek (przy 115° ok. 90%), biodro u góry to tułów + ok. 17°, więc zakres
+55–65° liczył tułów dwa razy, a łokieć 150–160° w wyścigu sam obniżał kierownicę o 23 mm. Rada „siodło 17 mm w górę” dla filmów 4 i 5 wynikała tylko z
+granicy 112° — nie powołuj się na nią. Kolano nie zależy od roweru także w badaniach (szosa i czasówka bez istotnej różnicy, Jongerius i in. 2022).
+Kostka pracuje do 30°. Na zdjęciu w bezruchu kolano na dole ma o 8° mniej (25–35°). Dla barku, biodra i łokcia badania
 nie mają zaleceń — to praktyka fitterów. W niższych chwytach tułów i biodro schodzą o tyle samo (górny +6°, aero −8°,
 dolny −12°). Pozycja na lemondce (`--clipon`) liczy się zakresami tri — osobnego stylu „szosa z lemondką” już nie ma.
 
@@ -304,7 +311,7 @@ czeka na decyzję właściciela — na filmie 7 dawałoby kierownicę 27 mm w d�
 | praca kostki | 0,5 | tylko świadek wysokości siodła |
 | łokieć, bark do łokcia | 0 | sposób trzymania rąk, nie ustawienie roweru — tylko do wglądu |
 
-Martwa strefa: odchylenie do 2° (kolano nad pedałem — do 10 mm, z filmu do 20 mm) mieści się w powtarzalności pomiaru i nie jest
+Martwa strefa: odchylenie do 2° (kolano nad pedałem — do 20 mm, na zdjęciach tak samo) mieści się w powtarzalności pomiaru i nie jest
 powodem ani do ruchu, ani do jego wstrzymania — ta sama strefa decyduje o kolorze na stronie, o zaleceniu i o werdykcie. Kolano nad osią pedału
 z filmu i praca kostki są w silniku tylko informacją (nie trafiają do priorytetów); symulacja liczy kolano nad osią
 pedału tylko przy pewnym torze stopy, a kostki wcale. Wydruk `analyze.js` oznacza `!` kąt
@@ -363,7 +370,7 @@ między filmami z tym samym źródłem suportu (wiersz „suport z" w historii);
 przy kolanie daleko za osią pedału nie jest powodem do cofania siodła — sprawdź najpierw, czy nos siodła nie opada.
 
 **Najpierw siodło — na każdym rowerze.** Siodło wynika tylko z nogi (kolano na dole, u góry, nad pedałem), a kierownica z tułowia, biodra i
-barku do nadgarstka — i tylko tyle, ile trzeba do normy. Nie tłumacz ruchu siodła tułowiem ani stylem jazdy. Strona liczy tak samo. Na rowerze z kołami (szosa, MTB) kierownicę
+barku do nadgarstka: do normy i dalej ku jej środkowi, najwyżej do 30 mm razem. Nie tłumacz ruchu siodła tułowiem ani stylem jazdy. Strona liczy tak samo. Na rowerze z kołami (szosa, MTB) kierownicę
 zmienia się podkładkami pod mostkiem albo innym mostkiem: uruchom wtedy `simulate.py … --bike road` (albo `mtb`)
 i opisuj kierownicę jako „podkładki pod/nad mostek” i „krótszy/dłuższy mostek”.
 
@@ -408,6 +415,7 @@ Po polsku, krótko. Mów „kierownica", nie „chwyt". Układ:
 - Siodło — wysokość: <decyzja> — <jedno zdanie dlaczego>
 - Siodło — przód–tył: <decyzja> — <…>
 - Kierownica: <decyzja> — <…>
+- Można lepiej (nie trzeba): <ruch z wiersza „MOŻNA LEPIEJ”> — <kąt teraz → po, środek normy>
 - (Biodro / inne — tylko gdy jest o czym mówić)
 
 **Co się zmieniło od poprzedniego filmu** — 2–4 punkty z liczbami
