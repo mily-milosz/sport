@@ -1,0 +1,57 @@
+# Decyzja: normy, wagi i jak liczy się ruch
+
+Normy i wagi ustalił właściciel (ostatni audyt 23.12.2026). Są w silniku (`geom.js`: `STYLES`, `WEIGHTS`), a na wydruku stoją przy każdym kącie; tu tylko do czytania.
+
+## Normy — w ruchu, na klamkach (MTB: na kierownicy)
+
+**Noga ma jedną normę na każdym rowerze:** kolano na dole 33–43° (zdjęcie w bezruchu: 25–35°), kolano u góry do 115°, praca kostki do 30°.
+
+| | tułów | biodro u góry | bark do nadgarstka | łokieć | kolano nad pedałem |
+|---|---|---|---|---|---|
+| szosa endurance | 40–50° | od 45° | 80–90° | 140–160° | −40…0 mm |
+| szosa wyścig | 30–45° | od 45° | 80–90° | 140–160° | −40…0 mm |
+| tri (lemondka) | 15–25° | od 35° | — | 90–100° | — |
+| MTB endurance | 50–65° | od 45° | — | 140–160° | −40…0 mm |
+| MTB wyścig | 45–65° | od 45° | — | 140–160° | −40…0 mm |
+
+W innych chwytach tułów i biodro schodzą o tyle samo: na kierownicy +6°, dolny chwyt −12°, aero na klamkach −8°. Z badań pochodzi tylko kolano na dole; reszta to
+praktyka fitterów, a kolano nad pedałem to reguła umowna. Bark do łokcia jest tylko do wglądu.
+
+**Wagi kątów:** kolano na dole 3, biodro u góry 2, kolano u góry 1,5, tułów 1,5, bark do nadgarstka 1, kolano nad pedałem 1, praca kostki 0,5 (świadek, nie rusza
+roweru), łokieć i bark do łokcia 0. **Wagi chwytów** (jak często się w nich jeździ, nie jak długo na filmie): klamki 5, dolny chwyt 3, na kierownicy 2, aero na klamkach 1.
+
+## Jak liczy się ruch (`simulate.js`; ten sam rachunek co na stronie)
+
+Model 2D z długości ciała i okręgu korby z filmu, osobny dla każdego chwytu. Za dłońmi idzie tułów, łokieć zostaje ugięty jak teraz.
+
+1. **Najpierw siodło** — tylko z nogi: kolano na dole i u góry średnio ze wszystkich chwytów, kolano nad pedałem z klamek. Dlatego wychodzi takie samo w każdym stylu.
+2. **Potem kierownica** — tylko z tułowia, biodra i barku do nadgarstka, każdy chwyt ze swoją normą i wagą.
+3. **Czy ruszać:** gdy kąt jest poza normą i martwą strefą (2°, kolano nad pedałem 20 mm; w rzadszych chwytach odpowiednio więcej). **Ile:** siodło od razu na środek normy kolana,
+   kierownica do samej normy i dalej ku środkowi, razem do 30 mm w pionie i 20 mm w poziomie.
+4. **„Można lepiej”:** gdy tej części roweru nie trzeba ruszać — ruch co 5 mm ku środkowi normy, najwyżej 20 mm siodło, 30 mm kierownica w pionie i 20 mm w poziomie. Musi poprawić
+   kąt o co najmniej 2°, nie wyprowadzić z normy żadnego kąta tej samej części i wyjść też w odbiciu. Podpowiedź dla siodła pilnuje tylko nogi.
+5. Ruch poniżej 5 mm to „zostaw”. Drugi ruch, który prawie nic nie daje, odpada.
+
+**Łokieć poza normą:** tułów i bark do nadgarstka liczą się przy łokciu na najbliższej granicy normy (na wydruku obie liczby). Ugięcie rąk to wybór zawodnika.
+
+**Prawie prosty łokieć** (5° przed górną granicą normy, na szosie od 155°): kierownica nie idzie do przodu, a siodło do tyłu — prostowałyby się tylko ręce. Rada to „ugnij łokcie”. Gdy bark
+do nadgarstka jest przy tym pod normą, nie rusza roweru, bo sama kierownica w dół zmienia go o ok. 1° na 50 mm.
+
+**Kolano u góry:** 10 mm siodła zmienia je o ok. 1,5°, a kolano na dole o 4–5°. Nie da się go naprawić siodłem bez zepsucia dołu.
+
+**Granica modelu** (siodło 40 mm w pionie i 30 mm w poziomie, kierownica 80 mm): to „ile się da”, nie dokładna liczba. Obejrzyj klatki jeszcze raz i powiedz to wprost.
+
+**Stopa na dole poza typowym ułożeniem** (−2…28°): opuszczona pięta prostuje kolano o 1–2° na każdy stopień. Wysokość siodła liczy się wtedy przy stopie na brzegu tego zakresu.
+
+Prognoza nogi jest pewniejsza niż tułowia i rąk: model zakłada, że zawodnik siedzi i trzyma ręce tak samo jak na filmie.
+
+## Przypadki szczególne
+
+- **Decyzja inna niż z rachunku** (odczucia, „zostaw”, rower już przestawiony): `node SK/scripts/simulate.js <katalog> --saddle-h MM --saddle-x MM --bar-h MM --bar-x MM`.
+  Kąty po zmianie i GIF liczą się dla niej. Bez opcji milimetrów wraca decyzja z rachunku.
+- **Rower z kołami:** `simulate.js <katalog> --bike road` (albo `mtb`) dopisuje w nawiasie, czym ruszyć kierownicę: podkładki pod/nad mostek, krótszy/dłuższy mostek. Milimetry
+  zostają na pierwszym miejscu.
+- **Lemondka** (`--clipon`): pozycja na podłokietnikach ma normy tri, ale nie rusza kierownicy, bo podłokietniki ustawia się osobno. Na filmie samej pozycji na lemondce
+  „kierownica” to podłokietniki.
+- **Zsuwanie się na ręce:** sprawdź najpierw, czy nos siodła nie opada. Kolano daleko za pedałem nie jest powodem do cofania siodła.
+- **Styl:** gdy tułów od kilku filmów siedzi w normie endurance, a rachunek w stylu wyścigowym wciąż obniża kierownicę, zły jest wybrany styl, nie rower.

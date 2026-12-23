@@ -161,21 +161,20 @@
     return x;
   }
 
-  // shots: [{ E (edges), P: { heel, toe, ankle, pedal? } (pełne piksele), man: { ankle, heel, toe, pedal } — punkty przesunięte
+  // shots: [{ E (edges), P: { heel, toe, ankle, pedal? } (pełne piksele), man: { ankle, heel, toe } — punkty przesunięte
   // ręcznie (true), nom: kąt korby w stopniach (0 = 12:00, 90 = 3:00) albo null }]
   // ring: środek osłony tarczy (pełne piksele, wspólny dla zdjęć), size: { w, h } zdjęcia, facing: 1 = jedzie w prawo, −1 w lewo
   // Zwraca { per: [{ ankle, heel, toe, pedal, deg, match, footRot }], bb, r, m, tpl, cost, tf, cT, shoe } albo null.
   const mapper = (tf, cT) => ({ map: (p, j) => add(tf[j].c, rot(sub(p, cT), tf[j].th)), back: (p, j) => add(cT, rot(sub(p, tf[j].c), -tf[j].th)) });
-  // oś pedału (w układzie szablonu), suport, promień, kąty korby, powiększenie pedał/osłona: najmniejsze kwadraty;
-  // axle — oś pedału ustalona (z punktu przesuniętego ręcznie), wtedy szukam tylko suportu, promienia i kątów
-  function solve(shots, map, ring, size, facing, a0, axle) {
-    const n = shots.length, c0 = { x: size.w / 2, y: size.h / 2 }, nom = shots.map(s => s.nom), o = axle ? 0 : 2;
+  // oś pedału (w układzie szablonu), suport, promień, kąty korby, powiększenie pedał/osłona: najmniejsze kwadraty
+  function solve(shots, map, ring, size, facing, a0) {
+    const n = shots.length, c0 = { x: size.w / 2, y: size.h / 2 }, nom = shots.map(s => s.nom);
     const res = x => {
-      const a = axle || { x: x[0], y: x[1] }, bb = { x: x[o], y: x[o + 1] }, r = x[o + 2], m = x[o + 3 + n], out = [];
+      const a = { x: x[0], y: x[1] }, bb = { x: x[2], y: x[3] }, r = x[4], m = x[5 + n], out = [];
       for (let j = 0; j < n; j++) {
-        const A = map(a, j), d = x[o + 3 + j] / DEG, Q = { x: bb.x + r * facing * Math.sin(d), y: bb.y - r * Math.cos(d) };
+        const A = map(a, j), d = x[5 + j] / DEG, Q = { x: bb.x + r * facing * Math.sin(d), y: bb.y - r * Math.cos(d) };
         out.push((A.x - Q.x) / 3, (A.y - Q.y) / 3);
-        if (nom[j] != null) out.push((((x[o + 3 + j] - nom[j] + 540) % 360) - 180) / 8);
+        if (nom[j] != null) out.push((((x[5 + j] - nom[j] + 540) % 360) - 180) / 8);
       }
       // Suport blisko tarczy: jej środek znajduję z dokładnością 1–2 px, a powiększenie pedał/osłona to na nagraniach 1,02–1,04.
       // Luźniej (do 22.12: 1,05 ± 0,03 i 4 px) złe położenie buta na jednym zdjęciu przesuwało suport o 3–7 cm.
@@ -185,9 +184,9 @@
     };
     const withP = shots.filter(q => q.P.pedal), r0 = withP.length ? withP.reduce((s, q) => s + len(sub(q.P.pedal, ring)), 0) / withP.length : 100;
     const ang0 = nom.map((v, j) => v != null ? v : Math.atan2(facing * (shots[j].P.toe.x - ring.x), -(shots[j].P.toe.y - ring.y)) * DEG);
-    const sol = lm(res, (axle ? [] : [a0.x, a0.y]).concat([ring.x, ring.y, r0], ang0, [1.035]));
+    const sol = lm(res, [a0.x, a0.y, ring.x, ring.y, r0].concat(ang0, [1.035]));
     const x = sol.x;
-    return { cost: sol.cost, axle: axle || { x: x[0], y: x[1] }, bb: { x: x[o], y: x[o + 1] }, r: x[o + 2], deg: x.slice(o + 3, o + 3 + n).map(v => ((v % 360) + 360) % 360), m: x[o + 3 + n] };
+    return { cost: sol.cost, axle: { x: x[0], y: x[1] }, bb: { x: x[2], y: x[3] }, r: x[4], deg: x.slice(5, 5 + n).map(v => ((v % 360) + 360) % 360), m: x[5 + n] };
   }
   // punkty buta w układzie szablonu: ze zdjęć z punktem przesuniętym ręcznie (gdy są), inaczej średnia z modelu pozy ze wszystkich
   // (S: pięta i palce z modelu przeniesione na podeszwę — F.sole w geom.js)
@@ -199,8 +198,7 @@
   }
   function finish(shots, tf, cT, ring, size, facing, tpl, a0, shape) { // shape: kostka, pięta, palce z sylwetki buta (układ szablonu)
     const { map, back } = mapper(tf, cT);
-    const fixed = shots.some(s => s.man && s.man.pedal) ? inShoe(shots, back, 'pedal') : null;
-    const S = solve(shots, map, ring, size, facing, a0, fixed);
+    const S = solve(shots, map, ring, size, facing, a0);
     if (!(S.r > 20) || S.r > 0.25 * Math.max(size.w, size.h)) return null;
     const manK = k => shots.some(s => s.man && s.man[k]), pick = k => shape && shape[k] && !manK(k) ? shape[k] : inShoe(shots, back, k);
     const ank = pick('ankle');
@@ -220,7 +218,7 @@
         const e = shoeEnd(s.G, mid, d, 1.1 * L); if (e) q.push(back(e, j));
       });
       if (q.length < Math.min(2, shots.length)) return null;
-      const md = a => a.slice().sort((x, y) => x - y)[a.length >> 1];
+      const md = a => { const b = a.slice().sort((x, y) => x - y), i = b.length >> 1; return b.length % 2 ? b[i] : (b[i - 1] + b[i]) / 2; };
       return { x: md(q.map(p => p.x)), y: md(q.map(p => p.y)) };
     };
     const t2 = shape ? null : ends('toe', 1); // pięta z modelu zostaje — trafia lepiej niż koniec buta (cholewka zasłania tył podeszwy)

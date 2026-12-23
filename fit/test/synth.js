@@ -24,7 +24,7 @@ function film(plan, o) {
   o = Object.assign({ fps: 15, noise: 2, swap: 0, facing: 1, seed: 1 }, o);
   const R = rng(o.seed), w = 1000, h = 880, frames = [], near = M.SIDE[o.facing > 0 ? 'r' : 'l'], far = M.SIDE[o.facing > 0 ? 'l' : 'r'];
   const kinds = plan.map(p => p[0]), poseOf = i => { for (let j = i; j >= 0; j--) if (POSE[kinds[j]]) return [POSE[kinds[j]], kinds[j]]; for (let j = i; j < kinds.length; j++) if (POSE[kinds[j]]) return [POSE[kinds[j]], kinds[j]]; return [POSE.hoods, 'hoods']; };
-  let t = 0, phi = 175, stage = 0, left = plan[0][1];
+  let t = 0, phi = 175, stage = 0;
   const dur = plan.reduce((s, p) => s + p[1], 0);
   for (let k = 0; k < Math.round(dur * o.fps); k++, t = k / o.fps) {
     while (t - (dur - plan.slice(stage).reduce((s, p) => s + p[1], 0)) >= plan[stage][1] && stage < plan.length - 1) stage++;
@@ -54,5 +54,5 @@ function truth(torso) {
   const P6 = F.demo({ crankDeg: 180, torso: torso == null ? 40 : torso, saddleH: 700 }).pts;
   return { kneeMin: mn, kneeMax: mx, hipMin: hip, knee6: 180 - F.angle(P6.hip, P6.knee, P6.ankle) }; // knee6: kolano przy korbie pionowo w dół (6:00)
 }
-const bike = () => { const P = F.demo({ saddleH: 700 }).pts, o = {}; for (const k of ['bb', 'pedal', 'saddleBack', 'saddleNose', 'stemBase', 'bar', 'rearAxle', 'frontAxle', 'tire']) o[k] = P[k]; return o; };
+const bike = () => { const P = F.demo({ saddleH: 700 }).pts, o = {}; for (const k of ['bb', 'pedal', 'saddleBack', 'saddleNose', 'stemBase', 'bar']) o[k] = P[k]; return o; };
 module.exports = { film, truth, bike, POSE, rider };

@@ -1,7 +1,6 @@
-// Ironroad · Bike fit — wykrywanie kół na zdjęciu (czyste funkcje, bez DOM; działa też w Node do testów).
-// Koła to dwa największe okręgi na zdjęciu roweru z boku: daję z nich osie kół i krawędź opony, czyli poziom i skalę.
-// Metoda: krawędzie (Sobel) głosują wzdłuż swojego gradientu na środek okręgu (transformata Hougha), potem dla
-// najlepszych środków szukam promienia i dobieram parę okręgów o tym samym promieniu, odległych o rozstaw osi roweru.
+// Ironroad · Bike fit — to, co widać na obrazie roweru: środek tarczy (suport) i mostek, a do tego łączenie dwóch spojrzeń modelu pozy, wprost i w
+// lustrze. Czyste funkcje, bez DOM; działa też w Node do testów.
+// Tarcza: krawędzie (Sobel) głosują wzdłuż swojego gradientu na środek okręgu (transformata Hougha), potem dla najlepszego środka szukam promienia.
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -66,68 +65,6 @@
     const det = suu * svv - suv * suv; if (Math.abs(det) < 1e-9) return null;
     const a = 0.5 * (suuu + suvv), b = 0.5 * (svvv + svuu), uc = (a * svv - b * suv) / det, vc = (b * suu - a * suv) / det;
     return { x: uc + mx, y: vc + my, r: Math.sqrt(uc * uc + vc * vc + (suu + svv) / n) };
-  }
-
-  // img: { data (RGBA), width, height }; hint: { hip: {x, y} } — biodro z modelu pozy, jeśli jest (koła są pod nim, po obu stronach)
-  // → { a: {x, y}, b: {x, y}, r, score } w pikselach zdjęcia, a = koło z lewej; albo null
-  function wheels(img, hint) {
-    const C = gray(img, 340), E = edges(C, 0.14), w = C.w, h = C.h;
-    if (E.length < 400) return null;
-    const rMin = Math.max(9, 0.075 * w), rMax = Math.min(0.31 * w, 0.52 * h);
-    // 1) głosowanie na środki: każda krawędź głosuje w obie strony wzdłuż gradientu, z wagą 1/r (pełny okrąg daje tyle samo niezależnie od wielkości)
-    const acc = new Float32Array(w * h);
-    for (let i = 0; i < E.length; i += 4) for (let s = -1; s <= 1; s += 2) for (let r = rMin; r <= rMax; r += 1) {
-      const x = Math.round(E[i] + s * E[i + 2] * r), y = Math.round(E[i + 1] + s * E[i + 3] * r);
-      if (x < 0 || y < 0 || x >= w || y >= h) break;
-      acc[y * w + x] += 1 / r;
-    }
-    const A = blur(acc, w, h), cand = [], used = new Uint8Array(w * h), nms = Math.round(rMin * 0.8);
-    for (let n = 0; n < 14; n++) {
-      let best = -1, bi = -1;
-      for (let i = 0; i < A.length; i++) if (!used[i] && A[i] > best) { best = A[i]; bi = i; }
-      if (bi < 0 || best <= 0) break;
-      const cx = bi % w, cy = (bi - cx) / w;
-      for (let y = Math.max(0, cy - nms); y <= Math.min(h - 1, cy + nms); y++) for (let x = Math.max(0, cx - nms); x <= Math.min(w - 1, cx + nms); x++) used[y * w + x] = 1;
-      cand.push({ x: cx, y: cy, frac: radial(E, cx, cy, rMin, rMax) });
-    }
-    // 2) para okręgów o wspólnym promieniu: rozstaw osi to 2,4–3,7 promienia koła, osie mniej więcej na jednej wysokości
-    let best = null;
-    for (let i = 0; i < cand.length; i++) for (let j = i + 1; j < cand.length; j++) {
-      const a = cand[i], b = cand[j], D = Math.hypot(a.x - b.x, a.y - b.y);
-      if (Math.abs(a.y - b.y) > 0.36 * D) continue;
-      if (hint && hint.hip) { const hx = hint.hip.x / C.k, hy = hint.hip.y / C.k, lo = Math.min(a.x, b.x), hi = Math.max(a.x, b.x); if (hx < lo - 0.15 * D || hx > hi + 0.15 * D || hy > Math.min(a.y, b.y)) continue; }
-      const r0 = Math.max(rMin, D / 3.7), r1 = Math.min(rMax, D / 2.4);
-      for (let r = Math.ceil(r0); r <= r1; r++) {
-        const fb = Math.max(b.frac[r - 1] || 0, b.frac[r] || 0, b.frac[r + 1] || 0), sc = Math.min(a.frac[r], fb) * 2 + a.frac[r] + fb; // oba koła muszą być widoczne
-        if (!best || sc > best.sc) best = { sc, a, b, r, D };
-      }
-    }
-    if (!best || best.sc < 0.5) return null;
-    // opona jest najbardziej zewnętrznym wyraźnym okręgiem koła (głębsza obręcz daje silniejszą krawędź bliżej środka)
-    let r = best.r; const comb = q => Math.min(best.a.frac[q] || 0, best.b.frac[q] || 0) * 2 + (best.a.frac[q] || 0) + (best.b.frac[q] || 0);
-    for (let q = Math.floor(Math.min(rMax, best.D / 2.4, best.r * 1.5)); q > best.r; q--) if (comb(q) >= 0.6 * best.sc && comb(q) >= comb(q - 1) && comb(q) >= comb(q + 1)) { r = q; break; }
-    // 3) dokładne położenie na większym obrazie: krawędzie z pierścienia wokół okręgu → dopasowanie okręgu
-    const Fg = gray(img, 1100), F = edges(Fg, 0.16), s = C.k / Fg.k;
-    const refine = c0 => {
-      let c = { x: (c0.x + 0.5) * s, y: (c0.y + 0.5) * s, r: r * s };
-      for (let it = 0; it < 3; it++) {
-        const fr = radial(F, c.x, c.y, c.r * 0.88, c.r * 1.12); let pk = Math.round(c.r), bv = -1;
-        for (let q = Math.floor(c.r * 0.9); q <= c.r * 1.1; q++) if (fr[q] > bv) { bv = fr[q]; pk = q; }
-        const pts = [];
-        for (let i = 0; i < F.length; i += 4) {
-          const dx = F[i] - c.x, dy = F[i + 1] - c.y, d = Math.hypot(dx, dy);
-          if (Math.abs(d - pk) > 2.5 || Math.abs(dx * F[i + 2] + dy * F[i + 3]) < 0.93 * d) continue;
-          pts.push(F[i], F[i + 1]);
-        }
-        const f = fitCircle(pts);
-        if (!f || Math.hypot(f.x - c.x, f.y - c.y) > 0.15 * c.r || Math.abs(f.r - c.r) > 0.15 * c.r) break;
-        c = f;
-      }
-      return { x: (c.x + 0.5) * Fg.k, y: (c.y + 0.5) * Fg.k, r: c.r * Fg.k };
-    };
-    let a = refine(best.a), b = refine(best.b);
-    if (a.x > b.x) { const t = a; a = b; b = t; }
-    return { a: { x: a.x, y: a.y, r: a.r }, b: { x: b.x, y: b.y, r: b.r }, r: (a.r + b.r) / 2, score: best.sc };
   }
 
   // Tarcza albo osłona tarczy: okrąg współśrodkowy z suportem, szukany w pobliżu suportu z propozycji. Suport z typowej
@@ -340,5 +277,5 @@
     return img;
   }
 
-  return { bothSides, looks, flipX, ringOf, wheels, chainring, stem, STEM_CONF, gray, edges, fitCircle };
+  return { bothSides, looks, flipX, ringOf, chainring, stem, STEM_CONF };
 });

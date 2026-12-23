@@ -99,9 +99,10 @@ def wait(pg, cond, limit):
 
 
 READ = """() => { const S = BF.S, R = S.res, C = S.chk || {}, P = R && R.plan, r = (v, d = 1) => v == null ? null : +(+v).toFixed(d), o1 = o => o && Object.fromEntries(Object.entries(o).filter(([, v]) => v === +v).map(([k, v]) => [k, r(v)]));
-  return { ok: !!C.ok, fail: !!C.fail, deg: r(C.deg, 2), bad: (C.bad || []).map(q => ({ why: q.why, id: q.id || null, name: q.name || null, a: r(q.a), b: r(q.b), photo: q.i + 1, point: q.at || null })), animation: C.anim ? { ok: C.anim.ok, deg: r(C.anim.deg, 2) } : null,
+  return { ok: !!C.ok, fail: !!C.fail, deg: r(C.deg, 2), bad: (C.bad || []).map(q => ({ why: q.why, id: q.id || null, name: q.id ? FIT.low(q.id) : null, a: r(q.a), b: r(q.b), photo: q.i + 1, point: q.at || null })), animation: C.anim ? { ok: C.anim.ok, deg: r(C.anim.deg, 2) } : null,
     model: S.photos.some(p => p.kind === 'side' && p.pts.knee && p.pts.knee.rt) ? 'rtmpose-m + mediapipe' : 'mediapipe',
-    metrics: (R ? R.metrics : []).filter(m => m.value != null).map(m => ({ id: m.id, name: m.label, v: r(m.value), unit: m.unit, range: m.range || null, zone: m.zone || null, est: !!(m.est || m.approx) })), move: P ? o1(P.move) : null, after: P ? o1(P.after) : null,
+    metrics: (R ? R.metrics : []).filter(m => m.value != null).map(m => ({ id: m.id, name: m.label, v: r(m.value), unit: m.unit, range: m.range || null, zone: m.zone || null, est: !!(m.est || m.approx) })), verdict: R && BF.verdict ? BF.verdict(R).rows.map(x => ({ label: x.label, text: x.text, better: x.plus ? x.plus.mv : null })) : null,
+    move: P ? o1(P.move) : null, better: P && P.better ? o1(P.better.move) : null, after: P ? o1(P.after) : null,
     photos: S.photos.map(p => ({ w: p.w, h: p.h, kind: p.kind, points: Object.fromEntries(Object.entries(p.pts || {}).filter(([, v]) => v && v.x === +v.x).map(([k, v]) => [k, [r(v.x), r(v.y)]])) })), report: BF.report ? BF.report() : '' }; }"""
 
 
@@ -168,7 +169,7 @@ def main():
             d.value.save_as(os.path.join(out, f"zdjecie-{i + 1}.png"))
         low = next((i for i, p in enumerate(R["photos"]) if p["kind"] == "side" and p["points"].get("pedal") and p["points"].get("bb") and p["points"]["pedal"][1] > p["points"]["bb"][1] + abs(p["points"]["pedal"][0] - p["points"]["bb"][0])), 0)
         pg.evaluate("i => BF.select(i, true)", low)
-        pg.evaluate("document.querySelectorAll('details').forEach(d => { if (d.id !== 'setup') d.open = true; else d.open = false; })")
+        pg.evaluate("() => { for (const id of ['vd-more', 'recs-d']) document.getElementById(id).open = true; BF.animSetup(); }")
         pg.wait_for_timeout(600)
         pg.screenshot(path=os.path.join(out, "strona.png"), full_page=True)
         br.close()

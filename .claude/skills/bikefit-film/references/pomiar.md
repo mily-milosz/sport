@@ -1,0 +1,56 @@
+# Pomiar: skąd są liczby, kiedy im wierzyć, jak nagrywać
+
+## Skąd są punkty
+
+Wiersz „Punkty:” na wydruku mówi, co zadziałało.
+
+- **But (pięta, palce), oś pedału i suport** — but śledzony na całym filmie jako sztywny kształt; suport to środek okręgu, po którym krąży oś pedału pod butem
+  (poziomo: z tarczy na tle).
+- **Łokieć, nadgarstek, kolano i kostka** — drugi model pozy (RTMPose), ok. czterech klatek na sekundę, każda wprost i w odbiciu.
+- **Biodro** — z toru kolana: udo jest sztywne, więc biodro to miejsce, od którego kolano jest w całym obrocie tak samo daleko. Pod spodenkami go nie widać.
+- **Bark** — duży model MediaPipe, średnia z klatki i jej odbicia.
+
+Dokładność (ocena w ciemno na filmach 4, 5 i 7; oceniały cztery agenty AI, nie ludzie): punkty leżą średnio 5–9 mm od stawów, największe pojedyncze błędy to
+ok. 2 cm (biodro, bark). Ten sam film w Full HD i w małej kopii z komunikatora różni się o najwyżej 1°.
+
+## „UWAGI DO NAGRANIA” — co wtedy
+
+| na wydruku | co to znaczy | co zrobić |
+|---|---|---|
+| kamera stała skośnie (spłaszczenie poza 0,90–1,10) | milimetry złe o 15–20%, kolano nad pedałem bez wartości, kąty ucierpią mniej | podaj kierunek, nie dokładne milimetry; poproś o film z kamerą prostopadle do roweru |
+| stopa rozmyta (rozrzut ponad 0,10) | za ciemno albo okno w tle | wysokość siodła oceniaj tylko, gdy wszystkie chwyty wypadają po tej samej stronie normy; bez rad o przodzie–tyle |
+| stopa nie z buta śledzonego szablonem | but zlewa się z tłem | obejrzyj stopę na klatkach; gdy leży obok buta — `punkty.md` |
+| bez drugiego modelu albo mniejsza wersja | nie pobrał się | łokieć i kolano mogą być 2–4 cm obok; policz jeszcze raz przy lepszej sieci albo powiedz to w odpowiedzi |
+| suport ze środka toru stopy | bywa kilka centymetrów za bardzo z tyłu | odczytaj środek suportu z klatki i policz z `--bb X,Y` (piksele klatek kontrolnych) |
+| mniej niż 4 obroty | za mało na średnią | nie opieraj decyzji na tym chwycie |
+
+`suport.png`: zielony okrąg ma leżeć na tarczy albo jej osłonie. Suport 2–3 cm niżej niż środek osłony to perspektywa (pedał jest bliżej aparatu), a nie błąd. Gdy
+okrąg trafił w coś innego (koło zamachowe trenażera), użyj `--bb X,Y`.
+
+## „NIE ZGADZA SIĘ”
+
+Rower i zawodnik w odbiciu są ci sami, więc kąty muszą wyjść takie same: z wagą do 2°, kolano nad pedałem do 10 mm, te same chwyty. Różnica znaczy, że któryś
+przebieg się pomylił.
+
+1. Wydruk mówi, który kąt i w którym chwycie. Otwórz tę samą klatkę z `klatki/` i `lustro/klatki/` i znajdź punkt, okrąg korby albo chwyt, który jest gdzie indziej.
+2. Usuń przyczynę: `--bb X,Y`, punkty poprawione ręcznie (`punkty.md`) albo lepsze nagranie, i policz film jeszcze raz.
+3. Gdy się nie da, powiedz wprost, które liczby są niepewne. Decyzji i GIF-a wtedy nie ma. `--mimo-lustra` w `wynik.js` jest tylko na sytuację, gdy przyczyna jest
+   znana i opisana w odpowiedzi.
+
+Gdy zgadzają się kąty, a ruchy wychodzą inne, rachunek stoi na granicy opłacalności: skrypt sam bierze to, co potwierdzają oba przebiegi („DECYZJA WSPÓLNA”).
+
+**Kolano na dole różne w chwytach** o więcej niż 3°: w którymś chwycie biodro albo kolano leży źle, albo zawodnik przesunął się na siodle. Obejrzyj klatki `…-dol.png`,
+zanim podasz wysokość siodła.
+
+## Porównanie z poprzednimi filmami
+
+- Wpisy bez `limbs` w `quality` liczył starszy zestaw punktów: kolano na dole, biodro i tułów potrafią się przez to różnić o 3–5° przy tym samym rowerze. Powiedz to
+  wprost, zamiast tłumaczyć różnicę zmianą ustawienia.
+- Kolano nad pedałem i milimetry względem suportu porównuj tylko między filmami z tym samym źródłem suportu (wiersz „suport z” w historii). Kąty porównuj zawsze.
+- Kolano daleko za pedałem tylko na klamkach, z biodrem bardziej z tyłu niż w innych chwytach: zawodnik usiadł dalej na siodle.
+- Praca kostki ponad 30° i palce mocno w dół: stopa sięga po pedał, siodło bywa za wysoko.
+
+## Jak nagrać
+
+Kamera na statywie, prostopadle do roweru, poziomo, na wysokości bioder, 3–4 m od roweru; w kadrze cały rower i zawodnik. Mocne światło na rower i buty, jasne tło za
+korbą. Full HD albo 4K, oryginał z telefonu, nie kopia z komunikatora. W każdym chwycie co najmniej 10 obrotów ze stałą kadencją, zmiany chwytu bez zatrzymywania.

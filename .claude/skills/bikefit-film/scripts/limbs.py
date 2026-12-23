@@ -85,17 +85,20 @@ def _download(url, dst, min_size, limit=180):
 
 
 def ensure(cache):
-    """Plik modelu z katalogu podręcznego albo z sieci. → {name, path} albo None (wtedy zostają punkty MediaPipe)."""
+    """Plik modelu z katalogu podręcznego albo z sieci. → {name, path} albo None (wtedy zostają punkty MediaPipe). Gdy dokładniejszego nie udało
+    się pobrać, liczy mniejszy, a po dokładniejszy skrypt wraca raz na dobę — raz pobrany mniejszy nie zostaje na zawsze."""
+    import time
     for name, url, mn in SOURCES:
-        p = os.path.join(cache, name + ".onnx")
+        p, failed = os.path.join(cache, name + ".onnx"), os.path.join(cache, name + ".brak")
         if os.path.exists(p) and os.path.getsize(p) >= mn:
             return {"name": name, "path": p}
-    for name, url, mn in SOURCES:
-        p = os.path.join(cache, name + ".onnx")
+        if name != SOURCES[-1][0] and os.path.exists(failed) and time.time() - os.path.getmtime(failed) < 86400:
+            continue
         os.makedirs(cache, exist_ok=True)
         print(f"Pobieram drugi model pozy ({name}, jednorazowo)…", file=sys.stderr)
         if _download(url, p, mn):
             return {"name": name, "path": p}
+        open(failed, "w").close()
     return None
 
 
@@ -135,7 +138,9 @@ class Limbs:
         if k < 0.75:  # zmniejszenie z uśrednianiem — samo wycięcie gubiło cienkie krawędzie
             src = cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
             sx, sy = src.shape[1] / W, src.shape[0] / H
-        c = cv2.warpAffine(src, np.array([[k / sx, 0, -ox * k], [0, k / sy, -oy * k]], np.float32), (w, h), flags=cv2.INTER_LINEAR)[:, :, ::-1]
+        # położenie piksela to jego środek, nie róg (+0,5 tu i przy odczycie); bez tego wszystkie punkty leżały o pół piksela wycinka (2 mm) za bardzo
+        # w lewo i w górę, więc na odbitym filmie po drugiej stronie stawu — stąd było 0,3–0,9° różnicy między filmem a odbiciem (audyt 23.12)
+        c = cv2.warpAffine(src, np.array([[k / sx, 0, (0.5 / sx - ox) * k - 0.5], [0, k / sy, (0.5 / sy - oy) * k - 0.5]], np.float32), (w, h), flags=cv2.INTER_LINEAR)[:, :, ::-1]
         t = ((c.astype(np.float32) - np.array(MEAN, np.float32)) / np.array(STD, np.float32)).transpose(2, 0, 1)
         X, Y = self.s.run(None, {self.inp: np.stack([t, t[:, :, ::-1]]).astype(np.float32)})
         out, m = {}, max(W, H)
@@ -143,7 +148,7 @@ class Limbs:
             i, j = lr[near], lr[1 - near]
             p = np.array([X[0, i].argmax() / 2, Y[0, i].argmax() / 2])
             q = np.array([w - 1 - X[1, j].argmax() / 2, Y[1, j].argmax() / 2])
-            z = (p + q) / 2 / k + [ox, oy]
+            z = ((p + q) / 2 + 0.5) / k + [ox, oy]
             out[n] = [round(float(z[0] / W), 5), round(float(z[1] / H), 5), round(float(np.hypot(*(p - q)) / k / m), 5)]
         return out
 
