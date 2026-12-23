@@ -42,6 +42,8 @@ def main():
     R = json.load(open(os.path.join(d, "ruch.json"), encoding="utf8"))
     res = json.load(open(os.path.join(d, "result.json"), encoding="utf8"))
     c, fc = R["crank"], R["facing"] or 1
+    # od 23.12 kolano jest zmierzone drugim modelem, a biodro z jego toru — wtedy oba idą wprost z pomiaru, bez poprawiania długościami odcinków
+    measured = bool(((res.get("quality") or {}).get("limbs") or {}).get("legs"))
     if not c:
         sys.exit("Brak okręgu korby w analizie — filmik potrzebuje suportu i osi pedału.")
     P = R["positions"]
@@ -104,8 +106,9 @@ def main():
         o = {j: cr(*(pts[j][q] for q in ix), u) for j in J}
         # oś pedału zostaje na okręgu korby (krzywa między próbkami ścina łuk)
         v = o["pedal"] - np.array([c["cx"], c["cy"]]); o["pedal"] = np.array([c["cx"], c["cy"]]) + v / (np.linalg.norm(v) or 1) * c["r"]
-        o["hip"] = hipAt(crank_deg(c, {"x": o["pedal"][0], "y": o["pedal"][1]}, fc))
-        o["knee"] = knee_ik(o["hip"], o["ankle"], o["knee"])
+        if not measured:
+            o["hip"] = hipAt(crank_deg(c, {"x": o["pedal"][0], "y": o["pedal"][1]}, fc))
+            o["knee"] = knee_ik(o["hip"], o["ankle"], o["knee"])
         return o
 
     def ang(o):

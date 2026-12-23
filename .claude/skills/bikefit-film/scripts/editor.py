@@ -43,7 +43,7 @@ def main():
     cv2, cap, fps, _ = open_video(film)
     grabbed, idx, img = {}, -1, None
     for fr, job in sorted(jobs, key=lambda x: x[1]["t"]):
-        want = int(round(job["t"] * fps))
+        want = int(job["n"]) if job.get("n") is not None else int(round(job["t"] * fps))  # n — klatka źródła, na której liczono punkty
         while idx < want:
             ok, f = cap.read()
             if not ok:

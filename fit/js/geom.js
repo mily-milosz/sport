@@ -143,7 +143,7 @@
   // Z boku widać tę stronę ciała, w którą stronę zdjęcia jedzie rower: jedzie w prawo = widać prawy bok.
   const LM = { nose: 0, lShoulder: 11, rShoulder: 12, lElbow: 13, rElbow: 14, lWrist: 15, rWrist: 16, lHip: 23, rHip: 24, lKnee: 25, rKnee: 26, lAnkle: 27, rAnkle: 28, lHeel: 29, rHeel: 30, lToe: 31, rToe: 32 };
   function fromPose(lm, w, h, kind, raw) { // raw: pięta i palce tak, jak stawia je model (do dopasowania buta)
-    const p = i => ({ x: lm[i].x * w, y: lm[i].y * h, auto: true });
+    const p = i => lm[i].rt ? { x: lm[i].x * w, y: lm[i].y * h, auto: true, rt: true } : { x: lm[i].x * w, y: lm[i].y * h, auto: true };
     const out = {};
     if (kind === 'front') { for (const d of FRONT_PTS) out[d.id] = p(LM[d.id]); return out; }
     const hx = (lm[23].x + lm[24].x) / 2, wx = (lm[15].x + lm[16].x) / 2, sx = (lm[11].x + lm[12].x) / 2;
@@ -152,7 +152,8 @@
     for (const k of ['Shoulder', 'Elbow', 'Wrist', 'Hip', 'Knee', 'Ankle', 'Heel', 'Toe']) out[k.toLowerCase()] = p(LM[s + k]);
     // kalibracja na zdjęciach z poprawionymi ręcznie punktami (3 zdjęcia, 6:00 / 3:00 / 12:00): model stawia kostkę 2–3 cm za wysoko,
     // wzdłuż goleni — przesuwam ją o 4,5% długości kolano–kostka w dół goleni (ok. 15–20 mm)
-    if (out.knee && out.ankle) { const a = out.ankle, d = sub(a, out.knee); out.ankle = { x: a.x + d.x * POSE_ANKLE, y: a.y + d.y * POSE_ANKLE, auto: true }; }
+    // (drugi model pozy, rt, trafia w kostkę boczną do 1 cm — bez poprawki)
+    if (out.knee && out.ankle && !out.ankle.rt) { const a = out.ankle, d = sub(a, out.knee); out.ankle = { x: a.x + d.x * POSE_ANKLE, y: a.y + d.y * POSE_ANKLE, auto: true }; }
     if (!raw) { const s = sole(out.ankle, out.heel, out.toe, out.hip && out.knee && out.ankle ? dist(out.hip, out.knee) + dist(out.knee, out.ankle) : 0); if (s) { out.heel = Object.assign(s.heel, { auto: true }); out.toe = Object.assign(s.toe, { auto: true }); } }
     return out;
   }
@@ -160,11 +161,26 @@
   // pięta, palce i oś pedału na podeszwie z punktów modelu pozy (kostka, pięta, palce); null, gdy punktów brakuje
   function sole(ankle, heel, toe, leg) { // leg: długość nogi w pikselach, gdy znana
     if (!ankle || !heel || !toe) return null;
+    if (heel.rt && toe.rt) return soleRt(ankle, heel, toe, leg);
     const v = sub(toe, heel), l = len(v); if (l < 1) return null;
     const side = v.x * (ankle.y - heel.y) - v.y * (ankle.x - heel.x) >= 0 ? 1 : -1; // po której stronie linii pięta–palce jest kostka
     const u = rot(mul(v, 1 / l), side * POSE_SOLE.turn), n = { x: -side * u.y, y: side * u.x }, L = leg > 0 ? leg * POSE_SOLE.leg : l / POSE_SOLE.len; // n: od podeszwy do kostki
     const h = sub(heel, add(mul(u, POSE_SOLE.x * L), mul(n, POSE_SOLE.y * L)));
     return { heel: h, toe: add(h, mul(u, L)), axle: add(h, sub(mul(u, POSE_SOLE.ax * L), mul(n, POSE_SOLE.ay * L))) };
+  }
+
+  // To samo z punktów drugiego modelu (RTMPose): pięta to kość piętowa, palce — czubek dużego palca, więc leżą w bucie, nie na podeszwie.
+  // SOLE_RT: gdzie wypadają na długości buta (od tylnego dolnego rogu podeszwy do czubka) i nad podeszwą — średnio na 11 zdjęciach z
+  // butem wskazanym przez dwóch oceniających, rozrzut 1–4 %; czubek o 7 mm niżej po drugiej parze ocen i po porównaniu z butem śledzonym na
+  // filmach (linia pięta–czubek stała o 2° za bardzo palcami w górę). But dopasowuję do trzech punktów naraz (przesunięcie, obrót, skala).
+  const SOLE_RT = { heel: [0.126, 0.131], toe: [0.903, 0.062], ankle: [0.250, 0.320], axle: [0.645, -0.099], leg: 0.36 };
+  function soleRt(ankle, heel, toe, leg) {
+    const P = [heel, toe, ankle], v = sub(toe, heel), side = v.x * (ankle.y - heel.y) - v.y * (ankle.x - heel.x) >= 0 ? 1 : -1, T = [SOLE_RT.heel, SOLE_RT.toe, SOLE_RT.ankle].map(t => ({ x: t[0], y: side * t[1] }));
+    const mp = mul(P.reduce(add), 1 / 3), mt = mul(T.reduce(add), 1 / 3); let c = 0, s = 0, q = 0; // y w układzie buta — w stronę kostki
+    P.forEach((p, i) => { const a = sub(T[i], mt), b = sub(p, mp); c += a.x * b.x + a.y * b.y; s += a.x * b.y - a.y * b.x; q += a.x * a.x + a.y * a.y; });
+    const n = Math.hypot(c, s); if (!(n > 0)) return null; c /= n; s /= n;
+    const L = leg > 0 ? (n / q + SOLE_RT.leg * leg) / 2 : n / q, at = t => { const a = mul(sub({ x: t[0], y: side * t[1] }, mt), L); return add(mp, { x: c * a.x - s * a.y, y: s * a.x + c * a.y }); };
+    return { heel: at([0, 0]), toe: at([1, 0]), axle: at(SOLE_RT.axle) };
   }
 
   // ── położenie korby ──
@@ -260,7 +276,7 @@
       const off = sub(Q.ankle, ped), t0 = footTilt(v.crankDeg), f0 = footRot ? footRot(v.crankDeg) : 0;
       const turn = deg => footRot ? footRot(deg) - f0 : t0 - footTilt(deg); // obrót stopy względem tego zdjęcia: zmierzony z buta albo typowy
       M.footFrom = footRot ? 'shoe' : 'typical';
-      const at = (deg, H) => { const p = mul({ x: Math.sin(deg / DEG), y: Math.cos(deg / DEG) }, c); return Object.assign(leg(H || Q.hip, add(p, rot(off, turn(deg))), M.L1, M.L2), { pedal: p }); }; // H: biodro przesunięte (symulacja siodła)
+      const at = (deg, H, foot) => { const p = mul({ x: Math.sin(deg / DEG), y: Math.cos(deg / DEG) }, c); return Object.assign(leg(H || Q.hip, add(p, rot(off, turn(deg) - (foot || 0))), M.L1, M.L2), { pedal: p }); }; // H: biodro przesunięte (symulacja siodła), foot: o ile palce bardziej w dół
       const away = deg => { const d = Math.abs(wrap(v.crankDeg - deg)); return Math.min(d, 360 - d); };
       M.legAt = at; // do sprawdzenia, czy zdjęcia w różnych położeniach korby pasują do siebie
       // dół to godzina 6: korba pionowo w dół (180°), a nie miejsce największego wyprostu — tam mierzy się kolano przy fittingu
@@ -701,7 +717,7 @@
       else if (crankOff > 0.06) recs.push({ id: 'scale', level: 'warn', group: 'Pomiar', title: 'Sprawdź skalę zdjęcia',
         text: `Korba na zdjęciu wychodzi ${N(cs.val)} mm, a wpisana ma ${N(cfg.crank, 1)} mm. Popraw punkty: suport i środek pedału${main.scaleFrom === 'wheel' ? ', oś przedniego koła i krawędź opony — albo rozmiar koła i szerokość opony' : ''}. Do tego czasu milimetry są niepewne.` });
       if (!main.level) recs.push({ id: 'level', level: 'info', group: 'Pomiar', title: 'Poziom z krawędzi zdjęcia, skala z korby',
-        text: `Ustaw aparat poziomo (poziomica w telefonie) — przechył aparatu wprost przekłamuje kąt tułowia, pochylenie siodła i kolano nad osią pedału. Milimetry liczę z długości korby (${N(cfg.crank, 1)} mm): wpisz ją dokładnie` + (main.fitCrank ? ' — suport i okrąg korby wyznaczyłam z toru stopy na całym filmie.' : ' i starannie ustaw suport oraz środek pedału.') });
+        text: `Ustaw aparat poziomo (poziomica w telefonie) — przechył aparatu wprost przekłamuje kąt tułowia, pochylenie siodła i kolano nad osią pedału. Milimetry liczę z długości korby (${N(cfg.crank, 1)} mm): wpisz ją dokładnie` + (main.fitCrank ? ` — suport i okrąg korby są z ${main.avg ? 'toru stopy na całym filmie' : 'buta dopasowanego na wszystkich zdjęciach'}.` : ' i starannie ustaw suport oraz środek pedału.') });
       const sbad = sides.map(e => e.m.scaleBad).find(Boolean);
       if (sbad) recs.push({ id: 'scalebad', level: 'warn', group: 'Pomiar', title: 'Skala niewiarygodna — pokazuję same kąty',
         text: `Milimetry liczę z korby (${N(cfg.crank, 1)} mm = odległość suport–oś pedału na zdjęciu, ${N(sbad.crankPx)} px). Wychodzi z tego ` +
@@ -768,7 +784,7 @@
               (low ? 'Za niskie siodło obciąża przód kolana i zabiera moc.' : 'Za wysokie siodło to kołysanie bioder i ból z tyłu kolana.' +
                 (ftOk ? ` Stopa ${N(ft.val)}°, nie sięgasz do pedału — to przemawia przeciw obniżaniu, więc przed zmianą sprawdź punkty biodra, kolana i kostki.` : '')) +
               ` To całość z rachunku (cel: ${N(goal)}°${mmS == null ? '; szacunek 2–3 mm na każdy stopień' : ''}). Przestaw od razu, potem ${kb.M.avg ? 'nagraj nowy film' : 'zrób nowe zdjęcie'} i dokoryguj mniejszym krokiem.` +
-              (kb.M.fitCrank ? ` Milimetry liczę z długości korby (${N(cfg.crank, 1)} mm) i okręgu, po którym krąży stopa na filmie.` : '') +
+              (kb.M.fitCrank ? ` Milimetry liczę z długości korby (${N(cfg.crank, 1)} mm) i okręgu, po którym krąży stopa${kb.M.avg ? ' na filmie' : ' (but dopasowany na wszystkich zdjęciach)'}.` : '') +
               (kb.est ? ' Dla pewności zrób zdjęcie z pedałem na dole (korba pionowo w dół, 6:00).' : '') });
         }
       }
@@ -804,7 +820,7 @@
               : { id: 'foot', level: 'info', group: 'Siodło', src: ft.src, title: 'Pięta opada — siodło może być za nisko',
                 text: `Kolano na dole ma ${N(kb.val)}° i mieści się w zakresie, ale stopa ${how}. ${why}: przy typowym ułożeniu stopy miałoby ok. ${N(kn)}°, czyli powyżej zakresu ${rng(kneeR, '°')}. Jeśli to nie Twój styl pedałowania, spróbuj podnieść siodło o ok. ${mmS} mm — po 3–5 mm.${pts}` });
           } else if (rs && mKb.status !== 'ok' && okN) {
-            delete rs.mm;
+            delete rs.mm; delete rs.step; rs.byFoot = true;
             // kolano poza zakresem tylko przez stopę: zmiana wysokości siodła według samego kolana poszłaby w złą stronę
             Object.assign(rs, { level: 'info', title: 'Wysokość siodła zostaw — kąt kolana wynika z ułożenia stopy',
               text: `Zgięcie kolana w dolnym położeniu: ${N(kb.val)}°, zakres dla ${st.short}: ${rng(kneeR, '°')} — samo kolano wskazywałoby na siodło za ${kb.val > kneeR[1] ? 'niskie' : 'wysokie'}. Ale stopa ${how}. ${why}: przy typowym ułożeniu stopy miałoby ok. ${N(kn)}°, czyli w zakresie. ` +
@@ -1046,21 +1062,26 @@
       if (en) { armN = mk(en.A.D); eNorm = en.e; }
     }
     // noga (z biodrem przesuniętym o siodło); biodro u góry — z kierunkiem tułowia z modelu rąk
+    // Stopa na dole poza typowym zakresem (FOOT): opuszczona pięta prostuje kolano, mocno opuszczone palce je zginają. Do decyzji liczę wtedy kolano
+    // przy stopie na brzegu tego zakresu — tak samo jak uwaga „kąt kolana wynika z ułożenia stopy”. Do 23.12 rachunek tego nie wiedział: na zdjęciach z
+    // postoju z piętą o 7° niżej niż palce kolano 13° (przy typowej stopie 25°, w normie) dawało „siodło 21 mm w dół” pod uwagą „wysokość zostaw”.
+    const ftM = by.foot, footFix = legM && kb && ftM && !kb.est && !ftM.est && per[kb.src] === legM && ftM.src === kb.src && legM.kneeIfFoot ? clamp(ftM.value, FOOT[0], FOOT[1]) - ftM.value : 0;
     const legs = new Map();
     const legAt = (su, sb) => {
       const key = su + ',' + sb; if (legs.has(key)) return legs.get(key);
       const Q = legM.Q, k = legM.mmLeg, H = add(Q.hip, mul({ x: seat.x * su - sb, y: seat.y * su }, 1 / k));
       const b6 = legM.legAt(180, H), f3 = legM.legAt(90, H); let near = null; const tops = [];
       for (let d = 300; d <= 400; d += 2) { const r = legM.legAt(d, H); tops.push(r.knee); if (!near || r.reach < near.reach) near = r; }
-      const o = { H, kneeBottom: b6.over ? null : b6.flex, kneeTop: near.flex, kops: (f3.knee.x - f3.pedal.x) * k, tops };
+      const n6 = footFix ? legM.legAt(180, H, footFix) : b6;
+      const o = { H, kneeBottom: b6.over ? null : b6.flex, kneeBottomN: n6.over ? null : n6.flex, kneeTop: near.flex, kops: (f3.knee.x - f3.pedal.x) * k, tops };
       legs.set(key, o); return o;
     };
     const t0 = armM ? armM.v.torso : (by.torso ? by.torso.value : 45);
-    // norm — ręce z łokciem w normie (do decyzji); bez — z łokciem jak teraz (wartości „po zmianach” do wglądu)
+    // norm — ręce z łokciem w normie i stopa w typowym ułożeniu (do decyzji); bez — jak na zdjęciu (wartości „po zmianach” do wglądu)
     const model = (x, norm) => {
       const o = {}, a0 = arm ? arm(...x) : null, a = norm && armN ? armN(...x) : a0;
       if (a) Object.assign(o, a);
-      if (legM) { const l = legAt(x[0], x[1]), ta = NORM_HIP ? a : a0; o.kneeBottom = l.kneeBottom; o.kneeTop = l.kneeTop; o.kops = l.kops;
+      if (legM) { const l = legAt(x[0], x[1]), ta = NORM_HIP ? a : a0; o.kneeBottom = norm ? l.kneeBottomN : l.kneeBottom; o.kneeTop = l.kneeTop; o.kops = l.kops;
         const S = add(l.H, mul(dir(ta ? ta.torso : t0), 100)); o.hipTop = Math.min(...l.tops.map(K => angle(S, l.H, K))); }
       return o;
     };
@@ -1078,9 +1099,12 @@
       if (id === 'kops' && (m.est || !st.kops || cfg.dynamic)) continue;
       const raw = v => Math.max(m.range[0] != null ? m.range[0] - v : 0, m.range[1] != null ? v - m.range[1] : 0, 0);
       const db0 = (id === 'kops' ? (m.tol != null ? m.tol : DEADBAND.mm) : m.db || DEADBAND.deg) * (m.est ? 2 : 1), over0 = raw(v0), wd = m.range[0] != null && m.range[1] != null ? m.range[1] - m.range[0] : 25;
-      // Martwa strefa tylko po tej stronie, po której kąt jest teraz za granicą. Do 22.12 działała po obu: film 5, kolano na dole 44° (norma
-      // 33–43), dostawał siodło 28 mm w górę i kolano 31° — poniżej normy „za darmo”, byle poprawić kolano u góry (tak samo simulate.py).
-      const [lo, hi] = m.range, dLo = lo != null && v0 < lo ? db0 : 0, dHi = hi != null && v0 > hi ? db0 : 0, beyond = d => v => Math.max(0, lo != null ? lo - v - d : 0, hi != null ? v - hi - dHi : 0);
+      // Martwa strefa to dokładność pomiaru: wyjście poza normę o tyle nie jest powodem ani do ruchu, ani do jego wstrzymania — dla tułowia, biodra,
+      // barku do nadgarstka i kolana nad pedałem po obu stronach normy (od 23.12, tak samo simulate.py). Przedtem tylko dla kąta, który już był za
+      // granicą, i 3 mm różnicy w pomiarze filmu 4 zmieniały radę z 17 mm w górę i 11 do przodu na 8 mm w górę.
+      // Kolano na dole i u góry: tylko po tej stronie, po której już wyszło — film 5 dostawał 28 mm w górę i kolano 31° (norma od 33°) „za darmo”,
+      // byle poprawić kolano u góry (22.12).
+      const [lo, hi] = m.range, both = id !== 'kneeBottom' && id !== 'kneeTop', dLo = lo != null && (both || v0 < lo) ? db0 : 0, dHi = hi != null && (both || v0 > hi) ? db0 : 0, beyond = d => v => Math.max(0, lo != null ? lo - v - d : 0, hi != null ? v - hi - dHi : 0);
       // Bark do nadgarstka pod normą przy prawie prostych rękach nie rusza roweru. Otwiera się, gdy dłonie oddalają się od biodra, a tego przy
       // prostych rękach nie robię (hold); zostawała kierownica w dół: na zdjęciach z 21.12 50 mm dla 1° w tym kącie i tułów 5° niżej.
       const free = id === 'shoulderWrist' && hold && lo != null && lo - v0 > db0, out = beyond(free ? Infinity : dLo);
@@ -1177,6 +1201,7 @@
     const sw = terms.find(t => t.free && t.left(afterN[t.id]) > 0.15); // bark do nadgarstka zostaje pod normą, bo ręce są prawie proste — do wyjaśnienia
     return { barDropped, elbowTip, armsLock: sw ? { value: afterN[sw.id], range: sw.m.range } : null, saddleFirst, barNeeded, move: { su: x[0], sb: x[1], bf: x[2], bu: x[3] }, now, after, ideal, penaltyNow: penalty(zero), penalty: penalty(x),
       norm: eNorm != null ? { elbow: eNorm, now: nowN, after: afterN } : null,
+      foot: footFix && nowN.kneeBottom != null ? { value: ftM.value, to: ftM.value + footFix, now: nowN.kneeBottom, after: afterN.kneeBottom } : null, // kolano na dole przy typowym ułożeniu stopy
       out: terms.filter(t => t.left(afterN[t.id]) > 0.15).map(t => t.id), atLimit: x.map((v, j) => Math.abs(v) >= PLAN.lim[j]),
       locked: { height: lock[0], fore: lock[1], bar: lock[2] }, trace, legFrom: legM ? per.indexOf(legM) : null, armFrom: armM ? per.indexOf(armM) : null, model, cost };
   }

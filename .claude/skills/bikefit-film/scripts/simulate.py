@@ -204,9 +204,14 @@ def main():
         # wynik z filmu (motion.js) i strona (geom.js, tol)
         db = (20 if t["k"] == "kops" else 2) / max(0.2, t["pw"])
         lo, hi = t["r"]; t["over0"] = raw(t, t["v0"])
-        # Martwa strefa tylko dla kąta, który już jest za granicą, i tylko po tej stronie. Do 22.12 działała po obu: film 5, kolano na dole
-        # 44° (norma 33–43), dostawał siodło 28 mm w górę i kolano 31° — poniżej normy „za darmo”, byle poprawić kolano u góry.
-        t["dlo"] = db if lo is not None and t["v0"] < lo else 0; t["dhi"] = db if hi is not None and t["v0"] > hi else 0
+        # Martwa strefa to dokładność pomiaru: wyjście poza normę o tyle nie jest powodem ani do ruchu, ani do jego wstrzymania — dla tułowia, biodra,
+        # barku do nadgarstka i kolana nad pedałem po obu stronach normy (od 23.12). Przedtem tylko dla kąta, który już był za granicą, więc ten sam
+        # film 4 w Full HD (kolano 38 mm za osią, w normie) dostawał siodło 17 mm w górę i 11 do przodu, a w małej kopii (41 mm, tuż za nią) 8 mm w
+        # górę. Teraz w obu, i w ich odbiciach, 16–17 mm w górę — tyle co film 5 z tym samym siodłem.
+        # Kolano na dole i u góry: tylko po tej stronie, po której już wyszło — film 5 dostawał 28 mm w górę i kolano 31° (norma od 33°) „za
+        # darmo”, byle poprawić kolano u góry (22.12).
+        both = t["k"] not in ("kneeBottom", "kneeTop")
+        t["dlo"] = db if lo is not None and (both or t["v0"] < lo) else 0; t["dhi"] = db if hi is not None and (both or t["v0"] > hi) else 0
         t["db0"] = db                                                            # do ideału: różnica w martwej strefie to „zostaw”
         t["out0"] = t["over0"] > db                                             # dziś poza zakresem i martwą strefą
         wd = (hi - lo) if lo is not None and hi is not None else 25
@@ -425,7 +430,7 @@ def main():
            "now": {"leg": {t["k"]: round(t["now"], 1) for t in terms if t["k"] in LEG}, **{m["name"]: {t["k"]: round(t["now"], 1) for t in terms if t["m"] is m and t["k"] in ARM} for m in mods}},
            "nowForDecision": {m["name"]: {t["k"]: round(t["v0"], 1) for t in terms if t["m"] is m and t["k"] in NORM_K} for m in mods},
            "sensitivity": sens,
-           "best": {"move": dict(zip(("saddleUp", "saddleBack", "barFwd", "barUp"), best_x)), "text": move_text(*best_x), "penaltyNow": round(p0, 2), "penalty": round(p1, 2),
+           "best": {"move": dict(zip(("saddleUp", "saddleBack", "barFwd", "barUp"), best_x)), "text": move_text(*best_x), "penaltyNow": round(p0, 2), "penalty": round(p1, 2), "cost": round(cost(best_x), 3),
                     "after": {"leg": {t["k"]: round(val(t, best_x), 1) for t in terms if t["k"] in LEG}, **after},
                     "afterAsFilmed": after_f, "elbowNorm": {m["name"]: m["elbowNorm"] for m in en_},
                     "atLimit": [abs(best_x[j]) >= lim[j] for j in range(4)], "elbowTip": elbow_tip, "armsLock": {"value": round(val(arms, best_x), 1), "range": arms["r"]} if arms else None, "given": given, "saddleFirst": saddle_first, "wheels": wheels, "barNeeded": bar_needed, "barDropped": bar_dropped, "outOfRange": [{"key": t["k"], "position": None if t["k"] in LEG else t["m"]["name"], "value": round(val(t, best_x), 1), "range": t["r"]} for t in terms if left_of(t, val(t, best_x)) > 0.15]},

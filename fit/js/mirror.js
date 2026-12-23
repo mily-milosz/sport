@@ -39,11 +39,15 @@
     if (!rows.length) problems.push('nie ma czego porównać');
     return { ok: !problems.length, deg, mm, decision: same, moves: a && b ? { film: SA.best.text, odbicie: SB.best.text } : null, problems, bad, rows };
   }
-  // Dwa przebiegi dały zgodne kąty, ale inne ruchy a i b (siodło w górę, do tyłu, kierownica do przodu, w górę; mm). Gdy jeden z nich
-  // mówi „zostaw”, zostaje, jak jest; inaczej wygrywa ruch o mniejszym koszcie w obu przebiegach razem, a przy remisie mniejszy.
+  // Dwa przebiegi dały zgodne kąty, ale inne ruchy a i b (siodło w górę, do tyłu, kierownica do przodu, w górę; mm): pomiar jest ten sam,
+  // tylko rachunek stoi na granicy opłacalności. Gdy jeden z nich mówi „zostaw”, zostaje, jak jest. Inaczej biorę to, co jest w obu
+  // (wspólny ruch, mniejszy z dwóch), jeśli jest prawie tak samo dobre — film 4: siodło 11 mm w górę w obu, kierownica 8 mm w dół tylko w
+  // jednym, za 0,4 punktu kary. Dopiero gdy wspólna część jest wyraźnie gorsza, wygrywa ruch o mniejszym koszcie w obu przebiegach razem.
+  const LITTLE = 0.5; // na przebieg; tyle kary nie uzasadnia osobnego ruchu (geom.js PLAN.little, simulate.py LITTLE)
   function pick(a, b, cost) {
     const none = v => !v.some(Boolean), size = v => v.reduce((s, x) => s + Math.abs(x), 0); if (none(a) || none(b)) return a.map(() => 0);
-    const ca = cost(a), cb = cost(b); return Math.abs(ca - cb) < 0.05 ? (size(a) <= size(b) ? a : b) : ca < cb ? a : b;
+    const both = a.map((v, i) => v * b[i] > 0 ? (Math.abs(v) <= Math.abs(b[i]) ? v : b[i]) : 0), ca = cost(a), cb = cost(b); if (cost(both) <= Math.min(ca, cb) + 2 * LITTLE) return both;
+    return Math.abs(ca - cb) < 0.05 ? (size(a) <= size(b) ? a : b) : ca < cb ? a : b;
   }
   return { TOL, MAIN, INFO, MOVES, compare, pick };
 });

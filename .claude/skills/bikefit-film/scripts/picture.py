@@ -72,9 +72,10 @@ def word(h, x):
     return f"wysokość: {part(h, 'w górę', 'w dół')}   ·   przód–tył: {part(x, 'do przodu', 'do tyłu')}"
 
 
-def read_frame(film, t):
+def read_frame(film, t, n=None):
+    """Klatka z chwili t; n — numer klatki źródła, na której liczono punkty (dokładniejszy niż t zaokrąglone do milisekund)."""
     cv2, cap, fps, _ = open_video(film)
-    want, idx, img = int(round(t * fps)), -1, None
+    want, idx, img = int(n) if n is not None else int(round(t * fps)), -1, None
     while idx < want:
         ok, f = cap.read()
         if not ok:
@@ -151,7 +152,7 @@ def main():
     need("PIL", "pillow")
     from PIL import Image, ImageDraw
 
-    img = read_frame(film, job["t"])
+    img = read_frame(film, job["t"], job.get("n"))
     H, W = img.shape[:2]
     k = W / job["w"]
     pts = {n: (p["x"] * k, p["y"] * k) for n, p in job["pts"].items()}
@@ -164,7 +165,8 @@ def main():
     AC = pos_r.get("ankleCircle")
     CA = (AC["cx"] * k, AC["cy"] * k) if AC else None
     raw_ankle = pts["ankle"]
-    shoe_used = bool(((R.get("quality") or {}).get("shoe") or {}).get("used"))  # stopa z buta śledzonego szablonem: punkty klatki są już dobre — nie przeliczam kostki na okrąg
+    limb_foot = bool(((R.get("quality") or {}).get("limbs") or {}).get("foot"))  # but się nie dał śledzić: cała stopa z drugiego modelu pozy
+    shoe_used = limb_foot or bool(((R.get("quality") or {}).get("shoe") or {}).get("used"))  # stopa z buta śledzonego szablonem: punkty klatki są już dobre — nie przeliczam kostki na okrąg
     calibrated = bool((R.get("quality") or {}).get("calib"))  # film policzony z kalibracją punktami użytkownika (analyze.js --calib)
     pts0 = dict(pts)  # punkty modelu na tej klatce — do porównania z poprawionymi ręcznie
     manual = set()
@@ -271,7 +273,7 @@ def main():
     elif calibrated:
         ank_src = "z kalibracji Twoimi punktami"
     elif shoe_used:
-        ank_src = "z buta śledzonego szablonem"
+        ank_src = "z drugiego modelu pozy" if limb_foot else "z buta śledzonego szablonem"
     elif AC:
         pts["ankle"], ank_src = ankle_on(knee, CA, AC["shank"] * k, AC["r"] * k, raw_ankle), "na okręgu korby"
     else:

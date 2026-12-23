@@ -89,7 +89,7 @@
   // kawałku sprawdzam, czy miejsce może jeszcze wygrać. Z nierówności Cauchy’ego–Schwarza: zgodność² ≤ (suma²/energia dotąd +
   // energia pozostałych punktów szablonu) / energia szablonu. Odpadają tylko miejsca, które na pewno przegrywają, więc wynik jest
   // ten sam co przy pełnym liczeniu, kilkadziesiąt razy szybciej.
-  function find(T, E, guess, a0, span, R, L, lam) {
+  function find(T, E, guess, a0, span, R, L, lam, lamA) {
     const W = E.w, H = E.h, e = E.e, pts = T.pts.slice().sort((a, b) => b.v - a.v), n = pts.length;
     const px = new Float64Array(n), py = new Float64Array(n), tv = new Float64Array(n), left = new Float64Array(n + 1), rx = new Int32Array(n), ry = new Int32Array(n), id = new Int32Array(n);
     for (let i = 0; i < n; i++) { px[i] = pts[i].dx; py[i] = pts[i].dy; tv[i] = pts[i].v; }
@@ -98,13 +98,13 @@
     let best = { s: -1, v: -Infinity };
     const scan = (angles, sh, g) => { // sh: przesunięcia w całych pikselach, od najbliższych
       for (const a of angles) {
-        const th = a / DEG, c = Math.cos(th), s = Math.sin(th); let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+        const pa = (lamA || 0) * ((a - a0) / 10) ** 2, th = a / DEG, c = Math.cos(th), s = Math.sin(th); let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
         for (let i = 0; i < n; i++) {
           const x = rx[i] = Math.round(g.x + (c * px[i] - s * py[i])), y = ry[i] = Math.round(g.y + (s * px[i] + c * py[i])); id[i] = y * W + x;
           if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
         }
         for (const [dx, dy] of sh) {
-          const X = g.x + dx, Y = g.y + dy, pen = L ? (lam || 0) * ((X - guess.x) ** 2 + (Y - guess.y) ** 2) / (L * L) : 0, need = best.v + pen;
+          const X = g.x + dx, Y = g.y + dy, pen = pa + (L ? (lam || 0) * ((X - guess.x) ** 2 + (Y - guess.y) ** 2) / (L * L) : 0), need = best.v + pen;
           if (need >= 1) continue; // zgodność nie przekracza 1
           const inside = x0 + dx >= 0 && y0 + dy >= 0 && x1 + dx < W && y1 + dy < H, o = dy * W + dx, lim = need > 0 ? need * need * tot * (1 - 1e-9) : -1;
           let st = 0, si = 0, i = 0, out = false;
@@ -237,7 +237,11 @@
     for (let y = 0; y < E.h; y++) for (let x = 0, o = y * E.w; x < E.w; x++) e[o + x] = E.e[o + E.w - 1 - x];
     return { w: E.w, h: E.h, k: E.k, e };
   }
+  // Szukany obrót: ±30° od stopy z modelu MediaPipe, a z drugiego modelu (limbs.js, myli się o 2–3°, najwyżej 12°) tylko ±15°, z karą rosnącą
+  // z kwadratem różnicy. Na 36 klatkach z trzech filmów, porównanych z butem śledzonym na całym filmie: przy ±30° szablon łapał czasem inną
+  // krawędź (obrót do 14° obok, korba do 7° obok, czubek buta 5 cm nad butem), przy ±15° but stoi do 3°, korba do 2°, a liczy się dwa razy szybciej.
   function fit(shots, ring, size, facing) { // fit.lam — siła kary za odejście od stopy z modelu pozy (zob. find)
+    const sure = shots.every(s => s.sure), span = sure ? fit.span : 30, lamA = sure ? fit.lamA : 0;
     if (shots.length < 3 || !ring) return null;
     // Szukam zawsze w układzie „jedzie w prawo” (jak sylwetka w silFit): szablon i położenia są liczone na całych pikselach, a remisy
     // rozstrzyga kolejność, więc to samo zdjęcie odbite w lustrze dawało inne dopasowanie (kolano o 2–8° inne, 22.12.2026).
@@ -255,7 +259,7 @@
         const Pj = F[j], P0 = F[ti], dA = Math.atan2(Pj.toe.y - Pj.heel.y, Pj.toe.x - Pj.heel.x) - Math.atan2(P0.toe.y - P0.heel.y, P0.toe.x - P0.heel.x);
         const guess = mul(add(cM, mul(sub(add(Pj.heel, Pj.toe), add(P0.heel, P0.toe)), 0.5)), k);
         const Lj = len(sub(Pj.toe, Pj.heel)) * k;
-        const b = find(T, E[j], guess, Math.round(((dA * DEG + 540) % 360) - 180), 30, Math.round(90 * k / 0.5 / 2) * 2, Lj, fit.lam);
+        const b = find(T, E[j], guess, Math.round(((dA * DEG + 540) % 360) - 180), span, Math.round(90 * k / 0.5 / 2) * 2, Lj, fit.lam, lamA);
         if (b.s < 0.45) { bad = true; break; }
         tf.push({ th: (fl ? -b.a : b.a) / DEG, c: mir({ x: b.x / k, y: b.y / k }), s: b.s });
       }
@@ -297,11 +301,12 @@
   }
   // ── but jak w analizie filmu (shoe.py w skillu bikefit-film): sylwetka buta na tle z mediany zdjęć ──
   // Zdjęcia z jednego statywu: tło to mediana zdjęć (noga na każdym jest gdzie indziej), but to piksele ciemne teraz, a jasne
-  // w tle. Szablon — sylwetka buta ze zdjęcia, na którym stoi cały na jasnym tle; palce, pięta i kostka z kształtu (kostka 23 %
-  // długości buta od pięty i 29 % nad linią pięta–palce, palce — skrajny punkt z przodu, pięta — dół zapiętka; miary z filmu).
+  // w tle. Szablon — sylwetka buta ze zdjęcia, na którym stoi cały na jasnym tle; palce, pięta i kostka z kształtu (kostka 28 %
+  // długości buta od pięty i 34 % nad linią pięta–palce — z drugiego modelu na trzech filmach i od oceniających; do 22.12 było 23 i 29 %, 2 cm za bardzo z tyłu; palce — skrajny punkt z przodu, pięta — dół zapiętka; miary z filmu).
   // Na każdym zdjęciu szablon obrócony i przesunięty tak, żeby przykrył jak najwięcej „ciemne, nie tło” i nic jasnego, z karą za
   // ciemne tuż obok (żeby nie wsunął się w większą ciemną plamę); tam, gdzie tło samo jest ciemne, bez nagrody i kary.
   // Wszystko w „układzie śledzenia”: wycinek wokół stopy w skali, w której podudzie ma 125 px, odbity, gdy rower jedzie w lewo.
+  const TIP = 1.055; // sylwetka buta kończy się ok. 15 mm przed czubkiem podeszwy (jak shoe.py)
   const SIL = { SHANK: 125, MIN: 0.45, A0: -35, A1: 61, LAM: 1.5, MU: 0.6, ISO: 0.45, MEAN: 0.77 }; // ISO: na filmie 0,6 (setki klatek do wyboru), przy 3–4 zdjęciach łagodniej
   const pct = (arr, p) => { const a = Float64Array.from(arr).sort(); if (!a.length) return NaN; const i = (a.length - 1) * p / 100, lo = Math.floor(i), hi = Math.ceil(i); return a[lo] + (a[hi] - a[lo]) * (i - lo); };
   function grayCrop(id, s, flip) { // ImageData → szarość w skali s (uśrednianie), odbita w poziomie, gdy flip
@@ -354,7 +359,7 @@
       const d = sub(toe, heel), dl = len(d); if (dl < 4) return null; u = mul(d, 1 / dl);
     }
     const nn = nrm(u), [t, q] = proj(u, nn), Ls = len(sub(toe, heel));
-    return { c: { x: cx, y: cy }, u, n: nn, toe, heel, ankle: add(heel, add(mul(u, 0.23 * Ls), mul(nn, -0.29 * Ls))), len: Ls, length: pct(t, 99) - pct(t, 1), width: pct(q, 97) - pct(q, 3), area: n };
+    return { c: { x: cx, y: cy }, u, n: nn, toe, heel, ankle: add(heel, add(mul(u, 0.27 * Ls), mul(nn, -0.34 * Ls))), len: Ls, length: pct(t, 99) - pct(t, 1), width: pct(q, 97) - pct(q, 3), area: n };
   }
   // szablon: zdjęcie, na którym but stoi cały na jasnym tle (jak build_template; przy zdjęciach wystarczy jedno takie)
   function silTemplate(G, bg, W, H, hints, sh) {
@@ -478,7 +483,7 @@
     const rotT = (q, d) => { const a = d / DEG, c = Math.cos(a), si = Math.sin(a); return { x: c * q.x - si * q.y, y: si * q.x + c * q.y }; };
     const tf = poses.map(p => ({ th: (flip ? -1 : 1) * (p.deg - p0.deg) / DEG, c: fromTs(p), s: p.score }));
     const q = k => sub(T.S[k], T.cc), at0 = k => add(cT, un(rotT(q(k), p0.deg))); // punkt sylwetki w układzie zdjęcia-szablonu
-    const shape = { ankle: at0('ankle'), heel: at0('heel'), toe: at0('toe') };
+    const shape = { ankle: at0('ankle'), heel: at0('heel'), toe: at0('toe') }; shape.toe = add(shape.heel, mul(sub(shape.toe, shape.heel), TIP));
     const qa = add(add(q('heel'), mul(sub(q('toe'), q('heel')), 0.7)), mul(T.S.n, 0.1 * T.S.len)), a0 = add(cT, un(rotT(qa, p0.deg))); // typowe miejsce osi pedału
     const R = finish(shots, tf, cT, ring, size, facing, T.j, a0, shape);
     if (!R) return { why: 'oś pedału nie układa się w okrąg' };
@@ -528,6 +533,6 @@
     return { v, W, H };
   }
 
-  fit.lam = 0.25;
+  fit.lam = 0.25; fit.span = 15; fit.lamA = 0.02;
   return { camSig, edges, gray, shoeEnd, shoeBox, template, find, fit, refit, legAt, periodic, lm, implausible, silFit };
 });

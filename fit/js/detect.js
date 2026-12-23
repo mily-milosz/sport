@@ -325,13 +325,14 @@
   // [{ x, y, v (pewność) }] 0–1 albo null. Gdy są daleko od siebie (model pomylił nogi), zostaje pewniejszy. Tak samo liczy film (pose.py both_sides).
   const MIRROR = [0, 4, 5, 6, 1, 2, 3, 8, 7, 10, 9, 12, 11, 14, 13, 16, 15, 18, 17, 20, 19, 22, 21, 24, 23, 26, 25, 28, 27, 30, 29, 32, 31];
   function bothSides(a, m, w, h) {
-    if (!a || !m) return a || (m && MIRROR.map(j => ({ x: 1 - m[j].x, y: m[j].y })));
+    const rt = (o, ...src) => { if (src.every(q => q && q.rt)) o.rt = true; return o; }; // rt — punkt z drugiego modelu pozy (limbs.js)
+    if (!a || !m) return a || (m && MIRROR.map(j => rt({ x: 1 - m[j].x, y: m[j].y }, m[j])));
     const lim = 0.035 * Math.max(w, h);
-    return a.map((p, j) => { const z = m[MIRROR[j]], q = { x: 1 - z.x, y: z.y }; return Math.hypot((p.x - q.x) * w, (p.y - q.y) * h) <= lim ? { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 } : (z.v || 0) > (p.v || 0) ? q : { x: p.x, y: p.y }; });
+    return a.map((p, j) => { const z = m[MIRROR[j]], q = { x: 1 - z.x, y: z.y }; return Math.hypot((p.x - q.x) * w, (p.y - q.y) * h) <= lim ? rt({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, p, z) : (z.v || 0) > (p.v || 0) ? rt(q, z) : rt({ x: p.x, y: p.y }, p); });
   }
 
   // te dwa spojrzenia osobno, oba w układzie obrazu — do sprawdzenia, czy model widzi stawy w tym samym miejscu; null, gdy jedno nic nie znalazło
-  const looks = (a, m) => a && m ? [a.map(p => ({ x: p.x, y: p.y })), bothSides(null, m)] : null;
+  const looks = (a, m) => a && m ? [a.map(p => p.rt ? { x: p.x, y: p.y, rt: true } : { x: p.x, y: p.y }), bothSides(null, m)] : null;
   // odbicie obrazu (ImageData) w poziomie, w miejscu: lewy i prawy piksel każdego wiersza zamieniają się miejscami
   function flipX(img) {
     const p = new Uint32Array(img.data.buffer, img.data.byteOffset, img.width * img.height), w = img.width;

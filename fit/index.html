@@ -11,8 +11,8 @@
 <meta name="theme-color" content="#f3f4f6">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../css/ironroad.css">
-<link rel="stylesheet" href="css/fonts.css?v=2026-12-22ze">
-<link rel="stylesheet" href="css/fit.css?v=2026-12-22ze">
+<link rel="stylesheet" href="css/fonts.css?v=2026-12-23a">
+<link rel="stylesheet" href="css/fit.css?v=2026-12-23a">
 <script src="../js/boot.js"></script>
 </head>
 <body class="bf-body">
@@ -99,7 +99,7 @@
       <details class="bf-box">
         <summary>Jak to liczę i czego nie wiem</summary>
         <ul class="bf-list">
-          <li>Stawy znajduje model pozy (MediaPipe Pose) działający w przeglądarce. Myli się o kilka centymetrów — popraw punkty, zwłaszcza biodro (krętarz) i kolano.</li>
+          <li>Stawy znajdują dwa modele pozy działające w przeglądarce: MediaPipe Pose (bark) i RTMPose (łokieć, nadgarstek, kolano, kostka). Biodro liczę z położeń kolana na wszystkich zdjęciach, bo pod spodenkami go nie widać. W próbie „w ciemno” punkty leżały średnio 7–9 mm od stawów wskazanych przez niezależnych agentów (AI); najmniej pewne jest biodro (ok. 12 mm, do 2 cm). Rzuć na nie okiem i popraw, gdy któryś nie trafił.</li>
           <li><b>Podwójne sprawdzenie w lustrze:</b> każde zdjęcie liczę dwa razy, wprost i w odbiciu — punkty, kąty, ruch siodła i kierownicy, a na końcu animację. Wynik pokazuję dopiero, gdy oba przebiegi się zgadzają (kąty do 2–3°, kolano nad pedałem do 10 mm). Gdy się nie zgadzają, wskazuję punkt do poprawienia. Błędu, który jest taki sam po obu stronach, to nie wyłapie, więc rzuć okiem na punkty.</li>
           <li>Suport, pedał, siodło i mostek proponuję z typowej geometrii roweru i z sylwetki — to przybliżenie o kilka centymetrów, dlatego są pustymi kółkami, a wymiary z nich mają „~”, dopóki ich nie sprawdzisz.</li>
           <li>Poziom to krawędź zdjęcia, a skala — długość korby. Z punktów wychodzą kąty w stawach i wymiary roweru w milimetrach.</li>
@@ -112,7 +112,7 @@
           <li><b>Zdjęcie z wyścigu to nie zdjęcie do fittingu:</b> na zjeździe, w luzie albo na nosie siodła kolano bywa zgięte o kilkanaście stopni bardziej. Gdy z rachunku wychodzi kilka centymetrów zmiany siodła, strona każe najpierw sprawdzić zdjęcie.</li>
           <li><b>Stopa i kostka:</b> mierzę pochylenie stopy (pięta → palce) na dole i u góry obrotu. Uniesiona pięta zgina kolano, opuszczona je prostuje — dlatego wysokość siodła oceniam z kolana i stopy razem (Millour i in. 2020). Zakresy dla stopy są umowne; narzucanie sobie innej pracy kostki pogarsza sprawność (Cannon i in. 2007), więc nie każę jej zmieniać.</li>
           <li><b>Bloki:</b> pokazuję tylko, gdzie pod stopą wypada oś pedału (z dokładnością 1–2 cm, a blok przesuwa się o milimetry). Badania nie znajdują lepszego położenia bloku przód–tył (Van Sickle, Hull 2007; Paton 2009; przegląd Husband i in. 2024), a skrętu bloku i rozstawu stóp z boku nie widać — dlatego nie zalecam tu zmian.</li>
-          <li><b>Film:</b> ta strona ocenia tylko zdjęcia. Film z jazdy (obroty korby, kilka chwytów, porównanie z poprzednimi nagraniami) analizuje Claude w rozmowie o fittingu — tym samym modelem pozy i tymi samymi zakresami.</li>
+          <li><b>Film:</b> ta strona ocenia tylko zdjęcia. Film z jazdy (obroty korby, kilka chwytów, porównanie z poprzednimi nagraniami) analizuje Claude w rozmowie o fittingu — tymi samymi modelami pozy i zakresami.</li>
           <li>Jedno płaskie zdjęcie ma dokładność rzędu 3–5° i ok. 1 cm. Strona podaje od razu całość z rachunku dla siodła i kierownicy — przestaw, zrób nowe zdjęcie i dokoryguj mniejszymi krokami.</li>
           <li>To punkt wyjścia, nie diagnoza. Ból, drętwienie albo duża asymetria — do fittera lub fizjoterapeuty.</li>
         </ul>
@@ -168,13 +168,14 @@
     </div>
   </main>
 </div>
-<script src="js/geom.js?v=2026-12-22ze"></script>
-<script src="js/look.js?v=2026-12-22ze"></script>
-<script src="js/detect.js?v=2026-12-22ze"></script>
-<script src="js/shoe.js?v=2026-12-22ze"></script>
-<script src="js/mirror.js?v=2026-12-22ze"></script>
-<script src="js/tiles.js?v=2026-12-22ze"></script>
-<script src="js/ride.js?v=2026-12-22ze"></script>
-<script src="js/app.js?v=2026-12-22ze"></script>
+<script src="js/geom.js?v=2026-12-23a"></script>
+<script src="js/look.js?v=2026-12-23a"></script>
+<script src="js/detect.js?v=2026-12-23a"></script>
+<script src="js/shoe.js?v=2026-12-23a"></script>
+<script src="js/limbs.js?v=2026-12-23a"></script>
+<script src="js/mirror.js?v=2026-12-23a"></script>
+<script src="js/tiles.js?v=2026-12-23a"></script>
+<script src="js/ride.js?v=2026-12-23a"></script>
+<script src="js/app.js?v=2026-12-23a"></script>
 </body>
 </html>

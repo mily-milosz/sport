@@ -145,7 +145,8 @@ Strona to szybki podgląd ze zdjęć; film z jazdy analizuje Claude (skill `bike
   łokieć nie jest błędem kierownicy (zakres łokcia 110–168°, barku 55–92°). Gdy do zakresów brakuje kilkunastu
   centymetrów, podaje kierunek i pierwszy krok, a nie całą liczbę. W trybie „Trenażer bez kół” przesunięcie kierownicy
   nie jest przeliczane na długość mostka.
-- **Punkty:** stawy znajduje model pozy (MediaPipe Pose), koła — wykrywanie okręgów (`fit/js/detect.js`). Resztę roweru strona
+- **Punkty:** stawy znajdują dwa modele pozy — MediaPipe Pose (bark) i RTMPose (łokieć, nadgarstek, kolano, kostka, but; `fit/js/limbs.js`),
+  biodro wychodzi z położeń kolana na wszystkich zdjęciach, a koła — z wykrywania okręgów (`fit/js/detect.js`). Resztę roweru strona
   proponuje sama: suport z typowej długości tylnych widełek, środek pedału pod przodem stopy, siodło pod biodrem na linii rury
   podsiodłowej, mostek przy dłoniach. Suport poprawia potem według tarczy albo osłony tarczy: szuka okręgu w pobliżu
   propozycji i bierze jego środek (przerywane kółko wokół suportu). Przy co najmniej trzech zdjęciach z boku o tych samych
@@ -224,8 +225,37 @@ bez kliknięć: błąd palców 23 → 2 px, pięty 18 → 4 px, kostki 13 → 5 
 43–44°), kolano nad osią pedału −41 → −27 mm (kalibracja −20), suport 25 → 4 mm od wskazanego ręcznie, rozrzut toru
 0,126 → 0,012; czas liczenia 42 → 29 s (tło liczone w tym samym przejściu). Gdy but nie odcina się od tła, skrypt wraca
 do punktów modelu. Duży model pozy (`--model heavy`, pobierany do pamięci podręcznej) i kolano z długości odcinków są
-tylko do prób — przesuwają łokieć i kolano względem wcześniejszych filmów. Próba RTMPose (Halpe-26) na czterech klatkach:
-kostka 3 px, ale pięta i palce 8–10 px, więc but zostaje przy szablonie; rtmpose-s jest kandydatem na kolano i kostkę.
+tylko do prób — przesuwają łokieć i kolano względem wcześniejszych filmów.
+
+**Drugi model pozy i biodro z kolana (23.12.2026, pytanie właściciela: „biodro, bark i nadgarstek/łokieć chyba nie są lepiej?”).** Nie były.
+Niezależni agenci (AI, nie ludzie) wskazali każdy staw „w ciemno” na klatkach i zdjęciach, jedni w obrazie zwykłym, drudzy w odbitym, i z ich średnią
+porównałem punkty silnika (pięć rund: ocena → poprawka → sprawdzenie na innym materiale). Od tej wersji:
+- *łokieć, nadgarstek, kolano, kostka* — RTMPose (MMPose, Apache-2.0), wprost i w odbiciu: na stronie rtmpose-m z wagami 8-bitowymi (14 MB),
+  w filmie rtmpose-l na ok. 4 klatkach na sekundę. Między nimi kolano prowadzi tor z kilku obrotów i ruch z MediaPipe z poprawką — wagi według tego,
+  jak każdy sposób trafia w pominięte próbki;
+- *biodro* — z kolana: udo jest sztywne, więc biodro to miejsce, od którego kolano jest w całym obrocie tak samo daleko (`limbs.js → hipFromKnee`,
+  `limbs.py → hip_from_knee`; proporcja uda do podudzia 0,98 i biodro z obu modeli tylko pomagają wzdłuż uda). Model pozy stawiał je co chwyt
+  gdzie indziej — na filmie 4 to samo siodło dawało kolano na dole 37, 41, 45 i 42°, teraz 42–43° w każdym chwycie;
+- *stopa bez śledzonego buta* (zdjęcia, ciemny but w filmie) — pięta, czubek podeszwy i oś pedału z punktów RTMPose (`SOLE_RT`);
+- *kostka, łokieć, nadgarstek* — przesunięte na oś stawu tam, gdzie model stale stawia je obok (kostka boczna, nadkłykieć, zgięcie przy dłoni; do 1 cm);
+- *but na zdjęciach* — szablon szukany w ±15° od linii pięta–palce z RTMPose (przedtem ±30° od MediaPipe): obrót buta względem tego samego buta śledzonego na
+  filmie do 3° (było do 14°), kąt korby do 2° (było do 7°).
+
+| średni błąd punktu (mm) | bark | łokieć | nadgarstek | biodro | kolano | kostka | pięta | czubek buta |
+|---|---|---|---|---|---|---|---|---|
+| film, przedtem | 11 | 13 | 18 | 24 | 17 | 23 | 4 | 15 |
+| film, teraz — ci sami oceniający | 11 | 7 | 8 | 9 | 21 | 6 | 4 | 3 |
+| film, teraz — czterech innych | 8 | 8 | 5 | 6 | 7 | 9 | 7 | 7 |
+| zdjęcia, przedtem | 10 | 21 | 13 | 25 | 21 | 24 | 21 | 21 |
+| zdjęcia, teraz — ci sami oceniający | 10 | 10 | 7 | 12 | 15 | 4 | 7 | 9 |
+| zdjęcia, teraz — czterech innych | 8 | 7 | 7 | 12 | 7 | 9 | 7 | 7 |
+
+Pierwsi dwaj agenci ocenili 15 klatek filmu 4 i 11 zdjęć przed zmianą, czterej inni na koniec filmy 4, 5 i 7 i zdjęcia (31 obrazów, połowa w odbiciu).
+Kolano pierwsi dwaj wskazywali 1–2 cm niżej (przy szparze stawu), ośmiu następnych — tam, gdzie stoi teraz.
+Ten sam film w pełnym HD, w odbiciu i w małej kopii z komunikatora daje kąty zgodne do 1° i tę samą decyzję; ta sama klatka na stronie i w filmie —
+kolano −1,3 ± 1,6°, biodro ± 1,1°, tułów ± 0,7°.
+
+Strona zajmuje przez drugi model ok. 200 MB pamięci więcej. Gdyby telefon zamknął przez to kartę, następnym razem liczy samym MediaPipe i mówi o tym.
 
 **Podwójne sprawdzenie w lustrze (22.12.2026, decyzja właściciela).** Odbity kolarz ma te same kąty, więc każda różnica między
 zdjęciem a jego odbiciem to błąd pomiaru. Film sprawdza `lustro.js`, a stronę `app.js` („podwójne sprawdzenie w lustrze”) — tym samym
@@ -236,7 +266,7 @@ werdykt, zmiany i animację dopiero, gdy zgodzą się trzy rzeczy:
 3. animacja złożona ze zdjęć i z odbić: kolano w całym obrocie do 4°.
 
 Gdy coś się nie zgadza, zamiast werdyktu jest „Popraw punkt” z nazwą punktu i numerem zdjęcia; po poprawce albo „Dobrze” wynik liczy się od
-razu. Zgodne kąty przy różnych ruchach: „zostaw” wygrywa, a z dwóch ruchów ten, który lepiej wypada w obu przebiegach. Sprawdzenie wykryło
+razu. Zgodne kąty przy różnych ruchach: wygrywa ruch, który wychodzi w obu przebiegach (`mirror.js → pick`), tak samo w filmie. Sprawdzenie wykryło
 trzy błędy dopasowania buta na zdjęciach, wszystkie poprawione:
 - *szablon buta* bywał inny na zdjęciu i na odbiciu (3 z 9 zestawów klatek filmu 7 różniły się o 4°) — teraz wynik to średnia ważona wszystkich
   dobrych dopasowań (`shoe.js → blend`), różnice do 1,4°;
@@ -281,6 +311,14 @@ po zmianach z werdyktu; żółty cel przy dłoniach pokazuje miejsce z estymacji
 3. Prawie proste ręce (szosa: łokieć od 155°) blokują kierownicę do przodu i siodło do tyłu (wyjątek: kolano za daleko przed osią pedału), a bark
    do nadgarstka pod normą nie rusza wtedy roweru (`plan.armsLock`). Zdjęcia ze statywu: było „siodło 30 mm do tyłu”, jest „zostaw, ugnij łokcie”.
 
+**Dwie zasady z 23.12.2026.**
+1. Martwa strefa to dokładność pomiaru, więc dla tułowia, biodra, barku do nadgarstka i kolana nad pedałem działa po obu stronach normy: wyjście o tyle nie
+   jest powodem ani do ruchu, ani do jego wstrzymania (`estimate`, `simulate.py`). Film 4 dawał „17 mm w górę i 11 do przodu” w pełnym HD, a „8 mm w górę” w
+   małej kopii (kolano nad pedałem 38 i 41 mm za osią, granica 40); teraz film, jego odbicie i kopia dają 16–17 mm w górę. Kolano na dole i u góry
+   zostaje przy strefie tylko po stronie, po której już wyszło.
+2. Zdjęcia: gdy stopa na dole jest poza typowym zakresem (`FOOT`, −2…28°), wysokość siodła liczy się przy stopie na brzegu tego zakresu (`plan.foot`) —
+   opuszczona pięta prostuje kolano o 6–11° na każde 5°. Do tej pory pod uwagą „wysokość siodła zostaw, kąt kolana wynika z ułożenia stopy” stało „21 mm w dół”.
+
 **Werdykt.** Wynik zaczyna się od trzech linijek: siodło — wysokość, siodło — przód–tył, kierownica — każda z jedną decyzją
 („Zostaw”, „Podnieś siodło o ok. 10 mm”…) i jednym zdaniem dlaczego. Pełne zalecenia, priorytety i objaśnienia są zwinięte.
 Zalecenia zmieniają tylko siodło i kierownicę — o korbie strona nie mówi. Wynik zależy od suportu i osi pedału — dlatego suport jest z tarczy albo z osi pedału, a „duch”
@@ -321,12 +359,14 @@ skillem; na trzech z nich kamera stała skośnie i silnik to wykrył (tor stopy 
 | `fit/js/geom.js` | silnik: punkty → kąty i wymiary, zakresy stylów, zalecenia — czyste funkcje |
 | `fit/js/detect.js` | wykrywanie kół i tarczy (suportu) na zdjęciu (głosowanie Hougha po krawędziach + dopasowanie okręgu; tarcza także na medianie kilku zdjęć), średnia punktów pozy ze zdjęcia i jego odbicia lustrzanego — czyste funkcje |
 | `fit/js/motion.js` | film: klatki z modelu pozy → obroty korby, podział na pozycje, średnie, klatki reprezentatywne, wnioski — czyste funkcje; używa go skill, strona go nie ładuje |
+| `fit/js/limbs.js` | drugi model pozy (RTMPose): wycinek, wejście, odczyt, wstawienie punktów i biodro z toru kolana — czyste funkcje; model uruchamia `worker.js` |
 | `fit/js/shoe.js` | but na 3–4 zdjęciach jako jeden sztywny kształt: oś pedału, suport, kąt stopy, noga w całym obrocie — czyste funkcje |
 | `fit/js/mirror.js` | podwójne sprawdzenie w lustrze: granice i porównanie dwóch przebiegów — wspólne dla strony i filmu (`lustro.js` w skillu) |
 | `fit/js/look.js`, `fit/js/tiles.js`, `fit/js/ride.js` | wygląd rysunku (kolory, kroje, kafelek z paskiem normy, linie), miejsca kafelków na zdjęciu i kolarz w ruchu z postojami i rekomendacją — wspólne dla strony i wyniku z filmu (`wynik.js` w skillu) |
-| `fit/js/worker.js` | wątek w tle: model pozy i dopasowanie buta, żeby strona się nie zacinała |
+| `fit/js/worker.js` | wątek w tle: oba modele pozy i dopasowanie buta, żeby strona się nie zacinała |
 | `fit/js/app.js` | zdjęcia, model pozy, rysowanie, przeciąganie punktów, panel |
-| `fit/vendor/mediapipe/` | MediaPipe Tasks Vision 1.5.0 (silnik WASM ~14 MB) i model `pose_landmarker_full` (~9 MB), licencja Apache 2.0 (`LICENSE` obok) |
+| `fit/vendor/mediapipe/` | MediaPipe Tasks Vision 1.5.0 (silnik WASM ~14 MB) i modele `pose_landmarker_heavy` (~30 MB, strona) i `pose_landmarker_full` (~9 MB, zapas w skillu), licencja Apache 2.0 (`LICENSE` obok) |
+| `fit/vendor/ort/`, `fit/vendor/rtmpose/` | onnxruntime-web 1.18 (silnik WASM ~10 MB, MIT) i model RTMPose-m 384 z wagami 8-bitowymi (14 MB, Apache 2.0; opis w `NOTICE.md`) |
 | `fit/test/` | testy silnika na sylwetce zbudowanej z wymiarów: `node fit/test/geom.test.js`; testy filmu na filmie syntetycznym (`synth.js`): `node fit/test/motion.test.js`; wykrywanie tarczy na sztucznych zdjęciach: `node fit/test/detect.test.js`; kafelki, wygląd i zapis GIF: `tiles.test.js`, `look.test.js`; porównanie filmu z odbiciem: `lustro.test.js`; podwójne sprawdzenie zdjęć, postoje i rady: `mirror.test.js`; but: `shoe.test.js` |
 | `.claude/skills/bikefit-film/` | skill dla Claude'a: analiza filmu poza tabletem (patrz niżej) |
 | `fit/history/bikefit-historia.json` | historia fittingu: same liczby z filmów i notatki o rowerze |
@@ -338,12 +378,14 @@ claude.ai (np. w projekcie) albo w Claude Code. Analiza filmu była wcześniej n
 film potrafił zawiesić tablet, a wnioski zapisane w kodzie nie ocenią, czy pomiar jest wiarygodny; Claude ogląda klatki kontrolne, porównuje z poprzednimi filmami i odpowiada jedną
 decyzją dla siodła i kierownicy.
 
-Skill `bikefit-film` nie potrzebuje przeglądarki: punkty ciała liczy MediaPipe w Pythonie (ten sam model co strona),
+Skill `bikefit-film` nie potrzebuje do filmu przeglądarki: punkty ciała liczą MediaPipe i RTMPose w Pythonie (`pose.py`, `shoe.py`, `limbs.py`),
 resztę — ten sam silnik `fit/js/geom.js` i `motion.js` uruchomiony w Node.
 
 - `scripts/analyze.js <film>` — punkty ciała (`pose.py`), obroty, pozycje, kąty i wniosek z rachunku; zapisuje liczby
   (`result.json`) i klatki z naniesioną sylwetką. Każdą klatkę model ogląda wprost i w odbiciu lustrzanym (średnia), więc
-  wynik nie zależy od strony, z której stoi kamera. Minuta filmu w pełnym HD liczy się ok. trzy minuty.
+  wynik nie zależy od strony, z której stoi kamera. Minuta filmu w pełnym HD liczy się ok. cztery minuty.
+- `scripts/foto.py <zdjęcia…> --postoj|--jazda --out <katalog>` — to samo dla zdjęć: otwiera stronę `/fit/` w niewidocznej przeglądarce (te same
+  pliki, ten sam wynik) i zapisuje raport, liczby, zdjęcia z punktami i obraz całej strony.
 - `scripts/lustro.js <film> <katalog>` — obowiązkowe podwójne sprawdzenie: liczy od nowa film odbity w lustrze i porównuje kąty w
   każdym chwycie (do 2°, kolano nad pedałem do 10 mm) oraz estymację siodła i kierownicy (do 5 mm). Bez zgodnego wyniku `wynik.js`
   nie narysuje obrazka.
