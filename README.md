@@ -174,7 +174,7 @@ Strona to szybki podgląd ze zdjęć; film z jazdy analizuje Claude (skill `bike
   z rachunku i naraz (co 5 mm) — potem nowe zdjęcie i korekty mniejszymi krokami. Pochylenie siodła, tor kolan i szerokość kierownicy to tylko obserwacje.
 - **Zapis:** obraz PNG z liniami i raport tekstowy do schowka.
 
-**Skąd zakresy.** Potwierdzone w badaniach: zgięcie kolana w dolnym położeniu korby podczas jazdy 30–40° (Ferrer-Roca i in. 2012;
+**Skąd zakresy.** Potwierdzone w badaniach: zgięcie kolana w dolnym położeniu korby, w badaniach podczas jazdy 30–40° (Ferrer-Roca i in. 2012;
 Swart, Holliday 2019), a na zdjęciu w bezruchu o ok. 8° mniej, czyli 22–32° (Bini, Hume 2016; różnica 8 ± 5°),
 zgięcie łokcia ok. 20° (Holliday, Swart 2021). Reszta — kąt tułowia, barku, biodra, wysokość kierownicy, tor kolan — to umowne
 widełki fitterów; przeglądy literatury nie znajdują dla nich ustalonych zaleceń. Reguła „kolano nad osią pedału" nie ma podstaw
@@ -183,15 +183,21 @@ pogarsza sprawność (Cannon i in. 2007); dla położenia bloku przód–tył ba
 Paton 2009; przegląd Husband i in. 2024), a dla luzu bloku, klinów i rozstawu pedałów dowody są słabe — stąd brak zaleceń. Strona oznacza każdy zakres jako *badania* albo *praktyka*; czerwoną ocenę w zaleceniach
 dają tylko te pierwsze. Jedno płaskie zdjęcie ma dokładność rzędu 3–5° i ok. 1 cm — to punkt wyjścia, nie diagnoza.
 
-**Szosa (wyścig i endurance) — normy ustalone 21.12.2026 po porównaniu 3 aplikacji i 2 badań.** Źródła: Retül (zakresy
-systemu z badania Scoz i in. 2021, BMJ Open Sport Exerc Med — 160 kolarzy MTB, 3D; kolano też 37° ±3 i 110° ±3 według
-BikeRadar), MyVeloFit (przykładowy raport, rower szosowy), AiFitting (przewodnik aplikacji), Ferrer-Roca i in. 2012
-(J Strength Cond Res — 23 kolarzy elity, wideo 2D w ruchu) oraz Holliday i Swart 2021 (Sports Med Health Sci — 50
-wytrenowanych kolarzy szosowych, pomiar statyczny i tabela zaleceń z literatury). Normy w ruchu, na klamkach: kolano na
-dole 30–40° (22–32° w bezruchu), u góry 105–115° (jedyna granica z badań: najwyżej 115°), biodro u góry 55–75°, tułów
-30–45° (wyścig) albo 40–55° (endurance), bark 60–93° (badania nie mają zaleceń dla barku, źródła różnią się o ponad 20°
-przez inne punkty ciała), łokieć 150–170°, kolano 5–35 mm za osią pedału, praca kostki 20–30°. W niższych chwytach tułów
-i biodro schodzą o tyle samo (górny +6°, aero −8°, dolny −12°). Lemondka i czasówka — do ustalenia osobno.
+**Normy (zatwierdzone przez właściciela 22–23.12.2026).** Punkt wyjścia: zestawienie 22 źródeł (literatura, fitterzy, aplikacje). 23.12 audyt, czy normy
+nie przeczą sobie nawzajem, na modelu 8000 typowych sylwetek i na silniku strony. Noga i łokieć mają odtąd te same normy na każdym rowerze:
+
+| podczas jazdy, na klamkach | szosa, MTB | tri | co było nie tak |
+|---|---|---|---|
+| kolano na dole | 33–43° (w bezruchu 25–35°) | tak samo | pięć zakresów dla jednego stawu; w badaniu 36 kolarzy szosowych i 19 czasowych (Jongerius i in. 2022) różnicy nie było |
+| kolano u góry | do 115° | tak samo | „do 112°” kłóciło się z kolanem na dole: obie normy naraz mogło spełnić ok. 60% sylwetek, teraz ok. 90%; dawało „siodło 17 mm w górę” dla filmów 4 i 5 |
+| biodro u góry | od 45° | od 35° | to tułów + ok. 17°, więc zakres 55–65° liczył tułów dwa razy; w wyścigu ponad połowa normy tułowia była nieosiągalna |
+| łokieć | 140–160° | 90–100° | wyścig 150–160° sam dawał „kierownica 23 mm w dół”, choć łokieć ma nie wpływać na wynik |
+| kolano nad pedałem | −40…0 mm | bez normy | reguła umowna: siodło rusza dopiero ponad 20 mm poza normą (na zdjęciach było 10 i 28 mm do przodu) |
+| bark do nadgarstka | szosa 80–90° | — | bez zmian |
+
+Od stylu zależy tułów: endurance 40–50°, wyścig 30–45°, tri 15–25°, MTB 50–65° i 45–65°. Praca kostki do 30°, bark do łokcia tylko do wglądu. W innych
+chwytach tułów i biodro schodzą o tyle samo (górny +6°, aero −8°, dolny −12°). Te same cztery klatki filmu 7 przed audytem dawały cztery różne rady
+(w bezruchu i z jazdy, endurance i wyścig), po nim zawsze „zostaw”.
 
 **Noga przy 6:00 i 3:00 z jednego zdjęcia.** Gdy zdjęcie jest w innym położeniu korby, silnik obraca pedał wokół suportu,
 stopę jak u typowego kolarza i z długości uda i podudzia szuka kolana (`sideMetrics` → `est`, `ghost`). Strona rysuje tę nogę
@@ -325,6 +331,12 @@ po zmianach z werdyktu; żółty cel przy dłoniach pokazuje miejsce z estymacji
 3. Zdjęcia: gdy stopa na dole jest poza typowym zakresem (`FOOT`, −2…28°), wysokość siodła liczy się przy stopie na brzegu tego zakresu (`plan.foot`) —
    opuszczona pięta prostuje kolano o 6–11° na każde 5°. Do tej pory pod uwagą „wysokość siodła zostaw, kąt kolana wynika z ułożenia stopy” stało „21 mm w dół”.
 
+4. „Można lepiej” (życzenie właściciela: ciągnij do środka normy, nawet gdy człowiek się w niej mieści). Część roweru, którą i tak trzeba ruszyć, idzie od
+   razu ku środkowi normy (siodło do środka, kierownica do normy i dalej najwyżej do 30 mm razem). Gdy nic nie trzeba ruszać, werdykt mówi „Zostaw”, a pod
+   nim jest nieobowiązkowa podpowiedź co 5 mm: siodło 10 mm w dół, kolano na dole 33 → 38°. Warunki (`PLUS` w `geom.js` i `simulate.py`): poprawa co
+   najmniej 2° i poza dokładnością pomiaru, żaden kąt nie wychodzi z normy, wychodzi też w lustrze; siodło z samej nogi, kierownica jednym ruchem, a przy
+   prawie prostych rękach wcale (najpierw ugnij łokcie). Kolano nad pedałem ciągnie tylko na zdjęciu w bezruchu i ponad 10 mm poza normą.
+
 **Na zdjęciu tylko krótkie informacje (23.12.2026).** Dymek mówi, co się liczy („Liczę 2 z 4”, „Sprawdzam…”), a po policzeniu znika. Wiadomości mają
 najwyżej kilka słów, objaśnienie wybranego punktu jest w panelu pod listą. Dotknięty kafelek w „Kątach i normach” (`S.pick`) dostaje świecącą ramkę
 i tak samo świeci jego kafelek na zdjęciu; pomiar, którego zwykle na zdjęciu nie ma (wymiary roweru, stopa, bark do łokcia), pokazuje się tam na
@@ -337,7 +349,7 @@ Zalecenia zmieniają tylko siodło i kierownicę — o korbie strona nie mówi. 
 przesuwa się razem z nimi.
 
 **Strona i wagi.** Na stronie każdy kąt z wagą ma przy nazwie znak ×3 … ×0,5, kolor uwzględnia martwą strefę (do 2° /
-10 mm za granicą — żółty, dalej — czerwony), a nad zaleceniami jest lista priorytetów (waga × przekroczenie ponad martwą
+20 mm za granicą — żółty, dalej — czerwony), a nad zaleceniami jest lista priorytetów (waga × przekroczenie ponad martwą
 strefę). **Suport z osi pedału:** gdy na co najmniej trzech zdjęciach z boku z tego samego miejsca oś pedału jest ustawiona
 ręcznie, suport to środek okręgu przez te osie (`geom.js` → `pedalCircle`) — zastępuje propozycję ze środka tarczy.
 

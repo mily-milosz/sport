@@ -71,6 +71,10 @@ const bTxt = wheels ? mvT(move.bu, move.bx, 'w górę (podkładki pod mostek)', 
 const changed = !!(sTxt || bTxt), same = [[move.su, mv0.saddleUp], [move.sx, -(mv0.saddleBack || 0)], [move.bu, mv0.barUp], [move.bx, mv0.barFwd]].every(([a, b]) => Math.abs(a - (b || 0)) < 0.6);
 if (changed && !same) console.error('Uwaga: symulacja.json jest dla innego ustawienia — obrazek bez kątów „po zmianach”. Policz je: simulate.py <katalog> z tymi samymi --saddle-h … --bar-x.');
 const showAfter = changed && same;
+// Nieobowiązkowa podpowiedź ku środkowi normy („możesz lepiej”) z symulacja.json — gdy decyzja jest tą samą, dla której ją policzono
+const BET = same && SIM.better || null, bm = BET ? BET.move : {}, gains = part => BET && BET[part] && BET[part].length ? FR_.gain(BET[part].map(g => Object.assign({ id: g.key }, g))) : '';
+const sPlus = gains('saddle') && mvT(bm.saddleUp, -(bm.saddleBack || 0), 'w górę', 'w dół', 'do przodu', 'do tyłu');
+const bPlus = gains('bar') && (wheels ? mvT(bm.barUp, bm.barFwd, 'w górę (podkładki pod mostek)', 'w dół (podkładki nad mostek)', 'dalej (dłuższy mostek)', 'bliżej (krótszy mostek)') : mvT(bm.barUp, bm.barFwd, 'w górę', 'w dół', 'do przodu', 'do tyłu'));
 
 // ── pozycje: jedna na chwyt (najdłuższa), od najważniejszej ──
 const want = opt.pos ? String(opt.pos).split(',').map(x => +x - 1) : null, wOf = k => FM.POS_W[k] || 1;
@@ -146,10 +150,12 @@ const lvl = (v, q, id) => { const z = F.zoneOf(Math.round(v), q.range, q.unit); 
 // po zmianach: model na zdjęciu z filmu
 const seat = (() => { const h = LS.B(180).hip, v = { x: h.x - C.cx, y: h.y - C.cy }; return V.mul(v, 1 / V.len(v)); })(), dH = { x: (seat.x * move.su + fc * move.sx) / mmpx, y: seat.y * move.su / mmpx }, dW = { x: fc * move.bx / mmpx, y: -move.bu / mmpx };
 const aft = id => { const g = best.after || {}, f = (best.afterAsFilmed || {})[LP.name] || {}, x = f[id] != null ? f[id] : g.leg && g.leg[id] != null ? g.leg[id] : (g[LP.name] || {})[id]; return showAfter && x != null ? x : null; };
+// kąt po wszystkim, co proponuję: po decyzji i po podpowiedzi — cienka przerywana kreska na paskach norm
+const aftEnd = id => { if (!BET) return aft(id); const g = BET.after || {}, f = g[LP.name] || {}, x = f[id] != null ? f[id] : (g.leg || {})[id]; return x != null ? x : aft(id); };
 if (showAfter) SEG.push({ after: true, pi: LS.pi, M: LS.M, B: d => LS.M.body(d, { shift: LS.R.mean, dH, dW }), now: d => LS.B(d), m: LS.m, kind: 'after', name: 'Po zmianach', dTop: LS.dTop });
 
 const chg = (a, b) => a != null && Math.abs(a - b) >= 0.5 && Math.round(a) !== Math.round(b);
-const legAft = (s, id) => { const q = s.m[id], a = aft(id), n = SIM.now && SIM.now.leg ? SIM.now.leg[id] : null; return q && q.v != null && a != null && n != null ? q.v + a - n : null; }; // noga: zmiana z symulacji (liczonej na średniej z chwytów) dodana do kąta tego chwytu
+const legAft = (s, id, end) => { const q = s.m[id], a = end ? aftEnd(id) : aft(id), n = SIM.now && SIM.now.leg ? SIM.now.leg[id] : null; return q && q.v != null && a != null && n != null ? q.v + a - n : null; }; // noga: zmiana z symulacji (liczonej na średniej z chwytów) dodana do kąta tego chwytu
 // liczba na kafelku chwytu; na obrazie „po zmianach” — kąt po przestawieniu
 const shown = (s, id) => { const q = s.m[id]; if (!q || q.v == null || !q.range) return null; if (!s.after) return q.v; const v = id.startsWith('knee') ? legAft(s, id) : aft(id); return v != null ? v : q.v; };
 const bikePts = (KF.find(k => k.file.startsWith(`${lead + 1}-`)) || KF[0]).pts;
@@ -159,7 +165,7 @@ for (const s of SEG) {
   s.at = (d, f) => s.B(d, f && !s.after ? f.n : null); if (s.after) s.flex = (d, P) => P.flex;
   s.q = id => { const q = s.m[id]; return q && q.v != null && q.range ? { range: q.range, unit: q.unit } : null; };
   s.value = id => shown(s, id); s.level = (id, v) => lvl(v, s.m[id], id);
-  s.after_ = id => s.after || s.pi !== lead ? null : id.startsWith('knee') ? legAft(s, id) : aft(id);
+  s.after_ = id => s.after || s.pi !== lead ? null : id.startsWith('knee') ? legAft(s, id, true) : aftEnd(id);
   s.tip = id => { const nm = RES.positions[s.pi].name, leg = id.startsWith('knee'), q = s.m[id];
     return FR_.tip({ id, v: shown(s, id), range: q.range, unit: q.unit, saddle: sTxt, bar: bTxt, known: showAfter, arms: !!best.armsLock, rare: s.pi !== lead, final: !!s.after, mean: s.after ? (leg ? aft(id) : null) : legMean(id),
       after: !showAfter ? null : leg ? legAft(s, id) : id === 'kops' ? (best.after.leg || {}).kops : ((best.afterAsFilmed || {})[nm] || best.after[nm] || {})[id] }); };
@@ -218,7 +224,7 @@ function drawStrip(c, cur) {
 const PAN = [['elbow', 'Łokieć'], ['hipTop', 'Biodro u góry'], ['kops', 'Kolano nad pedałem'], ['shoulder', 'Bark do łokcia'], ['kneeBottom', 'Kolano na dole'], ['kneeTop', 'Kolano u góry'], ['torso', 'Tułów'], ['shoulderWrist', 'Bark do nadgarstka'], ['ankleRange', 'Praca kostki']];
 const nPos = RES.positions.filter(p => p.m.kneeBottom).length, pl = n => n === 1 ? 'chwytu' : 'chwytów';
 const ANG = PAN.map(([id, name]) => {
-  const q = LM_[id]; if (!q || q.v == null || !q.range) return null; const leg = id === 'kneeBottom' || id === 'kneeTop' ? legMean(id) : null, v = leg != null ? leg : q.v, a = aft(id), st = lvl(v, q, id);
+  const q = LM_[id]; if (!q || q.v == null || !q.range) return null; const leg = id === 'kneeBottom' || id === 'kneeTop' ? legMean(id) : null, v = leg != null ? leg : q.v, a = aftEnd(id), st = lvl(v, q, id);
   const w = q.w ? `waga ×${String(q.w).replace('.', ',')}` : '', note = id === 'elbow' ? 'sposób trzymania rąk' : id === 'shoulder' ? 'tylko do wglądu' : leg != null && nPos > 1 ? `${w} · z ${nPos} ${pl(nPos)}` : id === 'kops' && q.sd ? `±${F.N(q.sd)} mm · ${w}` : id === 'ankleRange' ? w : `${w} · ${F.EV[id] === 'b' ? 'badania' : 'praktyka'}`;
   return { id, name, v, inf: { range: q.range, value: v, unit: q.unit, after: chg(a, v) ? a : null }, st, note, txt: F.N(v) + (q.unit === 'mm' ? ' mm' : '°') };
 }).filter(Boolean).sort((a, b) => ['bad', 'warn', 'info', 'ok'].indexOf(a.st) - ['bad', 'warn', 'info', 'ok'].indexOf(b.st));
@@ -235,14 +241,14 @@ function recommendations() {
   const out = [], g = id => ANG.find(a => a.id === id), deg = v => F.N(v) + '°', un = a => a.inf.unit === 'mm' ? ' mm' : '°', cap = t => t[0].toUpperCase() + t.slice(1), and = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' i ' + a[a.length - 1];
   const ch = a => a.inf.after == null ? a.txt : a.inf.unit === 'mm' ? `${F.N(a.v)} → ${F.N(a.inf.after)} mm` : `${a.txt} → ${F.N(a.inf.after)}°`, kb = g('kneeBottom'), kt = g('kneeTop'), ko = g('kops');
   if (kb) out.push({ lead: 'Siodło', lv: sTxt ? 'warn' : 'ok', t: sTxt ? `${sTxt}. Kolano na dole ${ch(kb)} (norma ${rg(kb.inf.range)})${kt && kt.inf.after != null ? `, u góry ${ch(kt)}` : ''}${ko && ko.inf.after != null && seen(move.sx) ? `, nad pedałem ${ch(ko)}` : ''}.`
-    : `zostaje. Kolano na dole ${kb.txt} ${kb.st === 'ok' ? `w normie ${rg(kb.inf.range)}` : `przy normie ${rg(kb.inf.range)}`}${kt ? `, u góry ${kt.txt} (${rg(kt.inf.range)})` : ''}.` });
+    : `zostaje. Kolano na dole ${kb.txt} ${kb.st === 'ok' ? `w normie ${rg(kb.inf.range)}` : `przy normie ${rg(kb.inf.range)}`}${kt ? `, u góry ${kt.txt} (${rg(kt.inf.range)})` : ''}.${sPlus ? ` Można lepiej: ${sPlus}, ${gains('saddle')}.` : ''}` });
   // kierownica: kąty rąk do decyzji liczone przy łokciu w normie
   const to = g('torso'), sw = g('shoulderWrist'), eN = best.elbowNorm && best.elbowNorm[LP.name], ND = SIM.nowForDecision || {}, nd = ND[LP.name] || {}, NM = { hipTop: 'biodro', torso: 'tułów', shoulderWrist: 'bark do nadgarstka' };
   if (bTxt) {
     const o = []; if (showAfter) for (const id of ['hipTop', 'torso', 'shoulderWrist']) { const w = []; for (const p of RES.positions) { const q = p.m[id], a = (best.after[p.name] || {})[id], b0 = ND[p.name] && ND[p.name][id] != null ? ND[p.name][id] : ((SIM.now || {})[p.name] || {})[id]; if (q && q.range && a != null && b0 != null && F.excess(a, q.range, '°', 0) < F.excess(b0, q.range, '°', 0) && Math.round(a) !== Math.round(b0)) w.push(`${WHERE[p.kind]} ${deg(b0)} → ${deg(a)}`); } if (w.length) o.push(`${NM[id]} ${and(w)}`); }
     out.push({ lead: 'Kierownica', lv: 'warn', t: bTxt + '.' + (o.length ? ' ' + cap(o.slice(0, 2).join('; ')) + '.' : '') });
   } else if (best.armsLock && sw) out.push({ lead: 'Kierownica', lv: 'ok', t: `zostaje. Bark do nadgarstka ${sw.txt} jest pod normą ${rg(sw.inf.range)}, ale przy prostych rękach kierownica prawie go nie zmienia.` });
-  else if (to) out.push({ lead: 'Kierownica', lv: 'ok', t: `zostaje. Tułów ${to.txt}${sw ? ` i bark do nadgarstka ${sw.txt}` : ''} ${[to, sw].filter(Boolean).every(a => a.st === 'ok') ? 'w normie' : 'blisko normy'}${eN && nd.torso != null ? ` (przy łokciu ${deg(eN)}: ${[nd.torso, nd.shoulderWrist].filter(v => v != null).map(deg).join(' i ')})` : ''}.` });
+  else if (to) out.push({ lead: 'Kierownica', lv: 'ok', t: `zostaje. Tułów ${to.txt}${sw ? ` i bark do nadgarstka ${sw.txt}` : ''} ${[to, sw].filter(Boolean).every(a => a.st === 'ok') ? 'w normie' : 'blisko normy'}${eN && nd.torso != null ? ` (przy łokciu ${deg(eN)}: ${[nd.torso, nd.shoulderWrist].filter(v => v != null).map(deg).join(' i ')})` : ''}.${bPlus ? ` Można lepiej: ${bPlus}, ${gains('bar')}.` : ''}` });
   const el = g('elbow'); if (el && el.st === 'bad' && !best.elbowTip) out.push({ lead: 'Łokcie', lv: 'info', t: `${el.txt} przy normie ${rg(el.inf.range)}. To Twój sposób trzymania rąk, nie powód do ruszania kierownicy.` });
   // co po decyzji zostaje wyraźnie poza normą (biodro, tułów)
   const o = []; for (const id of ['hipTop', 'torso']) { const w = []; for (const p of RES.positions) { const q = p.m[id], a = showAfter ? ((best.afterAsFilmed || best.after || {})[p.name] || {})[id] : null, v = a != null ? a : q && q.v; if (q && q.range && v != null && F.zoneOf(Math.round(v), q.range, '°') === 'out') w.push({ p, t: `${WHERE[p.kind]} ${deg(v)} (${rg(q.range)})` }); } if (w.length) o.push({ id, w }); }
@@ -255,17 +261,18 @@ const wrap = (words, w) => { // words: [{ t, b }] → linie [[{ t, b, x }], …]
   const L_ = [[]]; let x = 0; for (const q of words) { const f = font(q.b ? 600 : 400, 12.4), ww = tw(f, q.t), sp = x ? tw(font(400, 12.4), ' ') : 0; if (x && x + sp + ww > w) { L_.push([]); x = 0; } const at = x ? x + sp : 0; L_[L_.length - 1].push({ t: q.t, b: q.b, x: at }); x = at + ww; } return L_; };
 function panel(c, y0, dry) { // dry — tylko wysokość
   let y = y0 + 10; const t = (...a) => { if (!dry) text(c, ...a); }, inner = W - 2 * PX;
-  t('Werdykt', PX, y + 13, 600, 14.5, UI.fg); t(changed ? 'całość naraz, potem korekty' : 'nic nie zmieniaj', PX + tw(font(600, 14.5), 'Werdykt') + 8, y + 13, 400, 12.4, UI.muted); y += 21;
+  t('Werdykt', PX, y + 13, 600, 14.5, UI.fg); t(changed ? 'całość naraz, potem korekty' : sPlus || bPlus ? 'nie musisz nic zmieniać' : 'nic nie zmieniaj', PX + tw(font(600, 14.5), 'Werdykt') + 8, y + 13, 400, 12.4, UI.muted); y += 21;
   // siodło i kierownica obok siebie; gdy tekst się nie mieści — jedno pod drugim
-  const vd = [['Siodło', sTxt || 'Zostaw', sTxt], ['Kierownica', bTxt || 'Zostaw', bTxt]], half = (inner - GAP) / 2, two = vd.every(v => tw(font(700, 21, true), v[1]) <= half - 20);
-  vd.forEach((v, i) => { const w = two ? half : inner, x = PX + (two ? i * (half + GAP) : 0), yy = y + (two ? 0 : i * (47 + GAP)); if (dry) return; card(c, x, yy, w, 47, v[2] ? COL.warn : COL.ok); text(c, v[0], x + 10, yy + 16, 500, 12, UI.name); text(c, v[1], x + 10, yy + 38, 700, Math.max(12, Math.min(21, 21 * (w - 20) / tw(font(700, 21, true), v[1]))), '#fff', { cond: true }); }); y += two ? 47 : 94 + GAP;
+  const vd = [['Siodło', sTxt || 'Zostaw', sTxt, sPlus], ['Kierownica', bTxt || 'Zostaw', bTxt, bPlus]], half = (inner - GAP) / 2, two = vd.every(v => tw(font(700, 21, true), v[1]) <= half - 20), vh = sPlus || bPlus ? 63 : 47; // trzecia linijka: podpowiedź
+  vd.forEach((v, i) => { const w = two ? half : inner, x = PX + (two ? i * (half + GAP) : 0), yy = y + (two ? 0 : i * (vh + GAP)); if (dry) return; card(c, x, yy, w, vh, v[2] ? COL.warn : COL.ok); text(c, v[0], x + 10, yy + 16, 500, 12, UI.name); text(c, v[1], x + 10, yy + 38, 700, Math.max(12, Math.min(21, 21 * (w - 20) / tw(font(700, 21, true), v[1]))), '#fff', { cond: true });
+    if (v[3]) { const s = `Można lepiej: ${v[3]}`; text(c, s, x + 10, yy + 55, 400, Math.min(12, 12 * (w - 20) / tw(font(400, 12), s)), COL.ok); } }); y += two ? vh : 2 * vh + GAP;
   y += 12; t('Rekomendacje', PX, y + 12, 600, 14.5, UI.fg); y += 20;
   for (const r of recommendations()) {
     const Ls = wrap([...(r.lead ? (r.lead + ':').split(' ').map(s => ({ t: s, b: true })) : []), ...glue(r.t).split(' ').map(s => ({ t: s.replace(/\u00A0/g, ' ') }))], inner - 11), h = Ls.length * 16;
     if (!dry) { c.fillStyle = COL[r.lv]; c.beginPath(); c.roundRect(PX, y + 2.5, 2.5, h - 3, 1); c.fill(); Ls.forEach((ln, i) => ln.forEach(q => text(c, q.t, PX + 11 + q.x, y + 12.5 + i * 16, q.b ? 600 : 400, 12.4, q.b ? UI.fg : UI.name))); } y += h + 5;
   }
   y += 8; t('Kąty i normy', PX, y + 12, 600, 14.5, UI.fg); const okN = ANG.filter(a => a.st === 'ok').length; t(`${okN} z ${ANG.length} w zakresie`, PX + tw(font(600, 14.5), 'Kąty i normy') + 8, y + 12, 400, 12.4, UI.muted);
-  if (!dry) { let x = W - PX; const lg = (s, dash) => { x -= tw(font(400, 11.4), s); text(c, s, x, y + 12, 400, 11.4, UI.muted); x -= 8; if (dash) { c.setLineDash([2.4, 1.8]); c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x, y + 1.5); c.lineTo(x, y + 13.5); c.stroke(); c.setLineDash([]); } else { c.fillStyle = '#fff'; c.fillRect(x - 2, y + 1.5, 4, 12); } x -= 16; }; if (showAfter) { lg('po zmianach', true); lg('teraz', false); } } y += 20;
+  if (!dry) { let x = W - PX; const lg = (s, dash) => { x -= tw(font(400, 11.4), s); text(c, s, x, y + 12, 400, 11.4, UI.muted); x -= 8; if (dash) { c.setLineDash([2.4, 1.8]); c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x, y + 1.5); c.lineTo(x, y + 13.5); c.stroke(); c.setLineDash([]); } else { c.fillStyle = '#fff'; c.fillRect(x - 2, y + 1.5, 4, 12); } x -= 16; }; if (showAfter || BET) { lg(showAfter ? 'po zmianach' : 'po poprawce', true); lg('teraz', false); } } y += 20;
   const cols = 3, gw = (inner - (cols - 1) * GAP) / cols, gh = 88;
   ANG.forEach((g, i) => { const x = PX + (i % cols) * (gw + GAP), yy = y + Math.floor(i / cols) * (gh + GAP); if (dry) return;
     card(c, x, yy, gw, gh, g.st === 'ok' ? null : COL[g.st]); text(c, g.name, x + 9, yy + 15, 500, 11.4, g.st === 'ok' ? UI.name : UI.fg); text(c, g.txt, x + 9, yy + 36, 700, 21, '#fff', { cond: true });

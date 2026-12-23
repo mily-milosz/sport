@@ -36,6 +36,9 @@ if (C.decision === false && !C.bad.length && C.problems.length === 1) {
   const m = pick(v(SA), v(SB), x => at(dir, x).cost + at(out, x).cost), b = at(dir, m); fs.rmSync(f, { force: true });
   Object.assign(C, { ok: true, decision: 'wspólna', problems: [], move: Object.fromEntries(MOVES.map(([k], i) => [k, m[i]])), moveText: m.some(Boolean) ? b.text : 'zostaw', args: `--saddle-h ${m[0]} --saddle-x ${-m[1]} --bar-h ${m[3]} --bar-x ${m[2]}` });
 }
+// Podpowiedź ku środkowi normy („możesz lepiej”) też musi wyjść w obu przebiegach: biorę wspólną część; bierze ją stąd simulate.py. Nie wstrzymuje wyniku.
+{ const v = S => MOVES.map(([k]) => (S.better && S.better.move[k]) || 0), a = v(SA), b = v(SB); C.hint = a.map((x, i) => x * b[i] <= 0 ? 0 : Math.abs(x - b[i]) <= TOL.move ? x : Math.sign(x) * Math.min(Math.abs(x), Math.abs(b[i])));
+  C.hintText = { film: SA.better ? SA.better.text : 'brak', odbicie: SB.better ? SB.better.text : 'brak' }; }
 // Trzecie sprawdzenie, niezależne od modelu pozy: siodło jest jedno, więc noga na dole powinna być w każdym chwycie tak samo zgięta
 const kb = A.positions.filter(p => p.m.kneeBottom && p.m.kneeBottom.v != null).map(p => ({ name: p.name, v: p.m.kneeBottom.v })).sort((a, b) => a.v - b.v);
 if (kb.length > 1) C.grips = { lo: kb[0], hi: kb[kb.length - 1], spread: +(kb[kb.length - 1].v - kb[0].v).toFixed(1), ok: kb[kb.length - 1].v - kb[0].v <= 3 };
@@ -47,6 +50,7 @@ for (const [id, name] of MAIN.concat([['kops', 'kolano nad pedałem mm']], INFO)
 T.push('', `Największa różnica kątów z wagą: ${C.deg ? `${N(C.deg.d)}° (${C.deg.name}, ${C.deg.at})` : '—'}${C.mm ? `; kolano nad pedałem ${N(C.mm.d, 0)} mm` : ''}. Zgodne, gdy do ${TOL.deg}° i ${TOL.mm} mm.`);
 if (C.grips) T.push(`Kolano na dole w chwytach: ${N(C.grips.lo.v)}° (${C.grips.lo.name}) – ${N(C.grips.hi.v)}° (${C.grips.hi.name}), rozrzut ${N(C.grips.spread)}°. Siodło jest jedno, więc noga powinna być wszędzie zgięta tak samo (dobrze do 3°)${C.grips.ok ? '.' : ' — TU SIĘ NIE ZGADZA: w którymś chwycie biodro albo kolano leży źle (albo zawodnik przesunął się na siodle). Obejrzyj klatki …-dol.png.'}`);
 if (C.moves) T.push(`Estymacja: film — ${C.moves.film}; odbicie — ${C.moves.odbicie}.`);
+if (C.hintText.film !== 'brak' || C.hintText.odbicie !== 'brak') T.push(`Podpowiedź ku środkowi normy: film — ${C.hintText.film}; odbicie — ${C.hintText.odbicie}${C.hint.some(Boolean) ? '' : ' — nie wychodzi w obu, więc jej nie będzie'}.`);
 if (C.decision === 'wspólna') T.push(`Kąty te same, ruchy różnią się tylko tym, co stoi na granicy opłacalności. DECYZJA WSPÓLNA: ${C.moveText}. Kąty po niej: simulate.py ${dir} ${C.args}`);
 T.push(C.ok ? 'WYNIK: ZGODNE — można oceniać film i podać decyzję.' : `WYNIK: NIE ZGADZA SIĘ — ${C.problems.join('; ')}.\nNie podawaj jeszcze decyzji. Porównaj te same klatki w ${path.join(dir, 'klatki')}/ i ${path.join(out, 'klatki')}/: w którym przebiegu punkt, okrąg korby albo chwyt jest nie tam.`);
 console.log(T.join('\n')); console.error(`(${Math.round((Date.now() - t0) / 1000)} s)`); process.exitCode = C.ok ? 0 : 3;
