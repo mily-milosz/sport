@@ -1170,10 +1170,14 @@
     }
     // Mniej ruchów, gdy dodatkowy prawie nic nie daje: na filmie 5 „siodło 11 mm do tyłu” poprawiało tylko kolano u góry o 0,3°, czyli
     // o ułamek dokładności pomiaru. Bez takiego ruchu liczę resztę od nowa i biorę ją, jeśli jest prawie tak samo dobra (tak samo simulate.py).
+    // Nie zamieniam jednak ruchu na większy: do 23.12 krótki film dostawał przez to 30 mm do przodu zamiast 3 mm w dół, czyli zamiast „zostaw”.
+    const span = q => q.reduce((t, v) => t + Math.abs(v), 0);
+    const retrace = () => { barNeeded = !!(x[2] || x[3]); trace.length = 0; if (x[0] || x[1]) trace.push({ what: 'saddle', to: [x[0], x[1], 0, 0] }); if (barNeeded) trace.push({ what: 'bar', to: x.slice() }); };
     if (!force) { let off = []; for (const j of [1, 2, 3, 0]) {
       if (!x[j]) continue; const was = trace.map(t => ({ what: t.what, to: t.to.slice() })), z = x.map((v, i) => i === j ? 0 : v), o2 = off.concat(j);
       const y = j < 2 ? descend(z, cost, false, o2) : descend(descend(z, costRest, true, o2), cost, false, off);
-      if (cost(y) <= cost(x) + PLAN.little) { x = y; off = o2; barNeeded = !!(x[2] || x[3]); trace.length = 0; if (x[0] || x[1]) trace.push({ what: 'saddle', to: [x[0], x[1], 0, 0] }); if (barNeeded) trace.push({ what: 'bar', to: x.slice() }); }
+      // większy ruch — tylko gdy kąty są po nim wyraźnie bliżej normy
+      if (span(y) <= span(x) ? cost(y) <= cost(x) + PLAN.little : cost(y) < cost(x) && penalty(y) < penalty(x) - PLAN.little) { x = y; off = o2; retrace(); }
       else { trace.length = 0; trace.push(...was); }
     } }
     if (!force && !barNeeded && !lock[2]) { // co zrobiłby rachunek bez tej zasady — do wyjaśnienia w szczegółach
@@ -1184,11 +1188,15 @@
       }
     }
     // Ruch poniżej 5 mm to „zostaw”: mniej niż jedna podziałka kierownicy (5 mm) i siodła (10 mm) i mniej niż dokładność pomiaru ze zdjęć —
-    // na klatkach z filmu 7 wychodziło „4 mm w górę”, a z ich odbić „zostaw”.
-    const small = x.map(v => Math.abs(v) < PLAN.min);
-    x = x.map((v, j) => small[j] ? 0 : v);
-    for (const t of trace) t.to = t.to.map((v, j) => small[j] ? 0 : v);
-    for (let i = trace.length - 1; i >= 0; i--) if (trace[i].to.join() === (i ? trace[i - 1].to : zero).join()) trace.splice(i, 1);
+    // na klatkach z filmu 7 wychodziło „4 mm w górę”, a z ich odbić „zostaw”. Resztę liczę wtedy bez niego. Wyjątek (23.12): mały ruch, który
+    // wyrównuje duży — siodło 30 mm do tyłu wydłuża nogę, więc 4 mm w dół są potrzebne; gdy bez niego wynik jest gorszy, zaokrąglam go do 5 mm.
+    if (!force) { let off = [], n = 0; for (; n < 4; n++) {
+      const j = [0, 1, 2, 3].filter(i => x[i] && Math.abs(x[i]) < PLAN.min).sort((p, q) => Math.abs(x[p]) - Math.abs(x[q]))[0]; if (j == null) break;
+      const z = x.map((v, i) => i === j ? 0 : v), up = x.map((v, i) => i === j ? Math.sign(v) * PLAN.min : v), o2 = off.concat(j);
+      let y = descend(z[2] || z[3] ? descend(z, costRest, true, o2) : z, cost, false, o2); if (span(y) > span(x)) y = z;
+      if (z.some(v => Math.abs(v) >= PLAN.min) && penalty(y) > penalty(up) + PLAN.little) x = up; else { x = y; off = o2; }
+    } if (n) retrace(); }
+    if (x.some(v => v && Math.abs(v) < PLAN.min)) { x = x.map(v => Math.abs(v) < PLAN.min ? 0 : v); retrace(); if (force) trace.length = 0; }
     if (!x[2] && !x[3]) barNeeded = false;
     trace.forEach(t => { t.penalty = penalty(t.to); });
     // now / after — z łokciem jak teraz (to zobaczysz na zdjęciu po zmianie); norm — wartości do decyzji przy łokciu w normie

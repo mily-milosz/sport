@@ -142,12 +142,15 @@ Są zdjęcia zamiast filmu — przejdź do sekcji „Zdjęcia”.
    wydruk ma wiersz „Rachunek bez tej zasady”, powiedz jednym zdaniem, czego kierownica nie dostała i dlaczego. Właściciel chce przestawiać od razu całość z estymacji, a potem korygować mniejszymi krokami na nowym filmie; nie dziel zmian na etapy i nie każ czekać
    z kierownicą na siodło. „Wynik z rachunku" z analyze.js liczy jednym strzałem i bez modelu — gdy się różni, powiedz to
    jednym zdaniem i podaj estymację. Wynik idzie też do `<katalog>/symulacja.json` (z niego korzystają edytor i filmiki).
-   Ruch poniżej 5 mm estymacja zeruje (to „zostaw"): mniej niż podziałka kierownicy i dokładność pomiaru.
+   Ruch poniżej 5 mm estymacja zeruje (to „zostaw"): mniej niż podziałka kierownicy i dokładność pomiaru; resztę liczy wtedy od nowa. Wyjątek:
+   mały ruch, który wyrównuje duży (siodło 30 mm do tyłu wydłuża nogę, więc 4 mm w dół są potrzebne), zaokrągla do 5 mm (od 23.12).
    Trzy zasady dołożone 22.12 po przeliczeniu filmu 5 (strona liczy tak samo):
    - **Kolano na dole pilnuje wysokości siodła.** Siodło w górę dla kolana u góry nie może wepchnąć kolana na dole w brzeg normy (30%
      szerokości), a jego martwa strefa działa tylko po tej stronie, po której kąt już wyszedł. Przedtem film 5 dostawał 28 mm w górę i kolano
      31° przy normie 33–43°; teraz 17 mm i 36°.
-   - **Bez zbędnych ruchów.** Drugi ruch, który prawie nic nie poprawia (film 5: siodło 11 mm do tyłu dla 0,3° u góry), odpada.
+   - **Bez zbędnych ruchów.** Drugi ruch, który prawie nic nie poprawia (film 5: siodło 11 mm do tyłu dla 0,3° u góry), odpada. Na większy
+     zamieniam go tylko wtedy, gdy kąty są po nim wyraźnie bliżej normy (do 23.12 krótki film dostawał 30 mm do przodu zamiast 3 mm w dół,
+     czyli zamiast „zostaw”).
    - **Proste ręce** (łokieć jak wyżej) blokują też siodło do tyłu — chyba że kolano jest za daleko przed osią pedału — a bark do
      nadgarstka pod normą nie rusza wtedy roweru (`armsLock` w symulacja.json): kierownica w dół daje ok. 1° na 50 mm i tułów 5° niżej.
      Rada to samo „ugnij łokcie”, bez „10 mm do tyłu”.
