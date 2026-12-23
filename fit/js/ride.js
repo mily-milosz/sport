@@ -7,10 +7,10 @@
   else root.FITR = factory(root.FIT, root.FITL, root.FITT);
 })(typeof self !== 'undefined' ? self : this, function (F, L, T) {
   'use strict';
-  const { TL, COL } = L, D2R = Math.PI / 180, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), dA = (a, b) => ((a - b + 540) % 360) - 180;
+  const { TL, COL } = L, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), dA = (a, b) => ((a - b + 540) % 360) - 180;
   const V = { add: (a, b) => ({ x: a.x + b.x, y: a.y + b.y }), sub: (a, b) => ({ x: a.x - b.x, y: a.y - b.y }), mul: (a, k) => ({ x: a.x * k, y: a.y * k }) };
   const UI = { bg: '#10161e', stage: '#0b1016', tile: '#1b242e', line: '#27323e', fg: '#eef6fb', name: '#c5cfd9', muted: '#a3afbb' }; // tło i teksty panelu
-  const NAME = { kneeBottom: 'Kolano na dole', kneeTop: 'Kolano u góry', hipTop: 'Biodro u góry', torso: 'Tułów', shoulderWrist: 'Bark do nadgarstka', kops: 'Kolano nad pedałem', elbow: 'Łokieć' };
+  const NAME = F.NAME;
   const ORDER = ['kneeBottom', 'hipTop', 'kneeTop', 'torso', 'shoulderWrist', 'kops', 'elbow']; // od najważniejszego
   const AT = { kneeBottom: 'bottom', kneeTop: 'top', hipTop: 'top', kops: 'front', torso: 'bottom', shoulderWrist: 'bottom', elbow: 'bottom' }; // gdzie w obrocie widać dany kąt
   const STOP = { warn: 3, bad: 7 }; // sekundy; jedno miejsce dla strony i GIF-a z filmu
@@ -18,8 +18,7 @@
   const glue = t => t.replace(/ → /g, '\u00A0→\u00A0').replace(/(\d) mm/g, '$1\u00A0mm').replace(/(^| |\()([a-zA-Z]) /g, '$1$2\u00A0'); // liczba z jednostką, „48° → 38°” i jednoliterowe słowa trzymają się razem
 
   // Nieobowiązkowa podpowiedź („można lepiej”, 23.12): co się poprawi po ruchu ku środkowi normy. list: [{ id, now, after, mid }] z geom.js (better)
-  const LOW = { kneeBottom: 'kolano na dole', kops: 'kolano nad pedałem', torso: 'tułów', shoulderWrist: 'bark do nadgarstka' };
-  const gain = (list, short) => list.map(g => { const u = g.id === 'kops' ? ' mm' : '°', t = `${LOW[g.id] || g.id} ${F.N(g.now)} → ${F.N(g.after)}${u}`; // short — bez słów o środku normy
+  const gain = (list, short) => list.map(g => { const u = g.id === 'kops' ? ' mm' : '°', t = `${F.low(g.id)} ${F.N(g.now)} → ${F.N(g.after)}${u}`; // short — bez słów o środku normy
     return short ? t : `${t}, ${Math.abs(g.after - g.mid) <= (g.id === 'kops' ? 5 : 1) ? 'środek normy' : `środek normy to ${String(g.mid).replace('.', ',').replace('-', '−')}${u}`}`; }).join(short ? ', ' : '; ');
 
   // Pozycja (seg): { at(d, f) → punkty przy kącie korby d, flex(d) → kąt kolana na żywo, dTop — kąt największego zgięcia, facing,
@@ -36,21 +35,24 @@
   }
 
   // Rekomendacja przy czerwonym kącie: [co zrobić, dlaczego]. q: { id, v, range, unit, saddle, bar — ruchy słowami albo '', after — kąt po
-  // zmianach albo null, known — czy kąty po zmianach są policzone, arms — bark do nadgarstka pod normą przy prawie prostych rękach (kierownicy
-  // dla niego nie ruszam, armsLock z geom.js), rare — rzadszy chwyt, mean — kolano średnio z chwytów, foot — kolano na dole przy typowym ułożeniu
-  // stopy, gdy na zdjęciu stopa jest poza nim, final — obraz „po zmianach” }
+  // zmianach albo null, plus — nieobowiązkowa podpowiedź, która ten kąt poprawia: { text, after } albo null, known — czy kąty po zmianach są
+  // policzone, arms — bark do nadgarstka pod normą przy prawie prostych rękach (kierownicy dla niego nie ruszam, armsLock), pads — tri: kierownica to
+  // podłokietniki, wheels — rower z kołami, rare — rzadszy chwyt, apart — lemondka obok zwykłej kierownicy (własne podłokietniki), mean — kolano średnio z chwytów, foot — kolano na dole przy typowym ułożeniu stopy,
+  // gdy na zdjęciu stopa jest poza nim, final — obraz „po zmianach” }
   function tip(q) {
     const { id, v, range } = q, leg = id.startsWith('knee'), un = q.unit === 'mm' ? ' mm' : '°', cap = t => t[0].toUpperCase() + t.slice(1), high = range[1] != null && v > range[1];
-    if (id === 'elbow') return high ? ['Ugnij łokcie.', q.arms ? 'Rozluźnij barki, będzie lżej na dłoniach.' : 'Jeśli się nie da, kierownica 10 mm do tyłu.'] : [q.bar ? 'To nie wina roweru.' : 'Kierownica zostaje.', 'To sposób trzymania rąk, nie błąd.'];
+    const bar = q.pads ? 'podłokietniki' : 'kierownica', stays = q.pads ? 'Podłokietniki zostają.' : 'Kierownica zostaje.';
+    if (id === 'elbow') return high && !q.pads ? ['Ugnij łokcie.', q.arms || q.wheels ? 'Rozluźnij barki, będzie lżej na dłoniach.' : 'Jeśli się nie da, kierownica 10 mm do tyłu.'] : [q.bar ? 'To nie wina roweru.' : stays, 'To sposób trzymania rąk, nie błąd.'];
     if (q.final) return leg && q.mean != null && F.zoneOf(Math.round(q.mean), range, '°') !== 'out' ? ['Tak zostaje.', `Średnio z chwytów ${F.N(q.mean)}°, a siodło jest jedno.`] : ['Tyle da się zrobić.', 'Dalszy ruch zepsułby ważniejsze kąty.'];
     if (id === 'shoulderWrist' && q.arms && !high) return q.bar ? ['Zmiana tego nie poprawi.', 'Przy prostych rękach kierownica prawie nie zmienia tego kąta.'] : ['Kierownica zostaje.', 'Przy prostych rękach prawie nie zmienia tego kąta.'];
-    const mv = [q.saddle && `siodło ${q.saddle}`, q.bar && !leg && id !== 'kops' && `kierownica ${q.bar}`].filter(Boolean).join(', '), ex = x => F.excess(Math.round(x), range, q.unit, 0), better = q.after != null && ex(q.after) < ex(v) - 0.5; // liczy się to, co widać na kafelkach: „114° → 114°” to nie poprawa
+    const mv = [q.saddle && `siodło ${q.saddle}`, q.bar && !leg && id !== 'kops' && `${bar} ${q.bar}`].filter(Boolean).join(', '), ex = x => F.excess(Math.round(x), range, q.unit, 0), better = q.after != null && ex(q.after) < ex(v) - 0.5; // liczy się to, co widać na kafelkach: „114° → 114°” to nie poprawa
     if (mv && (better || !q.known)) return [cap(mv) + '.', better ? `Po zmianie ${F.N(q.after)}${un}.` : 'Kąt po zmianie pokaże następny film.'];
+    if (!mv && q.plus && ex(q.plus.after) < ex(v) - 0.5) return [`Możesz: ${q.plus.text}.`, `Po zmianie ${F.N(q.plus.after)}${un}.`];
     const keep = mv ? 'Zmiana tego nie poprawi.' : leg || id === 'kops' ? 'Siodło zostaje.' : 'Zostaw.';
     if (id === 'kneeBottom') return [keep, q.foot != null ? `To przez ułożenie stopy: typowo byłoby ${F.N(q.foot)}°.` : q.mean == null ? 'Różnica mieści się w dokładności zdjęć.' : F.zoneOf(Math.round(q.mean), range, '°') !== 'out' ? `Średnio z chwytów ${F.N(q.mean)}°, a siodło jest jedno.` : 'Sprawdź klatki i nagraj film jeszcze raz.'];
     if (id === 'kneeTop') return [keep, 'O wysokości siodła decyduje kolano na dole.'];
     if (id === 'kops') return [keep, 'To reguła umowna, ważniejsze są kąty.'];
-    return [keep, q.rare ? (mv ? 'To rzadszy chwyt.' : 'To rzadszy chwyt, nie zmienia decyzji.') : 'Poprawka zepsułaby ważniejsze kąty.'];
+    return [keep, q.apart ? 'Podłokietniki ustawia się osobno.' : q.rare ? (mv ? 'To rzadszy chwyt.' : 'To rzadszy chwyt, nie zmienia decyzji.') : 'Poprawka zepsułaby ważniejsze kąty.'];
   }
 
   // Scena: jeden kadr dla wszystkich pozycji. o: { segs, lead, facing, crank: { x, y, r } — suport i korba na zdjęciu, view: { x, y, w, h } — kadr
@@ -66,9 +68,9 @@
     function notesAt(s, d, hold, f) {
       const P = f ? steady(s, s.at(d, f)) : s.at(d), N = [], calm = f && !f.stop, rr = (r, g, ...ab) => L.arcR(U, r, g, ...ab), deg = v => F.N(v) + '°';
       if (f && f.start) hold = 'bottom';
-      { const low = Math.abs(dA(d, 180)) < 90, id = low ? 'kneeBottom' : 'kneeTop', q = s.q(id), here = hold === (low ? 'bottom' : 'top'), at = here || Math.abs(dA(d, low ? 180 : s.dTop)) < (low ? 10 : 20), // tuż przed 6:00 noga jest o 2–3° prostsza niż na dole, więc „na dole” tylko przy samym dole
+      { const low = Math.abs(dA(d, 180)) < 90, id = low ? 'kneeBottom' : 'kneeTop', q = s.q(id), here = hold === (low ? 'bottom' : 'top'), at = here || Math.abs(dA(d, low ? 180 : s.dTop)) < (low ? 10 : 20), // tuż przed 6:00 noga jest o 2–3° prostsza niż na dole, więc „na dole” tylko przy samym dole; „→ po zmianach” tylko na postoju w tym miejscu — w ruchu liczba dotyczy innego położenia korby
              v = here && val(s, id) != null ? val(s, id) : s.flex(d, P), e2 = V.add(P.knee, V.mul(V.sub(P.knee, P.hip), 0.3));
-        N.push({ id: 'knee', name: at && q ? NAME[id] : 'Kolano', text: deg(v), color: at && q ? colOf(s, id, v) : '#fff', inf: q ? { range: q.range, value: v, unit: '°', db: q.db, after: chg(s.after(id), val(s, id)) } : null, a: 1, arc: [P.knee, e2, P.ankle, rr(40, 0.35, [P.hip, P.knee], [P.knee, P.ankle])], soft: [true, false], ref: [P.knee, e2] }); }
+        N.push({ id: 'knee', name: at && q ? NAME[id] : 'Kolano', text: deg(v), color: at && q ? colOf(s, id, v) : '#fff', inf: q ? { range: q.range, value: v, unit: '°', db: q.db, after: here ? chg(s.after(id), val(s, id)) : null } : null, a: 1, arc: [P.knee, e2, P.ankle, rr(40, 0.35, [P.hip, P.knee], [P.knee, P.ankle])], soft: [true, false], ref: [P.knee, e2] }); }
       const add = (id, arc, soft, ref, a) => { const q = s.q(id), v = val(s, id); if (v == null || !(a > 0)) return; N.push({ id, name: NAME[id], text: q.unit === 'mm' ? F.N(v) + ' mm' : deg(v), color: colOf(s, id, v), inf: { range: q.range, value: v, unit: q.unit, db: q.db, after: chg(s.after(id), v) }, arc, soft, ref, a }); };
       if (P.shoulder) {
         { const l = Math.min(84 * U, 0.5 * F.dist(P.hip, P.shoulder)), hz = { x: P.hip.x + fc * l, y: P.hip.y }; add('torso', [P.hip, hz, P.shoulder, rr(62, 0.33, [P.hip, P.shoulder])], [true, false], [P.hip, hz], 1); }

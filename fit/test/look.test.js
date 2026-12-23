@@ -1,5 +1,5 @@
 // Wspólny wygląd strony i wyniku z filmu (look.js) oraz zapis GIF (skill bikefit-film, gif.js): odczyt własnym dekoderem LZW.
-const assert = require('assert'), path = require('path'), L = require('../js/look.js'), G = require('../../.claude/skills/bikefit-film/scripts/gif.js');
+const assert = require('assert'), L = require('../js/look.js'), G = require('../../.claude/skills/bikefit-film/scripts/gif.js');
 let n = 0; const t = (name, fn) => { fn(); n++; console.log('ok', name); };
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
@@ -35,6 +35,6 @@ t('paleta: stałe kolory dokładnie, obraz blisko oryginału', () => {
   let e = 0; for (let i = 0; i < 40000; i += 7) { const c = pal[map(px[4 * i], px[4 * i + 1], px[4 * i + 2])]; e = Math.max(e, Math.abs(c[0] - px[4 * i]), Math.abs(c[1] - px[4 * i + 1])); } assert(e < 16, `odchyłka ${e}`);
 });
 t('pasek normy: norma w środku skali, brakująca granica o 25° dalej', () => {
-  const a = L.scale({ range: [33, 43], unit: '°' }); assert.deepStrictEqual([a.lo, a.hi, a.A, a.B], [33, 43, 28, 48]); const b = L.scale({ range: [null, 112], unit: '°' }); assert.deepStrictEqual([b.lo0, b.lo, b.hi], [null, 87, 112]); assert.strictEqual(L.scale({ range: [-40, 0], unit: 'mm' }).tol, 10);
+  const a = L.scale({ range: [33, 43], unit: '°' }); assert.deepStrictEqual([a.lo, a.hi, a.A, a.B], [33, 43, 28, 48]); const b = L.scale({ range: [null, 112], unit: '°' }); assert.deepStrictEqual([b.lo0, b.lo, b.hi], [null, 87, 112]); assert.strictEqual(L.scale({ range: [-40, 0], unit: 'mm' }).tol, 20);
 });
 console.log(`\n${n} testów OK`);

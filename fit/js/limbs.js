@@ -49,7 +49,7 @@
   const peak = (d, o, n) => { let b = 0; for (let i = 1; i < n; i++) if (d[o + i] > d[o + b]) b = i; return b / SPLIT; };
   // wynik modelu (rozkłady wzdłuż x i y, [2, punkty, długość]) → { staw: [z wycinka, z odbicia, różnica] } w ułamkach zdjęcia
   function read(X, Y, K, nx, ny, b, near, w, h) {
-    const out = {}, at = z => ({ x: (z[0] / b.k + b.ox) / w, y: (z[1] / b.k + b.oy) / h });
+    const out = {}, at = z => ({ x: ((z[0] + 0.5) / b.k + b.ox) / w, y: ((z[1] + 0.5) / b.k + b.oy) / h }); // + 0,5: położenie piksela to jego środek — bez tego wszystkie punkty leżały pół piksela wycinka w lewo, w odbiciu więc po drugiej stronie stawu (jak limbs.py, 23.12)
     for (const n in JOINT) {
       const i = JOINT[n][near], j = JOINT[n][1 - near], p = [peak(X, i * nx, nx), peak(Y, i * ny, ny)], q = [W - 1 - peak(X, (K + j) * nx, nx), peak(Y, (K + j) * ny, ny)];
       out[n] = [at(p), at(q), Math.hypot(p[0] - q[0], p[1] - q[1]) / b.k / Math.max(w, h)];

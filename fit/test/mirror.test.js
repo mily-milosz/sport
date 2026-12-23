@@ -1,4 +1,4 @@
-// Podwójne sprawdzenie na stronie (mirror.js) i wspólna scena kolarza (ride.js): kiedy wynik jest potwierdzony, na czym staje animacja
+// Podwójne sprawdzenie zdjęć i filmu (mirror.js) i wspólna scena kolarza (ride.js): kiedy wynik jest potwierdzony, na czym staje animacja
 // i jaką radę wtedy pokazuje.
 const assert = require('assert'), M = require('../js/mirror.js'), R = require('../js/ride.js'), F = require('../js/geom.js'), L = require('../js/look.js');
 let n = 0; const t = (name, fn) => { fn(); n++; console.log('ok', name); };
@@ -10,7 +10,7 @@ t('zdjęcia i odbicia: zgodne kąty przechodzą, bez nazwy chwytu w opisie, a ni
   assert.deepStrictEqual(c.bad.map(q => [q.id, q.a, q.b, q.unit]), [['kneeBottom', 32, 36.5, '°']]);
 });
 t('szersza granica tylko dla wskazanego kąta (noga na klatkach z jazdy: 3°)', () => {
-  const a = res({ kneeBottom: 32, torso: 42 }), b = res({ kneeBottom: 34.8, torso: 42 }), c = res({ kneeBottom: 32, torso: 44.8 }); assert(!M.compare(a, b).ok); assert(M.compare(a, b, null, null, { kneeBottom: 3 }).ok); assert(!M.compare(a, c, null, null, { kneeBottom: 3 }).ok);
+  const a = res({ kneeBottom: 32, torso: 42 }), b = res({ kneeBottom: 34.8, torso: 42 }), c = res({ kneeBottom: 32, torso: 44.8 }); assert(!M.compare(a, b).ok); assert(M.compare(a, b, { kneeBottom: 3 }).ok); assert(!M.compare(a, c, { kneeBottom: 3 }).ok);
 });
 t('zgodne kąty, a różne ruchy: „zostaw” wygrywa, inaczej ruch lepszy w obu przebiegach, przy remisie mniejszy', () => {
   assert.deepStrictEqual(M.pick([6, 0, 0, 0], [0, 0, 0, 0], () => 1), [0, 0, 0, 0]);
@@ -19,6 +19,45 @@ t('zgodne kąty, a różne ruchy: „zostaw” wygrywa, inaczej ruch lepszy w ob
   // ruch tylko z jednego przebiegu odpada, gdy bez niego jest prawie tak samo dobrze (do 0,5 punktu na przebieg); z dwóch zgodnych — mniejszy
   assert.deepStrictEqual(M.pick([11, 0, 0, 0], [11, 0, 0, -8], v => v[3] ? 1.3 : 2.0), [11, 0, 0, 0]); assert.deepStrictEqual(M.pick([14, -6, 0, 0], [20, 0, 0, 0], () => 2), [14, 0, 0, 0]);
   assert.deepStrictEqual(M.pick([12, 0, 0, 0], [0, 0, 0, 9], v => v.some(Boolean) ? 2 : 2.9), [0, 0, 0, 0]);
+});
+// Cała decyzja z dwóch przebiegów. plan(force) → [przebieg, odbicie]; tu podpowiedź zależy od ruchu, tak jak w prawdziwym rachunku.
+const two = (A, B, hintAt) => force => [A, B].map(q => ({ move: force ? force.map((v, i) => v == null ? (q.barAt ? q.barAt(force) : q.move)[i] : v) : q.move, hint: force ? hintAt(force, q) : q.hint, cost: q.cost || (() => 1) }));
+t('decyzja wspólna: zgodne ruchy uśredniam, inne sprowadzam do potwierdzonych w obu, a podpowiedź liczę wtedy od nowa', () => {
+  const a = { move: [12, 0, 0, 0], hint: [0, 0, 0, 0] }, b = { move: [15, 0, 0, 0], hint: [0, 0, 0, 0] }, z = [0, 0, 0, 0];
+  let c = M.agree(two(a, a, () => z)); assert.deepStrictEqual([c.same, c.move, c.common, c.hint], [true, [12, 0, 0, 0], null, z]);
+  c = M.agree(two(a, b, () => z)); assert.deepStrictEqual([c.same, c.move, c.common], [true, [14, 0, 0, 0], [14, 0, 0, 0]]);
+  // jeden przebieg mówi „zostaw”, drugi rusza: zostaje, a podpowiedź to tyle, ile po „zostaw” wychodzi w obu
+  const s = { move: z, hint: [10, 0, 0, 0] }, m = { move: [8, 0, 0, 0], hint: null }, h = (f, q) => q === s ? [10, 0, 0, 0] : [5, 0, 0, 0];
+  c = M.agree(two(m, s, h)); assert.deepStrictEqual([c.same, c.move, c.common, c.hint], [false, z, z, [5, 0, 0, 0]]);
+  c = M.agree(two(s, m, h)); assert.deepStrictEqual([c.same, c.move, c.common, c.hint], [false, z, null, [5, 0, 0, 0]]); // zamiana ról: ta sama decyzja
+  // podpowiedzi w przeciwne strony: żadnej
+  c = M.agree(two({ move: z, hint: [5, 0, 0, 10] }, { move: z, hint: [-5, 0, 0, 5] }, () => z)); assert.deepStrictEqual(c.hint, [0, 0, 0, 5]);
+});
+t('najpierw wspólne siodło, a kierownica liczona przy nim: ruch siodła tylko z jednego przebiegu nie wygrywa', () => { // klatki z filmu 7 jako MTB (23.12)
+  const z = [0, 0, 0, 0], barAt = f => [0, 0, 0, f[0] || f[1] ? 0 : 33], a = { move: [0, 0, 0, 33], hint: null, barAt }, b = { move: [8, -30, 0, 0], hint: null, barAt };
+  for (const [p, q] of [[a, b], [b, a]]) { const c = M.agree(two(p, q, () => z)); assert.deepStrictEqual([c.same, c.move], [false, [0, 0, 0, 33]]); }
+});
+t('wynik nie zależy od tego, który przebieg jest filmem, a który odbiciem', () => {
+  let r = 7; const rnd = k => { r = r * 16807 % 2147483647; return Math.floor(r / 2147483647 * k); }, v = () => [0, 1, 2, 3].map(() => rnd(3) ? 0 : (rnd(2) ? 1 : -1) * (5 + rnd(30)));
+  for (let i = 0; i < 400; i++) {
+    const c0 = v(), c1 = v(), mk = c => ({ move: v(), hint: rnd(2) ? v() : null, cost: x => x.reduce((s, q, j) => s + Math.abs(q - c[j]), 0) / 9 }), A = mk(c0), B = mk(c1), h = (f, q) => q === A ? A.hint : B.hint;
+    const p = M.agree(two(A, B, h)), q = M.agree(two(B, A, h)); assert.deepStrictEqual([p.same, p.move, p.hint.map(x => x + 0)], [q.same, q.move, q.hint.map(x => x + 0)], JSON.stringify([A, B]));
+  }
+});
+
+// ── film: kilka chwytów, każdy z przedziałami czasu ──
+const pos = (kind, name, spans, m) => ({ kind, name, n: 10, spans, m: Object.fromEntries(Object.entries(Object.assign({ kneeBottom: 36.5, kneeTop: 110, hipTop: 64, torso: 42, shoulderWrist: 88, elbow: 121, kops: -43 }, m)).map(([k, v]) => [k, { v }])) });
+const film = (a, b) => ({ positions: [pos('hoods', 'Klamki', [[0, 18]], a), pos('drops', 'Dolny chwyt', [[20, 31]], b)] });
+t('film i jego odbicie: różnica w granicy powtarzalności przechodzi, a największa jest podana z nazwą', () => {
+  let c = M.compare(film(), film()); assert(c.ok); assert.strictEqual(c.deg.d, 0); assert.deepStrictEqual(c.problems, []);
+  c = M.compare(film(), film({ kneeBottom: 38.2, kops: -36 })); assert(c.ok); assert.deepStrictEqual([c.deg.d, c.deg.id, c.deg.at, c.mm.d], [1.7, 'kneeBottom', 'Klamki', 7]);
+  c = M.compare(film({ kneeBottom: 34.5 }), film({ kneeBottom: 38.7 })); assert(!c.ok); assert(/kolano na dole \(Klamki\): 34,5° i 38,7°/.test(c.problems[0])); // film 7 przed poprawką
+  assert(!M.compare(film(), film({ kops: -43 + M.TOL.mm + 1 })).ok, 'kolano nad pedałem liczy się w milimetrach');
+  c = M.compare(film(), film({ elbow: 130 })); assert(c.ok, 'łokieć jest tylko do wglądu'); assert.strictEqual(c.rows[0].m.elbow.d, 9);
+});
+t('film: chwyty porównuję po czasie, nie po kolejności; chwyt tylko w jednym przebiegu to niezgodność', () => {
+  const a = film(), b = film(); b.positions.reverse(); assert(M.compare(a, b).ok); b.positions.shift();
+  assert(/Dolny chwyt.*tylko na filmie/.test(M.compare(a, b).problems.join())); assert(/Dolny chwyt.*tylko w odbiciu/.test(M.compare(b, a).problems.join()));
 });
 
 const Q = { kneeBottom: [33, 43], kneeTop: [null, 112], hipTop: [55, 65], torso: [40, 50], shoulderWrist: [80, 90], elbow: [140, 160] };

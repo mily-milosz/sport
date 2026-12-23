@@ -11,18 +11,18 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const MAX_SIDE = 2200; // dłuższy bok zdjęcia po wczytaniu, px
   // Wygląd rysunku na zdjęciu („Telemetria”: kolory, kroje, kafelki, linie) jest w look.js — wspólny z wynikiem z filmu
-  const LOOK = window.FITL, TL = LOOK.TL, { textW, sizeTile, drawTile } = LOOK; LOOK.env.ctx = document.createElement('canvas').getContext('2d');
+  const LOOK = window.FITL, TL = LOOK.TL, { sizeTile, drawTile } = LOOK; LOOK.env.ctx = document.createElement('canvas').getContext('2d');
   const COL = LOOK.COL, VER = document.currentScript ? new URL(document.currentScript.src).search : ''; // ?v=… — ta sama wersja dla wątku w tle
-  const BIKE_ALL = ['bb', 'pedal', 'saddleBack', 'saddleNose', 'stemBase', 'bar', 'rearAxle', 'frontAxle', 'tire'];
-  const BIKE_FIXED = ['bb', 'saddleBack', 'saddleNose', 'stemBase', 'bar', 'rearAxle', 'frontAxle', 'tire']; // nie zmieniają się między ujęciami z tego samego miejsca
+  const BIKE_FIXED = ['bb', 'saddleBack', 'saddleNose', 'stemBase', 'bar']; // nie zmieniają się między ujęciami z tego samego miejsca
+  const { NAME, low, median } = F, BAR = () => cfg.sub === 'tri' ? 'Podłokietniki' : 'Kierownica'; // w tri „kierownica” to podłokietniki
 
   const cfg = Object.assign({}, F.DEFAULTS, read('cfg', {}));
   // Rower: kategoria (szosa, MTB, trenażer) i rodzaj — z nich styl zakresów. Zdjęcia zawsze w głównym chwycie: szosa i trenażer
-  // na klamkomanetkach, tri na lemondce, MTB na kierownicy, więc wyboru chwytu nie ma. Kół też nie: skala z korby, poziom z krawędzi zdjęcia.
+  // na klamkomanetkach, tri na lemondce, MTB na kierownicy, więc wyboru chwytu nie ma. Skala z długości korby, poziom z krawędzi zdjęcia.
   const BIKE = { road: { name: 'Szosa', subs: { endurance: 'endurance', race: 'race', tri: 'tt' } }, mtb: { name: 'MTB', subs: { endurance: 'mtb', race: 'xc' } },
     trainer: { name: 'Trenażer', subs: { endurance: 'endurance', race: 'race', tri: 'tt' } } };
   const SUB_NAME = { endurance: 'endurance', race: 'wyścig', tri: 'tri' };
-  function styleFromBike() { // stary zapis (styl + „trenażer bez kół”) zamieniam na kategorię i rodzaj
+  function styleFromBike() { // stary zapis (styl) zamieniam na kategorię i rodzaj
     if (!BIKE[cfg.cat]) cfg.cat = cfg.trainer ? 'trainer' : (cfg.style === 'xc' || cfg.style === 'mtb') ? 'mtb' : 'road';
     if (!BIKE[cfg.cat].subs[cfg.sub]) cfg.sub = { race: 'race', xc: 'race', tt: 'tri', clip: 'tri' }[cfg.style] || 'endurance';
     if (!BIKE[cfg.cat].subs[cfg.sub]) cfg.sub = 'endurance';
@@ -30,7 +30,6 @@
   }
   styleFromBike();
   const bikeName = () => `${BIKE[cfg.cat].name} — ${SUB_NAME[cfg.sub]}`;
-  const acts = a => (a || []).filter(x => !('grip' in x.set)); // strona nie ma wyboru chwytu
   if (!cfg.dynSet) cfg.dynamic = null; // do 21.12.2026 „w bezruchu” było domyślne — nie wiadomo, czy wybrane, więc pytam jeszcze raz
   const S = { photos: [], cur: -1, sel: null, hover: null, layout: null, moving: false, lines: true, pick: null, view: { k: 1, x: 0, y: 0 }, res: null, col: [], rng: [], ringAt: {}, shoes: {}, shoeWhyAt: {}, anims: {}, lastCam: null, chk: null };
   const cur = () => S.photos[S.cur] || null;
@@ -39,31 +38,34 @@
   // wymiary, a aparat stoi gdzie indziej (suport 130 px niżej) — wspólne punkty z obu sesji psuły dopasowanie buta, suport i skalę.
   // Odcisk tła: jasność w kratce 96×72 i zgodność przy przesunięciu ±5 kratek. Ta sama sesja: ≥0,96 bez przesunięcia; inna: ok. 0,34.
   const camOf = o => o.cam || o.w + 'x' + o.h;
-  const median = a => { const b = a.slice().sort((p, q) => p - q), k = b.length >> 1; return b.length % 2 ? b[k] : (b[k - 1] + b[k]) / 2; };
   function camMatch(A, B, R = 5) {
     const W = A.W, H = A.H; let best = { s: -1, dx: 0, dy: 0 };
-    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+    const at = (dx, dy) => {
       let sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0, n = 0;
       for (let y = Math.max(0, dy); y < H + Math.min(0, dy); y++) for (let x = Math.max(0, dx); x < W + Math.min(0, dx); x++) {
         const a = A.v[y * W + x], b = B.v[(y - dy) * W + (x - dx)]; sa += a; sb += b; saa += a * a; sbb += b * b; sab += a * b; n++;
       }
       const va = saa - sa * sa / n, vb = sbb - sb * sb / n, sc = (sab - sa * sb / n) / (Math.sqrt(va * vb) || 1);
       if (sc > best.s) best = { s: sc, dx, dy };
-    }
+    };
+    at(0, 0); if (best.s >= 0.96) return best; // statyw: pasuje bez przesuwania, a pełne szukanie to 121 porównań na każdą parę zdjęć
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) if (dx || dy) at(dx, dy);
     return best;
   }
-  let camN = 0;
+  // Nowa seria z tego samego statywu (co najmniej 3 zdjęcia dołożone do gotowego kompletu) to zwykle rower po przestawieniu: liczę ją osobno. Do
+  // 23.12.2026 łączyła się ze starą i werdykt był dalej ze starych zdjęć. Pojedyncze brakujące zdjęcie dołącza do kompletu jak dotąd.
+  let camN = 0, fresh = null; // fresh — zdjęcia, z którymi wolno łączyć nowe (null — ze wszystkimi)
   function assignCam(ph) { // przed dodaniem ph do S.photos
     if (ph.demo) return false;
     try { ph.sig = ph.sig || FITS.camSig(ph.img.getContext('2d').getImageData(0, 0, ph.w, ph.h)); } catch (e) { console.error(e); return false; }
     let best = null;
     for (const o of S.photos) {
-      if (o.demo || !o.sig || o.w !== ph.w || o.h !== ph.h) continue;
+      if (o.demo || !o.sig || o.w !== ph.w || o.h !== ph.h || (fresh && !fresh.has(o))) continue;
       const m = camMatch(ph.sig, o.sig); if (!best || m.s > best.s) best = Object.assign(m, { o });
     }
     if (best && best.s >= 0.85 && Math.abs(best.dx) <= 1 && Math.abs(best.dy) <= 1) { ph.cam = camOf(best.o); return false; }
     ph.cam = ph.w + 'x' + ph.h + '#' + (++camN);
-    return !!best; // true: są już zdjęcia o tych wymiarach, ale z innego ustawienia aparatu
+    return !!best || !!fresh; // true: są już inne zdjęcia, a te liczę osobno
   }
   // aktywne ustawienie: to z bieżącego zdjęcia z boku (albo ostatnio oglądanego); analiza i animacja liczą tylko je
   const sideCams = () => [...new Set(S.photos.filter(o => o.kind === 'side' && !o.demo).map(camOf))];
@@ -74,14 +76,19 @@
   }
   const shoeOf = o => (o && S.shoes[camOf(o)]) || null;
   Object.defineProperty(S, 'shoe', { get: () => { const c = activeCam(); return (c && S.shoes[c]) || null; } });
-  const wheelPt = id => F.WHEEL_PTS.includes(id);
-  // Kół nie ma ani na liście punktów, ani w rachunku: skala z długości korby, poziom z krawędzi zdjęcia (stare punkty kół pomijam).
-  // Trenażer (rama trenażera, np. Zwift Ride) nie ma też klasycznego mostka, a rada o kierownicy jest w milimetrach od dłoni.
-  // Zostaje punkt kierownicy (do wysokości siodło–kierownica).
-  const noTr = id => wheelPt(id) || (cfg.trainer && id === 'stemBase');
+  // Zdjęcia z boku z jednego ustawienia aparatu — wspólny rower i jedna korba. now — zdjęcie właśnie wczytywane (jeszcze „busy”): wtedy tylko jego
+  // grupa, bo do pozostałych nic nie doszło (liczenie wszystkich zmieniało kąty gotowego kompletu po dołożeniu zdjęcia z innego miejsca, 23.12).
+  // ok — dodatkowy warunek na zdjęcie, min — najmniejsza grupa
+  function sideGroups(now, ok, min) {
+    const G = new Map(); if (now && now.kind !== 'side') return [];
+    for (const o of S.photos) if (o.kind === 'side' && !o.demo && (!o.busy || o === now) && (!now || camOf(o) === camOf(now)) && ok(o)) { const c = camOf(o); if (!G.has(c)) G.set(c, []); G.get(c).push(o); }
+    return [...G.values()].filter(g => g.length >= (min || 1));
+  }
+  // Trenażer (rama trenażera, np. Zwift Ride) nie ma klasycznego mostka, a rada o kierownicy jest w milimetrach od dłoni. Zostaje punkt
+  // kierownicy (do wysokości siodło–kierownica).
+  const noTr = id => cfg.trainer && id === 'stemBase';
   const defs = ph => ph.kind === 'front' ? F.FRONT_PTS : F.SIDE_PTS.filter(d => !noTr(d.id));
   const ptsOf = ph => { if (ph.kind !== 'side') return ph.pts; const o = {}; for (const id in ph.pts) if (!noTr(id)) o[id] = ph.pts[id]; return o; };
-  const bikeIds = () => BIKE_ALL.filter(id => !noTr(id));
   const fixedIds = () => BIKE_FIXED.filter(id => !noTr(id));
   const defOf = (ph, id) => defs(ph).find(d => d.id === id);
   const nextTodo = ph => { const d = defs(ph).find(d => !ph.pts[d.id] && !ph.skip[d.id]); return d ? d.id : null; };
@@ -90,24 +97,31 @@
   const hist = [];
   const mark = (ph, id, key, also) => { // also: ten sam punkt na pozostałych zdjęciach (sharePoint) — cofa się razem ze zmianą, która go przeniosła
     let j = hist.length - 1; while (j >= 0 && hist[j].also) j--; const last = hist[j];
-    if (key && last && last.ph === ph && last.id === id && last.key) return; // seria strzałek to jedna zmiana
+    if (key && last && last.ph === ph && last.id === id && last.key) return false; // seria strzałek to jedna zmiana
     hist.push({ ph, id, prev: ph.pts[id] ? Object.assign({}, ph.pts[id]) : null, key: !!key, also: !!also });
-    if (hist.length > 200) hist.shift();
+    if (hist.length > 400) hist.shift(); return true;
   };
+  // suport przesuwa się na wszystkich zdjęciach naraz, razem z osiami pedału, więc cofa się też wszędzie
+  const markPt = (ph, id, key) => { if (mark(ph, id, key) && id === 'bb' && ph.kind === 'side') for (const o of S.photos) if (o.kind === 'side' && camOf(o) === camOf(ph)) for (const k of ['bb', 'pedal']) if (o !== ph || k !== 'bb') mark(o, k, false, true); };
   function undo() {
-    let h = null; const on = new Set();
+    let h = null;
     while (hist.length) {
-      const q = hist.pop(); if (S.photos.includes(q.ph)) { for (const g of q.group || [q]) { if (g.prev) q.ph.pts[g.id] = g.prev; else delete q.ph.pts[g.id]; delete q.ph.skip[g.id]; } on.add(q.ph); h = q; }
-      if (h && !q.also) break;
+      const q = hist.pop(); for (const g of q.group || [q]) { if (g.prev) q.ph.pts[g.id] = g.prev; else delete q.ph.pts[g.id]; delete q.ph.skip[g.id]; }
+      h = q; if (!q.also) break;
     }
     if (!h) return;
-    on.forEach(reguess); shoeRefit(h.ph, h.id);
+    follow(h.ph, h.id || 'ankle');
     const i = S.photos.indexOf(h.ph);
     if (i !== S.cur) { const prev = cur(), v0 = S.view; S.cur = i; if (!keepView(prev, cur(), v0)) fit(); }
     S.sel = h.group || !defOf(h.ph, h.id) ? null : h.id; update();
   }
-  function removePoint() { const ph = cur(); if (!ph || !S.sel || !ph.pts[S.sel]) return; mark(ph, S.sel); delete ph.pts[S.sel]; shoeRefit(ph, S.sel); update(); }
-  function skipPoint() { const ph = cur(); if (!ph || !S.sel || ph.pts[S.sel]) return; ph.skip[S.sel] = true; S.sel = nextTodo(ph); update(); }
+  const settled = p => { for (const k of ['auto', 'guess', 'typ', 'shared']) delete p[k]; }; // punkt wskazany albo zatwierdzony przez człowieka
+  function forget(ph) { // zdjęcie znika ze strony: z cofania i z pamięci (kilkanaście MB na zdjęcie)
+    for (let j = hist.length - 1; j >= 0; j--) if (hist[j].ph === ph) hist.splice(j, 1);
+    if (/^blob:/.test(ph.thumb)) URL.revokeObjectURL(ph.thumb); if (!S.chk || S.chk.st === 'done') { if (ph.img.getContext) ph.img.width = 0; ph.lv = ph.E = ph.G = null; }
+  }
+  function removePoint() { const ph = cur(); if (!ph || !S.sel || !ph.pts[S.sel]) return; markPt(ph, S.sel); delete ph.pts[S.sel]; ph.skip[S.sel] = true; follow(ph, S.sel); update(); }
+  function skipPoint() { const ph = cur(); if (!ph || !S.sel || ph.pts[S.sel]) return; ph.skip[S.sel] = true; S.sel = nextTodo(ph); refresh(); }
 
   // ── komunikaty na zdjęciu ──
   // Tylko krótkie (prośba właściciela 23.12): objaśnienia są w panelu, a gdy wszystko poszło dobrze, dymka nie ma wcale. W trakcie
@@ -201,25 +215,28 @@
   const thumbOf = img => { const h = 140, c = document.createElement('canvas'); c.height = h; c.width = Math.max(1, Math.round(img.width * h / img.height)); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.7); };
   const newPhoto = (img, name, thumb) => ({ id: ++phN, img, w: img.width, h: img.height, name, kind: 'side', pts: {}, skip: {}, phase: 'auto', lm: null, thumb: thumb || thumbOf(img), busy: false });
 
+  // Zmiana ustawień w trakcie wczytywania zdjęć czeka na jego koniec (redo), żeby dwa przeliczenia nie szły naraz; na końcu zawsze sprawdzenie w lustrze
+  let loading = 0, redo = null;
+  async function loadThen(fn) { loading++; try { await fn(); } finally { loading--; } if (loading) return; const c = redo; redo = null; await (c == null ? mirrorCheck() : recalc(c)); }
   async function addFiles(list) {
     const isVid = f => /^video\//.test(f.type) || /\.(mp4|mov|m4v|webm|mkv|3gp)$/i.test(f.name);
     const files = [...list].filter(f => !isVid(f) && (/^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif|avif)$/i.test(f.name)));
     if ([...list].some(isVid)) toast('Tylko zdjęcia, film wyślij Claude’owi', true);
     if (!files.length) return;
-    for (let i = S.photos.length - 1; i >= 0; i--) if (S.photos[i].demo) S.photos.splice(i, 1); // przykład znika, gdy przychodzą własne zdjęcia
+    for (let i = S.photos.length - 1; i >= 0; i--) if (S.photos[i].demo) forget(S.photos.splice(i, 1)[0]); // przykład znika, gdy przychodzą własne zdjęcia
     S.chk = { st: 'load', i: 1, n: files.length }; status(); // do podwójnego sprawdzenia wyniku nie pokazuję
-    let other = false, next = null; const t0 = Date.now(), open = i => { const p = openPhoto(files[i]); p.catch(() => {}); return p; }; hands = 0;
-    for (let i = 0; i < files.length; i++) {
-      const f = files[i], p = next || open(i); let ph; if (S.chk && S.chk.st === 'load') { S.chk.i = i + 1; status(); }
+    fresh = files.length >= 3 && sideGroups(null, () => true, 3).length ? new Set() : null;
+    let other = false, again = false, next = null; const t0 = Date.now(), open = i => { const p = openPhoto(files[i]); p.catch(() => {}); return p; }; hands = 0;
+    await loadThen(async () => { for (let i = 0; i < files.length; i++) {
+      const p = next || open(i); let ph; if (S.chk && S.chk.st === 'load') { S.chk.i = i + 1; status(); }
       next = i + 1 < files.length ? p.then(() => open(i + 1), () => open(i + 1)) : null; if (next) next.catch(() => {}); // następne otwiera się, gdy na tym szukam sylwetki
       try { ph = await p; }
       catch (e) { toast('Zły plik, użyj JPG albo PNG', true); continue; }
-      frameMode(ph); if (assignCam(ph)) other = true;
+      frameMode(ph); if (assignCam(ph)) other = true; if (fresh) fresh.add(ph);
       S.photos.push(ph); if (hands < t0) select(S.photos.length - 1); // gdy ktoś już pracuje na wcześniejszym zdjęciu, nie zabieram mu go sprzed oczu
       await runPose(ph, true);
-    }
-    await mirrorCheck();
-    if (other) toast('Inny kadr, liczę osobno', true); // reszta: ust. 1 i 2 na miniaturach i „Jak poprawiać punkty”
+    } again = !!fresh; fresh = null; });
+    if (other) toast(again ? 'Nowa seria, liczę osobno' : 'Inny kadr, liczę osobno', true); // reszta: ust. 1 i 2 na miniaturach i „Jak poprawiać punkty”
   }
   async function runPose(ph, fresh) {
     ph.busy = true; update();
@@ -234,63 +251,69 @@
         Object.assign(ph.pts, F.fromPose(lm, ph.w, ph.h, ph.kind)); const fp = F.fromPose(lm, ph.w, ph.h, ph.kind, true);
         ph.raw = { heel: fp.heel, toe: fp.toe, ankle: fp.ankle, knee: fp.knee, hip: fp.hip, wrist: fp.wrist }; // punkty modelu przed dopasowaniem buta
       }
-      const bike = autoBike(ph), ring = bike ? await ringBBbg(ph) : 0; if (!S.photos.includes(ph)) return;
-      if (bike && !cfg.trainer) stemSnap(ph);
-      let shoeN = 0;
+      autoBike(ph); await ringBBbg(ph); if (!S.photos.includes(ph)) return;
       if (lm) unifyStatic(ph);
-      if (lm && ph.kind === 'side' && (ring || S.ringAt[camOf(ph)]) && S.photos.filter(o => o.kind === 'side' && o.lm && camOf(o) === camOf(ph)).length >= 3) {
-        shoeN = await shoeGroupBg(ph); if (!S.photos.includes(ph)) return;
-      }
-      if (shoeN) placeSaddle(ph);
-      if (!shoeN) { unifyCrank(ph); legGroups(ph); placeSaddle(ph); } // dlaczego bez buta — przy animacji (anim-why)
+      if (lm && S.ringAt[camOf(ph)] && sideGroups(ph, o => o.lm, 3).length) { await shoeGroupBg(ph); if (!S.photos.includes(ph)) return; } // dlaczego bez buta — przy animacji (anim-why)
+      finishBike(ph);
       if (!lm) toast('Nie widzę sylwetki, zaznacz punkty', true);
     } catch (e) {
       S.loading = false; console.error(e); toast('Model się nie wczytał, zaznacz punkty', true);
     }
-    ph.busy = false; shareBike();
+    ph.busy = false;
     if (ph === cur()) S.sel = nextTodo(ph);
     update();
   }
-  const guessFor = ph => {
-    const K = {}; for (const id of ['bb', 'pedal']) if (ph.pts[id] && !ph.pts[id].guess) K[id] = ph.pts[id];
-    return F.guessBike(ph.pts, cfg, null, ph.phase, K);
-  };
-  // rower: punkty zaproponowane z typowej geometrii i sylwetki (wszystko „do sprawdzenia”).
-  // Zwraca 'body' (coś dopisano) albo false (nic nie dopisano).
-  function autoBike(ph) {
-    if (ph.kind !== 'side' || ph.demo || bikeIds().every(id => ph.pts[id])) return false;
-    const G = guessFor(ph); let n = 0;
-    for (const id of bikeIds()) if (G[id] && !ph.pts[id]) { ph.pts[id] = G[id]; delete ph.skip[id]; n++; }
-    return n ? 'body' : false;
+  // ── punkty, których nikt nie ustawił ──
+  // Zawsze liczę je od nowa i w tej samej kolejności: ciało z modelu pozy, suport i oś pedału z propozycji albo z tarczy, wspólne biodro i nadgarstek,
+  // but (albo sama korba), noga, na końcu siodło i kierownica. Wynik zależy więc tylko od zdjęć i ręcznych poprawek, a nie od kolejności wczytania i
+  // kliknięć (audyt 23.12: ten sam komplet dawał wysokość siodła 709 albo 743 mm). guess — propozycja z jednego zdjęcia, typ — ta sama typowa
+  // geometria, ale już wspólna dla zdjęć z jednego miejsca.
+  const prop = p => !!p && !!(p.guess || p.typ), poseOf = o => o.lm ? F.fromPose(o.lm, o.w, o.h, o.kind) : {};
+  const bodyOf = o => { const P = Object.assign({}, o.pts), M = poseOf(o); for (const k in M) if (P[k] && P[k].auto) P[k] = M[k]; return P; }; // ciało: poprawki ręczne, reszta prosto z modelu pozy
+  const rewind = o => { const M = poseOf(o); for (const k in M) if (o.pts[k] && o.pts[k].auto) o.pts[k] = M[k]; };
+  function autoBike(ph) { // suport i oś pedału z sylwetki, dopóki nie ma nic lepszego
+    if (ph.kind !== 'side' || ph.demo) return;
+    const K = {}, ids = ['bb', 'pedal'].filter(id => { const p = ph.pts[id]; if (p && !p.guess) K[id] = p; return p ? p.guess : !ph.skip[id]; }); if (!ids.length) return;
+    const G = F.guessBike(bodyOf(ph), cfg, ph.phase, K); for (const id of ids) if (G[id]) ph.pts[id] = G[id];
+  }
+  function pedalUnderFoot(o) { // oś pedału z propozycji idzie za stopą (także poprawioną ręcznie), po okręgu korby
+    const p = o.pts.pedal, b = o.pts.bb; if (!p || !b || !p.auto || !(p.typ || p.ring)) return;
+    const q = F.guessBike(bodyOf(o), cfg, o.phase, { bb: b }).pedal, r = b.cr > 5 ? b.cr : F.dist(b, p), d = q ? F.dist(b, q) : 0; if (!(d > 1 && r > 5)) return;
+    Object.assign(p, { x: b.x + (q.x - b.x) * r / d, y: b.y + (q.y - b.y) * r / d }); if (o.own) o.own.pedal = { x: q.x, y: q.y };
+  }
+  const finishBike = (now, lock) => { unifyCrank(now, lock); legGroups(now); placeBike(now); }; // lock — długość korby bez zmian
+  // Po zmianie punktu (także cofniętej): wszystko, co od niego zależy, na zdjęciach z tego samego miejsca
+  function follow(ph, id) {
+    if (ph.kind !== 'side' || ph.demo) return;
+    if (shoeOf(ph)) shoeRefit(ph, id); else { for (const g of sideGroups(ph, () => true)) for (const o of g) { rewind(o); autoBike(o); pedalUnderFoot(o); } unifyStatic(ph); }
+    finishBike(ph, true);
   }
   // Mostek z obrazu (detect.js): propozycja z sylwetki chybia zwykle o 1–3 cm, najczęściej za nisko. Szukam górnej krawędzi
-  // mostka w okolicy propozycji, oś mostka kładę w połowie jego grubości, oś sterów — za tylnym końcem. Poprawiam tylko propozycję;
-  // przesuniętego albo zatwierdzonego punktu nie ruszam, a gdy krawędzi nie widać (ciemny mostek na ciemnym tle) — zostaje propozycja.
-  function stemSnap(ph) {
-    const a = ph.pts.stemBase, b = ph.pts.bar;
-    if (!window.FITD || !window.FITD.stem || ph.kind !== 'side' || ph.demo || !a || !b || !a.guess || !b.guess || !(a.pxmm > 0)) return false;
+  // mostka w okolicy propozycji, oś mostka kładę w połowie jego grubości, oś sterów — za tylnym końcem. Gdy krawędzi nie widać (ciemny
+  // mostek na ciemnym tle) — zostaje propozycja.
+  function stemSnap(ph, { stemBase: a, bar: b }) { // → { stemBase, bar, stem: true } albo null
+    if (!window.FITD || !window.FITD.stem || !a || !b || !(a.pxmm > 0)) return null;
     const pad = 100 * a.pxmm, x0 = Math.max(0, Math.floor(Math.min(a.x, b.x) - pad)), y0 = Math.max(0, Math.floor(Math.min(a.y, b.y) - pad));
     const x1 = Math.min(ph.w, Math.ceil(Math.max(a.x, b.x) + pad)), y1 = Math.min(ph.h, Math.ceil(Math.max(a.y, b.y) + pad));
-    if (x1 - x0 < 20 || y1 - y0 < 20) return false;
+    if (x1 - x0 < 20 || y1 - y0 < 20) return null;
     let r = null;
-    try { r = window.FITD.stem(ph.img.getContext('2d').getImageData(x0, y0, x1 - x0, y1 - y0), { a: { x: a.x - x0, y: a.y - y0 }, b: { x: b.x - x0, y: b.y - y0 }, pxmm: a.pxmm }); } catch (e) { console.error(e); return false; }
-    if (!r || !(r.conf >= (window.FITD.STEM_CONF || 0.5))) return false;
+    try { r = window.FITD.stem(ph.img.getContext('2d').getImageData(x0, y0, x1 - x0, y1 - y0), { a: { x: a.x - x0, y: a.y - y0 }, b: { x: b.x - x0, y: b.y - y0 }, pxmm: a.pxmm }); } catch (e) { console.error(e); return null; }
+    if (!r || !(r.conf >= window.FITD.STEM_CONF)) return null;
     const A = { x: r.a.x + x0, y: r.a.y + y0 }, B = { x: r.b.x + x0, y: r.b.y + y0 };
-    if (F.dist(A, a) > 60 * a.pxmm || F.dist(B, b) > 60 * a.pxmm) return false;
-    ph.pts.stemBase = { x: A.x, y: A.y, auto: true, stem: true }; ph.pts.bar = { x: B.x, y: B.y, auto: true, stem: true };
-    return true;
+    if (F.dist(A, a) > 60 * a.pxmm || F.dist(B, b) > 60 * a.pxmm) return null;
+    return { stemBase: A, bar: B, stem: true };
   }
   // Suport ze środka tarczy albo osłony tarczy (detect.js) zamiast z typowej geometrii czy spod stopy — te chybiają o kilka
   // centymetrów. Przy co najmniej trzech zdjęciach z boku o tych samych wymiarach (statyw) szukam na medianie zdjęć, na której
-  // nóg już nie ma; przy jednym–dwóch — na każdym zdjęciu osobno, z ostrzejszym progiem. Poprawiam tylko suport, który jest
-  // jeszcze propozycją (także wcześniejszy z tarczy); przesuniętego albo zatwierdzonego nie ruszam. Zwraca liczbę poprawionych zdjęć.
-  const ringTodo = g => g.filter(o => o.pts.bb && o.pts.bb.auto && (o.pts.bb.guess || o.pts.bb.ring) && o.pts.pedal);
+  // nóg już nie ma; przy jednym–dwóch — na każdym zdjęciu osobno i z porównaniem obu wyników. Poprawiam tylko suport, który jest
+  // jeszcze propozycją (także wcześniejszy z tarczy); przesuniętego albo zatwierdzonego nie ruszam.
+  const ringTodo = g => g.filter(o => o.pts.bb && o.pts.bb.auto && (prop(o.pts.bb) || o.pts.bb.ring) && o.pts.pedal);
   function ringPlan(ph) {
     if (!window.FITD || !window.FITD.chainring || ph.kind !== 'side' || ph.demo) return null;
-    const group = S.photos.filter(o => o.kind === 'side' && !o.demo && !o.busy && camOf(o) === camOf(ph)).concat(ph.busy ? [ph] : []);
-    const todo = ringTodo(group); if (!todo.length) return null;
-    const med = a => a.slice().sort((p, q) => p - q)[a.length >> 1];
-    const hx = med(todo.map(o => o.pts.bb.x)), hy = med(todo.map(o => o.pts.bb.y)), r = med(todo.map(o => F.dist(o.pts.bb, o.pts.pedal)));
+    const [group] = sideGroups(ph, () => true); if (!group) return null;
+    if (!group.some(o => o.pts.bb && o.pts.bb.auto)) return null;
+    const Q = group.map(o => F.guessBike(bodyOf(o), cfg, o.phase, {})).filter(q => q.bb && q.pedal); if (!Q.length) return null; // zawsze z sylwetek, a nie z tarczy znalezionej na mniejszej liczbie zdjęć: wynik nie zależy wtedy od kolejności wczytania
+    const hx = median(Q.map(q => q.bb.x)), hy = median(Q.map(q => q.bb.y)), r = median(Q.map(q => F.dist(q.bb, q.pedal)));
     if (!(r > 6)) return null;
     const R = 2.2 * r, x0 = Math.max(0, Math.floor(hx - R)), y0 = Math.max(0, Math.floor(hy - R));
     const cw = Math.min(ph.w, Math.ceil(hx + R)) - x0, chh = Math.min(ph.h, Math.ceil(hy + R)) - y0;
@@ -298,36 +321,29 @@
     const crop = o => o.img.getContext('2d').getImageData(x0, y0, cw, chh), hint = { x: hx - x0, y: hy - y0, r };
     return { group, x0, y0, q: { crops: group.map(crop), hint } };
   }
-  function ringBB(ph) { const p = ringPlan(ph); if (!p) return 0; try { return ringDone(ph, p, window.FITD.ringOf(p.q.crops, p.q.hint)); } catch (e) { console.error(e); return 0; } }
-  async function ringBBbg(ph) { if (wkBad) return ringBB(ph); const p = ringPlan(ph); if (!p) return 0; let f; try { f = await work('ring', p.q); } catch (e) { return ringBB(ph); } return ringDone(ph, p, f); }
-  function ringDone(ph, { group, x0, y0 }, found) {
-    const todo = ringTodo(group), med = a => a.slice().sort((p, q) => p - q)[a.length >> 1];
-    if (!found || !todo.length) return 0;
-    const bb = { x: found.x + x0, y: found.y + y0, auto: true, ring: true, rr: found.r };
-    S.ringAt[camOf(ph)] = { x: bb.x, y: bb.y }; // środek osłony tarczy — podpowiedź dla dopasowania buta
-    for (const o of todo) { o.pts.bb = Object.assign({}, bb); delete o.skip.bb; reguess(o); }
-    // Środek pedału spod stopy wypada za blisko pięty, raz bliżej, raz dalej od suportu (zależnie od położenia korby), a na
-    // trenażerze bez kół odległość suport–pedał to skala zdjęcia. Pedał stawiam więc na okręgu wokół suportu z tarczy, w kierunku
-    // stopy. Promień: przy trzech i więcej ujęciach mediana tych odległości (na nagraniach z trenażera ±5 %), przy jednym–dwóch —
-    // korba w skali typowej nogi, jak w propozycji bez tarczy (odległość z jednego ujęcia myli się nawet o 25 %).
-    const feet = todo.filter(o => o.pts.pedal && o.pts.pedal.guess);
-    const Rc = group.length >= 3 && feet.length >= 3 ? med(feet.map(o => F.dist(bb, o.pts.pedal))) : null;
-    const legC = P => P.hip && P.knee && P.ankle && cfg.crank ? (F.dist(P.hip, P.knee) + F.dist(P.knee, P.ankle)) / (cfg.inseam ? cfg.inseam * 10 + 10 : 850) * cfg.crank : null;
-    for (const o of feet) {
-      const c = Rc || legC(o.pts), d = F.dist(bb, o.pts.pedal);
-      if (c && d > 1) o.pts.pedal = { x: bb.x + (o.pts.pedal.x - bb.x) * c / d, y: bb.y + (o.pts.pedal.y - bb.y) * c / d, auto: true, ring: true };
-    }
-    return todo.length;
+  async function ringBBbg(ph) {
+    const p = ringPlan(ph); if (!p) return; let f = null;
+    try { if (wkBad) throw 0; f = await work('ring', p.q); } catch (e) { try { f = window.FITD.ringOf(p.q.crops, p.q.hint); } catch (z) { console.error(z); } }
+    ringDone(p, f);
+  }
+  function ringDone({ group, x0, y0 }, f) { if (f) S.ringAt[camOf(group[0])] = { x: f.x + x0, y: f.y + y0, r: f.r }; ringApply(group); } // środek osłony tarczy — także podpowiedź dla dopasowania buta
+  // Suport ze środka tarczy na wszystkich zdjęciach grupy. Oś pedału spod stopy wypada za blisko pięty, raz bliżej, raz dalej od suportu (zależnie od
+  // położenia korby), a odległość suport–pedał to skala zdjęcia. Pedał stawiam więc na okręgu wokół suportu, w kierunku stopy. Promień: korba w
+  // skali typowej nogi, mediana ze zdjęć (odległość suport–stopa z jednego ujęcia myli się nawet o 25%).
+  function ringApply(group) {
+    const at = S.ringAt[camOf(group[0])], todo = at ? ringTodo(group) : [], bb = at && { x: at.x, y: at.y, auto: true, ring: true, rr: at.r }, L = [];
+    for (const o of todo) { const P = bodyOf(o); o.pts.bb = Object.assign({}, bb); if (P.hip && P.knee && P.ankle && cfg.crank && o.pts.pedal.auto) L.push({ o, P, c: (F.dist(P.hip, P.knee) + F.dist(P.knee, P.ankle)) / F.legMm(cfg) * cfg.crank }); }
+    const c = L.length ? median(L.map(z => z.c)) : 0; for (const { o, P } of L) { const q = c && F.pedalAt(P, bb, c); if (q) o.pts.pedal = { x: q.x, y: q.y, auto: true, ring: true }; }
   }
   // ── ten sam but na 3+ zdjęciach z boku (shoe.js): kostka, pięta, palce i oś pedału z jednego sztywnego kształtu buta,
   // suport ze środka okręgu osi pedału (płaszczyzna pedału, ok. 2,5 cm niżej niż środek osłony tarczy — perspektywa),
   // kolano z długości uda i podudzia. Punkty przesunięte ręcznie zostają; ich położenie wchodzi do dopasowania. ──
-  const PH_DEG = { top: 0, front: 90, bottom: 180, back: 270 };
-  const SHOE_K = ['ankle', 'heel', 'toe', 'pedal'];
+  const PH_DEG = { top: 0, front: 90, bottom: 180, back: 270 }, turnDiff = (a, b) => Math.abs(((a - b + 540) % 360) - 180); // turnDiff — różnica kątów korby, 0–180°
+  const FOOT_K = ['ankle', 'heel', 'toe'], SHOE_K = FOOT_K.concat('pedal');
   const shoeSrc = (o, k) => o.pts[k] && !o.pts[k].auto ? o.pts[k] : o.raw[k];
   const legOf = o => o.raw && o.raw.hip && o.raw.knee && o.raw.ankle ? F.dist(o.raw.hip, o.raw.knee) + F.dist(o.raw.knee, o.raw.ankle) : 0; // noga z modelu pozy (px)
   // wymiary zdjęcia i długość korby, jaka wychodzi z długości nogi — dopasowanie buta trzyma się jej z grubsza (±6%)
-  const sizeOf = g => { const l = median(g.map(legOf).filter(v => v > 0)), k = g.every(o => o.raw && o.raw.ankle && o.raw.ankle.rt) ? 0.945 : 1; return { w: g[0].w, h: g[0].h, r: l > 0 && cfg.crank ? l / (k * (cfg.inseam ? cfg.inseam * 10 + 10 : 850)) * cfg.crank : 0 }; }; // k: noga z drugiego modelu pozy (limbs.js) sięga kostki bocznej, z pierwszego — pięty
+  const sizeOf = g => { const l = median(g.map(legOf).filter(v => v > 0)), k = g.every(o => o.raw && o.raw.ankle && o.raw.ankle.rt) ? 0.945 : 1; return { w: g[0].w, h: g[0].h, r: l > 0 && cfg.crank ? l / (k * F.legMm(cfg)) * cfg.crank : 0 }; }; // k: noga z drugiego modelu pozy (limbs.js) sięga kostki bocznej, z pierwszego — pięty
   const bbOf = (g, ring) => ({ x: g[0].w / 2 + 1.035 * (ring.x - g[0].w / 2), y: g[0].h / 2 + 1.035 * (ring.y - g[0].h / 2) }); // suport w płaszczyźnie pedału
   const edgesOf = o => { if (!o.E) { const id = o.img.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, o.w, o.h); o.E = FITS.edges(id, edgeK(o)); o.G = FITS.gray(id, 2 * edgeK(o)); } return o; };
   function shoeShots(g, ring, facing) {
@@ -340,16 +356,18 @@
       const m = k => o.pts[k] && !o.pts[k].auto ? o.pts[k] : null, s = F.sole(shoeSrc(o, 'ankle'), o.raw.heel, o.raw.toe, legOf(o)), h = m('heel') || (s && s.heel), t = m('toe') || (s && s.toe);
       return h && t ? { heel: h, toe: t, axle: m('heel') || m('toe') || !s ? { x: h.x + 0.7 * (t.x - h.x), y: h.y + 0.7 * (t.y - h.y) } : s.axle } : null; // punkty poprawione ręcznie leżą już na podeszwie
     };
+    // Oś pedału przesunięta ręcznie zmienia tylko godzinę korby na swoim zdjęciu (długość korby jest zablokowana, crankLock), więc do dopasowania
+    // nie wchodzi: do 23.12 wchodziła dopiero przy następnej poprawce innego punktu i suport skakał o centymetr zależnie od kolejności poprawek.
     const nomOf = (o, s) => {
       if (PH_DEG[o.phase] != null) return PH_DEG[o.phase];
-      const p = o.pts.pedal && !o.pts.pedal.auto ? o.pts.pedal : s ? s.axle : shoeSrc(o, 'toe');
+      const p = s ? s.axle : shoeSrc(o, 'toe');
       return (Math.atan2(facing * (p.x - bb0.x), -(p.y - bb0.y)) * 180 / Math.PI + 360) % 360;
     };
     return g.map(o => {
       if (!o.of || o.mem !== wkGen || !wk) edgesOf(o); // krawędzie odbicia ma wątek w tle (worker.js: edgesFor)
-      const man = {}, s = soleOf(o); for (const k of SHOE_K) man[k] = !!(o.pts[k] && !o.pts[k].auto);
+      const man = {}, s = soleOf(o); for (const k of FOOT_K) man[k] = !!(o.pts[k] && !o.pts[k].auto);
       const sure = ['heel', 'toe'].every(k => man[k] || (o.raw[k] && o.raw[k].rt)); // stopa z drugiego modelu albo postawiona ręcznie
-      return { id: o.id, mem: o.mem, sure, free: PH_DEG[o.phase] == null, E: o.E, G: o.G, P: { heel: shoeSrc(o, 'heel'), toe: shoeSrc(o, 'toe'), ankle: shoeSrc(o, 'ankle'), pedal: man.pedal ? o.pts.pedal : s && s.axle }, S: s, man, nom: nomOf(o, s) };
+      return { id: o.id, mem: o.mem, sure, free: PH_DEG[o.phase] == null, E: o.E, G: o.G, P: { heel: shoeSrc(o, 'heel'), toe: shoeSrc(o, 'toe'), ankle: shoeSrc(o, 'ankle'), pedal: s && s.axle }, S: s, man, nom: nomOf(o, s) };
     });
   }
   // kolano z długości uda i podudzia przy danym biodrze i kostce — z dwóch rozwiązań to bliższe kolanu z modelu pozy (K0)
@@ -426,7 +444,7 @@
     if (!g.every(o => o.raw && o.raw.ankle && o.raw.ankle.rt && o.raw.heel && o.raw.toe)) return;
     const rot = (v, d) => { const c = Math.cos(d * Math.PI / 180), q = Math.sin(d * Math.PI / 180); return { x: v.x * c - v.y * q, y: v.x * q + v.y * c }; }, vec = (a, b) => ({ x: b.x - a.x, y: b.y - a.y }), sum = (a, b) => ({ x: a.x + b.x, y: a.y + b.y }), dirOf = v => Math.atan2(v.y, v.x) * 180 / Math.PI;
     const S3 = g.map(o => F.sole(o.raw.ankle, o.raw.heel, o.raw.toe, legOf(o))); if (S3.some(q => !q)) return;
-    const turn = g.map((o, j) => ((dirOf(vec(S3[j].heel, S3[j].toe)) - dirOf(vec(R.per[j].heel, R.per[j].toe)) + 540) % 360) - 180);
+    const turn = S3.map((q, j) => ((dirOf(vec(q.heel, q.toe)) - dirOf(vec(R.per[j].heel, R.per[j].toe)) + 540) % 360) - 180);
     footTurn(turn.map(d => facing * d), R.per.map(q => q.deg)).forEach((d, j) => { R.per[j].footRot += facing * d; R.per[j].turned = facing * d; }); // facing −1: palce w dół mają przeciwny znak
     for (const k of ['ankle', 'heel', 'toe']) {
       const off = g.map((o, j) => rot(vec(R.per[j].pedal, k === 'ankle' ? o.raw.ankle : S3[j][k]), -R.per[j].footRot)), m = { x: median(off.map(v => v.x)), y: median(off.map(v => v.y)) };
@@ -437,12 +455,13 @@
   function shoeApply(g, R, facing, ring) {
     shoeShape(g, R, facing);
     const put = (o, k, p, extra) => { if (o.pts[k] && !o.pts[k].auto) return; o.pts[k] = Object.assign({ x: p.x, y: p.y, auto: true, shoe: true }, extra || {}); delete o.skip[k]; };
+    const man = g.map(o => o.pts.bb).find(b => b && !b.auto), B = man ? { x: man.x, y: man.y } : R.bb, cr = man && man.cr > 5 ? man.cr : R.r;
     g.forEach((o, j) => {
       // Kostka: z sylwetki buta, gdy but dał się odciąć od tła. Z dopasowania po krawędziach (klatki z jazdy: rozmycie, druga stopa w tym
       // samym miejscu) wychodzi gorzej niż wprost z modelu pozy — na 72 klatkach filmu 7 błąd 14 zamiast 11 px, przy 6:00 10 zamiast 5 px.
       for (const k of SHOE_K) put(o, k, k === 'ankle' && o.raw.ankle && (o.raw.ankle.rt || !R.sil) ? o.raw.ankle : R.per[j][k]);
-      if (!o.pts.bb || (o.pts.bb.auto && !o.pts.bb.ped)) put(o, 'bb', R.bb, { fit: true, rr: R.r, cr: R.r });
-      else if (!(o.pts.bb.cr > 5)) o.pts.bb = Object.assign({}, o.pts.bb, { cr: R.r }); // suport ręczny: długość korby i tak zablokowana
+      if (!o.pts.bb || (o.pts.bb.auto && !o.pts.bb.ped)) put(o, 'bb', B, { fit: true, rr: cr, cr });
+      else if (!(o.pts.bb.cr > 5)) o.pts.bb = Object.assign({}, o.pts.bb, { cr }); // suport ręczny: długość korby i tak zablokowana
       if (o.pts.pedal && o.pts.pedal.auto && o.pts.bb.cr > 5) Object.assign(o.pts.pedal, crankLock(o, o.pts.pedal)); // oś dokładnie na okręgu korby
     });
     const lf = legSolve(g, R.per.map(q => q.deg)) || kneeFix(g), L1 = lf.L1, L2 = lf.L2; S.shoeWarn = lf.warn;
@@ -475,7 +494,7 @@
   // zestawach dobre dopasowania nie odchodziły od niej poza tyłem o więcej niż 4°; na ciemnych, zaszumionych zdjęciach szablon układał się w okrąg o 10%
   // za duży, korba stała 6–12° obok, a kolano nad pedałem 36 mm obok — i w odbiciu tak samo, więc podwójne sprawdzenie tego nie widziało (23.12).
   function shoeSane(R, ring, g, shots) {
-    const away = shots && shots.every(s => s.sure && s.free) && R.per.some((q, j) => shots[j].nom != null && Math.sin(q.deg * Math.PI / 180) > -0.5 && Math.abs(((q.deg - shots[j].nom + 540) % 360) - 180) > 7);
+    const away = shots && shots.every(s => s.sure && s.free) && R.per.some((q, j) => shots[j].nom != null && Math.sin(q.deg * Math.PI / 180) > -0.5 && turnDiff(q.deg, shots[j].nom) > 7);
     if (away) { console.warn('dopasowanie buta odrzucone: korba nie tam, gdzie stopa z modelu', { deg: R.per.map(q => q.deg), nom: shots.map(s => s.nom), cost: R.cost }); return false; }
     const r0 = sizeOf(g).r, spread = Math.max(...R.per.map(q => q.deg)) - Math.min(...R.per.map(q => q.deg));
     // suport z okręgu osi pedału musi leżeć przy środku tarczy (po poprawce na perspektywę): dobre dopasowania do 8% korby, złe 15–40%
@@ -486,61 +505,71 @@
   // Trzy kroki: shoePlan zbiera dane dla każdego ustawienia aparatu i oddaje ciężkie liczenie (yield) temu, kto go prowadzi — na stronie
   // (shoeGroup) albo w osobnym wątku (shoeGroupBg); shoeDone wpisuje wyniki na zdjęcia. now — zdjęcie właśnie wczytywane (jeszcze „busy”)
   function* shoePlan(now) {
-    const G = {}, res = [], whys = {};
-    for (const o of S.photos) if (o.kind === 'side' && !o.demo && (!o.busy || o === now) && o.lm && o.raw) (G[camOf(o)] = G[camOf(o)] || []).push(o);
-    const why = (g, t) => { whys[camOf(g[0])] = t; };
-    for (const g of Object.values(G)) {
-      if (g.length < 3) continue;
-      if (!g.every(o => ['heel', 'toe', 'ankle'].every(k => shoeSrc(o, k)))) { why(g, 'model pozy nie znalazł stopy na każdym zdjęciu'); continue; }
-      const rb = S.ringAt[camOf(g[0])] || g.map(o => o.pts.bb).find(b => b && b.ring); if (!rb) { why(g, 'nie znalazłem osłony tarczy (środka korby)'); continue; }
-      // kierunek jazdy: dłonie przed biodrem na wszystkich zdjęciach (pięta i palce z modelu bywają odwrócone, np. przy 12:00)
-      const fs = g.map(o => o.pts.wrist && o.pts.hip ? Math.sign(o.pts.wrist.x - o.pts.hip.x) : Math.sign(shoeSrc(o, 'toe').x - shoeSrc(o, 'heel').x));
-      const facing = fs.reduce((a, b) => a + b, 0) < 0 ? -1 : 1;
-      // osłona tarczy musi być tam, gdzie suport może być: pod biodrem i trochę przed nim (rura podsiodłowa ok. 73°), niżej
-      // o ok. 0,9 długości nogi. Wykryta dalej to pomyłka — np. koło zamachowe trenażera, gdy pierwsze zdjęcie było przy 12:00
-      // i propozycja suportu wypadła źle; wtedy szukam osłony jeszcze raz wokół tego miejsca, a bez niej nie dopasowuję buta.
-      let ring = { x: rb.x, y: rb.y };
-      const lg = g.filter(o => o.pts.hip && o.pts.knee && shoeSrc(o, 'ankle'));
-      if (lg.length) {
-        const L = lg.reduce((a, o) => a + F.dist(o.pts.hip, o.pts.knee) + F.dist(o.pts.knee, shoeSrc(o, 'ankle')), 0) / lg.length, rc = 0.21 * L;
-        const hx = lg.reduce((a, o) => a + o.pts.hip.x, 0) / lg.length, hy = lg.reduce((a, o) => a + o.pts.hip.y, 0) / lg.length;
-        const E = { x: hx + facing * 0.27 * L, y: hy + 0.88 * L }; // spodziewany suport
-        const bad = r_ => !r_ || F.dist(r_, E) > 1.1 * rc || facing * (r_.x - hx) < 0;
-        if (bad(ring)) {
-          let found = null;
-          try {
-            const R2 = 2.6 * rc, x0 = Math.max(0, Math.floor(E.x - R2)), y0 = Math.max(0, Math.floor(E.y - R2));
-            const cw = Math.min(g[0].w, Math.ceil(E.x + R2)) - x0, chh = Math.min(g[0].h, Math.ceil(E.y + R2)) - y0;
-            const q = window.FITD && window.FITD.chainring && cw > 10 && chh > 10 ? window.FITD.chainring(g.map(o => o.img.getContext('2d', { willReadFrequently: true }).getImageData(x0, y0, cw, chh)), { x: E.x - x0, y: E.y - y0, r: rc }) : null;
-            if (q && q.score >= 0.6) found = { x: q.x + x0, y: q.y + y0 };
-          } catch (e) { console.error(e); }
-          if (bad(found)) { console.warn('osłony tarczy nie znalazłam tam, gdzie może być suport', { ring, found, E }); why(g, 'osłona tarczy nie leży tam, gdzie może być suport'); continue; }
-          ring = found; S.ringAt[camOf(g[0])] = ring;
-          for (const o of g) if (o.pts.bb && o.pts.bb.auto) o.pts.bb = { x: ring.x, y: ring.y, auto: true, ring: true };
-        }
+    const res = [], whys = {}, all = sideGroups(now, o => o.lm && o.raw, 3);
+    for (const g of all) { // gdy but nie pasuje na wszystkich zdjęciach, próbuję bez ostatnio dodanego — jedno złe zdjęcie nie zabiera wtedy dopasowania i animacji
+      const c = camOf(g[0]), old = now ? S.shoes[c] : null;
+      for (let n = g.length; n >= 3; n--) {
+        const sub = g.slice(0, n), same = old && old.photos.length === n && sub.every(o => old.photos.includes(o));
+        const q = same ? { g: sub, R: FITS.refit(old.R, shoeShots(sub, old.ring, old.facing), old.ring, sizeOf(sub), old.facing), facing: old.facing, ring: old.ring } : yield* shoeFit(sub, t => { whys[c] = whys[c] || t; });
+        if (q) { res.push(q); break; }
       }
-      // najpierw jak w analizie filmu: sylwetka buta na tle z mediany zdjęć; gdy nie wyjdzie — szablon z krawędzi
-      let R = null, silWhy = null;
-      const SH = shoeShots(g, ring, facing);
-      { const inp = silInput(g, ring, facing), q = inp && (yield ['sil', inp]); if (q && q.per) R = q; else silWhy = q && q.why; }
-      if (R && !shoeSane(R, ring, g, SH)) { silWhy = 'oś pedału z sylwetki nie układa się w okrąg korby'; R = null; }
-      // Sylwetka, która słabo układa się w okrąg (koszt ponad 3), bywa obrócona o 20–30°, bo zlewa się z drugą stopą: liczę wtedy też
-      // szablon z krawędzi i biorę to, co pasuje lepiej (klatki filmu 7: 197° zamiast 170° z sylwetki, 178° z krawędzi; statyw: na odwrót)
-      if (!R || R.cost > 3) {
-        const Q = yield ['fit', { shots: SH, ring, size: sizeOf(g), facing }];
-        if (!R && !Q) { why(g, 'nie znalazłem tego samego buta na wszystkich zdjęciach'); continue; }
-        if (Q && (!R || Q.cost < R.cost) && shoeSane(Q, ring, g, SH)) { R = Q; if (silWhy) R.silWhy = silWhy; }
-        if (!R) { why(g, 'oś pedału nie układa się w okrąg korby wokół osłony tarczy'); continue; }
-      }
-      res.push({ g, R, facing, ring });
     }
-    return { res, whys };
+    return { all, res, whys };
   }
-  function shoeDone({ res, whys }, now) {
-    S.shoes = {}; S.shoeWhyAt = whys; S.anims = {}; let n = 0;
-    for (const q of res) { shoeApply(q.g, q.R, q.facing, q.ring); if (!now || q.g.includes(now)) n += q.g.length; } // liczba dla ustawienia wczytywanego zdjęcia
-    S.shoeWhy = (now ? whys[camOf(now)] : Object.values(whys)[0]) || null;
-    return n;
+  function* shoeFit(g, why) { // → { g, R, facing, ring } albo null
+    g = g.slice().sort((a, b) => a.raw.ankle && b.raw.ankle ? a.raw.ankle.y - b.raw.ankle.y : 0); // kolejność wczytania nie zmienia wyniku
+    if (!g.every(o => ['heel', 'toe', 'ankle'].every(k => shoeSrc(o, k)))) { why('model pozy nie znalazł stopy na każdym zdjęciu'); return null; }
+    const rb = S.ringAt[camOf(g[0])]; if (!rb) { why('nie znalazłem osłony tarczy (środka korby)'); return null; }
+    // kierunek jazdy: dłonie przed biodrem na wszystkich zdjęciach (pięta i palce z modelu bywają odwrócone, np. przy 12:00)
+    const fs = g.map(o => o.pts.wrist && o.pts.hip ? Math.sign(o.pts.wrist.x - o.pts.hip.x) : Math.sign(shoeSrc(o, 'toe').x - shoeSrc(o, 'heel').x));
+    const facing = fs.reduce((a, b) => a + b, 0) < 0 ? -1 : 1;
+    // osłona tarczy musi być tam, gdzie suport może być: pod biodrem i trochę przed nim (rura podsiodłowa ok. 73°), niżej
+    // o ok. 0,9 długości nogi. Wykryta dalej to pomyłka — np. koło zamachowe trenażera, gdy pierwsze zdjęcie było przy 12:00
+    // i propozycja suportu wypadła źle; wtedy szukam osłony jeszcze raz wokół tego miejsca, a bez niej nie dopasowuję buta.
+    let ring = { x: rb.x, y: rb.y };
+    const lg = g.filter(o => o.pts.hip && o.pts.knee && shoeSrc(o, 'ankle'));
+    if (lg.length) {
+      const L = lg.reduce((a, o) => a + F.dist(o.pts.hip, o.pts.knee) + F.dist(o.pts.knee, shoeSrc(o, 'ankle')), 0) / lg.length, rc = 0.21 * L;
+      const hx = lg.reduce((a, o) => a + o.pts.hip.x, 0) / lg.length, hy = lg.reduce((a, o) => a + o.pts.hip.y, 0) / lg.length;
+      const E = { x: hx + facing * 0.27 * L, y: hy + 0.88 * L }; // spodziewany suport
+      const bad = r_ => !r_ || F.dist(r_, E) > 1.1 * rc || facing * (r_.x - hx) < 0;
+      if (bad(ring)) {
+        let found = null;
+        try {
+          const R2 = 2.6 * rc, x0 = Math.max(0, Math.floor(E.x - R2)), y0 = Math.max(0, Math.floor(E.y - R2));
+          const cw = Math.min(g[0].w, Math.ceil(E.x + R2)) - x0, chh = Math.min(g[0].h, Math.ceil(E.y + R2)) - y0;
+          const q = window.FITD && window.FITD.chainring && cw > 10 && chh > 10 ? window.FITD.chainring(g.map(o => o.img.getContext('2d', { willReadFrequently: true }).getImageData(x0, y0, cw, chh)), { x: E.x - x0, y: E.y - y0, r: rc }) : null;
+          if (q && q.score >= 0.6) found = { x: q.x + x0, y: q.y + y0 };
+        } catch (e) { console.error(e); }
+        if (bad(found)) { console.warn('osłony tarczy nie znalazłam tam, gdzie może być suport', { ring, found, E }); why('osłona tarczy nie leży tam, gdzie może być suport'); return null; }
+        ring = found; S.ringAt[camOf(g[0])] = ring; ringApply(g);
+      }
+    }
+    // najpierw jak w analizie filmu: sylwetka buta na tle z mediany zdjęć; gdy nie wyjdzie — szablon z krawędzi
+    let R = null;
+    const SH = shoeShots(g, ring, facing);
+    { const inp = silInput(g, ring, facing), q = inp && (yield ['sil', inp]); if (q && q.per) R = q; }
+    if (R && !shoeSane(R, ring, g, SH)) R = null;
+    // Sylwetka, która słabo układa się w okrąg (koszt ponad 3), bywa obrócona o 20–30°, bo zlewa się z drugą stopą: liczę wtedy też
+    // szablon z krawędzi i biorę to, co pasuje lepiej (klatki filmu 7: 197° zamiast 170° z sylwetki, 178° z krawędzi; statyw: na odwrót)
+    if (!R || R.cost > 3) {
+      const Q = yield ['fit', { shots: SH, ring, size: sizeOf(g), facing }];
+      if (!R && !Q) { why('nie znalazłem tego samego buta na wszystkich zdjęciach'); return null; }
+      if (Q && (!R || Q.cost < R.cost) && shoeSane(Q, ring, g, SH)) R = Q;
+      if (!R) { why('oś pedału nie układa się w okrąg korby wokół osłony tarczy'); return null; }
+    }
+    return { g, R, facing, ring };
+  }
+  function shoeDone({ all, res, whys }, now) {
+    if (!now) { S.shoes = {}; S.shoeWhyAt = {}; S.anims = {}; }
+    for (const g of all) {
+      const c = camOf(g[0]), q = res.find(z => camOf(z.g[0]) === c); delete S.anims[c]; delete S.shoes[c]; delete S.shoeWhyAt[c]; if (whys[c]) S.shoeWhyAt[c] = whys[c]; if (!q) continue;
+      shoeApply(q.g, q.R, q.facing, q.ring); const sh = S.shoes[c], b = q.g[0].pts.bb;
+      for (const o of g) if (!q.g.includes(o)) { // zdjęcie, na którym but nie pasuje: suport, okrąg korby i biodro z pozostałych
+        if (!o.pts.bb || o.pts.bb.auto) o.pts.bb = { x: b.x, y: b.y, auto: true, fit: true, rr: b.cr, cr: b.cr }; const p = o.pts.pedal; if (p && p.auto) Object.assign(p, crankLock(o, p));
+        if (sh.hip && p && o.pts.hip && o.pts.hip.auto) { const h = sh.hip((Math.atan2(q.facing * (p.x - b.x), -(p.y - b.y)) * 180 / Math.PI + 360) % 360); Object.assign(o.pts.hip, { x: h.x, y: h.y }); }
+      }
+    }
   }
   const shoeRun = ([op, q]) => { try { return op === 'sil' ? (FITS.silFit ? FITS.silFit(q) : null) : FITS.fit(q.shots, q.ring, q.size, q.facing); } catch (e) { console.error(e); return null; } };
   function shoeGroup(now) {
@@ -560,94 +589,75 @@
     }
     return shoeGroup(now);
   }
-  // poprawka punktu buta na jednym zdjęciu przenosi się na pozostałe: ten sam but, więc kostka, pięta i palce leżą w nim
-  // w tym samym miejscu, a oś pedału przesunięta ręcznie ustala oś w bucie i od nowa suport z okręgiem korby
-  // punkty, które na zdjęciach z tego samego miejsca stoją w miejscu: rower (siodło, suport, kierownica, mostek, koła),
+  // punkty, które na zdjęciach z tego samego miejsca stoją w miejscu: rower (siodło, suport, kierownica, mostek),
   // biodro na siodle i nadgarstek na kierownicy. Ostatnia poprawka na którymkolwiek zdjęciu przechodzi na wszystkie pozostałe
   // (także te zatwierdzone wcześniej) — jako poprawiony punkt, więc dopasowanie buta go już nie rusza. Cofnij cofa każde zdjęcie osobno.
   // biodro wspólne tylko dla zdjęć w bezruchu: w jeździe porusza się ok. 3 cm w pionie (klatki filmu 7: wspólne biodro przy pedale
   // na dole wychodziło 23 mm za wysoko i kolano 27° zamiast 32°)
+  // Zdjęcia w dwóch chwytach: w jednym nadgarstki różnią się o kilka pikseli, między klamkami a dolnym chwytem o ponad 10 cm (próg: 10% długości nogi)
+  const twoGrips = g => { const w = g.filter(o => o.raw && o.raw.wrist && o.pts.wrist && o.pts.wrist.auto); return w.some(o => w.some(z => F.dist(o.raw.wrist, z.raw.wrist) > 0.1 * (legOf(o) || Infinity))); };
   const SHARED = () => fixedIds().concat(cfg.dynamic === true ? ['wrist'] : ['hip', 'wrist']);
   function sharePoint(ph, id) {
     if (ph.kind !== 'side' || !SHARED().includes(id) || !ph.pts[id] || ph.pts[id].auto) return 0;
-    let n = 0; const p = ph.pts[id];
+    let n = 0; const p = ph.pts[id]; // także na zdjęcia zatwierdzone wcześniej
     for (const o of S.photos) {
       if (o === ph || o.kind !== 'side' || o.demo || camOf(o) !== camOf(ph)) continue;
-      const q = o.pts[id]; if (q && q.x === p.x && q.y === p.y) continue; // punkt stały: ostatnia poprawka obowiązuje na wszystkich zdjęciach
-      mark(o, id, false, true); o.pts[id] = Object.assign({ x: p.x, y: p.y, shared: true }, id === 'bb' && p.cr ? { cr: p.cr, rr: p.rr } : {}); delete o.skip[id]; reguess(o); n++;
+      const q = o.pts[id]; if (q && !q.auto && q.x === p.x && q.y === p.y) continue; // punkt stały: ostatnia poprawka obowiązuje na wszystkich zdjęciach
+      if (id !== 'bb') mark(o, id, false, true); o.pts[id] = Object.assign({ x: p.x, y: p.y, shared: true }, id === 'bb' && p.cr ? { cr: p.cr, rr: p.rr } : {}); delete o.skip[id]; n++;
     }
     return n;
   }
-  // Gdy buta nie udało się dopasować: zdjęcia z jednego miejsca i tak mają jeden suport i jedną korbę. Każde zdjęcie z osobną
-  // propozycją suportu i osi pedału dawało inną skalę (milimetry liczę z długości korby) — rura podsiodłowa wychodziła
-  // 584, 669 i 779 mm na trzech zdjęciach tego samego roweru. Wspólny suport (ręczny, jeśli jest; inaczej mediana propozycji)
-  // i wspólny promień korby (mediana odległości suport–oś pedału); propozycje osi pedału kładę na tym okręgu.
-  // Punkty stałe (rower, biodro, nadgarstek) z propozycji: na zdjęciach z jednego miejsca jedno położenie — punkt poprawiony
-  // ręcznie, a bez niego mediana propozycji ze zdjęć. Inaczej siodło zgadywane z biodra na każdym zdjęciu osobno dawało
-  // różną wysokość siodła (608, 621, 649 mm) przy tym samym rowerze.
+  // Biodro (w bezruchu) i nadgarstek na zdjęciach z jednego miejsca leżą w tym samym punkcie: poprawionym ręcznie, a bez poprawki w medianie z modelu
+  // pozy. Z jazdy każde zdjęcie ma swoje biodro — zostaje tylko postawione ręcznie na tym zdjęciu.
   function unifyStatic(now) {
-    const G = {};
-    for (const o of S.photos) if (o.kind === 'side' && !o.demo && (!o.busy || o === now) && o.lm) (G[camOf(o)] = G[camOf(o)] || []).push(o);
-    // Mediana z własnych propozycji każdego zdjęcia (model pozy, wykrycie roweru), nie z punktów już ujednoliconych: tak zależała od
-    // kolejności wczytania — z tych samych czterech zdjęć kolano na dole wychodziło 20° albo 26°. Przy parzystej liczbie — średnia
-    // dwóch środkowych.
-    for (const g of Object.values(G)) {
-      for (const o of g) { o.own = o.own || {}; for (const id of SHARED()) if (id !== 'bb' && o.pts[id] && o.pts[id].auto && !o.own[id]) o.own[id] = { x: o.pts[id].x, y: o.pts[id].y }; }
-      // z jazdy: każde zdjęcie ma swoje biodro (z modelu pozy) — także tam, gdzie było kopią biodra poprawionego na innym zdjęciu;
-      // zostaje tylko biodro postawione ręcznie na tym zdjęciu
-      if (cfg.dynamic === true) for (const o of g) { const h = o.pts.hip; if (h && (h.auto || h.shared) && o.raw && o.raw.hip) { o.pts.hip = Object.assign({}, h, { x: o.raw.hip.x, y: o.raw.hip.y, auto: true }); delete o.pts.hip.shared; delete o.pts.hip.guess; } }
-      if (g.length < 2) continue;
-      for (const id of SHARED()) {
-        if (id === 'bb') continue; // suport — z dopasowania buta albo unifyCrank
-        const have = g.filter(o => o.pts[id]); if (have.length < 2) continue;
-        const own = o => (id === 'hip' || id === 'wrist') && o.raw && o.raw[id] ? o.raw[id] : o.own[id] || o.pts[id];
-        const man = have.find(o => !o.pts[id].auto), p = man ? man.pts[id] : { x: median(have.map(o => own(o).x)), y: median(have.map(o => own(o).y)) };
-        // bez flagi „guess”: inaczej każde zdjęcie przy następnym przeliczeniu zgadywało punkt od nowa, po swojemu
-        for (const o of have) if (o.pts[id].auto) { o.pts[id] = Object.assign({}, o.pts[id], { x: p.x, y: p.y }); delete o.pts[id].guess; }
+    for (const g of sideGroups(now, o => o.lm)) {
+      if (cfg.dynamic === true) for (const o of g) { const h = o.pts.hip; if (h && (h.auto || h.shared) && o.raw && o.raw.hip) { o.pts.hip = Object.assign({}, h, { x: o.raw.hip.x, y: o.raw.hip.y, auto: true }); delete o.pts.hip.shared; } }
+      for (const id of cfg.dynamic === true ? ['wrist'] : ['hip', 'wrist']) {
+        const have = g.filter(o => o.pts[id]), own = o => (o.raw && o.raw[id]) || o.pts[id], man = have.find(o => !o.pts[id].auto); if (have.length < 2) continue;
+        // każdy chwyt ma swój nadgarstek — wspólny leżał pośrodku, 8 cm od dłoni, i łokieć wychodził o 17° za prosty (23.12)
+        const p = id === 'wrist' && !man && twoGrips(have) ? null : man ? man.pts[id] : { x: median(have.map(o => own(o).x)), y: median(have.map(o => own(o).y)) };
+        for (const o of have) if (o.pts[id].auto) { const q = p || own(o); o.pts[id] = Object.assign({}, o.pts[id], { x: q.x, y: q.y }); }
       }
     }
   }
-  function unifyCrank(now) {
-    const G = {};
-    for (const o of S.photos) if (o.kind === 'side' && !o.demo && (!o.busy || o === now) && o.pts.bb) (G[camOf(o)] = G[camOf(o)] || []).push(o);
-    for (const g of Object.values(G)) {
-      if (g.length < 2 || S.shoes[camOf(g[0])]) continue;
-      // jak w unifyStatic: z własnych propozycji zdjęć (pierwszych, przed ujednoliceniem), żeby wynik nie zależał od kolejności
-      for (const o of g) { o.own = o.own || {}; for (const k of ['bb', 'pedal']) if (o.pts[k] && o.pts[k].auto && !o.own[k]) o.own[k] = { x: o.pts[k].x, y: o.pts[k].y }; }
-      const ownOf = (o, k) => (o.pts[k].auto && o.own[k]) || o.pts[k];
-      const man = g.map(o => o.pts.bb).filter(b => !b.auto), med = median;
-      const bb = man.length ? man[0] : { x: med(g.map(o => ownOf(o, 'bb').x)), y: med(g.map(o => ownOf(o, 'bb').y)) };
-      for (const o of g) if (o.pts.bb.auto) o.pts.bb = Object.assign({}, o.pts.bb, { x: bb.x, y: bb.y });
+  // Gdy buta nie udało się dopasować: zdjęcia z jednego miejsca i tak mają jeden suport i jedną korbę. Każde z osobną propozycją dawało inną skalę
+  // (milimetry liczę z długości korby) — rura podsiodłowa wychodziła 584, 669 i 779 mm na trzech zdjęciach tego samego roweru. Suport: ręczny, a
+  // bez niego mediana własnych propozycji zdjęć (sprzed ujednolicenia — uni); promień: mediana odległości suport–oś pedału, a po ręcznej poprawce
+  // suportu i przy każdej innej poprawce (lock) bez zmian, bo długość korby po wykryciu jest zablokowana. Propozycje osi pedału kładę na tym okręgu.
+  function unifyCrank(now, lock) {
+    for (const g of sideGroups(now, o => o.pts.bb, 2)) {
+      if (S.shoes[camOf(g[0])]) continue;
+      const own = (o, k) => { const p = o.pts[k]; if (p.auto && !p.uni) (o.own = o.own || {})[k] = { x: p.x, y: p.y }; return (p.uni && o.own && o.own[k]) || p; };
+      const uni = (o, k, q) => { const p = o.pts[k]; o.pts[k] = Object.assign({}, p, q, { uni: true }, prop(p) ? { typ: true } : {}); delete o.pts[k].guess; };
+      const man = g.map(o => o.pts.bb).find(b => !b.auto), B = g.map(o => own(o, 'bb')), bb = man || { x: median(B.map(b => b.x)), y: median(B.map(b => b.y)) };
+      for (const o of g) if (o.pts.bb.auto) uni(o, 'bb', { x: bb.x, y: bb.y });
       const wp = g.filter(o => o.pts.pedal); if (wp.length < 2) continue;
-      const manP = wp.filter(o => !o.pts.pedal.auto), r = med((manP.length ? manP : wp).map(o => F.dist(ownOf(o, 'pedal'), bb)));
-      if (!(r > 5)) continue;
-      for (const o of wp) if (o.pts.pedal.auto) { const p = ownOf(o, 'pedal'), d = F.dist(p, bb) || 1; o.pts.pedal = Object.assign({}, o.pts.pedal, { x: bb.x + (p.x - bb.x) * r / d, y: bb.y + (p.y - bb.y) * r / d }); }
+      const manP = wp.filter(o => !o.pts.pedal.auto), cr = (man && man.cr) || (lock && Math.max(...g.map(o => o.pts.bb.cr || 0))), r = cr > 5 ? cr : median((manP.length ? manP : wp).map(o => F.dist(own(o, 'pedal'), bb))); if (!(r > 5)) continue;
+      for (const o of wp) if (o.pts.pedal.auto) { const p = own(o, 'pedal'), d = F.dist(p, bb) || 1; uni(o, 'pedal', { x: bb.x + (p.x - bb.x) * r / d, y: bb.y + (p.y - bb.y) * r / d }); }
       for (const o of g) if (o.pts.bb.auto || !(o.pts.bb.cr > 5)) o.pts.bb.cr = r;
     }
   }
   // Biodro i kolano z drugiego modelu pozy także tam, gdzie nie ma dopasowanego buta (dwa zdjęcia, but niewidoczny): położenie korby z osi pedału
   function legGroups(now) {
-    const G = {};
-    for (const o of S.photos) if (o.kind === 'side' && !o.demo && (!o.busy || o === now) && o.lm && o.pts.bb && o.pts.pedal && o.pts.hip) (G[camOf(o)] = G[camOf(o)] || []).push(o);
-    for (const g of Object.values(G)) {
-      if (g.length < 2 || S.shoes[camOf(g[0])]) continue; const f = g.reduce((s, o) => s + (o.pts.wrist ? Math.sign(o.pts.wrist.x - o.pts.hip.x) : 0), 0) < 0 ? -1 : 1;
+    for (const g of sideGroups(now, o => o.lm && o.pts.bb && o.pts.pedal && o.pts.hip, 2)) {
+      if (S.shoes[camOf(g[0])]) continue; const f = g.reduce((s, o) => s + (o.pts.wrist ? Math.sign(o.pts.wrist.x - o.pts.hip.x) : 0), 0) < 0 ? -1 : 1;
       legSolve(g, g.map(o => (Math.atan2(f * (o.pts.pedal.x - o.pts.bb.x), -(o.pts.pedal.y - o.pts.bb.y)) * 180 / Math.PI + 360) % 360));
     }
   }
-  // Propozycja siodła od nowa, gdy suport i skala są już wspólne: środek siodła na rurze podsiodłowej (ok. 73,5°), 65 mm pod
-  // stawem biodrowym, długość siodła 265 mm. Wcześniejsza propozycja powstawała z suportu zgadniętego z sylwetki na jednym
-  // zdjęciu i potrafiła wypaść kilkanaście centymetrów za biodrem (rura podsiodłowa „900 mm”).
-  function placeSaddle(now) {
-    const G = {};
-    for (const o of S.photos) if (o.kind === 'side' && !o.demo && (!o.busy || o === now) && o.pts.bb && o.pts.hip) (G[camOf(o)] = G[camOf(o)] || []).push(o);
-    for (const g of Object.values(G)) {
-      const o0 = g[0], bb = o0.pts.bb, cr = bb.cr; if (!(cr > 5) || !cfg.crank) continue;
-      if (g.some(o => ['saddleBack', 'saddleNose'].some(k => o.pts[k] && !o.pts[k].auto))) continue; // siodło poprawione ręcznie — zostaje
-      const px = mm => mm * cr / cfg.crank, f = o0.pts.wrist ? Math.sign(o0.pts.wrist.x - o0.pts.hip.x) || 1 : 1;
-      const hip = { x: g.reduce((a, o) => a + o.pts.hip.x, 0) / g.length, y: g.reduce((a, o) => a + o.pts.hip.y, 0) / g.length };
-      const h = (bb.y - hip.y) - px(65); if (!(h > px(380))) continue;
-      const m = { x: bb.x - f * h / Math.tan(73.5 * Math.PI / 180), y: bb.y - h }, half = px(265 / 2);
-      for (const o of g) { o.pts.saddleBack = { x: m.x - f * half, y: m.y, auto: true }; o.pts.saddleNose = { x: m.x + f * half, y: m.y, auto: true }; }
+  // Siodło, kierownica i mostek z typowej geometrii (geom.js) — na końcu, gdy znane są suport, skala, biodro i nadgarstek; jedno położenie dla zdjęć z
+  // jednego miejsca. Mostek i kierownica: z obrazu, gdy widać je co najmniej na połowie zdjęć. Punkt poprawiony ręcznie zostaje, a z nim drugi koniec
+  // siodła albo mostka. typ — to dalej propozycja, więc wymiary z niej mają „~”.
+  function placeBike(now) {
+    for (const g of sideGroups(now, o => o.pts.bb && o.pts.pedal && o.pts.hip)) for (const ids of [['saddleBack', 'saddleNose'], ['stemBase', 'bar'].filter(id => !noTr(id))]) {
+      const free = (o, id) => o.pts[id] ? o.pts[id].auto : !o.skip[id], put = (id, q) => { if (q) for (const o of g) if (free(o, id)) o.pts[id] = Object.assign({}, q); };
+      if (g.some(o => ids.some(id => o.pts[id] && !o.pts[id].auto))) { for (const id of ids) { const src = g.find(o => o.pts[id] && !o.pts[id].auto) || g.find(o => o.pts[id]); if (src) put(id, Object.assign({ x: src.pts[id].x, y: src.pts[id].y, auto: true }, prop(src.pts[id]) ? { typ: true } : {})); } continue; }
+      const o0 = g[0], bb = o0.pts.bb, r = bb.cr > 5 ? bb.cr : F.dist(bb, o0.pts.pedal);
+      if (ids[0] === 'saddleBack') {
+        const mean = q => g.reduce((a, o) => a + o.pts.hip[q], 0) / g.length, q = cfg.crank && r > 5 ? F.saddleAt(bb, { x: mean('x'), y: mean('y') }, o0.pts.wrist && o0.pts.wrist.x < o0.pts.hip.x ? -1 : 1, mm => mm * r / cfg.crank, cfg.style) : null;
+        for (const id of ids) put(id, q && Object.assign({ auto: true, typ: true }, q[id])); continue;
+      }
+      const seen = g.map(o => { const G = F.guessBike(o.pts, cfg, o.phase, { bb, pedal: o.pts.pedal }); return (!cfg.trainer && stemSnap(o, G)) || G; }), im = seen.filter(q => q.stem), use = im.length && im.length * 2 >= g.length ? im : seen;
+      for (const id of ids) { const L = use.map(q => q[id]).filter(Boolean); if (L.length) put(id, Object.assign({ x: median(L.map(q => q.x)), y: median(L.map(q => q.y)), auto: true }, use === im ? { stem: true } : { typ: true })); }
     }
   }
   // Długość korby po wykryciu jest zablokowana (cr — promień w pikselach): oś pedału przesuwa się tylko po okręgu wokół
@@ -661,16 +671,15 @@
   function keepCrank(ph, p, old) {
     if (!old || !(old.cr > 5)) return;
     p.cr = old.cr; if (old.rr) p.rr = old.rr;
-    const g = S.photos.filter(o => o.kind === 'side' && camOf(o) === camOf(ph));
-    for (const o of g) {
+    for (const o of S.photos) if (o.kind === 'side' && camOf(o) === camOf(ph)) {
       const q = o.pts.pedal, b0 = o === ph ? old : o.pts.bb; if (!q || !b0) continue;
       o.pts.pedal = Object.assign({}, q, { x: p.x + (q.x - b0.x), y: p.y + (q.y - b0.y) }); // korba przesuwa się razem z suportem
-      if (o !== ph) o.pts.bb = Object.assign({}, o.pts.bb, { x: p.x, y: p.y, cr: old.cr, shared: true }, o.pts.bb.auto ? {} : {});
+      if (o !== ph) o.pts.bb = Object.assign({}, o.pts.bb, { x: p.x, y: p.y, cr: old.cr, shared: true });
     }
   }
+  const REFIT = FOOT_K.concat('knee', 'hip', 'bb'); // od nich zależy but i noga; oś pedału zmienia tylko godzinę korby na swoim zdjęciu
   function shoeRefit(ph, id) {
-    if (id === 'pedal' && ph.pts.bb && ph.pts.bb.cr > 5) return false; // korba zablokowana: zmiana godziny tylko na tym zdjęciu
-    const sh = shoeOf(ph); if (!sh || !SHOE_K.concat(['knee', 'hip']).includes(id) || !sh.photos.includes(ph)) return false;
+    const sh = shoeOf(ph); if (!sh || !REFIT.includes(id)) return false;
     const g = sh.photos.filter(o => S.photos.includes(o)); if (g.length < 3 || g.length !== sh.photos.length) return false;
     try {
       shoeApply(g, FITS.refit(sh.R, shoeShots(g, sh.ring, sh.facing), sh.ring, sizeOf(g), sh.facing), sh.facing, sh.ring); delete S.anims[camOf(ph)]; if (S.shoeWarn && id === 'knee') toast('Sprawdź biodro i kostkę', true);
@@ -680,33 +689,25 @@
   }
   // Suport z osi pedału: gdy na co najmniej trzech zdjęciach z boku z tego samego miejsca (te same wymiary) oś pedału jest
   // ustawiona ręcznie (przesunięta albo zatwierdzona), suport to środek okręgu przez te osie — pewniejszy niż środek tarczy.
-  // Zastępuje tylko suport, który jest propozycją; ustawionego ręcznie nie ruszam. Zwraca liczbę zdjęć ze zmienionym suportem.
+  // Zastępuje tylko suport, który jest propozycją; ustawionego ręcznie nie ruszam.
   function pedBB() {
-    const G = {}; let n = 0;
-    for (const o of S.photos) if (o.kind === 'side' && !o.demo && !o.busy) (G[camOf(o)] = G[camOf(o)] || []).push(o);
-    for (const g of Object.values(G)) {
+    for (const g of sideGroups(null, () => true, 3)) {
       const c = F.pedalCircle(g.filter(o => o.pts.pedal && !o.pts.pedal.auto).map(o => o.pts.pedal));
-      if (!c) continue;
+      if (!c) { const sh = shoeOf(g[0]); if (sh && g.some(o => o.pts.bb && o.pts.bb.ped)) for (const o of g) if (o.pts.bb.ped) o.pts.bb = { x: sh.R.bb.x, y: sh.R.bb.y, auto: true, fit: true, rr: sh.R.r, cr: sh.R.r }; continue; }
       for (const o of g) {
         const b = o.pts.bb; if (b && !b.auto) continue;
-        if (b && b.ped && Math.hypot(b.x - c.x, b.y - c.y) < 0.5) continue;
-        o.pts.bb = { x: c.x, y: c.y, auto: true, ped: true, rr: c.r, cr: c.r }; delete o.skip.bb; n++; // promień korby z osi pedału — zablokowany
+        if (b && b.ped && F.dist(b, c) < 0.5) continue;
+        o.pts.bb = { x: c.x, y: c.y, auto: true, ped: true, rr: c.r, cr: c.r }; delete o.skip.bb; // promień korby z osi pedału — zablokowany
       }
     }
-    return n;
-  }
-  // propozycje, których nikt jeszcze nie ruszył, idą za poprawkami: innymi punktami, położeniem korby, ustawieniami
-  function reguess(ph) {
-    if (ph.kind !== 'side' || !BIKE_ALL.some(id => ph.pts[id] && ph.pts[id].guess)) return;
-    const G = guessFor(ph);
-    for (const id of BIKE_ALL) if (ph.pts[id] && ph.pts[id].guess && G[id]) ph.pts[id] = G[id];
   }
   // keep — przejście między zdjęciami przez użytkownika: powiększenie i miejsce zostają (keepView); nowe albo usunięte zdjęcie — całość
   function select(i, keep) {
     const prev = cur(), v0 = S.view;
     S.cur = clamp(i, -1, S.photos.length - 1);
     const ph = cur(); S.sel = ph ? nextTodo(ph) : null;
-    if (!(keep && keepView(prev, ph, v0))) fit(); if (ph !== prev) dropLevels(ph); update();
+    if (!(keep && keepView(prev, ph, v0))) fit(); if (ph !== prev) dropLevels(ph);
+    if (keep && ph && (ph.kind !== 'side' || camOf(ph) === S.lastCam)) refresh(); else update(); // inne ustawienie aparatu to inny wynik
   }
   // Przy przeskakiwaniu między zdjęciami zostaje powiększenie i miejsce (prośba właściciela 22.12): ten sam punkt kadru na środku
   // ekranu i to samo powiększenie względem „Całości”. Klatki z jednego ustawienia aparatu mają ten sam kadr, więc to to samo miejsce.
@@ -719,34 +720,33 @@
     return true;
   }
   function removePhoto(i) {
-    const [ph] = S.photos.splice(i, 1); if (ph && /^blob:/.test(ph.thumb)) URL.revokeObjectURL(ph.thumb);
-    const M = ph && shoeOf(ph), again = !!(M && M.photos.includes(ph) && S.photos.filter(o => o.kind === 'side' && !o.demo && camOf(o) === camOf(ph)).length >= 3); // but był także z tego zdjęcia
+    const [ph] = S.photos.splice(i, 1); if (!ph) return; forget(ph);
+    const c = camOf(ph), again = ph.kind === 'side' && !ph.demo && S.photos.some(o => camOf(o) === c); if (again) { delete S.shoes[c]; delete S.anims[c]; }
     select(S.photos.length ? Math.min(S.cur >= i ? Math.max(0, S.cur - (S.cur > i || S.cur === S.photos.length ? 1 : 0)) : S.cur, S.photos.length - 1) : -1);
     if (again) recalc();
   }
   function setKind(kind) {
     const ph = cur(); if (!ph || ph.kind === kind) return;
     ph.kind = kind; ph.pts = ph.lm ? F.fromPose(ph.lm, ph.w, ph.h, kind) : {}; ph.skip = {};
-    autoBike(ph);
     S.sel = nextTodo(ph); recalc();
   }
 
   // ── przykład: narysowana sylwetka z punktami (żeby zobaczyć stronę bez własnego zdjęcia) ──
   function addDemo(o) {
-    const d = F.demo(o || {}), c = document.createElement('canvas'); c.width = d.w; c.height = d.h;
-    const x = c.getContext('2d'), P = d.pts, s = d.wheelPx / 339;
+    const d = F.demo(o || { torso: 44, stem: 80, spacers: 40, arm: 320 }), c = document.createElement('canvas'); /* kierownica w normie, siodło trochę za nisko */ c.width = d.w; c.height = d.h;
+    const x = c.getContext('2d'), P = d.pts, s = d.wheelPx / 339, [rear, front] = d.wheels;
     const g = x.createLinearGradient(0, 0, 0, d.h); g.addColorStop(0, '#dfe5ec'); g.addColorStop(1, '#c3ccd6');
     x.fillStyle = g; x.fillRect(0, 0, d.w, d.h);
-    const floor = P.rearAxle.y + d.wheelPx; x.fillStyle = '#aab3bf'; x.fillRect(0, floor, d.w, d.h - floor);
+    const floor = rear.y + d.wheelPx; x.fillStyle = '#aab3bf'; x.fillRect(0, floor, d.w, d.h - floor);
     x.lineCap = 'round'; x.lineJoin = 'round';
     const L = (pts, col, w) => { x.strokeStyle = col; x.lineWidth = w * s; x.beginPath(); pts.forEach((p, i) => i ? x.lineTo(p.x, p.y) : x.moveTo(p.x, p.y)); x.stroke(); };
     const mid = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
-    for (const a of [P.rearAxle, P.frontAxle]) { x.strokeStyle = '#23272e'; x.lineWidth = 26 * s; x.beginPath(); x.arc(a.x, a.y, d.wheelPx - 13 * s, 0, 7); x.stroke(); x.strokeStyle = '#8d96a3'; x.lineWidth = 2; x.beginPath(); x.arc(a.x, a.y, d.wheelPx - 32 * s, 0, 7); x.stroke(); }
-    const sad = mid(P.saddleBack, P.saddleNose, 0.5), seatTop = mid(P.bb, sad, 0.82), headTop = mid(P.stemBase, P.frontAxle, 0.1), headBot = mid(P.stemBase, P.frontAxle, 0.32);
+    for (const a of [rear, front]) { x.strokeStyle = '#23272e'; x.lineWidth = 26 * s; x.beginPath(); x.arc(a.x, a.y, d.wheelPx - 13 * s, 0, 7); x.stroke(); x.strokeStyle = '#8d96a3'; x.lineWidth = 2; x.beginPath(); x.arc(a.x, a.y, d.wheelPx - 32 * s, 0, 7); x.stroke(); }
+    const sad = mid(P.saddleBack, P.saddleNose, 0.5), seatTop = mid(P.bb, sad, 0.82), headTop = mid(P.stemBase, front, 0.1), headBot = mid(P.stemBase, front, 0.32);
     const far = { x: 2 * P.bb.x - P.pedal.x, y: 2 * P.bb.y - P.pedal.y };
     L([P.bb, far], '#6d7682', 16);
-    L([P.rearAxle, P.bb, seatTop, P.rearAxle], '#2f6fed', 18); L([seatTop, headTop], '#2f6fed', 18); L([P.bb, headBot], '#2f6fed', 22);
-    L([sad, seatTop], '#3a3f47', 14); L([headBot, P.frontAxle], '#3a3f47', 16); L([P.stemBase, headBot], '#3a3f47', 22); L([P.stemBase, P.bar], '#3a3f47', 16);
+    L([rear, P.bb, seatTop, rear], '#2f6fed', 18); L([seatTop, headTop], '#2f6fed', 18); L([P.bb, headBot], '#2f6fed', 22);
+    L([sad, seatTop], '#3a3f47', 14); L([headBot, front], '#3a3f47', 16); L([P.stemBase, headBot], '#3a3f47', 22); L([P.stemBase, P.bar], '#3a3f47', 16);
     L([P.saddleBack, P.saddleNose], '#16181c', 22);
     L([P.bar, mid(P.bar, P.wrist, 0.9), { x: P.wrist.x + (P.wrist.x - P.bar.x) * 0.25, y: P.wrist.y + 90 * s }], '#16181c', 14);
     L([P.bb, P.pedal], '#16181c', 18);
@@ -851,18 +851,18 @@
     const pos = FITT.place([n], Object.assign({}, env, { fixed: others }), null)[0]; S.layX = { sig, u, pos, p: { x: n.p.x, y: n.p.y }, old: false };
     return pos;
   }
-  // Pomiary bez własnego kafelka: [krótka nazwa, co podświetlić — funkcja punktów P i kierunków M (f — do przodu, up — w górę)]
+  // Pomiary bez własnego kafelka: co podświetlić — z punktów P i kierunków M (f — do przodu, up — w górę)
   const mid2 = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }), go = (p, d, t) => ({ x: p.x + d.x * t, y: p.y + d.y * t }), along = (p, q, d) => (q.x - p.x) * d.x + (q.y - p.y) * d.y;
   const foot = (P, M) => P.heel && P.toe && { arc: [P.heel, go(P.heel, M.f, 0.9 * F.dist(P.heel, P.toe)), P.toe] };
   const sad = P => P.saddleBack && P.saddleNose && mid2(P.saddleBack, P.saddleNose);
   const EXTRA = {
-    shoulder: ['Bark do łokcia', P => P.hip && P.shoulder && P.elbow && { arc: [P.shoulder, P.hip, P.elbow] }], foot: ['Stopa na dole', foot], footTop: ['Stopa u góry', foot],
-    axle: ['Oś pedału od pięty', (P, M, v) => { if (!P.heel || !P.toe) return null; const q = { x: P.heel.x + (P.toe.x - P.heel.x) * v / 100, y: P.heel.y + (P.toe.y - P.heel.y) * v / 100 }; return { at: q, hot: [P.heel, q] }; }],
-    saddleH: ['Wysokość siodła', P => P.bb && sad(P) && { hot: [P.bb, sad(P)] }], cockpit: ['Nos → kierownica', P => P.saddleNose && P.bar && { hot: [P.saddleNose, P.bar] }],
-    setback: ['Nos za suportem', (P, M) => { if (!P.bb || !P.saddleNose) return null; const q = go(P.bb, M.up, along(P.bb, P.saddleNose, M.up)); return { hot: [P.saddleNose, q], ref: [P.bb, q] }; }],
-    tilt: ['Pochylenie siodła', (P, M) => sad(P) && { hot: [P.saddleBack, P.saddleNose], ref: [P.saddleBack, go(P.saddleBack, M.f, 1.3 * F.dist(P.saddleBack, P.saddleNose))] }],
-    drop: ['Siodło nad kierownicą', (P, M) => { const a = sad(P); if (!a || !P.bar) return null; const q = go(P.bar, M.up, along(P.bar, a, M.up)); return { hot: [P.bar, q], ref: [a, q] }; }],
-    stem: ['Mostek', P => P.stemBase && P.bar && { hot: [P.stemBase, P.bar] }], crank: ['Korba', P => P.bb && P.pedal && { hot: [P.bb, P.pedal] }]
+    shoulder: P => P.hip && P.shoulder && P.elbow && { arc: [P.shoulder, P.hip, P.elbow] }, foot, footTop: foot,
+    axle: (P, M, v) => { if (!P.heel || !P.toe) return null; const q = { x: P.heel.x + (P.toe.x - P.heel.x) * v / 100, y: P.heel.y + (P.toe.y - P.heel.y) * v / 100 }; return { at: q, hot: [P.heel, q] }; },
+    saddleH: P => P.bb && sad(P) && { hot: [P.bb, sad(P)] }, cockpit: P => P.saddleNose && P.bar && { hot: [P.saddleNose, P.bar] },
+    setback: (P, M) => { if (!P.bb || !P.saddleNose) return null; const q = go(P.bb, M.up, along(P.bb, P.saddleNose, M.up)); return { hot: [P.saddleNose, q], ref: [P.bb, q] }; },
+    tilt: (P, M) => sad(P) && { hot: [P.saddleBack, P.saddleNose], ref: [P.saddleBack, go(P.saddleBack, M.f, 1.3 * F.dist(P.saddleBack, P.saddleNose))] },
+    drop: (P, M) => { const a = sad(P); if (!a || !P.bar) return null; const q = go(P.bar, M.up, along(P.bar, a, M.up)); return { hot: [P.bar, q], ref: [a, q] }; },
+    stem: P => P.stemBase && P.bar && { hot: [P.stemBase, P.bar] }
   };
   const KNEE_ID = { bottom: 'kneeBottom', top: 'kneeTop', back: 'kneeBack' }, id0 = id => id === 'foot' || id === 'footTop'; // id0 — pierwsze ramię kąta to pomocniczy poziom
 
@@ -898,8 +898,6 @@
       if (ph.kind === 'side') {
         const wait = held(), v = wait ? {} : M.v; // przed podwójnym sprawdzeniem: linie i punkty tak, kątów jeszcze nie
         // rower
-        if (has('rearAxle', 'frontAxle')) line(P.rearAxle, P.frontAxle, COL.bike, 0.9, [5, 5]);
-        if (has('frontAxle', 'tire')) for (const a of [P.frontAxle, P.rearAxle]) if (a) ring(a, F.dist(P.frontAxle, P.tire), COL.bike, 0.9, [4, 6]);
         if (has('bb') && P.bb.rr) ring(P.bb, P.bb.rr, COL.bike, 0.9, [4, 5]); // tarcza, z której jest suport
         if (has('bb', 'pedal')) { const rc = P.bb.cr > 5 ? P.bb.cr : F.dist(P.bb, P.pedal); if (rc > 4 * u) { c.globalAlpha = 0.7; ring(P.bb, rc, ref, 0.9, [3, 5]); c.globalAlpha = 1; } line(P.bb, P.pedal, COL.bike, 1.3); } // okrąg korby (promień zablokowany)
         { const ap = anklePath(ph); // tor kostki z modelu buta (albo z animacji z punktów): kostka chodzi z butem po jednym torze
@@ -917,7 +915,7 @@
         // pedał obrócony wokół suportu, stopa obrócona jak u typowego kolarza, kolano z długości uda i podudzia. Przerywane linie
         // pokazują, skąd biorą się liczby ze znakiem ~ — przesuń suport albo oś pedału, a „duch” pójdzie za nimi.
         const G = wait ? {} : M.ghost || {};
-        const mcol = id => { const m = S.res && S.res.metrics.find(q => q.id === id && q.src === idx && q.value != null); return m && m.range ? COL[stOf(m)] || '#fff' : '#fff'; };
+        const mcol = id => { const m = S.res && S.res.metrics.find(q => q.id === id && q.src === idx && q.value != null); return m && m.range ? COL[tone(m)] || '#fff' : '#fff'; };
         const ghostLeg = g => {
           line(g.bb, g.pedal, ref, 0.9, [3, 4]); ln([g.hip, g.knee, g.knee, g.ankle], ref, 1, [4, 4]);
           if (g.heel && g.toe) ln([g.ankle, g.heel, g.heel, g.toe, g.toe, g.ankle], ref, 0.8, [3, 4]);
@@ -926,32 +924,32 @@
         // tylko dla położeń, których nie ma na żadnym zdjęciu — gdy jest zdjęcie z pedałem na dole albo z przodu, liczy się pomiar z niego
         const shot = p => S.res && S.res.per.some((m, i) => m && S.photos[i] && S.photos[i].kind === 'side' && m.phase === p);
         const rngOf = (id, val) => { const m = S.res && S.res.metrics.find(q => q.id === id && q.range); return m ? { range: m.range, value: val, after: null, unit: m.unit, db: m.db } : null; };
-        if (G.bottom && M.phase !== 'bottom' && !shot('bottom')) { ghostLeg(G.bottom); note(G.bottom.knee, 'Kolano na dole', `~${F.N(G.bottom.flex)}°`, mcol('kneeBottom'), rngOf('kneeBottom', G.bottom.flex), null, 'kneeBottom'); }
+        if (G.bottom && M.phase !== 'bottom' && !shot('bottom')) { ghostLeg(G.bottom); note(G.bottom.knee, NAME.kneeBottom, `~${F.N(G.bottom.flex)}°`, mcol('kneeBottom'), rngOf('kneeBottom', G.bottom.flex), null, 'kneeBottom'); }
         if (G.front && M.phase !== 'front' && !shot('front')) {
           const g = G.front; ghostLeg(g);
           const t = (g.knee.x - g.pedal.x) * M.up.x + (g.knee.y - g.pedal.y) * M.up.y, top = { x: g.pedal.x + M.up.x * t, y: g.pedal.y + M.up.y * t };
           line(g.pedal, top, mcol('kops'), 0.9, [3, 4]);
-          note(top, 'Kolano nad pedałem', `~${g.kops > 0 ? '+' : ''}${F.N(g.kops)} mm`, mcol('kops'), rngOf('kops', g.kops), null, 'kops');
+          note(top, NAME.kops, `~${mmTxt(g.kops)}`, mcol('kops'), rngOf('kops', g.kops), null, 'kops');
         }
         // kąty: promień łuku najwyżej ok. 1/3 krótszego z ramion kąta — łuki nie wchodzą na sąsiednie stawy ani na siebie (na małym ekranie
         // zdjęcie jest drobne, a łuki mają stały rozmiar w pikselach ekranu)
         const rr = (r, f, ...ab) => LOOK.arcR(u, r, f, ...ab);
-        if (v.kneeFlex != null) { const e2 = { x: P.knee.x + (P.knee.x - P.hip.x) * 0.3, y: P.knee.y + (P.knee.y - P.hip.y) * 0.3 }; line(P.knee, e2, ref, 0.9, [3, 3]); arc(P.knee, e2, P.ankle, rr(40, 0.35, [P.hip, P.knee], [P.knee, P.ankle]), 'knee', v.kneeFlex, M.phase === 'top' ? 'Kolano u góry' : M.phase === 'bottom' ? 'Kolano na dole' : 'Kolano', [true, false]); }
-        if (v.torso != null) { const L = Math.min(84 * u, 0.5 * F.dist(P.hip, P.shoulder)), hz = { x: P.hip.x + M.f.x * L, y: P.hip.y + M.f.y * L }; line(P.hip, hz, ref, 0.9, [3, 3]); arc(P.hip, hz, P.shoulder, rr(62, 0.33, [P.hip, P.shoulder]), 'torso', v.torso, 'Tułów', [true, false]); }
-        if (v.hip != null && M.phase === 'top') arc(P.hip, P.shoulder, P.knee, rr(36, 0.25, [P.hip, P.shoulder], [P.hip, P.knee]), 'hip', v.hip, 'Biodro u góry');
+        if (v.kneeFlex != null) { const e2 = { x: P.knee.x + (P.knee.x - P.hip.x) * 0.3, y: P.knee.y + (P.knee.y - P.hip.y) * 0.3 }; line(P.knee, e2, ref, 0.9, [3, 3]); arc(P.knee, e2, P.ankle, rr(40, 0.35, [P.hip, P.knee], [P.knee, P.ankle]), 'knee', v.kneeFlex, M.phase === 'top' ? NAME.kneeTop : M.phase === 'bottom' ? NAME.kneeBottom : 'Kolano', [true, false]); }
+        if (v.torso != null) { const L = Math.min(84 * u, 0.5 * F.dist(P.hip, P.shoulder)), hz = { x: P.hip.x + M.f.x * L, y: P.hip.y + M.f.y * L }; line(P.hip, hz, ref, 0.9, [3, 3]); arc(P.hip, hz, P.shoulder, rr(62, 0.33, [P.hip, P.shoulder]), 'torso', v.torso, NAME.torso, [true, false]); }
+        if (v.hip != null && M.phase === 'top') arc(P.hip, P.shoulder, P.knee, rr(36, 0.25, [P.hip, P.shoulder], [P.hip, P.knee]), 'hip', v.hip, NAME.hipTop);
         // bark do nadgarstka: drugie ramię kąta to linia bark–nadgarstek — rysuję ją cienko, żeby łuk miał między czym leżeć. Bark do łokcia
         // jest tylko na liście pomiarów (prośba o mniej zamieszania 22.12)
-        if (v.shoulderWrist != null) { line(P.shoulder, P.wrist, ref, 0.9, [3, 3]); arc(P.shoulder, P.hip, P.wrist, rr(60, 0.42, [P.shoulder, P.hip], [P.shoulder, P.wrist]), 'shoulderWrist', v.shoulderWrist, 'Bark do nadgarstka', [false, true]); }
-        if (v.elbow != null) arc(P.elbow, P.shoulder, P.wrist, rr(32, 0.4, [P.elbow, P.shoulder], [P.elbow, P.wrist]), 'elbow', v.elbow, 'Łokieć');
+        if (v.shoulderWrist != null) { line(P.shoulder, P.wrist, ref, 0.9, [3, 3]); arc(P.shoulder, P.hip, P.wrist, rr(60, 0.42, [P.shoulder, P.hip], [P.shoulder, P.wrist]), 'shoulderWrist', v.shoulderWrist, NAME.shoulderWrist, [false, true]); }
+        if (v.elbow != null) arc(P.elbow, P.shoulder, P.wrist, rr(32, 0.4, [P.elbow, P.shoulder], [P.elbow, P.wrist]), 'elbow', v.elbow, NAME.elbow);
         // pion przez oś pedału, gdy korba jest poziomo z przodu
         if (v.kops != null && M.phase === 'front') {
           const t = (P.knee.x - P.pedal.x) * M.up.x + (P.knee.y - P.pedal.y) * M.up.y, top = { x: P.pedal.x + M.up.x * t, y: P.pedal.y + M.up.y * t };
           line(P.pedal, top, colOf('kops'), 0.9, [3, 3]); line(top, P.knee, colOf('kops'), 1.3);
-          note({ x: (top.x + P.knee.x) / 2, y: (top.y + P.knee.y) / 2 }, 'Kolano nad pedałem', RNG.kops && RNG.kops.doubt ? `${F.N(RNG.kops.doubt.a)} / ${F.N(RNG.kops.doubt.b)} mm` : (v.kops > 0 ? '+' : '') + F.N(v.kops) + ' mm', RNG.kops && RNG.kops.doubt ? COL.info : colOf('kops'), RNG.kops, null, 'kops');
+          const rk = RNG.kops, db = rk && rk.doubt; note({ x: (top.x + P.knee.x) / 2, y: (top.y + P.knee.y) / 2 }, NAME.kops, db ? `${F.N(db.a)} / ${F.N(db.b)} mm` : mmTxt(rk ? rk.value : v.kops), db ? COL.info : colOf('kops'), rk, null, 'kops'); // liczba z listy pomiarów: przeliczona na dokładne 3:00
         }
-        // dokąd przesunąć dłonie: cel z werdyktu (estymacja łączna), a bez niego — z zalecenia jednym rzutem
-        const PL = S.res && sure() && S.res.plan, pm = PL && !PL.locked.bar && PL.armFrom === idx && M.mm && (PL.move.bf || PL.move.bu) ? PL.move : null;
-        const rc = pm ? { move: { at: 'wrist', to: { x: M.Q.wrist.x + pm.bf / M.mm, y: M.Q.wrist.y + pm.bu / M.mm } } } : S.res && sure() && !PL && S.res.recs.find(r => r.id === 'cockpit' && r.src === idx && r.move && r.move.to);
+        // dokąd przesunąć dłonie (w tri — łokcie na podłokietnikach): cel z werdyktu
+        const PL = S.res && sure() && S.res.plan, pm = PL && PL.armFrom === idx && M.mm && (PL.move.bf || PL.move.bu) ? PL.move : null, hand = cfg.sub === 'tri' ? 'elbow' : 'wrist';
+        const rc = pm && M.Q[hand] ? { move: { at: hand, to: { x: M.Q[hand].x + pm.bf / M.mm, y: M.Q[hand].y + pm.bu / M.mm } } } : null;
         if (rc && has(rc.move.at)) {
           const from = P[rc.move.at], t = M.back(rc.move.to), d = F.dist(t, from);
           if (d > 6 * u) {
@@ -964,7 +962,7 @@
             ln([{ x: t.x - 4 * u, y: t.y }, { x: t.x + 4 * u, y: t.y }, { x: t.x, y: t.y - 4 * u }, { x: t.x, y: t.y + 4 * u }], COL.warn, 1.6);
             label(t, 'cel', COL.warn, 0, -24);
             const tx = t.x / u, ty = t.y / u; extra.push({ ax: tx - 10, ay: ty - 24, bx: tx + 10, by: ty - 24, r: 15, core: 8, w: 2 }, { ax: tx, ay: ty, bx: tx, by: ty, r: 14, core: 8, w: 1 });
-            if (live) S.target = { x: t.x, y: t.y, at: rc.move.at };
+            if (live) S.target = { x: t.x, y: t.y };
           }
         }
       } else {
@@ -985,13 +983,13 @@
     // zaznaczony pomiar, którego zwykle nie ma na zdjęciu (bark do łokcia, stopa, wymiary roweru): kafelek na czas zaznaczenia
     let plus = null;
     if (pick && !hot && S.lines && M && S.res && !held()) {
-      const m = S.res.metrics.find(q => q.id === pick && q.value != null && q.src === idx), E = m && EXTRA[pick], g = E && E[1](P, M, m.value);
+      const m = S.res.metrics.find(q => q.id === pick && q.value != null && q.src === idx), E = m && EXTRA[pick], g = E && E(P, M, m.value);
       if (g) {
-        const color = m.range ? COL[m.soft && stOf(m) !== 'ok' ? 'info' : stOf(m)] || '#fff' : '#fff', inf = m.range ? { range: m.range, value: m.value, unit: m.unit, db: m.db, after: null } : null, text = (m.est || m.approx ? '~' : '') + m.text.split(' · ')[0], base = notes.length;
+        const color = m.range ? COL[tone(m)] || '#fff' : '#fff', inf = m.range ? { range: m.range, value: m.value, unit: m.unit, db: m.db, after: null } : null, text = (m.est || m.approx ? '~' : '') + m.text.split(' · ')[0], base = notes.length;
         bold(true);
         if (g.arc) { const [v, a, b] = g.arc, r = LOOK.arcR(u, 46, 0.5, [v, a], [v, b]), w = wedge(v, a, b, r, color), h = w.a1 + w.d / 2, U = q => ({ x: q.x / u, y: q.y / u }); if (id0(pick)) line(v, a, ref, 0.9, [3, 3]);
-          note({ x: v.x + Math.cos(h) * r * u, y: v.y + Math.sin(h) * r * u }, E[0], text, color, inf, { v: U(v), a1: w.a1, d: w.d, r, arms: [[U(a), id0(pick)], [U(b), false]] }, pick); }
-        else { if (g.ref) line(g.ref[0], g.ref[1], ref, 0.9, [3, 3]); line(g.hot[0], g.hot[1], color, 2.6); note(g.at || mid2(g.hot[0], g.hot[1]), E[0], text, color, inf, null, pick); }
+          note({ x: v.x + Math.cos(h) * r * u, y: v.y + Math.sin(h) * r * u }, NAME[pick], text, color, inf, { v: U(v), a1: w.a1, d: w.d, r, arms: [[U(a), id0(pick)], [U(b), false]] }, pick); }
+        else { if (g.ref) line(g.ref[0], g.ref[1], ref, 0.9, [3, 3]); line(g.hot[0], g.hot[1], color, 2.6); note(g.at || mid2(g.hot[0], g.hot[1]), NAME[pick], text, color, inf, null, pick); }
         bold(false); if (notes.length > base) plus = notes.pop();
       }
     }
@@ -1056,127 +1054,69 @@
 
   // ── panel ──
   const GROUPS = [['Noga', ['kneeBottom', 'kneeTop', 'kneeBack', 'hipTop', 'kops', 'foot', 'footTop', 'ankleRange', 'axle']], ['Tułów i ręce', ['torso', 'shoulderWrist', 'shoulder', 'elbow']],
-    ['Rower', ['saddleH', 'setback', 'tilt', 'drop', 'cockpit', 'stem', 'crank']], ['Z przodu', ['lKnee', 'rKnee', 'pelvis', 'shoulders', 'hands']]];
-  // Werdykt jak w wyniku z filmu: kilka linijek „co zrobić” zamiast listy zaleceń. Tylko siodło i kierownica — korby nie ruszam.
-  const SHORT = { kneeBottom: 'kolano przy 6:00', kneeTop: 'kolano przy 12:00', hipTop: 'biodro u góry', kops: 'kolano względem osi pedału przy 3:00', torso: 'tułów', shoulderWrist: 'bark do nadgarstka', shoulder: 'bark do łokcia', elbow: 'łokieć' };
-  // Werdykt: estymacja łączna z silnika (R.plan — siodło i kierownica naraz, krok po kroku co 1 mm na modelu ze zdjęć). Na wierzchu
-  // tylko „Siodło” i „Kierownica” w milimetrach; fakty, kąty po zmianach i przebieg liczenia — w „Szczegółach”. Gdzie modelu nie ma
-  // (brak sprawdzonego suportu i pedału, brak skali), zostaje rachunek jednym rzutem (verdictOne).
-  // ruchy poniżej 3 mm pomijam w opisie — to mniej niż dokładność ustawienia i pomiaru
-  const mvTxt = (a, b, pa, na, pb, nb) => [Math.abs(a) >= 3 ? `${F.N(Math.abs(a))} mm ${a > 0 ? pa : na}` : '', Math.abs(b) >= 3 ? `${F.N(Math.abs(b))} mm ${b > 0 ? pb : nb}` : ''].filter(Boolean).join(', ');
-  const PLN = { kneeBottom: 'kolano na dole', kneeTop: 'kolano u góry', hipTop: 'biodro u góry', kops: 'kolano wzgl. osi pedału', torso: 'tułów', shoulderWrist: 'bark do nadgarstka', shoulder: 'bark do łokcia', elbow: 'łokieć' };
-  // kąt po wszystkim, co proponuję: po werdykcie i po podpowiedzi — cienka kreska na paskach normy
-  const endOf = P => P.better ? P.better.after : P.after;
-  // podpowiedź dla siodła albo kierownicy: { mv: „10 mm w dół”, gain: „kolano na dole 33 → 38°, środek normy”, ok — kąty już teraz w normie }
+    ['Rower', ['saddleH', 'setback', 'tilt', 'drop', 'cockpit', 'stem']], ['Z przodu', ['lKnee', 'rKnee', 'pelvis', 'shoulders', 'hands']]];
+  // ── werdykt ──
+  // Jedno źródło: R.plan z silnika (plan.js), ten sam rachunek co dla filmu. Na wierzchu „Siodło” i „Kierownica” w milimetrach, zastrzeżenia — w
+  // „Szczegółach”. Do 23.12.2026 obok liczył się drugi werdykt, z pojedynczych wzorów, i potrafił przeczyć pierwszemu.
+  const mmTxt = v => (v > 0 ? '+' : '') + F.N(v) + ' mm', un = id => id === 'kops' ? ' mm' : '°', rngT = r => `${F.N(r[0])}–${F.N(r[1])}°`;
+  const onWheels = () => !cfg.trainer && cfg.sub !== 'tri', say = (part, m) => FITPLAN.say(part, m, onWheels()); // na rowerze z kołami w nawiasie, czym to ustawić
+  const moved = P => Object.values(P.move).some(Boolean);
+  // kąty po werdykcie, a gdy nic nie trzeba zmieniać — po nieobowiązkowej podpowiedzi: cienka kreska na paskach normy (tak samo w GIF-ie z filmu)
+  const endOf = P => P.better && !moved(P) ? P.better.after : P.after;
+  // podpowiedź dla siodła albo kierownicy: { mv: „10 mm w dół”, gain: „kolano na dole 33 → 38°, środek normy”, short — bez środka normy, ok — kąty już teraz w normie }
   function plusOf(R, part) {
-    const b = R.plan && R.plan.better, g = b && b[part]; if (!g) return null; const m = b.move, wh = !cfg.trainer;
-    const mv = part === 'saddle' ? mvTxt(m.su, m.sb, 'w górę', 'w dół', 'do tyłu', 'do przodu') : wh ? mvTxt(m.bu, m.bf, 'w górę (podkładki pod mostek)', 'w dół (podkładki nad mostek)', 'dalej (dłuższy mostek)', 'bliżej (krótszy mostek)') : mvTxt(m.bu, m.bf, 'w górę', 'w dół', 'do przodu', 'do tyłu');
+    const b = R.plan.better, g = b && b[part], mv = g && say(part, b.move);
     return mv ? { mv, gain: FITR.gain(g), short: FITR.gain(g, true), ok: g.every(q => { const z = R.metrics.find(x => x.id === q.id && x.value != null); return !z || stOf(z) === 'ok'; }) } : null;
   }
   function verdictRows(R) {
-    const one = verdictOne(R), P = R.plan, rows = [], det = [];
-    const md = R.recs.find(q => q.id === 'mode'), chk = one.find(x => x.label === 'Najpierw sprawdź');
-    if (md && md.split) rows.push({ label: 'Najpierw wybierz', text: 'Zdjęcie w bezruchu czy z jazdy?', level: 'info', change: false, actions: md.actions });
-    if (P) {
-      const m = P.move, sTxt = P.locked.height ? null : mvTxt(Math.round(m.su), Math.round(m.sb), 'w górę', 'w dół', 'do tyłu', 'do przodu');
-      const wh = P.saddleFirst && !cfg.trainer; // rower z kołami: kierownicę zmienia się podkładkami pod mostkiem i długością mostka
-      const bTxt = P.locked.bar ? null : wh ? mvTxt(Math.round(m.bu), Math.round(m.bf), 'w górę (podkładki pod mostek)', 'w dół (podkładki nad mostek)', 'dalej (dłuższy mostek)', 'bliżej (krótszy mostek)') : mvTxt(Math.round(m.bu), Math.round(m.bf), 'w górę', 'w dół', 'do przodu', 'do tyłu');
-      rows.push(md && md.split ? { label: 'Siodło', text: 'Policzę po wyborze wyżej', level: 'info', change: false } : sTxt == null ? Object.assign({}, one[0], { label: 'Siodło' }) : { label: 'Siodło', text: sTxt || 'Zostaw', level: sTxt ? 'warn' : 'ok', change: !!sTxt, plus: plusOf(R, 'saddle') });
-      const tip = P.elbowTip ? (bTxt ? '; łokcie lekko ugnij' : wh || P.armsLock ? ' — ugnij łokcie' : ' — ugnij łokcie albo 10 mm do tyłu') : '';
-      rows.push(bTxt == null ? Object.assign({}, one[2], { label: 'Kierownica' }) : { label: 'Kierownica', text: (bTxt || 'Zostaw') + tip, level: bTxt ? 'warn' : 'ok', change: !!bTxt, plus: plusOf(R, 'bar') });
-      if (P.saddleFirst) det.push(P.barNeeded ? `Siodło liczę z nogi, a kierownicę${wh ? ' (podkładki, mostek)' : ''} z tułowia, biodra i barku do nadgarstka — jeden po drugim.` : P.out.some(k => ['torso', 'hipTop'].includes(k) || (k === 'shoulderWrist' && !P.armsLock)) ? 'Kierownica zostaje: jej ruch nie wprowadziłby do normy niczego więcej.' : `Kierownica zostaje: tułów${P.armsLock ? ' i biodro' : ', biodro i bark do nadgarstka'} są w normie. Siodło liczę z nogi, a łokieć i bark do łokcia nie ruszają kierownicy.`);
-      if (P.armsLock) det.push(`Bark do nadgarstka ${F.N(P.armsLock.value)}° zostaje pod normą ${P.armsLock.range[0]}–${P.armsLock.range[1]}°. Ręce są prawie proste, więc dalej kierownicy nie przesuwam, a niżej prawie nie zmienia tego kąta, tylko pochyla tułów.`);
-      if (P.norm) { const nv = Object.keys(P.norm.now).filter(k => ['torso', 'shoulderWrist'].concat(F.NORM_HIP ? ['hipTop'] : []).includes(k)).map(k => `${PLN[k]} ${F.N(P.norm.now[k])}°`); if (nv.length) det.push(`Łokieć jest poza normą, więc kierownicę liczę tak, jakby miał ${F.N(P.norm.elbow)}° (najbliższa granica normy): ${nv.join(', ')}. Ugięcie rąk to Twój wybór — nie przestawia roweru.`); }
-      if (P.foot && Math.abs(P.foot.now - P.now.kneeBottom) >= 1) det.push(`Stopa na dole ma ${F.N(P.foot.value)}° (${P.foot.value < 0 ? 'pięta niżej niż palce' : 'palce mocno w dół'}), a to ${P.foot.value < 0 ? 'prostuje' : 'zgina'} kolano. Wysokość siodła liczę więc przy typowym ułożeniu stopy (${F.N(P.foot.to)}°): kolano na dole ${F.N(P.foot.now)}° zamiast ${F.N(P.now.kneeBottom)}°. Najpewniej wyjdzie ze zdjęcia ze stopą ułożoną jak w czasie jazdy.`);
-      const eNorm = () => { const r = (S.res.style && S.res.style.elbow) || [150, 170]; return `${r[0]}–${r[1]}°`; };
-      if (P.elbowTip && wh) det.push(`Łokieć ${F.N(P.after.elbow)}° — prawie prosty (norma ${eNorm()}). Ugięcie to Twój wybór: rozluźnij barki i lekko ugnij łokcie. Krótszy mostek o 10 mm pomógłby, ale wymiana mostka to ostateczność.`);
-      else if (P.elbowTip) det.push(`Łokieć ${F.N(P.after.elbow)}° — prawie prosty (norma ${eNorm()}). Model go nie zmienia, bo ugięcie to Twój wybór. ${P.armsLock ? 'Rozluźnij barki i lekko ugnij łokcie.' : 'Najpierw rozluźnij barki i lekko ugnij łokcie; jeśli nie da się tak jechać, przesuń kierownicę 10 mm do tyłu (łokieć zegnie się o kilka stopni albo tułów podniesie o 1–2°).'}`);
-      const ch = Object.keys(P.after).map(k => `${PLN[k] || k} ${F.N(P.now[k])}→${F.N(P.after[k])}${k === 'kops' ? ' mm' : '°'}`);
-      if (ch.length) det.push((P.norm ? 'Po zmianach (łokcie jak teraz): ' : 'Po zmianach: ') + ch.join(', ') + '.');
-      const outV = k => P.norm && P.norm.after[k] != null ? P.norm.after[k] : P.after[k];
-      if (P.out.length) det.push('Zostaje poza zakresem' + (P.norm ? ` (przy łokciu ${F.N(P.norm.elbow)}°)` : '') + ': ' + P.out.map(k => `${PLN[k] || k} ${F.N(outV(k))}${k === 'kops' ? ' mm' : '°'}`).join(', ') + '.');
-      if (P.atLimit.some(Boolean)) det.push('Któryś ruch doszedł do granicy modelu (siodło 40 / 30 mm, kierownica 80 mm): to „ile się da”, a nie dokładna liczba.');
-      if (P.locked.fore && !P.locked.height) { const kv = R.metrics.find(q => q.id === 'kops' && q.value != null);
-        det.push(kv && kv.view ? 'Siodło przód–tył zostaje: z jazdy kolano nad pedałem jest tylko do wglądu — przód–tył oceń na zdjęciu w bezruchu albo z całego filmu.' : 'Siodło przód–tył zostaje: kolano nad osią pedału nie jest zmierzone przy 3:00 — dodaj zdjęcie z korbą poziomo z przodu.'); }
-      det.push('Model ze zdjęć przesuwa siodło i kierownicę co 1 mm i przelicza wszystkie kąty (z wagami jak w pomiarach). Gdy któryś jest poza normą, werdykt mówi, ile przestawić, i prowadzi go ku środkowi normy (kierownica: najpierw do normy, dalej najwyżej 30 mm). Gdy nic nie trzeba ruszać, podpowiadam ruch ku środkowi normy, o ile poprawa jest większa niż dokładność pomiaru. Za dłońmi idzie tułów, a łokieć ma stałe ugięcie. Przestaw wszystko naraz, zrób nowe zdjęcie i dokoryguj mniejszymi krokami.');
-      // etapy dojścia — tylko gdy z planu wychodzi ruch widoczny w zaleceniu (od 3 mm); ruchy o 1–2 mm to „zostaw”
-      const seen = t => (t.what === 'saddle' ? [t.to[0], t.to[1]] : [t.to[2], t.to[3]]).some(v => Math.abs(Math.round(v)) >= 3);
-      if (P.trace.length && (seen({ what: 'saddle', to: [m.su, m.sb] }) || seen({ what: 'bar', to: [0, 0, m.bf, m.bu] }))) {
-        const tr = P.trace.filter(seen);
-        if (tr.length) det.push({ n: tr.length, trace: tr.slice(0, 8).map(t => (t.what === 'saddle' ? 'siodło' : 'kierownica') + ' do: ' + (t.what === 'saddle' ? mvTxt(Math.round(t.to[0]), Math.round(t.to[1]), 'w górę', 'w dół', 'do tyłu', 'do przodu') : mvTxt(Math.round(t.to[3]), Math.round(t.to[2]), 'w górę', 'w dół', 'do przodu', 'do tyłu')) + ` → kara ${F.N(t.penalty, 1)}`) });
-      }
-    } else { if (!(md && md.split)) rows.push(Object.assign({}, one[0], { label: 'Siodło' })); rows.push(Object.assign({}, one[2], { label: 'Kierownica' })); if (one[1].change) det.push(`Siodło przód–tył: ${one[1].text}`); }
-    for (const x of one.slice(0, 3)) if (x.why) det.push(`${x.label}: ${x.why}`);
-    if (chk) rows.push(chk);
+    const P = R.plan, rows = [], det = [], rec = id => R.recs.find(q => q.id === id), mode = R.recs.find(q => q.id === 'mode' && q.split), style = rec('style'), bar = BAR(), L = P && P.locked;
+    const row = (part, label, tail) => { const t = say(part, P.move), plus = plusOf(R, part); if (plus) det.push(`Można lepiej: ${label.toLowerCase()} ${plus.mv} — ${plus.gain}. ${plus.ok ? 'Teraz też jest w normie, więc nie musisz.' : 'Teraz jest na granicy normy.'}`); return { label, text: (t || 'Zostaw') + tail, level: t ? 'warn' : 'ok', change: !!t, plus }; };
+    const none = (label, text, why) => ({ label, text, why, level: 'info' }), later = 'Policzę po wyborze';
+    if (mode) rows.push({ label: 'Najpierw wybierz', text: 'Zdjęcie w bezruchu czy z jazdy?', level: 'info', actions: mode.actions });
+    const chk = R.recs.find(q => q.group === 'Pomiar' && q.id !== 'mode'); if (chk) rows.push({ label: 'Najpierw sprawdź', text: chk.title, level: 'info', actions: chk.actions });
+    if (sideGroups(null, o => camOf(o) === activeCam()).some(twoGrips)) rows.push(none('Najpierw sprawdź', 'Zdjęcia są w dwóch chwytach', 'Kierownicę oceniam na klamkomanetkach, więc usuń zdjęcia w innym chwycie.'));
+    rows.push(P && !L.height ? row('saddle', 'Siodło', '') : mode ? none('Siodło', later) : L && L.why === 'legfit' ? none('Siodło', 'Najpierw sprawdź zdjęcia') : none('Siodło', 'Brak pomiaru', 'Potrzebne zdjęcie z boku z pedałem na dole, ze sprawdzonym suportem i osią pedału.'));
+    rows.push(P && !L.bar ? row('bar', bar, FITPLAN.elbows(P, onWheels())) : mode || style ? none(bar, later) : none(bar, 'Brak pomiaru', 'Potrzebne bark, łokieć i nadgarstek, a do skali suport i oś pedału.'));
+    if (!P) return { rows, det };
+    const ang = (o, ids) => ids.filter(k => o[k] != null).map(k => `${low(k)} ${F.N(o[k])}${un(k)}`).join(', '), out = k => P.norm && P.norm.after[k] != null ? P.norm.after[k] : P.after[k];
+    if (P.armsLock) det.push(`Bark do nadgarstka ${F.N(P.armsLock.value)}° zostaje pod normą ${rngT(P.armsLock.range)}: ręce są prawie proste, więc dalej kierownicy nie przesuwam, a niżej prawie nie zmienia tego kąta, tylko pochyla tułów.`);
+    if (P.norm) det.push(`Łokieć jest poza normą, więc kierownicę liczę tak, jakby miał ${F.N(P.norm.elbow)}° (najbliższa granica normy): ${ang(P.norm.now, ['torso', 'shoulderWrist'])}. Ugięcie rąk to Twój wybór, nie ustawienie roweru.`);
+    if (P.foot && Math.abs(P.foot.now - P.now.kneeBottom) >= 1) det.push(`Stopa na dole ma ${F.N(P.foot.value)}° (${P.foot.value < 0 ? 'pięta niżej niż palce' : 'palce mocno w dół'}), a to ${P.foot.value < 0 ? 'prostuje' : 'zgina'} kolano. Wysokość siodła liczę więc przy typowym ułożeniu stopy (${F.N(P.foot.to)}°): kolano na dole ${F.N(P.foot.now)}° zamiast ${F.N(P.now.kneeBottom)}°.`);
+    if (P.elbowTip) det.push(`Łokieć ${F.N(P.after.elbow)}° jest prawie prosty (norma ${rngT(R.style.elbow)}). Rozluźnij barki i lekko ugnij łokcie${onWheels() || P.armsLock ? '.' : '; jeśli nie da się tak jechać, przesuń kierownicę 10 mm do tyłu.'}`);
+    if (moved(P)) { const ids = Object.keys(P.after).filter(k => Math.round(P.now[k]) !== Math.round(P.after[k])); if (ids.length) det.push(`Po zmianach${P.norm ? ' (łokcie jak teraz)' : ''}: ${ids.map(k => `${low(k)} ${F.N(P.now[k])} → ${F.N(P.after[k])}${un(k)}`).join(', ')}.`); }
+    if (P.out.length) det.push(`Zostaje poza normą${P.norm ? ` (przy łokciu ${F.N(P.norm.elbow)}°)` : ''}: ${P.out.map(k => `${low(k)} ${F.N(out(k))}${un(k)}`).join(', ')}.`);
+    if (L.fore && !L.height && R.style.kops && !style) { const k = R.metrics.find(q => q.id === 'kops' && q.value != null); det.push(k && k.view ? 'Siodło przód–tył zostaje: z jazdy kolano nad pedałem jest tylko do wglądu, bo biodro z jednej klatki przesuwa je o 1–2 cm.' : k && k.approx ? 'Siodło przód–tył zostaje: najpierw sprawdź suport i oś pedału.' : 'Siodło przód–tył zostaje: do tego potrzebne zdjęcie z korbą poziomo z przodu (3:00).'); }
+    if (moved(P)) det.push('Przestaw wszystko naraz, zrób nowe zdjęcia i dokoryguj mniejszymi krokami.');
     return { rows, det };
   }
-  // „Uzasadnienie”: gdy werdykt jest z estymacji łącznej, rady z pojedynczych wzorów z własnymi milimetrami odpadają — każdy wzór liczy jeden
-  // kąt osobno i potrafi przeczyć werdyktowi („kierownica 25 mm w górę” pod „Zostaw”)
-  const reasons = R => { const P = R.plan; if (!P) return R.recs;
-    return R.recs.filter(r => !(!P.locked.height && (r.id === 'saddleH' && (r.byFoot ? Math.round(P.move.su) !== 0 : r.step != null) || r.id === 'setback' && !r.rough) || !P.locked.bar && (r.id === 'cockpit' && !r.hold || r.id === 'hip' && r.up))); };
   // zamiast werdyktu, gdy zdjęcie i jego odbicie nie zgadzają się: który punkt poprawić (każdy raz, najwyżej trzy)
   function badRows(bad) {
     const seen = new Set(), rows = [];
     for (const q of bad) {
-      const key = q.i + ':' + q.at; if (seen.has(key)) continue; seen.add(key); const u = q.unit === 'mm' ? ' mm' : '°', same = bad.filter(z => z.i === q.i && z.at === q.at && z.id);
-      rows.push({ label: 'Popraw punkt', text: `${q.at ? AT_NAME[q.at] || q.at : 'Punkty'}, zdjęcie ${q.i + 1}`, level: 'warn', go: q.at ? [q.i, q.at] : null,
-        why: q.why === 'one' ? 'Model widzi sylwetkę tylko z jednej strony (wprost albo w lustrze) — ustaw punkty ręcznie' : `${q.why === 'look' ? 'Model widzi go w dwóch miejscach' : 'W odbiciu wychodzi gdzie indziej'}: ${same.map(z => `${z.name} ${F.N(z.a)} albo ${F.N(z.b)}${z.unit === 'mm' ? ' mm' : '°'}`).join(', ')}` });
+      const key = q.i + ':' + q.at; if (seen.has(key)) continue; seen.add(key); const same = bad.filter(z => z.i === q.i && z.at === q.at && z.id), d = F.SIDE_PTS.find(z => z.id === q.at);
+      rows.push({ label: 'Popraw punkt', text: `${d ? d.name : 'Punkty'}, zdjęcie ${q.i + 1}`, level: 'warn', go: q.at ? [q.i, q.at] : null,
+        why: q.why === 'one' ? 'Model widzi sylwetkę tylko z jednej strony (wprost albo w lustrze) — ustaw punkty ręcznie' : `${q.why === 'look' ? 'Model widzi go w dwóch miejscach' : 'W odbiciu wychodzi gdzie indziej'}: ${same.map(z => `${low(z.id)} ${F.N(z.a)} albo ${F.N(z.b)}${un(z.id)}`).join(', ')}` });
     }
-    return { rows: rows.slice(0, 3), det: ['Werdykt pokażę, gdy zdjęcie i jego odbicie dadzą to samo. Ustaw wskazany punkt na stawie (dwa przerywane kółka pokazują, gdzie wyszedł w obu przebiegach) albo zatwierdź go przyciskiem „Dobrze”, jeśli leży na miejscu. Sprawdzenie policzy się od razu.'] };
+    return { bad: true, rows: rows.slice(0, 3), det: ['Werdykt pokażę, gdy zdjęcie i jego odbicie dadzą to samo. Ustaw wskazany punkt na stawie (dwa przerywane kółka pokazują, gdzie wyszedł w obu przebiegach) albo zatwierdź go przyciskiem „Dobrze”, jeśli leży na miejscu. Sprawdzenie policzy się od razu.'] };
   }
   // co i jak zostało sprawdzone — do „Szczegółów”
   function chkText() {
-    const C = S.chk; if (!C || !C.W) return []; if (C.fail) return ['Podwójnego sprawdzenia w lustrze nie udało się policzyć — wynik jest z jednego przebiegu.'];
-    const o = []; if (S.photos.some(p => p.kind === 'side' && !p.demo && p.lm && p.pts.knee && p.pts.knee.auto && !p.pts.knee.rt)) o.push(`${lite ? 'Na tym urządzeniu zabrakło pamięci na dokładniejszy model ręki i nogi' : 'Dokładniejszy model ręki i nogi się nie wczytał'}, więc liczę samym podstawowym: łokieć, nadgarstek, kolano i biodro mogą leżeć 2–4 cm obok stawu. ${lite ? 'Popraw je na zdjęciach albo otwórz stronę na komputerze.' : 'Odśwież stronę i dodaj zdjęcia jeszcze raz przy dobrym zasięgu.'}`);
-    if (C.note) { const t = m => [mvTxt(Math.round(m.su), Math.round(m.sb), 'w górę', 'w dół', 'do tyłu', 'do przodu'), mvTxt(Math.round(m.bu), Math.round(m.bf), 'w górę', 'w dół', 'do przodu', 'do tyłu')].map((x, i) => `${i ? 'kierownica' : 'siodło'} ${x || 'zostaje'}`).join(', '); o.push(`Zdjęcia dały: ${t(C.note.a)}; ich odbicia: ${t(C.note.b)}. Kąty są zgodne, a ${C.note.zero ? 'któryś leży na granicy — ruch musi wyjść w obu przebiegach, więc zostaje, jak jest' : 'oba ustawienia wprowadzają je do normy — podaję to, które lepiej wypada w obu przebiegach'}.`); }
-    o.push(`Podwójne sprawdzenie: model pozy ogląda każde zdjęcie wprost i w lustrze (biorę średnią${C.top ? `; największa różnica: ${C.top.name} ${F.N(C.top.d, 1)}°` : ''}), a potem suport, but, kąty, ruch siodła i kierownicy i animacja liczą się drugi raz na odbitych zdjęciach${C.deg != null ? ` — różnica do ${F.N(Math.max(0.1, C.deg), 1)}°${C.mm != null ? ` i ${F.N(C.mm)} mm` : ''}` : ''}. Błędu, który jest taki sam po obu stronach, to nie wyłapie, więc rzuć okiem na punkty.`);
+    const C = S.chk; if (!C || !C.W) return [];
+    const o = [], g = S.photos.filter(p => p.kind === 'side' && !p.demo && p.raw), rt = (p, k) => p.raw[k] && p.raw[k].rt; // rt — punkt z drugiego, dokładniejszego modelu
+    if (g.length && !g.some(p => rt(p, 'knee') || rt(p, 'wrist'))) o.push(`${lite ? 'Na tym urządzeniu zabrakło pamięci na dokładniejszy model ręki i nogi' : 'Dokładniejszy model ręki i nogi się nie wczytał'}, więc liczę samym podstawowym: łokieć, nadgarstek, kolano i biodro mogą leżeć 2–4 cm obok stawu. ${lite ? 'Popraw je na zdjęciach albo otwórz stronę na komputerze.' : 'Odśwież stronę i dodaj zdjęcia jeszcze raz przy dobrym zasięgu.'}`);
+    else { const w = g.filter(p => !rt(p, 'knee') && p.pts.knee && p.pts.knee.auto).map(p => S.photos.indexOf(p) + 1); if (w.length) o.push(`Na zdjęciu ${w.join(', ')} dokładniejszy model nie był pewny nogi — sprawdź tam kolano i kostkę.`); }
+    if (C.note) { const t = m => `siodło ${say('saddle', m) || 'zostaje'}, ${BAR().toLowerCase()} ${say('bar', m) || (cfg.sub === 'tri' ? 'zostają' : 'zostaje')}`; o.push(`Zdjęcia dały: ${t(C.note.a)}; ich odbicia: ${t(C.note.b)}. Kąty są zgodne, więc biorę to, co potwierdzają oba przebiegi.`); }
+    if (C.deg != null) o.push(`Podwójne sprawdzenie w lustrze: różnica do ${agreeTxt(C)}${C.top ? `; dwa spojrzenia modelu na to samo zdjęcie do ${F.N(C.top.d, 1)}° (${low(C.top.id)})` : ''}. Błędu, który jest taki sam po obu stronach, to nie wyłapie, więc rzuć okiem na punkty.`);
     return o;
   }
-  function verdictOne(R) {
-    const by = {}; R.metrics.forEach(m => { if (m.value != null && !(m.id in by)) by[m.id] = m; });
-    // strefa do decyzji (dzone): tułów i bark do nadgarstka liczone przy łokciu w normie
-    const out = m => m && m.range && ((m.dzone || m.zone) ? (m.dzone || m.zone) === 'out' : stOf(m) !== 'ok'), edge = m => m && m.range && !out(m) && ((m.dzone || m.zone) ? (m.dzone || m.zone) === 'edge' : stOf(m) !== 'ok');
-    // jedna liczba z normą, niepewnością i tym, skąd pochodzi (przeliczona na 6:00 / 3:00 albo oszacowana z innego położenia korby)
-    const fact = id => { const m = by[id]; if (!m) return ''; const M = R.per[m.src], hr = M && M.v.crankDeg != null ? F.clock(M.v.crankDeg) : null;
-      const how = m.est && hr ? `, oszacowane ze zdjęcia przy godz. ${hr}` : m.conv && hr ? `, przeliczone ze zdjęcia przy godz. ${hr}` : '';
-      return `${SHORT[id]} ${m.est || m.approx ? '~' : ''}${m.text}${m.pm ? ` ±${F.N(m.pm)}` : ''}${m.norm ? `, przy łokciu ${F.N(m.norm.elbow)}°: ${F.N(m.norm.value)}°` : ''}${m.target ? ` (norma ${m.target.replace('–−', ' … −')})` : ''}${how}`; };
-    const cut = t => t.replace(/\s*\([^)]*\)\s*$/, '');
-    const rec = id => R.recs.find(q => q.id === id);
-    const lvl = r => r.level === 'info' ? 'warn' : r.level, rows = [];
-    // siodło — wysokość
-    const md = rec('mode'), sh = rec('saddleH'), ftr = rec('foot');
-    if (md && md.split) rows.push({ label: 'Siodło — wysokość', text: 'Najpierw wybierz: zdjęcie w bezruchu czy z jazdy', level: 'info', why: cut(md.text.split('. W ruchu')[0]) + '.', actions: md.actions });
-    else if (sh && !sh.soft) { const ch = /^(Podnieś|Opuść)/.test(sh.title); rows.push({ label: 'Siodło — wysokość', text: cut(sh.title), level: ch ? lvl(sh) : 'info', change: ch, why: fact('kneeBottom') }); }
-    else if (by.kneeBottom) {
-      // stopa zmierzona i w normie: „nie sięgasz do pedału” — argument przeciw obniżaniu siodła, gdy kolano jest przy dolnej granicy
-      const fo = by.foot, foOk = fo && !fo.est && fo.range && fo.value >= fo.range[0] && fo.value <= fo.range[1], kbm = by.kneeBottom;
-      const lowEdge = kbm.range && kbm.range[0] != null && kbm.value < (kbm.range[0] + kbm.range[1]) / 2;
-      rows.push({ label: 'Siodło — wysokość', text: ftr ? 'Zostaw — ale sprawdź stopę' : 'Zostaw', level: sh || ftr ? 'warn' : 'ok', why: fact('kneeBottom') + (sh ? ' — na granicy, w dokładności pomiaru' : '') + (ftr ? `. ${cut(ftr.title)}` : foOk && lowEdge ? `; stopa ${F.N(fo.value)}°, nie sięgasz do pedału` : '') });
-    }
-    else rows.push({ label: 'Siodło — wysokość', text: 'Brak pomiaru', level: 'info', why: 'Potrzebne zdjęcie z korbą w dół (6:00) albo najwyżej 2 godziny obok, ze sprawdzonym suportem i osią pedału.' });
-    if (md && !md.split && rows.length) rows[rows.length - 1].why += ' — tak samo dla zdjęcia w bezruchu i z jazdy';
-    // siodło — przód–tył: rada tylko z pomiaru przy 3:00 (także przeliczonego); szacunek z innego położenia to za mało
-    const sb = rec('setback'), ko = by.kops;
-    if (sb) { const ch = /^Przesuń/.test(sb.title); rows.push({ label: 'Siodło — przód–tył', text: cut(sb.title), level: ch ? 'warn' : 'info', change: ch, why: fact('kops') }); }
-    else if (ko && ko.est) rows.push({ label: 'Siodło — przód–tył', text: 'Brak pewnego pomiaru', level: 'info', why: fact('kops') + ' — to za daleko od 3:00, żeby radzić; dodaj zdjęcie z korbą poziomo z przodu.' });
-    else if (ko && ko.view) rows.push({ label: 'Siodło — przód–tył', text: 'Zostaw', level: 'info', why: fact('kops') + ' — z jazdy tylko do wglądu: biodro z jednej klatki przesuwa kolano przy 3:00 o 1–2 cm. Przód–tył oceń na zdjęciu w bezruchu albo z całego filmu.' });
-    else if (ko) rows.push({ label: 'Siodło — przód–tył', text: 'Zostaw', level: out(ko) || edge(ko) ? 'warn' : 'ok', why: fact('kops') + (edge(ko) ? ' — na granicy, w dokładności pomiaru' : '') });
-    else rows.push({ label: 'Siodło — przód–tył', text: 'Brak pomiaru', level: 'info', why: 'Potrzebne zdjęcie z korbą poziomo z przodu (3:00), ze sprawdzonym suportem i osią pedału.' });
-    // kierownica: najpierw konkretny ruch, potem biodro, na końcu „nie odsuwaj”
-    const ck = R.recs.filter(q => q.id === 'cockpit'), r = ck.find(q => !q.hold) || rec('hip') || rec('elbowLock') || ck[0];
-    const ids = ['torso', 'shoulderWrist', 'hipTop'], bad = ids.filter(id => out(by[id])), near = ids.filter(id => edge(by[id]));
-    const cw = bad.concat(near).map(fact).slice(0, 2).join('; '), any = ['torso', 'shoulderWrist', 'shoulder', 'elbow'].some(id => by[id]);
-    if (r && r.hold) rows.push({ label: 'Kierownica', text: by.shoulderWrist && by.shoulderWrist.range && out(by.shoulderWrist) && by.shoulderWrist.value < by.shoulderWrist.range[0] ? 'Zostaw — ugnij łokcie' : 'Zostaw — ugnij łokcie albo 10 mm do tyłu', level: bad.length ? 'warn' : 'ok', why: cw || fact('elbow') });
-    else if (r) rows.push({ label: 'Kierownica', text: cut(r.title).replace(/^Kierownica: /, ''), level: lvl(r), change: !/^Biodro/.test(r.title), why: cw });
-    else if (any) rows.push({ label: 'Kierownica', text: 'Zostaw', level: bad.length || near.length ? 'warn' : 'ok', why: bad.length ? cw + ' — poza zakresem, ale z rachunku nie wychodzi ruch kierownicy większy niż dokładność pomiaru' : near.length ? cw + ' — na granicy, w dokładności pomiaru' : 'tułów i bark do nadgarstka w zakresie' + (by.torso && by.torso.norm ? ` przy łokciu ${F.N(by.torso.norm.elbow)}° (łokieć poza normą to trzymanie rąk)` : '') });
-    else rows.push({ label: 'Kierownica', text: 'Brak pomiaru', level: 'info', why: 'Potrzebne bark, łokieć i nadgarstek.' });
-    // Wszystkie zmiany naraz, w pełnej wielkości z rachunku — potem nowe zdjęcie i korekty mniejszymi krokami (tak chce właściciel).
-    // Przód–tył i kierownica są liczone przy biodrze w obecnym miejscu, więc po zmianie wysokości siodła będą do korekty.
-    if (rows[0].change) for (const k of [1, 2]) if (rows[k].change) rows[k].why = (rows[k].why ? rows[k].why + ' — ' : '') + 'liczone przy obecnym siodle, po jego zmianie do korekty';
-    // pomiar: tylko gdy coś każe najpierw sprawdzić zdjęcie albo ustawienia
-    const pr = R.recs.find(q => q.group === 'Pomiar' && q.id !== 'mode' && q.id !== 'level');
-    if (pr) rows.push({ label: 'Najpierw sprawdź', text: cut(pr.title), level: 'info', actions: pr.actions });
-    return rows;
+  const agreeTxt = C => `${F.N(Math.max(0.1, C.deg), 1)}°${C.mm ? ` i ${F.N(C.mm)} mm` : ''}`;
+  // Co pokazać: postęp, prośbę o poprawkę albo werdykt. wait — jeszcze liczę, bad — bez wyniku (panel i raport tak samo)
+  function verdict(R) {
+    const C = S.chk;
+    if (held()) return { wait: true, rows: [{ label: C.st === 'load' ? 'Liczę zdjęcia' : 'Sprawdzam w lustrze', text: C.st !== 'load' ? 'liczę odbicia zdjęć…' : C.n > 1 ? `${Math.min(C.i, C.n)} z ${C.n}` : 'chwilę…', level: 'info' }], det: [] };
+    if (C && C.fail) return { bad: true, rows: [{ label: 'Bez wyniku', text: 'Wczytaj zdjęcia jeszcze raz', level: 'warn', why: 'Drugi przebieg, na zdjęciach odbitych w lustrze, się nie policzył, a bez niego nie podaję werdyktu.' }], det: [] };
+    if (C && C.bad && C.bad.length) return badRows(C.bad);
+    const V = verdictRows(R); V.det = V.det.concat(chkText()); return V;
   }
   const ARC = { kneeBottom: 'knee', kneeTop: 'knee', hipTop: 'hip' }; // pomiar → łuk na zdjęciu
   function photoLabel(ph, i) {
@@ -1193,7 +1133,7 @@
   function putCells(el, groups) { // groups: [[nazwa, [html kafelka, …]], …]
     const shape = groups.map(([n, c]) => n + c.length).join('|'), cells = groups.flatMap(g => g[1]);
     if (!MET || MET.shape !== shape) {
-      el.innerHTML = groups.map(([n, c]) => `<h3>${n}</h3><div class="gw">${c.join('')}</div>`).join(''); MET = { shape, cells, els: [...el.querySelectorAll('.gw > *')] }; return;
+      el.innerHTML = groups.map(([, c]) => `<div class="gw">${c.join('')}</div>`).join(''); MET = { shape, cells, els: [...el.querySelectorAll('.gw > *')] }; return;
     }
     cells.forEach((h, i) => { if (h === MET.cells[i]) return; const t = document.createElement('template'); t.innerHTML = h; const q = t.content.firstElementChild; MET.els[i].replaceWith(q); MET.els[i] = q; });
     MET.cells = cells;
@@ -1209,10 +1149,9 @@
     if (R) R.per.forEach((m, i) => { if (m.kind === 'skip') return; if (m.kind === 'front') have.face = true; else if (m.phaseSure || S.photos[i].phase !== 'auto') have[m.phase] = true; });
     $('cover').hidden = !any;
     put($('cover'), [['bottom', 'bok: pedał na dole'], ['front', 'bok: korba poziomo'], ['top', 'bok: pedał u góry'], ['face', 'z przodu']].map(([k, t]) => `<span class="${have[k] ? 'on' : ''}">${have[k] ? '✓ ' : ''}${t}</span>`).join(''));
-    const why = R ? reasons(R) : [], n = why.length, C = S.chk, wait = held(), bad = !wait && C && C.W && C.bad && C.bad.length ? C.bad : null; // wait — bez podwójnego sprawdzenia, bad — czego nie da się potwierdzić
-    const np = S.photos.length;
-    txt($('quick'), any ? `${np} ${np === 1 ? 'zdjęcie' : np > 1 && np < 5 ? 'zdjęcia' : 'zdjęć'}${wait || bad ? '' : ` · ${n} ${n === 1 ? 'zalecenie' : n > 1 && n < 5 ? 'zalecenia' : 'zaleceń'}`}` : '');
-    txt($('wheel-t'), `Zdjęcia ${cfg.sub === 'tri' ? 'w pozycji na lemondce' : cfg.cat === 'mtb' ? 'z rękami na kierownicy' : 'na klamkomanetkach'}. Skala z długości korby, poziom z krawędzi zdjęcia — trzymaj aparat poziomo.`);
+    const C = S.chk, V = R && any ? verdict(R) : { rows: [], det: [] }, wait = !!V.wait, vd = V.rows, chg = vd.filter(x => x.change).length, np = S.photos.length;
+    txt($('quick'), any ? `${np} ${np === 1 ? 'zdjęcie' : np > 1 && np < 5 ? 'zdjęcia' : 'zdjęć'}` : '');
+    txt($('scale-t'), `Zdjęcia ${cfg.sub === 'tri' ? 'w pozycji na lemondce' : cfg.cat === 'mtb' ? 'z rękami na kierownicy' : 'na klamkomanetkach'}. Skala z długości korby, poziom z krawędzi zdjęcia — trzymaj aparat poziomo.`);
 
     // punkty bieżącego zdjęcia
     $('s-pts').hidden = !ph;
@@ -1227,67 +1166,60 @@
       const M = R && R.per[S.cur];
       txt($('phase').options[0], 'rozpoznaj sama' + (ph.kind === 'side' && M && M.v.crankDeg != null ? ` — ${F.PHASES[M.phaseAuto]}, godz. ${F.clock(M.v.crankDeg)}` : ''));
       $('redetect').hidden = !!ph.demo;
-      $('copybike').hidden = !(ph.kind === 'side' && donor(ph));
     }
 
-    // zalecenia: na górze werdykt — po jednej decyzji dla siodła (wysokość, przód–tył) i kierownicy; uzasadnienie zwinięte
+    // zalecenia: na górze werdykt — po jednej decyzji dla siodła i kierownicy; uwagi i priorytety zwinięte
     $('s-recs').hidden = !any;
     if (R) {
-      const V = wait ? { rows: [{ label: C.st === 'load' ? 'Liczę zdjęcia' : 'Sprawdzam w lustrze', text: C.st === 'load' && C.n > 1 ? `${Math.min(C.i, C.n)} z ${C.n}` : C.st === 'load' ? 'chwilę…' : 'liczę odbicia zdjęć…', level: 'info' }], det: [] } : bad ? badRows(bad) : verdictRows(R), vd = V.rows, chg = vd.filter(x => x.change).length;
-      if (!wait) V.det = V.det.concat(chkText());
-      put($('verdict'), vd.map(x => `<li class="${x.level}"><b>${esc(x.label)}</b><strong>${esc(x.text)}</strong>${x.plus ? `<em>${esc(FITR.glue(`Można lepiej: ${x.plus.mv}, ${x.plus.short}`))}</em>` : ''}${x.why ? `<small>${esc(x.why)}</small>` : ''}${x.go ? `<div class="bf-acts"><button type="button" class="bf-btn" data-go="${x.go.join(':')}">Pokaż ten punkt</button></div>` : ''}${acts(x.actions).length ? `<div class="bf-acts">${acts(x.actions).map(a => `<button type="button" class="bf-btn" data-set="${esc(JSON.stringify(a.set))}">${esc(a.label)}</button>`).join('')}</div>` : ''}</li>`).join(''));
-      put($('vd-det'), V.det.map(d => typeof d === 'string' ? `<p>${esc(d)}</p>` : `<p>Jak do tego doszedł model (${d.n} etapów):</p><ol>${d.trace.map(t => `<li>${esc(t)}</li>`).join('')}${d.n > d.trace.length ? `<li>… i ${d.n - d.trace.length} dalszych drobnych etapów, do wyniku wyżej</li>` : ''}</ol>`).join(''));
-      $('vd-more').hidden = !V.det.length;
-      txt($('vd-sum'), wait ? '' : bad ? 'po poprawce punktu' : chg ? 'całość naraz, potem korekty' : vd.some(x => x.plus) ? 'nie musisz nic zmieniać' : 'nic nie zmieniaj'); $('recs-d').hidden = !!(wait || bad);
-      { const el = $('chk'), ok = !wait && !bad && C && C.W && !C.fail; el.hidden = !ok; if (ok) txt(el, `✓ Sprawdzone w lustrze${C.deg != null ? `, zgodne do ${F.N(Math.max(0.1, C.deg), 1)}°` : ''}`); }
-      const plus = wait || bad ? [] : vd.filter(x => x.plus).map(x => `<li class="ok"><small>${esc(x.label)}</small><strong>Można lepiej: ${esc(x.plus.mv)}</strong><p>${esc(FITR.glue(x.plus.gain[0].toUpperCase() + x.plus.gain.slice(1)))}. ${x.plus.ok ? 'Teraz też jest w normie, więc nie musisz.' : 'Teraz jest na granicy normy.'}</p></li>`).join('');
-      put($('recs'), plus + (why.map(r => `<li class="${r.level}"><small>${esc(r.group)}</small><strong>${esc(r.title)}</strong><p>${esc(r.text)}</p>${acts(r.actions).length ? `<div class="bf-acts">${acts(r.actions).map(a => `<button type="button" class="bf-btn" data-set="${esc(JSON.stringify(a.set))}">${esc(a.label)}</button>`).join('')}</div>` : ''}</li>`).join('') ||
-        (R.allOk && !plus ? `<li class="ok"><strong>Pozycja mieści się w zakresach dla ${esc(R.style.short)}</strong><p>Kąty są blisko środka normy, poprawka byłaby mniejsza niż dokładność pomiaru. Jeśli coś mimo to boli albo drętwieje, zmierz jeszcze raz na zdjęciu z jazdy.</p></li>` : '')));
+      const btns = a => a && a.length ? `<div class="bf-acts">${a.map(x => `<button type="button" class="bf-btn" data-set="${esc(JSON.stringify(x.set))}">${esc(x.label)}</button>`).join('')}</div>` : '';
+      put($('verdict'), vd.map(x => `<li class="${x.level}"><b>${esc(x.label)}</b><strong>${esc(x.text)}</strong>${x.plus ? `<em>${esc(FITR.glue(`Można lepiej: ${x.plus.mv}, ${x.plus.short}`))}</em>` : ''}${x.why ? `<small>${esc(x.why)}</small>` : ''}${x.go ? `<div class="bf-acts"><button type="button" class="bf-btn" data-go="${x.go.join(':')}">Pokaż ten punkt</button></div>` : ''}${btns(x.actions)}</li>`).join(''));
+      put($('vd-det'), V.det.map(d => `<p>${esc(FITR.glue(d))}</p>`).join('')); $('vd-more').hidden = !V.det.length;
+      txt($('vd-sum'), wait ? '' : V.bad ? C.fail ? '' : 'po poprawce punktu' : chg ? 'całość naraz, potem korekty' : vd.some(x => x.plus) ? 'nie musisz nic zmieniać' : vd.every(x => x.level === 'ok') ? 'nic nie zmieniaj' : '');
+      { const el = $('chk'), ok = !wait && !V.bad && C && C.deg != null; el.hidden = !ok; if (ok) txt(el, `✓ Sprawdzone w lustrze, zgodne do ${F.N(Math.max(0.1, C.deg), 1)}°`); }
+      const recs = R.recs.filter(r => !(r.id === 'mode' && r.split));
+      put($('recs'), recs.map(r => `<li class="${r.level}"><small>${esc(r.group)}</small><strong>${esc(r.title)}</strong><p>${esc(r.text)}</p>${btns(r.actions)}</li>`).join('') ||
+        (R.allOk ? `<li class="ok"><strong>Pozycja mieści się w normach dla ${esc(R.style.short)}</strong><p>Jeśli coś mimo to boli albo drętwieje, zmierz jeszcze raz na zdjęciu z jazdy.</p></li>` : ''));
       put($('todo'), R.todo.map(t => `<li>${esc(t)}</li>`).join(''));
       const fo = (R.focus || []).filter(f => !f.soft), edge = R.metrics.filter(m => m.zone === 'edge' && !m.est);
       const fmtO = f => `${String(Math.round(f.over * 10) / 10).replace('.', ',')}${f.id === 'kops' ? ' mm' : '°'}`;
-      const foH = fo.length ? `<b>Priorytety</b> <small>(waga × przekroczenie ponad martwą strefę)</small><ol>${fo.map(f => `<li><span>${esc(f.label)}</span> <em>${fmtO(f)} ponad · ×${String(f.w).replace('.', ',')}</em></li>`).join('')}</ol>`
-        : edge.length ? `<b>Priorytety</b> <small>— nic poza martwą strefą; tuż za granicą (do 2°): ${edge.map(m => esc(m.label.toLowerCase())).join(', ')}</small>` : '';
-      put($('focus'), foH); $('focus').hidden = !foH;
+      const foH = fo.length ? `<b>Priorytety</b> <small>(waga × przekroczenie ponad dokładność pomiaru)</small><ol>${fo.map(f => `<li><span>${esc(f.label)}</span> <em>${fmtO(f)} ponad · ×${String(f.w).replace('.', ',')}</em></li>`).join('')}</ol>`
+        : edge.length ? `<b>Priorytety</b> <small>— nic poza dokładnością pomiaru; tuż za granicą: ${edge.map(m => esc(low(m.id))).join(', ')}</small>` : '';
+      put($('focus'), foH); $('focus').hidden = !foH; $('recs-d').hidden = wait || !!V.bad || !(foH || recs.length || R.todo.length || R.allOk);
       // pomiary
       const by = {}; R.metrics.forEach(m => { by[m.id] = m; });
-      // Kąty i normy w formie jak w edytorze klatek filmu: nazwa z wagą, duża liczba w kolorze oceny, po strzałce — po zmianach z werdyktu,
-      // pasek strefami (czerwony — poza, żółty — martwa strefa, zielony — norma), gruba ciągła kreska — teraz, cienka przerywana — po zmianach.
+      // Kąty i normy: nazwa, duża liczba, po strzałce — po poprawce (endOf), pasek strefami (czerwony — poza, żółty — martwa strefa, zielony — norma),
+      // gruba ciągła kreska — teraz, cienka przerywana — po poprawce. Skala ta sama co na kafelku na zdjęciu i w GIF-ie (LOOK.scale).
       const groups = []; let shown = 0, okN = 0;
       const sfx = m => m.unit === '°' || m.unit === '%' ? m.unit : ' ' + m.unit;
-      const dbOf = m => m.db ? m.db : m.unit === 'mm' ? F.DEADBAND.mm : m.unit === '°' ? F.DEADBAND.deg : 0.15 * ((m.range[1] ?? 0) - (m.range[0] ?? 0) || 1);
-      const gauge = (m, aft) => {
-        // ta sama skala co na kafelku na zdjęciu: norma w środku, martwa strefa i „poza” po bokach; wartość poza skalą stoi przy brzegu
-        const [lo0, hi0] = m.range, lo = lo0 ?? hi0 - 25, hi = hi0 ?? lo0 + 25, db = dbOf(m), span = Math.max(db * 2.5, 0.45 * (hi - lo));
-        const a = lo - span, b = hi + span, X = t => +((clamp(t, a, b) - a) / (b - a) * 100).toFixed(2), z = [];
-        if (lo0 != null) z.push([a, lo - db, 'bad'], [lo - db, lo, 'warn']); z.push([lo, hi, 'ok']); if (hi0 != null) z.push([hi, hi + db, 'warn'], [hi + db, b, 'bad']);
-        const lim = t => `<span style="left:${X(t)}%">${esc(F.N(t, m.unit === '×' ? 1 : 0) + (m.unit === '°' || m.unit === '%' ? m.unit : ''))}</span>`;
+      const gauge = (m, aft) => { // wartość poza skalą stoi przy brzegu
+        const { lo0, hi0, lo, hi, tol, A, B } = LOOK.scale(m), X = t => +((clamp(t, A, B) - A) / (B - A) * 100).toFixed(2), z = [];
+        if (lo0 != null) z.push([A, lo - tol, 'bad'], [lo - tol, lo, 'warn']); z.push([lo, hi, 'ok']); if (hi0 != null) z.push([hi, hi + tol, 'warn'], [hi + tol, B, 'bad']);
+        const lim = t => `<span style="left:${X(t)}%">${esc(F.N(t, m.unit === '×' || m.id === 'tilt' ? 1 : 0) + (m.unit === '°' || m.unit === '%' ? m.unit : ''))}</span>`;
         return `<div class="gb" role="img" aria-label="norma ${esc(m.target || '')}">${z.map(([p, q, c]) => `<i class="${c}" style="left:${X(p)}%;width:${(X(q) - X(p)).toFixed(2)}%"></i>`).join('')}` +
           `${lo0 != null ? `<u style="left:${X(lo)}%"></u>` : ''}${hi0 != null ? `<u style="left:${X(hi)}%"></u>` : ''}${aft != null && Math.abs(X(aft) - X(m.value)) > 0.4 ? `<s style="left:${X(aft)}%"></s>` : ''}<b style="left:${X(m.value)}%"></b></div>` +
           `<div class="gr">${lo0 != null ? lim(lo) : ''}${hi0 != null ? lim(hi) : ''}</div>`;
       };
       if (S.pick && !(by[S.pick] && by[S.pick].value != null && by[S.pick].src != null)) S.pick = null;
       const src = m => m.src != null ? ` data-id="${m.id}" data-src="${m.src}" role="button" tabindex="0" aria-pressed="${m.id === S.pick}"` : ''; // dotknięcie pokazuje pomiar na zdjęciu
-      const how = m => { const M0 = R.per[m.src], hr = M0 && M0.v.crankDeg != null ? F.clock(M0.v.crankDeg) : null;
-        return m.est ? `oszacowane ze zdjęcia przy godz. ${hr}` : m.conv ? `przeliczone ze zdjęcia przy godz. ${hr}` : m.approx ? 'przybliżone — sprawdź punkty roweru' : m.avg && m.avg.n ? `średnia z ${m.avg.n} obrotów` : ''; };
-      const lbl = t => esc(t).replace(/ (\([^)]*\))$/, ' <span class="gp">$1</span>'); // dopisek w nawiasie: na telefonie widoczny, na komputerze w dymku
+      const AT = { kneeBottom: '6:00', kneeTop: '12:00', kops: '3:00' };
+      const how = m => { const M0 = R.per[m.src], hr = M0 && M0.v.crankDeg != null ? F.clock(M0.v.crankDeg) : null; // skąd liczba, jeśli nie wprost ze zdjęcia
+        return m.est ? `oszacowane z godz. ${hr}` : m.conv && hr !== AT[m.id] ? `przeliczone z godz. ${hr}` : m.approx ? 'przybliżone' : ''; };
       for (const [name, ids] of GROUPS) {
         const rows = ids.map(id => by[id]).filter(m => m && m.value != null);
         if (!rows.length) continue;
         const cells = []; groups.push([name, cells]);
         for (const m of rows) {
-          const db2 = doubtOf(m.id); if (db2) { shown++; cells.push(`<div class="g info"${src(m)}><div class="gn" title="${esc(m.label)}">${lbl(m.label)}</div><div class="gv">${esc(F.N(db2.a))} / ${esc(F.N(db2.b) + sfx(m))}</div>${gauge(m, null)}<div class="gs">niepewne — popraw punkt</div></div>`); continue; }
+          const db2 = doubtOf(m.id); if (db2) { shown++; cells.push(`<div class="g info"${src(m)}><div class="gn" title="${esc(m.how)}">${esc(m.label)}</div><div class="gv">${esc(F.N(db2.a))} / ${esc(F.N(db2.b) + sfx(m))}</div>${gauge(m, null)}<div class="gs">niepewne — popraw punkt</div></div>`); continue; }
           shown++; if (stOf(m) === 'ok') okN++;
           const pe = R.plan && sure() ? endOf(R.plan)[m.id] : null, pa = pe != null && Math.abs(pe - m.value) >= 0.5 ? pe : null;
           const tag = m.ev ? `<em class="${m.ev}" title="${m.ev === 'b' ? 'Zakres potwierdzony w badaniach' : 'Umowne widełki fitterów — bez potwierdzenia w badaniach'}">${m.ev === 'b' ? 'badania' : 'praktyka'}</em>` : '';
           const sub = [how(m), m.pm ? `±${F.N(m.pm)}${m.unit === 'mm' ? ' mm' : m.unit === '°' ? '°' : ''}` : '', m.norm ? `przy łokciu ${F.N(m.norm.elbow)}°: ${F.N(m.norm.value)}°` : '', m.note || ''].filter(Boolean).map(esc).join(' · ');
           if (m.range && (m.range[0] != null || m.range[1] != null)) {
-            const st = m.soft && stOf(m) !== 'ok' ? 'info' : stOf(m);
             const foot = [sub, m.w ? `<span title="Waga kąta: jak mocne są dowody i co grozi, gdy jest zły">waga ×${String(m.w).replace('.', ',')}</span>` : '', tag].filter(Boolean).join(' · ');
-            cells.push(`<div class="g ${st}"${src(m)}><div class="gn" title="${esc(m.label)}">${lbl(m.label)}</div>` +
+            cells.push(`<div class="g ${tone(m)}"${src(m)}><div class="gn" title="${esc(m.how)}">${esc(m.label)}</div>` +
               `<div class="gv">${m.est || m.approx ? '~' : ''}${esc(m.text)}${pa != null ? ` <span class="to">→ ${esc(F.N(pa) + sfx(m))}</span>` : ''}</div>` +
               gauge(m, pa) + (foot ? `<div class="gs">${foot}</div>` : '') + `</div>`);
-          } else cells.push(`<div class="r"${src(m)}><span title="${esc(m.label)}">${lbl(m.label)}${sub ? `<small>${sub}</small>` : ''}</span><b>${m.est || m.approx ? '~' : ''}${esc(m.text)}</b></div>`);
+          } else cells.push(`<div class="r"${src(m)}><span title="${esc(m.how)}">${esc(m.label)}${sub ? `<small>${sub}</small>` : ''}</span><b>${m.est || m.approx ? '~' : ''}${esc(m.text)}</b></div>`);
         }
       }
       putCells($('met'), groups); $('s-met').hidden = wait || !shown;
@@ -1307,7 +1239,7 @@
     $('undo').disabled = !hist.some(h => S.photos.includes(h.ph));
   }
   // schemat roweru z zaznaczonym miejscem punktu — odwrócony, gdy rower na zdjęciu jedzie w lewo
-  const SPOT = { bb: [52, 52], pedal: [61, 62], saddleBack: [35, 20], saddleNose: [53, 21], stemBase: [81, 20], bar: [92, 18], rearAxle: [26, 50], frontAxle: [94, 50], tire: [113, 50] };
+  const SPOT = { bb: [52, 52], pedal: [61, 62], saddleBack: [35, 20], saddleNose: [53, 21], stemBase: [81, 20], bar: [92, 18] };
   function bikeSvg(id, flip) {
     const p = SPOT[id]; if (!p) return '';
     return `<svg viewBox="0 0 120 72" width="124" height="74" aria-hidden="true"><g${flip ? ' transform="translate(120 0) scale(-1 1)"' : ''} fill="none" stroke="#c3cad6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">` +
@@ -1317,45 +1249,16 @@
       '<circle cx="52" cy="52" r="5"/><path d="M52 52 61 62M57 62h8" stroke-width="2.6"/>' +
       `<circle cx="${p[0]}" cy="${p[1]}" r="7.5" stroke="#ffc233" stroke-width="1.6"/><circle cx="${p[0]}" cy="${p[1]}" r="3.6" fill="#ffc233" stroke="#fff" stroke-width="1.2"/></g></svg>`;
   }
-  // inne zdjęcie z boku o tych samych wymiarach, z którego da się wziąć punkty roweru
-  const donor = ph => S.photos.find(o => o !== ph && o.kind === 'side' && camOf(o) === camOf(ph) && fixedIds().some(id => o.pts[id] && !o.pts[id].auto && (!ph.pts[id] || ph.pts[id].auto)));
-  // punkty stałe roweru z d na o (tam, gdzie o ma puste miejsce albo tylko propozycję); środek pedału — pod stopą, na okręgu korby
-  function copyBike(d, o, auto) {
-    let n = 0;
-    for (const id of fixedIds()) {
-      const a = d.pts[id], b = o.pts[id];
-      if (!a || a.auto || (b && (!b.auto || (b.x === a.x && b.y === a.y && !b.guess)))) continue;
-      // suport razem z promieniem korby (cr): kopia bez niego liczyła skalę z odległości suport–pedał na każdym zdjęciu osobno
-      o.pts[id] = Object.assign({ x: a.x, y: a.y }, auto ? { auto: true } : {}, id === 'bb' && a.cr > 5 ? { cr: a.cr, rr: a.rr } : {}); delete o.skip[id]; n++;
-    }
-    const bb = o.pts.bb, pd = o.pts.pedal;
-    if (bb && d.pts.pedal && d.pts.bb && !d.pts.pedal.guess && (!pd || pd.guess) && !o.skip.pedal) {
-      const q = F.pedalAt(o.pts, bb, F.dist(d.pts.bb, d.pts.pedal));
-      if (q && !(pd && Math.hypot(pd.x - q.x, pd.y - q.y) < 0.5)) { o.pts.pedal = { x: q.x, y: q.y, auto: true, guess: true }; n++; }
-    }
-    return n;
-  }
-  // rower sprawdzony do końca na jednym zdjęciu z boku → te same punkty (jako „do sprawdzenia”) na pozostałych o tych samych wymiarach
-  function shareBike() {
-    let n = 0;
-    for (const d of S.photos) {
-      if (d.kind !== 'side' || d.busy || !fixedIds().every(id => d.pts[id] && !d.pts[id].auto)) continue;
-      for (const o of S.photos) if (o !== d && o.kind === 'side' && !o.busy && camOf(o) === camOf(d)) n += copyBike(d, o, true);
-    }
-    return n;
-  }
-
-  // kolor z martwą strefą dla kątów z wagą (do 2° / 10 mm za granicą — żółty, dalej — czerwony); pozostałe jak w silniku
-  const ZONE = { ok: 'ok', edge: 'warn', out: 'bad' }, stOf = m => m.zone ? ZONE[m.zone] : m.status;
+  // kolor: tuż za normą, w martwej strefie (m.db) — żółty, dalej — czerwony; pomiar tylko do wglądu (soft) poza normą jest szary. Tak samo na
+  // liście, na zdjęciu i w animacji.
+  const ZONE = { ok: 'ok', edge: 'warn', out: 'bad' }, stOf = m => m.zone ? ZONE[m.zone] : m.status, tone = m => m.soft && stOf(m) !== 'ok' ? 'info' : stOf(m);
   // Jedno ustawienie aparatu = jedna skala: promień korby w pikselach (cr) ten sam na wszystkich zdjęciach z boku. Bez tego ta sama
   // wysokość siodła wychodziła 690 mm na dwóch zdjęciach i 713 mm na trzecim (klatki z filmu 7, 22.12) — suport skopiowany bez cr
   // albo przeliczony z osi pedału tylko na części zdjęć. Pierwszeństwo: okrąg przez osie pedału wskazane ręcznie, suport postawiony
   // ręcznie, dopasowanie buta, mediana. Osie pedału z propozycji wracają na wspólny okrąg.
   function syncScale() {
-    const G = {};
-    for (const o of S.photos) if (o.kind === 'side' && !o.demo && !o.busy && o.pts.bb) (G[camOf(o)] = G[camOf(o)] || []).push(o);
-    for (const [cam, g] of Object.entries(G)) {
-      const bbs = g.map(o => o.pts.bb), sh = S.shoes[cam], ok = b => b && b.cr > 5;
+    for (const g of sideGroups(null, o => o.pts.bb)) {
+      const bbs = g.map(o => o.pts.bb), sh = S.shoes[camOf(g[0])], ok = b => b && b.cr > 5;
       const ref = bbs.find(b => b.ped && ok(b)) || bbs.find(b => !b.auto && !b.shared && ok(b)) || bbs.find(b => !b.auto && ok(b));
       const cr = ref ? ref.cr : sh && sh.R && sh.R.r > 5 ? sh.R.r : bbs.some(ok) ? median(bbs.filter(ok).map(b => b.cr)) : null;
       if (!(cr > 5)) continue;
@@ -1376,6 +1279,7 @@
       drawNow(); if (!panelT) panelT = setTimeout(() => { panelT = 0; panelAt = performance.now(); renderPanel(); animSetup(); }, Math.max(0, panelAt + 150 - performance.now()));
     });
   }
+  const refresh = () => { renderPanel(); draw(); }; // samo zaznaczenie albo inne zdjęcie z tego samego ustawienia aparatu — wynik od tego nie zależy
   function update(light) {
     if (light) { live(); return; }
     cancelAnimationFrame(liveRaf); liveRaf = 0; clearTimeout(panelT); panelT = 0;
@@ -1393,17 +1297,18 @@
     // sesji, a biodro z drugiej
     const act = activeCam(), multi = sideCams().length > 1;
     return F.analyze(S.photos.map(p => { const fr = FR[camOf(p)];
-      return { kind: multi && p.kind === 'side' && camOf(p) !== act ? 'skip' : p.kind, pts: pt ? pt(p) : ptsOf(p), phase: p.phase, footRot: fr && fr.sh.photos.includes(p) ? fr.fn : null }; }), extra ? Object.assign({}, cfg, extra) : cfg);
+      return { kind: multi && p.kind === 'side' && camOf(p) !== act ? 'skip' : p.kind, pts: pt ? pt(p) : ptsOf(p), phase: p.phase, footRot: fr && fr.sh.photos.includes(p) ? fr.fn : null }; }), Object.assign({}, cfg, S.photos.length && S.photos.every(o => o.demo) ? { dynamic: false } : null, extra)); // sam przykład: rysunek w bezruchu
   }
   function compute(light) { // light — w trakcie przeciągania punktu: bez podwójnego sprawdzenia
     const t0 = performance.now();
     pedBB(); syncScale();
     S.res = analyzeNow(); if (!light) checkNow();
-    S.col = S.photos.map(() => ({}));
-    for (const m of S.res.metrics) if (m.src != null && !m.est && m.value != null && m.range) S.col[m.src][ARC[m.id] || m.id] = m.soft ? 'info' : stOf(m);
-    S.rng = S.photos.map(() => ({})); // zakres do paska normy przy łuku
+    S.col = S.photos.map(() => ({})); S.rng = S.photos.map(() => ({})); // kolor łuku i zakres do paska normy przy nim
     const PA = S.res.plan && sure() ? endOf(S.res.plan) : {};
-    for (const m of S.res.metrics) if (m.src != null && !m.est && m.value != null && m.range) S.rng[m.src][ARC[m.id] || m.id] = { range: m.range, value: m.value, unit: m.unit, db: m.db, after: PA[m.id] != null && Math.abs(PA[m.id] - m.value) >= 0.5 ? PA[m.id] : null, doubt: doubtOf(m.id) };
+    for (const m of S.res.metrics) if (m.src != null && !m.est && m.value != null && m.range) {
+      const k = ARC[m.id] || m.id, a = PA[m.id]; S.col[m.src][k] = tone(m);
+      S.rng[m.src][k] = { range: m.range, value: m.value, unit: m.unit, db: m.db, after: a != null && Math.abs(a - m.value) >= 0.5 ? a : null, doubt: doubtOf(m.id) };
+    }
     calcAt = performance.now(); calcMs = calcAt - t0;
   }
 
@@ -1414,15 +1319,15 @@
   //  2. całe liczenie powtórzone na odbitych zdjęciach (mirrorWorld): suport, but, kąty i ruch siodła i kierownicy;
   //  3. animacja złożona ze zdjęć i animacja złożona z odbić (animCheck).
   // S.chk: { st: 'load' — liczę zdjęcia, 'run' — liczę odbicia, 'done'; W — świat odbicia; ok, deg, mm — wynik; bad — czego nie da się
-  // potwierdzić; doubt — te kąty z obiema wartościami; anim }. Świat odbicia ma to samo co S i liczą go te same funkcje: na czas ich
+  // potwierdzić; doubt — te kąty z obiema wartościami; note — dwa różne ruchy przy zgodnych kątach; anim; fail — odbić nie udało się policzyć }. Świat odbicia ma to samo co S i liczą go te same funkcje: na czas ich
   // działania podstawiam go pod S (inWorld). Ręczne poprawki ze zdjęć przechodzą do odbić (syncMirror), więc sprawdzenie jest zawsze aktualne.
-  const WKEYS = ['photos', 'ringAt', 'shoes', 'shoeWhyAt', 'shoeWhy', 'shoeWarn', 'anims', 'cur', 'lastCam'];
+  const WKEYS = ['photos', 'ringAt', 'shoes', 'shoeWhyAt', 'shoeWarn', 'anims', 'cur', 'lastCam'];
   function inWorld(W, fn) {
     const keep = {}, q = quiet; for (const k of WKEYS) { keep[k] = S[k]; S[k] = W[k]; } quiet = true;
     try { return fn(); } finally { for (const k of WKEYS) { W[k] = S[k]; S[k] = keep[k]; } quiet = q; }
   }
   const both = fn => { fn(); if (S.chk && S.chk.W) inWorld(S.chk.W, fn); }; // ta sama zmiana na zdjęciach i na ich odbiciach
-  const sure = () => !S.chk || !!(S.chk.W && (S.chk.ok || S.chk.fail)); // sprawdzone (albo nie ma czego sprawdzać: przykład, same punkty)
+  const sure = () => !S.chk || !!(S.chk.W && S.chk.ok); // sprawdzone (albo nie ma czego sprawdzać: przykład, same punkty)
   const held = () => !!(S.chk && !S.chk.W); // jeszcze bez podwójnego sprawdzenia — wyniku nie pokazuję
   const mirP = (o, p) => { const q = { x: o.w - p.x, y: p.y }; if (p.shared) q.shared = true; return q; };
   // zdjęcie w odbiciu: punkty z tych samych dwóch spojrzeń modelu (na odbitym zdjęciu zamieniają się rolami), piksele odwracam przy czytaniu
@@ -1435,12 +1340,10 @@
   }
   function* mirrorSteps(m) { // te same kroki i kolejność co w runPose; ciężkie liczenie oddaje prowadzącemu (yield)
     if (m.kind !== 'side') return;
-    m.busy = true; const bike = autoBike(m); let ring = 0, n = 0;
-    if (bike) { const p = ringPlan(m); if (p) ring = ringDone(m, p, yield ['ring', p.q]); }
-    if (bike && !cfg.trainer) stemSnap(m);
+    m.busy = true; autoBike(m); { const p = ringPlan(m); if (p) ringDone(p, yield ['ring', p.q]); }
     if (m.lm) unifyStatic(m);
-    if (m.lm && (ring || S.ringAt[camOf(m)]) && S.photos.filter(o => o.kind === 'side' && o.lm && camOf(o) === camOf(m)).length >= 3) { const it = shoePlan(m); let q = it.next(); while (!q.done) q = it.next(yield q.value); n = shoeDone(q.value, m); }
-    if (!n) { unifyCrank(m); legGroups(m); } placeSaddle(m); m.busy = false; shareBike(); pedBB(); syncScale();
+    if (m.lm && S.ringAt[camOf(m)] && sideGroups(m, o => o.lm, 3).length) { const it = shoePlan(m); let q = it.next(); while (!q.done) q = it.next(yield q.value); shoeDone(q.value, m); }
+    finishBike(m); m.busy = false; pedBB(); syncScale();
   }
   async function heavy([op, q], byId) {
     if (!wkBad) try { return await work(op, op === 'ring' ? q : lean(q)); } catch (e) { console.warn('odbicie liczę na stronie:', e.message); }
@@ -1449,7 +1352,7 @@
     return shoeRun([op, Object.assign({}, q, { shots: q.shots.map(t => { if (t.E) return t; const o = edgesOf(byId.get(t.id)); return Object.assign({}, t, { E: o.E, G: o.G }); }) })]);
   }
   async function mirrorWorld(alive) {
-    const W = { photos: [], ringAt: {}, shoes: {}, shoeWhyAt: {}, shoeWhy: null, shoeWarn: null, anims: {}, cur: S.cur, lastCam: S.lastCam }, src = S.photos.filter(o => !o.demo), byId = new Map();
+    const W = { photos: [], ringAt: {}, shoes: {}, shoeWhyAt: {}, shoeWarn: null, anims: {}, cur: S.cur, lastCam: S.lastCam }, src = S.photos.filter(o => !o.demo), byId = new Map();
     for (const o of src) {
       if (o.kind === 'side' && !wkBad && (!wk || o.mem !== wkGen)) try { const bmp = await createImageBitmap(o.img), p = work('prep', { id: o.id, bmp }, [bmp]); o.mem = wkGen; await p; } catch (e) { o.mem = 0; }
       if (!alive()) return null;
@@ -1458,9 +1361,14 @@
     }
     return W;
   }
-  async function recalc() { // wszystkie zdjęcia od nowa: po zmianie bezruch–jazda albo bok–przód i po usunięciu zdjęcia, z którego był but
-    if (!S.photos.some(o => o.kind === 'side' && !o.demo && !o.busy)) return mirrorCheck();
-    S.chk = { st: 'load', i: 1, n: 1 }; unifyStatic(); update(); await shoeGroupBg(); placeSaddle(); saveCfg(); await mirrorCheck();
+  // Od nowa, bez wczytywania: po zmianie bezruch–jazda, bok–przód, położenia korby na zdjęciu, po usunięciu zdjęcia. crank — zmieniła się długość korby
+  // albo przekrok, więc także suport i korba z propozycji.
+  async function recalc(crank) {
+    keepCfg(); if (loading) { redo = !!(redo || crank); return; } const L = S.photos.filter(o => o.kind === 'side' && !o.demo && !o.busy); if (!L.length) return mirrorCheck();
+    S.chk = { st: 'load', i: 1, n: 1 };
+    for (const o of L) { rewind(o); if (crank) for (const k of ['bb', 'pedal']) if (o.pts[k] && o.pts[k].auto && !o.pts[k].fit && !o.pts[k].shoe) { delete o.pts[k]; if (o.own) delete o.own[k]; } autoBike(o); pedalUnderFoot(o); }
+    if (crank) for (const g of sideGroups(null, () => true)) ringApply(g);
+    unifyStatic(); update(); await shoeGroupBg(); finishBike(null, !crank); await mirrorCheck();
   }
   let chkN = 0;
   async function mirrorCheck() { // po wczytaniu zdjęć i po zmianach, które liczą wszystko od nowa
@@ -1475,27 +1383,27 @@
   function syncMirror(W) {
     const pair = new Map(W.photos.map(m => [m.of, m])); W.cur = S.cur; W.lastCam = S.lastCam;
     W.photos = S.photos.map(o => pair.get(o) || { of: o, kind: 'skip', w: o.w, h: o.h, pts: {}, skip: {} });
-    let refit = null;
+    const todo = new Map(), touch = (m, id) => { const c = camOf(m); if (!todo.has(c) || REFIT.includes(id)) todo.set(c, [m, id]); }; // w każdym ustawieniu raz
     for (const m of W.photos) {
       const o = m.of; if (m.kind !== 'side' || o.kind !== 'side') continue;
-      if (m.phase !== o.phase) { m.phase = o.phase; inWorld(W, () => reguess(m)); }
+      m.phase = o.phase;
       for (const id of new Set(Object.keys(o.pts).concat(Object.keys(m.pts)))) {
         const p = o.pts[id], q = m.pts[id];
         if (p && !p.auto) {
           const z = mirP(o, p); if (q && !q.auto && Math.abs(q.x - z.x) < 0.01 && Math.abs(q.y - z.y) < 0.01) continue;
           if (q && q.auto) m.was[id] = q;
           if (id === 'bb' && q) inWorld(W, () => keepCrank(m, z, q)); // korba jedzie razem z suportem
-          m.pts[id] = z; refit = [m, id];
-        } else if (q && !q.auto) { if (p && m.was[id]) m.pts[id] = m.was[id]; else if (p) m.pts[id] = Object.assign({}, mirP(o, p), { auto: true }); else delete m.pts[id]; refit = [m, id]; } // cofnięte albo zdjęte
-        else if (!p && q) delete m.pts[id];
+          m.pts[id] = z; touch(m, id);
+        } else if (q && !q.auto) { if (p && m.was[id]) m.pts[id] = m.was[id]; else if (p) m.pts[id] = Object.assign({}, mirP(o, p), { auto: true }); else delete m.pts[id]; touch(m, id); } // cofnięte albo zdjęte
+        else if (!p && q) { delete m.pts[id]; touch(m, id); }
       }
+      m.skip = Object.assign({}, o.skip);
     }
-    if (refit) inWorld(W, () => { reguess(refit[0]); shoeRefit(...refit); shareBike(); });
+    for (const [m, id] of todo.values()) inWorld(W, () => follow(m, id));
   }
   // wynik strony w postaci, którą porównuje mirror.js (jak wynik filmu)
   const asFilm = R => ({ positions: [{ kind: 'side', n: 1, spans: [[0, 1]], m: Object.fromEntries(R.metrics.filter(m => m.value != null).map(m => [m.id, { v: m.value }])) }] });
   const FIX = { hip: 'biodro', knee: 'kolano', ankle: 'kostkę', shoulder: 'bark', elbow: 'łokieć', wrist: 'nadgarstek', pedal: 'oś pedału', bb: 'suport' }; // „Popraw …”
-  const AT_NAME = { hip: 'Biodro', knee: 'Kolano', ankle: 'Kostka', shoulder: 'Bark', elbow: 'Łokieć', wrist: 'Nadgarstek', pedal: 'Oś pedału', bb: 'Suport' };
   // Dwa spojrzenia modelu pozy: ten sam rachunek z punktami tylko z jednego spojrzenia (suport, but i punkty ustawione ręcznie bez zmian).
   // Gdy kąty za bardzo się różnią, winny jest ten punkt, którego podmiana na drugie spojrzenie najbardziej zmienia kąt.
   const LOOK_K = ['shoulder', 'elbow', 'wrist', 'hip', 'knee', 'ankle'];
@@ -1513,14 +1421,14 @@
         const c = { x: median(L.map(o => v.get(o).pts[id].x)), y: median(L.map(o => v.get(o).pts[id].y)) }; for (const o of L) v.get(o).pts[id] = Object.assign({}, o.pts[id], c);
       }
       const sh = S.shoes[act], L = g.map(o => v.get(o)); if (sh && sh.L1 && !legSolve(L, g.map(o => { const j = sh.photos.indexOf(o); return j < 0 ? null : sh.R.per[j].deg; }))) kneeFix(L);
-      return Object.fromEntries(analyzeNow(o => v.has(o) ? ptsOf({ kind: 'side', pts: v.get(o).pts }) : ptsOf(o)).metrics.filter(m => m.value != null).map(m => [m.id, m.value]));
+      return Object.fromEntries(analyzeNow(o => v.has(o) ? ptsOf({ kind: 'side', pts: v.get(o).pts }) : ptsOf(o), { plan: false }).metrics.filter(m => m.value != null).map(m => [m.id, m.value]));
     };
     const A = run(() => 0), B = run(() => 1); let top = null;
-    for (const [id, name] of FITM.MAIN) {
+    for (const id of FITM.MAIN) {
       const m = S.res.metrics.find(q => q.id === id && q.value != null), a = A[id], b = B[id]; if (!m || !m.range || a == null || b == null) continue;
-      const d = Math.abs(a - b); if (!top || d > top.d) top = { d, id, name }; if (d <= FITM.TOL.look[id] * (m.est ? 2 : 1)) continue;
+      const d = Math.abs(a - b); if (!top || d > top.d) top = { d, id }; if (d <= FITM.TOL.look[id] * (m.est ? 2 : 1)) continue;
       let best = null; for (const o of g) for (const k of LOOK_K) if (free(o, k)) { const e = Math.abs(run((p, i) => p === o && i === k ? 1 : 0)[id] - a); if (e > 1 && (!best || e > best.e)) best = { e, o, k }; }
-      if (best) out.push({ why: 'look', id, name, unit: '°', a, b, i: S.photos.indexOf(best.o), at: best.k, pa: P.get(best.o)[0][best.k], pb: P.get(best.o)[1][best.k] });
+      if (best) out.push({ why: 'look', id, a, b, i: S.photos.indexOf(best.o), at: best.k, pa: P.get(best.o)[0][best.k], pb: P.get(best.o)[1][best.k] });
     }
     out.top = top; return out;
   }
@@ -1538,28 +1446,23 @@
     for (const k of MIR_AT[id] || []) { const p = o.pts[k], q = m.pts[k]; if (!p || !p.auto || !q) continue; const z = mirP(m, q), d = F.dist(p, z); if (!best || d > best.d) best = { d, k, pa: { x: p.x, y: p.y }, pb: z }; }
     return best;
   }
-  function checkNow() { // przy każdym pełnym przeliczeniu; całość to kilka milisekund
+  function checkNow() { // przy każdym pełnym przeliczeniu; całość to kilkanaście milisekund
     const C = S.chk; if (!C || !C.W || C.fail) return;
     const W = C.W; syncMirror(W); C.bad = []; C.doubt = {}; C.note = null;
-    const RW = inWorld(W, () => { pedBB(); syncScale(); return analyzeNow(); }), R = S.res;
-    const isF = R.metrics.some(m => m.db === F.DEADBAND.frame), tol = isF ? { kneeBottom: F.DEADBAND.frame, kneeTop: F.DEADBAND.frame, hipTop: F.DEADBAND.frame } : null, D = FITM.compare(asFilm(R), asFilm(RW), null, null, tol);
-    const src = id => { const m = R.metrics.find(q => q.id === id && q.value != null); return m && m.src != null ? m.src : S.cur; };
-    // kolano nad pedałem z klatek z jazdy i w pozycji tri jest tylko do wglądu — nie wstrzymuje wyniku
-    for (const q of D.bad) { const m = R.metrics.find(z => z.id === q.id && z.value != null); if (q.id === 'kops' && (cfg.dynamic || !m || !m.range || m.est)) continue; C.bad.push({ why: 'mirror', id: q.id, name: q.name, unit: q.unit, a: q.a, b: q.b, i: src(q.id) }); }
-    for (const q of C.bad) { const z = farPoint(S.photos[q.i], W.photos[q.i], q.id); if (z) Object.assign(q, { at: z.k, pa: z.pa, pb: z.pb }); }
-    const L = lookCheck(); C.top = L.top; for (const q of L) if (!C.bad.some(z => z.id === q.id)) C.bad.push(q);
-    for (const o of S.photos) if (o.one && o.kind === 'side' && ['hip', 'knee', 'shoulder'].some(k => o.pts[k] && o.pts[k].auto)) C.bad.push({ why: 'one', i: S.photos.indexOf(o), at: ['hip', 'knee', 'shoulder'].find(k => o.pts[k] && o.pts[k].auto) });
-    // Decyzja: gdy kąty są zgodne, a ruchy inne (kąt leży na granicy albo dwa ustawienia są prawie równie dobre), ruszam rower tylko wtedy,
-    // gdy ruch wychodzi w obu przebiegach — a z dwóch ruchów wygrywa ten, który lepiej wypada w obu naraz.
-    const P = R.plan, Q = RW.plan, K = ['su', 'sb', 'bf', 'bu'];
-    if (P && Q) {
-      const mv = K.map(k => P.move[k]), mw = K.map(k => Q.move[k]);
-      if (mv.some((v, j) => Math.abs(v - mw[j]) > FITM.TOL.move)) { const c = FITM.pick(mv, mw, x => P.cost(x) + Q.cost(x)); C.note = { a: P.move, b: Q.move, zero: !c.some(Boolean) }; if (c.some((v, j) => v !== mv[j])) S.res = analyzeNow(null, { force: c }); }
-      // Podpowiedź ku środkowi normy też musi wyjść w obu przebiegach: biorę wspólną część, a gdy jej nie ma — nic nie podpowiadam.
-      const N = S.res.plan, b = N && N.better, w = Q.better; if (b) { const h = K.map(k => { const u = b.move[k], v = w ? w.move[k] : 0; return Math.abs(u - v) <= FITM.TOL.move && u * v > 0 ? u : u * v > 0 ? Math.sign(u) * Math.min(Math.abs(u), Math.abs(v)) : 0; }); if (h.some((v, j) => v !== b.move[K[j]])) S.res = analyzeNow(null, { force: K.map(k => N.move[k]), hint: h }); }
+    const here = x => analyzeNow(null, x), there = x => inWorld(W, () => analyzeNow(null, x)), R = S.res, RW = inWorld(W, () => { pedBB(); syncScale(); return analyzeNow(); });
+    const val = id => R.metrics.find(q => q.id === id && q.value != null), D = FITM.compare(asFilm(R), asFilm(RW), cfg.dynamic === true ? Object.fromEntries(F.LEG_ANG.map(id => [id, F.DEADBAND.frame])) : null); // klatki z jazdy: noga z dokładnością do 3°
+    for (const q of D.bad) { // kolano nad pedałem z klatek z jazdy i w pozycji tri jest tylko do wglądu — nie wstrzymuje wyniku
+      const m = val(q.id), i = m && m.src != null ? m.src : S.cur, z = farPoint(S.photos[i], W.photos[i], q.id); if (q.id === 'kops' && (cfg.dynamic || !m || !m.range || m.est)) continue;
+      C.bad.push(Object.assign({ why: 'mirror', id: q.id, a: q.a, b: q.b, i }, z ? { at: z.k, pa: z.pa, pb: z.pb } : null));
     }
-    C.deg = D.deg && D.deg.d; C.mm = D.mm && D.mm.d; for (const q of C.bad) if (q.id) C.doubt[q.id] = q; C.ok = !C.bad.length;
-    C.anim = animCheck(animModel(), inWorld(W, animModel));
+    const L = lookCheck(); C.top = L.top; for (const q of L) if (!C.bad.some(z => z.id === q.id)) C.bad.push(q);
+    for (const o of S.photos) if (o.one && o.kind === 'side') { const at = ['hip', 'knee', 'shoulder'].find(k => o.pts[k] && o.pts[k].auto); if (at) C.bad.push({ why: 'one', i: S.photos.indexOf(o), at }); }
+    for (const q of C.bad) if (q.id) C.doubt[q.id] = q; C.deg = D.deg && D.deg.d; C.mm = D.mm && D.mm.d; C.ok = !C.bad.length; C.anim = animCheck(animModel(), inWorld(W, animModel));
+    // Decyzja: ruch i podpowiedź, które potwierdzają oba przebiegi (mirror.js: agree) — ta sama zasada co dla filmu (lustro.js). Bez rachunku w odbiciu nie ma decyzji.
+    const P = R.plan, Q = RW.plan; if (!C.ok || !P) return; if (!Q) { S.res = Object.assign({}, R, { plan: null }); return; }
+    const pl = q => ({ move: q.list[0], hint: q.list[1], cost: q.cost }), A = FITM.agree(force => (force ? [here({ force }), there({ force })].map(r => r.plan) : [P, Q]).map(pl));
+    if (!A.same) C.note = { a: P.move, b: Q.move };
+    if (A.common || A.hint.some((v, j) => v !== P.list[1][j])) S.res = here({ force: A.common, hint: A.hint });
   }
 
   // ── animacja nogi na cały obrót: z dopasowania buta (shoe.js) albo z punktów na zdjęciach (przycisk) ──
@@ -1568,15 +1471,15 @@
   // najlepiej nakłada te trzy punkty na pierwsze zdjęcie; długości uda i podudzia z dopasowania do kolan ze wszystkich zdjęć.
   const ANIM_K = ['bb', 'pedal', 'hip', 'knee', 'ankle', 'heel', 'toe'];
   function pointsModel(cam) {
-    const all = S.photos.filter(o => o.kind === 'side' && !o.demo && camOf(o) === cam), g = all.filter(o => ANIM_K.every(k => o.pts[k]));
+    const g = sideGroups(null, o => camOf(o) === cam && ANIM_K.every(k => o.pts[k]))[0] || [];
     if (g.length < 3) return { why: `na co najmniej 3 zdjęciach z boku potrzebne są suport, oś pedału, biodro, kolano, kostka, pięta i palce (komplet jest na ${g.length})` };
     const bb = g[0].pts.bb, r = bb.cr > 5 ? bb.cr : median(g.map(o => F.dist(o.pts.pedal, bb)));
     const fs = g.map(o => o.pts.wrist ? Math.sign(o.pts.wrist.x - o.pts.hip.x) : Math.sign(o.pts.toe.x - o.pts.heel.x)), facing = fs.reduce((a, b) => a + b, 0) < 0 ? -1 : 1;
     const deg = o => ((Math.atan2(facing * (o.pts.pedal.x - bb.x), -(o.pts.pedal.y - bb.y)) * 180 / Math.PI) + 360) % 360;
     const ref = g[0], vec = (o, k) => ({ x: o.pts[k].x - o.pts.pedal.x, y: o.pts[k].y - o.pts.pedal.y });
     const rotOf = o => { let c = 0, d = 0; for (const k of ['ankle', 'heel', 'toe']) { const u = vec(ref, k), v = vec(o, k); c += u.x * v.y - u.y * v.x; d += u.x * v.x + u.y * v.y; } return Math.atan2(c, d) * 180 / Math.PI; };
-    const degs = g.map(deg), sp = degs.map(a => Math.min(...degs.map(b => Math.abs(((a - b + 540) % 360) - 180)).filter(v => v > 0)));
-    if (!(Math.max(...degs.map(a => Math.max(...degs.map(b => Math.abs(((a - b + 540) % 360) - 180))))) > 60) || sp.some(v => !(v > 5))) return { why: 'korba musi stać na zdjęciach w różnych położeniach (najlepiej 6:00, 3:00 i 12:00) — sprawdź oś pedału' };
+    const degs = g.map(deg), gaps = degs.flatMap((a, i) => degs.slice(i + 1).map(b => turnDiff(a, b)));
+    if (!(Math.max(...gaps) > 60) || gaps.some(v => !(v > 5))) return { why: 'korba musi stać na zdjęciach w różnych położeniach (najlepiej 6:00, 3:00 i 12:00) — sprawdź oś pedału' };
     const R = { bb: { x: bb.x, y: bb.y }, r, tpl: 0, per: g.map((o, j) => ({ deg: degs[j], footRot: rotOf(o) })), shoe: { axle: ref.pts.pedal, ankle: ref.pts.ankle, heel: ref.pts.heel, toe: ref.pts.toe } };
     const rt = g.every(o => o.pts.knee.rt || !o.pts.knee.auto), lf = rt ? { L1: median(g.map(o => F.dist(o.pts.hip, o.pts.knee))), L2: median(g.map(o => F.dist(o.pts.knee, o.pts.ankle))), warn: null } : legFit(g, o => o.pts.knee); // kolana z drugiego modelu widać na każdym zdjęciu równie dobrze
     const fx = FITS.periodic(degs, g.map(o => o.pts.hip.x)), fy = FITS.periodic(degs, g.map(o => o.pts.hip.y));
@@ -1604,40 +1507,43 @@
     const R = sh.R, g = sh.photos, up = {}, by = {}, own = ptsOf(g[R.tpl] || g[0]), bike = {};
     for (const k of ['shoulder', 'elbow', 'wrist']) { const q = g.map((o, j) => [o.pts[k], R.per[j].deg]).filter(z => z[0]); if (!q.length) break; const x = flow(q.map(z => z[1]), q.map(z => z[0].x)), y = flow(q.map(z => z[1]), q.map(z => z[0].y)); up[k] = d => ({ x: x(d), y: y(d) }); }
     for (const k of ['saddleBack', 'saddleNose', 'stemBase', 'bar']) if (own[k]) bike[k] = own[k];
-    const base = d => { const P = FITS.legAt(R, d, sh.hip, sh.L1, sh.L2, sh.facing); P.bb = R.bb; for (const k in up) P[k] = up[k](d); return P; }, turn = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
+    const base = d => { const P = FITS.legAt(R, d, sh.hip, sh.L1, sh.L2, sh.facing); P.bb = R.bb; for (const k in up) P[k] = up[k](d); return P; };
     // Przy korbie w położeniu ze zdjęcia linie przechodzą dokładnie przez punkty tego zdjęcia (do 20° w bok różnica od modelu zanika): na
     // postoju widać wtedy, czy któryś punkt nie leży obok stawu
     const fix = g.map((o, j) => { const deg = R.per[j].deg, M = base(deg), p = ptsOf(o), e = {}; for (const k of ['hip', 'knee', 'ankle', 'heel', 'toe', 'pedal', 'shoulder', 'elbow', 'wrist']) if (p[k] && M[k]) e[k] = { x: p[k].x - M[k].x, y: p[k].y - M[k].y }; return { deg, e }; });
-    const at = d => { const P = base(d); for (const q of fix) { const a = turn(d, q.deg); if (a >= 20) continue; const w = (1 + Math.cos(Math.PI * a / 20)) / 2; for (const k in q.e) P[k] = { x: P[k].x + w * q.e[k].x, y: P[k].y + w * q.e[k].y }; } P.flex = 180 - F.angle(P.hip, P.knee, P.ankle); return P; };
+    const at = d => { const P = base(d); for (const q of fix) { const a = turnDiff(d, q.deg); if (a >= 20) continue; const w = (1 + Math.cos(Math.PI * a / 20)) / 2; for (const k in q.e) P[k] = { x: P[k].x + w * q.e[k].x, y: P[k].y + w * q.e[k].y }; } P.flex = 180 - F.angle(P.hip, P.knee, P.ankle); return P; };
     if (S.res) for (const m of S.res.metrics) if (m.value != null && m.range && !m.est && !doubtOf(m.id) && !(m.id in by)) by[m.id] = m;
     // liczba w ruchu: przy 6:00 i 12:00 ta sama co na liście kątów (pomiar), pomiędzy — z modelu nogi
     const K = d => at(d).flex, cb = by.kneeBottom ? by.kneeBottom.value - K(180) : 0, ct = by.kneeTop ? by.kneeTop.value - K(0) : cb;
-    const PL = S.res && S.res.plan, V = S.res ? verdictRows(S.res).rows : [], row = t => V.find(q => q.label === t) || { text: '' }, sd = row('Siodło'), br = row('Kierownica'), low = t => t.charAt(0).toLowerCase() + t.slice(1), mv = q => q.change ? low(q.text.split('; ')[0]) : '';
+    // rekomendacja na postoju z tego samego rachunku co werdykt i GIF z filmu (ride.js: tip)
+    const PL = S.res && S.res.plan, L = PL && PL.locked, E = PL && endOf(PL), V = S.res ? verdictRows(S.res).rows : [], B = PL && PL.better, words = part => PL ? say(part, PL.move) : '';
+    const plusFor = id => { for (const [part, name] of [['saddle', 'siodło'], ['bar', BAR().toLowerCase()]]) { const g = B && B[part] && B[part].find(q => q.id === id); if (g) return { text: `${name} ${say(part, B.move)}`, after: g.after }; } return null; };
     return { at, bike, dTop: 0, facing: sh.facing, flex: (d, P) => { const w = (1 - Math.cos(d * Math.PI / 180)) / 2; return P.flex + w * cb + (1 - w) * ct; },
-      q: id => by[id] ? { range: by[id].range, unit: by[id].unit, db: by[id].db } : null, value: id => by[id] ? by[id].value : null, after: id => PL && endOf(PL)[id] != null ? endOf(PL)[id] : null,
+      q: id => by[id] ? { range: by[id].range, unit: by[id].unit, db: by[id].db } : null, value: id => by[id] ? by[id].value : null, after: id => E && E[id] != null ? E[id] : null,
       level: (id, v) => { const m = by[id]; if (!m) return 'info'; const z = Math.abs(v - m.value) < 0.5 ? stOf(m) : ZONE[F.zoneOf(v, m.range, m.unit, m.db)]; return m.soft && z !== 'ok' ? 'info' : z; },
-      tip: id => { const m = by[id], q = id.startsWith('knee') || id === 'kops' ? sd : br; if (id !== 'elbow' && (!PL || (!q.change && q.level === 'info'))) return [`${q.text}.`, ''];
-        return FITR.tip({ id, v: m.value, range: m.range, unit: m.unit, saddle: mv(sd), bar: mv(br), arms: !!(PL && PL.armsLock), known: PL && PL.after[id] != null, after: PL && PL.after[id] != null ? PL.after[id] : null, foot: PL && PL.foot ? PL.foot.now : null }); } };
+      tip: id => { const m = by[id], seat = id.startsWith('knee') || id === 'kops', q = V.find(z => z.label === (seat ? 'Siodło' : BAR())); if (id !== 'elbow' && (!PL || (seat ? L.height : L.bar))) return [`${q ? q.text : 'Brak pomiaru'}.`, ''];
+        return FITR.tip({ id, v: m.value, range: m.range, unit: m.unit, saddle: words('saddle'), bar: words('bar'), arms: !!PL && !!PL.armsLock, pads: cfg.sub === 'tri', wheels: onWheels(), known: !!PL && PL.after[id] != null, after: PL && moved(PL) && PL.after[id] != null ? PL.after[id] : null, plus: plusFor(id), foot: PL && PL.foot ? PL.foot.now : null }); } };
   }
   // Scenę (miejsca kafelków, przyciemnione zdjęcia) składam raz, a potem 30 razy na sekundę tylko linie i kafelki — i tylko wtedy, gdy animację
   // widać na ekranie; na czas gestu, przeciągania punktu i szukania sylwetki staje. Pod liniami leży to zdjęcie, którego korba jest najbliżej.
   const calmAn = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   // Na postoju zdjęcie wraca do pełnej jasności (lit), a korba stoi tak jak na nim — żeby dało się wyłapać źle postawiony punkt.
-  const AN = { src: null, sig: '', sc: null, lit: 0, play: !calmAn(), raf: 0, last: 0, dirty: false, seen: false, W: 0, deg: 180, gone: 0, free: 360, i: 0, stop: null, left: 0, stops: [] }; // dirty — narysuj raz, nawet gdy zatrzymana
+  const AN = { src: null, sig: '', sc: null, lit: 0, play: !calmAn(), raf: 0, last: 0, dirty: false, seen: false, late: false, W: 0, deg: 180, gone: 0, free: 360, i: 0, stop: null, left: 0, stops: [] }; // dirty — narysuj raz, nawet gdy zatrzymana; late — do złożenia, gdy pojawi się na ekranie
   const animOn = () => AN.sc && AN.seen && !S.moving && !(drag && drag.moved) && !S.photos.some(o => o.busy);
   function animKick() { if (!AN.raf && (AN.play || AN.dirty) && animOn()) { AN.last = 0; AN.raf = requestAnimationFrame(animFrame); } }
-  function animSetup() {
+  function animSetup(now) { // now — złóż od razu, choć jej nie widać
     const sh = animModel(), cam = activeCam(), C = S.chk, wait = held(), veto = !wait && C && C.W && C.anim && !C.anim.ok ? C.anim : null;
-    const n = cam ? S.photos.filter(o => o.kind === 'side' && !o.demo && !o.busy && camOf(o) === cam).length : 0;
+    const n = cam ? (sideGroups(null, o => camOf(o) === cam)[0] || []).length : 0;
     const has = !!(sh && sh.L1 && sh.hip && window.FITS && sh.photos.every(o => S.photos.includes(o))), ok = has && !wait && sure() && !veto; // tylko sprawdzona w lustrze
     $('s-anim').hidden = !has && n < 3; $('anim').hidden = !ok; $('anim-gen').hidden = wait || !sure();
     txt($('anim-gen'), ok ? 'Przelicz animację z punktów' : 'Generuj animację z punktów');
     txt($('anim-sum'), ok ? (sh.model === 'points' ? 'z punktów na zdjęciach' : 'z dopasowania buta') : '');
-    txt($('anim-why'), ok ? (sh.model === 'points' ? 'Po przesunięciu punktów wygeneruj jeszcze raz.' : '') : wait ? 'Pokażę po sprawdzeniu w lustrze.' : !sure() ? 'Pokażę, gdy zdjęcia i ich odbicia dadzą to samo — popraw wskazany punkt.' :
+    txt($('anim-why'), ok ? (sh.model === 'points' ? 'Po przesunięciu punktów wygeneruj jeszcze raz.' : '') : wait ? 'Pokażę po sprawdzeniu w lustrze.' : !sure() ? C.fail ? 'Bez sprawdzenia w lustrze jej nie pokazuję.' : 'Pokażę, gdy zdjęcia i ich odbicia dadzą to samo — popraw wskazany punkt.' :
       veto ? `Animacja złożona ze zdjęć i z ich odbić się nie zgadza (${veto.why || `kolano przy korbie ${F.clock(veto.at)} różni się o ${F.N(veto.deg)}°`}), więc jej nie pokazuję. Sprawdź na zdjęciach oś pedału, kostkę i biodro, a potem wygeneruj ją z punktów.` :
       `${S.shoeWhyAt[cam] ? `Buta nie dopasowałem: ${S.shoeWhyAt[cam]}. ` : ''}Sprawdź na zdjęciach oś pedału, kostkę, piętę i palce, a potem wygeneruj animację z punktów.`);
     if (!ok) { AN.src = AN.sc = null; AN.sig = ''; return; }
     if (drag && drag.moved) return; // po puszczeniu punktu złoży się od nowa
+    if (!AN.seen && !now) { AN.late = true; return; } AN.late = false; // na telefonie jest pod zdjęciem: składanie zajmuje więcej niż całe przeliczenie, więc czeka, aż ktoś do niej dojdzie
     const W = Math.round(Math.min(560, AN.W || $('anim').parentElement.clientWidth || 304)), q = Math.min(2, window.devicePixelRatio || 1), seg = rideSeg(sh), R = sh.R, r1 = v => v == null ? '' : v.toFixed(1);
     const sig = [W, q, R.tpl, sh.photos.map(o => S.photos.indexOf(o)), ...[0, 90, 180, 270].flatMap(d => { const P = seg.at(d); return ['hip', 'knee', 'ankle', 'toe', 'shoulder', 'elbow', 'wrist'].flatMap(k => P[k] ? [r1(P[k].x), r1(P[k].y)] : ['']); }), ...Object.values(seg.bike).flatMap(p => [r1(p.x), r1(p.y)]),
       ...FITR.ORDER.flatMap(id => { const v = seg.value(id); return v == null ? [''] : [r1(v), seg.level(id, v), r1(seg.after(id)), seg.q(id).range, seg.level(id, v) === 'bad' ? seg.tip(id) : '']; })].join();
@@ -1651,7 +1557,7 @@
     animKick();
   }
   const AT_DEG = { bottom: 180, top: 0, front: 90 };
-  const stopDeg = at => { const d0 = AT_DEG[at], dev = b => Math.abs(((b.deg - d0 + 540) % 360) - 180), b = AN.back.slice().sort((p, q) => dev(p) - dev(q))[0]; return b && dev(b) <= 30 ? b.deg : d0; }; // korba jak na zdjęciu z tego miejsca obrotu
+  const stopDeg = at => { const d0 = AT_DEG[at], dev = b => turnDiff(b.deg, d0), b = AN.back.slice().sort((p, q) => dev(p) - dev(q))[0]; return b && dev(b) <= 30 ? b.deg : d0; }; // korba jak na zdjęciu z tego miejsca obrotu
   // krok ruchu o ms; pierwszy obrót bez zatrzymań, potem jedno na obrót — przed zatrzymaniem korba zwalnia i powoli rusza po nim
   function animStep(ms) {
     const want = AN.stop ? 1 : 0, fade = AN.lit !== want; if (fade) AN.lit = want ? Math.min(1, AN.lit + ms / 240) : Math.max(0, AN.lit - ms / 240);
@@ -1664,7 +1570,7 @@
   }
   function animDraw() {
     AN.dirty = false; if (!AN.sc) return;
-    const c = $('anim'), x = AN.ctx || (AN.ctx = c.getContext('2d', { alpha: false })), B = AN.back.map(b => ({ L: b.L, d: Math.abs(((AN.deg - b.deg + 540) % 360) - 180) })).sort((a, b) => a.d - b.d);
+    const c = $('anim'), x = AN.ctx || (AN.ctx = c.getContext('2d', { alpha: false })), B = AN.back.map(b => ({ L: b.L, d: turnDiff(AN.deg, b.deg) })).sort((a, b) => a.d - b.d);
     x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; const t = B.length > 1 ? clamp((B[1].d - B[0].d) / 24, 0, 1) : 1; // między zdjęciami krótkie przejście
     if (t < 1) { x.drawImage(B[1].L, 0, 0); x.globalAlpha = 0.5 + t / 2; } x.drawImage(B[0].L, 0, 0); x.globalAlpha = 1;
     if (AN.lit < 1) { x.fillStyle = `rgba(11,16,22,${(0.45 * (1 - AN.lit)).toFixed(3)})`; x.fillRect(0, 0, c.width, c.height); }
@@ -1680,7 +1586,7 @@
 
   // ── mysz, dotyk, klawiatura ──
   const ptrs = new Map();
-  let drag = null, pinch = null, shoeToast = false, hands = 0; // hands — kiedy ostatnio ktoś dotknął zdjęcia
+  let drag = null, pinch = null, shoeToast = false, keyT = 0, hands = 0; // hands — kiedy ostatnio ktoś dotknął zdjęcia
   const at = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   function hit(s, tol) {
     const ph = cur(); if (!ph) return null;
@@ -1717,7 +1623,7 @@
     drag.moved = true;
     if (drag.target) return;
     if (drag.id) {
-      if (!drag.saved) { mark(ph, drag.id); drag.saved = true; }
+      if (!drag.saved) { markPt(ph, drag.id); drag.saved = true; }
       S.sel = drag.id; cv.classList.add('drag');
       const q = toImg(s.x, s.y); let p = { x: clamp(q.x + drag.ox, 0, ph.w), y: clamp(q.y + drag.oy, 0, ph.h) };
       if (drag.id === 'pedal') p = crankLock(ph, p); // długość korby zablokowana: oś pedału tylko po okręgu
@@ -1738,13 +1644,15 @@
     }
     if (!d.moved) {
       // klik: punkt czekający na postawienie ma pierwszeństwo (oś pedału leży tuż przy stopie), potem wybór punktu, potem powrót do kolejki
-      if (S.sel && !ph.pts[S.sel]) { const q = toImg(s.x, s.y); if (q.x >= 0 && q.y >= 0 && q.x <= ph.w && q.y <= ph.h) { const id = S.sel; mark(ph, id); ph.pts[id] = q; S.sel = nextTodo(ph); reguess(ph); sharePoint(ph, id); shoeRefit(ph, id); } }
-      else { S.sel = d.id && d.id !== S.sel ? d.id : nextTodo(ph); if (!d.id) S.pick = null; } // dotknięcie pustego miejsca zdejmuje zaznaczenie
-    } else if (d.id && ph.pts[d.id]) { delete ph.pts[d.id].auto; delete ph.pts[d.id].guess; delete ph.pts[d.id].der; delete ph.pts[d.id].fit; delete ph.pts[d.id].shoe; delete ph.pts[d.id].ik; S.sel = nextTodo(ph) || d.id; reguess(ph);
-      delete ph.pts[d.id].shared;
-      const sh = sharePoint(ph, d.id), so = shoeRefit(ph, d.id);
-      if ((sh || so) && !shoeToast) { shoeToast = true; toast('Zmienione na wszystkich zdjęciach'); } } // raz na wizytę
-    shareBike(); update();
+      if (S.sel && !ph.pts[S.sel]) { const q = toImg(s.x, s.y); if (q.x >= 0 && q.y >= 0 && q.x <= ph.w && q.y <= ph.h) { const id = S.sel; markPt(ph, id); ph.pts[id] = q; delete ph.skip[id]; sharePoint(ph, id); follow(ph, id); S.sel = nextTodo(ph); update(); } }
+      else { S.sel = d.id && d.id !== S.sel ? d.id : nextTodo(ph); if (!d.id) S.pick = null; refresh(); } // dotknięcie pustego miejsca zdejmuje zaznaczenie
+      return;
+    }
+    if (d.id && ph.pts[d.id]) {
+      settled(ph.pts[d.id]); const n = sharePoint(ph, d.id); follow(ph, d.id); S.sel = nextTodo(ph) || d.id;
+      if (n && !shoeToast) { shoeToast = true; toast('Zmienione na wszystkich zdjęciach'); } // raz na wizytę
+    }
+    update();
   };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('pointerleave', () => { if (!drag) loupe(null); if (S.hover) { S.hover = null; cv.style.cursor = ''; draw(); } });
@@ -1754,11 +1662,11 @@
     const p = S.sel && ph.pts[S.sel], step = e.shiftKey ? 5 : 1;
     const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
-    if (mv && p) { e.preventDefault(); mark(ph, S.sel, true); let q = { x: clamp(p.x + mv[0] * step, 0, ph.w), y: clamp(p.y + mv[1] * step, 0, ph.h) };
+    if (mv && p) { e.preventDefault(); markPt(ph, S.sel, true); let q = { x: clamp(p.x + mv[0] * step, 0, ph.w), y: clamp(p.y + mv[1] * step, 0, ph.h) };
       if (S.sel === 'pedal') q = crankLock(ph, q); if (S.sel === 'bb') keepCrank(ph, q, p);
-      ph.pts[S.sel] = q; sharePoint(ph, S.sel); shoeRefit(ph, S.sel); update(true); }
+      ph.pts[S.sel] = q; sharePoint(ph, S.sel); follow(ph, S.sel); update(true); clearTimeout(keyT); keyT = setTimeout(update, 300); } // pełne przeliczenie ze sprawdzeniem w lustrze — po serii strzałek
     else if ((e.key === 'Delete' || e.key === 'Backspace') && p) { e.preventDefault(); removePoint(); }
-    else if (e.key === 'Escape') { S.sel = S.pick = null; update(); }
+    else if (e.key === 'Escape') { S.sel = S.pick = null; refresh(); }
   });
 
   // ── zapis: obraz z liniami, raport tekstem ──
@@ -1774,13 +1682,11 @@
     }, 'image/png');
   }
   function report() {
-    const R = S.res, out = [`Bike fit — ${bikeName()}`, '', 'Werdykt:'];
-    { const V = held() ? { rows: [{ label: 'Wynik', text: 'jeszcze niesprawdzony w lustrze' }], det: [] } : S.chk && S.chk.W && S.chk.bad && S.chk.bad.length ? badRows(S.chk.bad) : verdictRows(R); V.rows.forEach(x => out.push(`- ${x.label}: ${x.text}${x.plus ? ` (można lepiej: ${x.plus.mv} — ${x.plus.gain})` : ''}`)); V.det.forEach(d => out.push(typeof d === 'string' ? `  ${d}` : `  Etapy: ${d.trace.join('; ')}`)); } out.push('');
-    if (!sure()) ; // bez potwierdzonego wyniku nie ma czego uzasadniać
-    else if (reasons(R).length) { out.push('Uzasadnienie:'); reasons(R).forEach((r, i) => out.push(`${i + 1}. [${r.group}] ${r.title}`, `   ${r.text}`)); out.push(''); }
-    else if (R.allOk) out.push(`Pozycja mieści się w zakresach dla ${R.style.short}.`, '');
-    if (S.chk && S.chk.W && !S.chk.fail) out.push(S.chk.ok ? `Podwójne sprawdzenie w lustrze: zgodne do ${F.N(Math.max(0.1, S.chk.deg || 0), 1)}°.` : 'Podwójne sprawdzenie w lustrze: niezgodne — najpierw popraw wskazany punkt.', '');
-    if (held()) return out.join('\n');
+    const R = S.res, V = verdict(R), out = [`Bike fit — ${bikeName()}`, '', 'Werdykt:'];
+    V.rows.forEach(x => out.push(`- ${x.label}: ${x.text}${x.why ? ` — ${x.why}` : ''}`)); V.det.forEach(d => out.push(`  ${d}`)); out.push('');
+    if (V.wait) return out.join('\n');
+    const notes = V.bad ? [] : R.recs.filter(r => !(r.id === 'mode' && r.split));
+    if (notes.length) { out.push('Uwagi:'); notes.forEach((r, i) => out.push(`${i + 1}. [${r.group}] ${r.title}`, `   ${r.text}`)); out.push(''); } else if (!V.bad && R.allOk) out.push(`Pozycja mieści się w normach dla ${R.style.short}.`, '');
     out.push('Pomiary:');
     for (const m of R.metrics) if (m.value != null) { const q = doubtOf(m.id); out.push(q ? `- ${m.label}: ${F.N(q.a)} albo ${F.N(q.b)}${m.unit === 'mm' ? ' mm' : '°'} — niepewne, popraw punkt` : `- ${m.label}: ${m.est || m.approx ? '~' : ''}${m.text}${m.target ? ` (${m.target})` : ''}`); }
     return out.join('\n');
@@ -1788,7 +1694,6 @@
 
   // ── ustawienia ──
   const keepCfg = () => write('cfg', dynWas ? Object.assign({}, cfg, { dynamic: dynWas.v }) : cfg); // bez trybu ustawionego za użytkownika
-  const saveCfg = () => { keepCfg(); both(() => S.photos.forEach(reguess)); update(); };
   $('crank').value = cfg.crank; $('inseam').value = cfg.inseam || '';
   // Klatka z filmu ma rozmiar obrazu wideo. Gdy wszystkie zdjęcia są klatkami, liczę je „z jazdy”, dopóki ktoś nie wybierze inaczej (23.12: te same
   // cztery klatki jako „zdjęcia w bezruchu” dawały siodło 26 mm do przodu, a z jazdy — „zostaw”). Zapamiętany wybór się nie zmienia.
@@ -1804,21 +1709,17 @@
     for (const b of $('sub').children) { b.hidden = !BIKE[cfg.cat].subs[b.dataset.v]; b.setAttribute('aria-pressed', String(b.dataset.v === cfg.sub)); }
   };
   setBike();
-  // zmiana roweru: styl zakresów od nowa; przejście na trenażer i z powrotem zmienia listę punktów (trenażer nie ma mostka)
-  const bikeChanged = wasTrainer => {
-    styleFromBike(); setBike(); keepCfg();
-    if (wasTrainer !== cfg.trainer) {
-      both(() => { for (const ph of S.photos) if (!ph.busy) autoBike(ph); });
-      const ph = cur(); if (ph && S.sel && !defOf(ph, S.sel)) S.sel = nextTodo(ph);
-    }
-    both(() => S.photos.forEach(reguess)); update();
+  // zmiana roweru: inne normy i propozycje punktów; trenażer nie ma mostka
+  const bikeChanged = () => {
+    styleFromBike(); setBike(); keepCfg(); both(placeBike); // propozycja siodła, kierownicy i mostka zależy od rodzaju roweru
+    const ph = cur(); if (ph && S.sel && !defOf(ph, S.sel)) S.sel = nextTodo(ph); update();
   };
-  $('cat').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.v === cfg.cat) return; const was = cfg.trainer; cfg.cat = b.dataset.v; bikeChanged(was); });
-  $('sub').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.hidden || b.dataset.v === cfg.sub) return; const was = cfg.trainer; cfg.sub = b.dataset.v; bikeChanged(was); });
-  const num = (id, key, lo, hi, opt) => $(id).addEventListener('input', e => { const v = parseFloat(String(e.target.value).replace(',', '.')); if (v >= lo && v <= hi) cfg[key] = v; else if (opt && !e.target.value) cfg[key] = null; else return; saveCfg(); });
+  $('cat').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.v === cfg.cat) return; cfg.cat = b.dataset.v; bikeChanged(); });
+  $('sub').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.hidden || b.dataset.v === cfg.sub) return; cfg.sub = b.dataset.v; bikeChanged(); });
+  let numT = 0; const num = (id, key, lo, hi, opt) => $(id).addEventListener('input', e => { const v = parseFloat(String(e.target.value).replace(',', '.')); if (v === cfg[key]) return; if (v >= lo && v <= hi) cfg[key] = v; else if (opt && !e.target.value) cfg[key] = null; else return; keepCfg(); update(); clearTimeout(numT); if (S.photos.some(o => !o.demo)) numT = setTimeout(recalc, 500, true); });
   num('crank', 'crank', 140, 185); num('inseam', 'inseam', 60, 105, true);
   // przełączenie „w bezruchu” / „z jazdy” zmienia, czy biodro jest wspólne — punkty, dopasowanie buta i siodło liczę od nowa
-  $('dyn').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; cfg.dynamic = b.dataset.v === '1'; cfg.dynSet = dynHand = true; dynWas = null; setDyn(); recalc(); saveCfg(); });
+  $('dyn').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; cfg.dynamic = b.dataset.v === '1'; cfg.dynSet = dynHand = true; dynWas = null; setDyn(); recalc(); });
 
   // ── przyciski ──
   for (const id of ['files', 'files2']) $(id).addEventListener('click', warm);
@@ -1829,22 +1730,22 @@
     const b = e.target.closest('[data-i]'); if (b) { hands = Date.now(); select(+b.dataset.i, true); }
   });
   $('kind').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setKind(b.dataset.v); });
-  $('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.sel = S.sel === b.dataset.id ? null : b.dataset.id; const ph = cur(); if (ph && S.sel) delete ph.skip[S.sel]; update(); });
+  $('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.sel = S.sel === b.dataset.id ? null : b.dataset.id; const ph = cur(); if (ph && S.sel) delete ph.skip[S.sel]; refresh(); });
   $('hint').addEventListener('click', e => {
     const b = e.target.closest('button'), ph = cur();
     if (!b || !ph) return;
     if (b.dataset.act === 'skip') skipPoint();
     else if (b.dataset.act === 'ok' && ph.pts[S.sel]) { // zatwierdzenie propozycji i przejście do następnej
-      mark(ph, S.sel); delete ph.pts[S.sel].auto; delete ph.pts[S.sel].guess; delete ph.pts[S.sel].der; delete ph.pts[S.sel].shared; sharePoint(ph, S.sel); shoeRefit(ph, S.sel);
+      markPt(ph, S.sel); settled(ph.pts[S.sel]); sharePoint(ph, S.sel); follow(ph, S.sel);
       const ds = defs(ph), i = ds.findIndex(d => d.id === S.sel), nx = ds.slice(i + 1).concat(ds.slice(0, i)).find(d => ph.pts[d.id] && ph.pts[d.id].auto);
-      S.sel = nx ? nx.id : nextTodo(ph); shareBike(); update();
+      S.sel = nx ? nx.id : nextTodo(ph); update();
     } else removePoint();
   });
   $('okall').addEventListener('click', () => { // zatwierdza wszystkie propozycje naraz; jedno cofnięcie przywraca wszystkie
     const ph = cur(), group = []; if (!ph) return;
-    for (const d of defs(ph)) { const q = ph.pts[d.id]; if (q && q.auto) { group.push({ id: d.id, prev: Object.assign({}, q) }); delete q.auto; delete q.guess; delete q.der; } }
+    for (const d of defs(ph)) { const q = ph.pts[d.id]; if (q && q.auto) { group.push({ id: d.id, prev: Object.assign({}, q) }); settled(q); } }
     if (group.length) hist.push({ ph, group });
-    shareBike(); update();
+    follow(ph, 'ankle'); update();
   });
   $('anim').addEventListener('click', () => { AN.play = !AN.play; animKick(); });
   $('anim-gen').addEventListener('click', () => {
@@ -1857,21 +1758,16 @@
   });
   for (const el of [$('recs'), $('verdict')]) el.addEventListener('click', e => { // zalecenie z gotową zmianą ustawień (np. styl rozpoznany z pozycji)
     const go = e.target.closest('button[data-go]'); if (go) { const [i, id] = go.dataset.go.split(':'); if (+i !== S.cur) select(+i, true); S.sel = id;
-      const q = S.chk && S.chk.bad && S.chk.bad.find(z => z.i === +i && z.at === id && z.pa && z.pb), p = q ? { x: (q.pa.x + q.pb.x) / 2, y: (q.pa.y + q.pb.y) / 2 } : cur().pts[id]; if (p) closeUp(p); update(); stage.scrollIntoView({ block: 'nearest' }); return; }
+      const q = S.chk && S.chk.bad && S.chk.bad.find(z => z.i === +i && z.at === id && z.pa && z.pb), p = q ? { x: (q.pa.x + q.pb.x) / 2, y: (q.pa.y + q.pb.y) / 2 } : cur().pts[id]; if (p) closeUp(p); relayout(); refresh(); stage.scrollIntoView({ block: 'nearest' }); return; }
     const b = e.target.closest('button[data-set]'); if (!b) return;
     const set = JSON.parse(b.dataset.set); Object.assign(cfg, set);
-    if ('dynamic' in set) { cfg.dynSet = dynHand = true; dynWas = null; setDyn(); recalc(); saveCfg(); toast(cfg.dynamic ? 'Ustawione: z jazdy' : 'Ustawione: w bezruchu'); return; }
+    if ('dynamic' in set) { cfg.dynSet = dynHand = true; dynWas = null; setDyn(); recalc(); toast(cfg.dynamic ? 'Ustawione: z jazdy' : 'Ustawione: w bezruchu'); return; }
     if ('style' in set) { cfg.sub = set.style === 'race' ? 'race' : (set.style === 'tt' || set.style === 'clip') ? 'tri' : 'endurance'; if (cfg.cat === 'mtb' && cfg.sub === 'tri') cfg.cat = 'road'; }
-    bikeChanged(cfg.cat === 'trainer'); toast(`Ustawione: ${bikeName()}`);
+    bikeChanged(); toast(`Ustawione: ${bikeName()}`);
   });
   $('undo').addEventListener('click', undo);
-  $('phase').addEventListener('change', e => { const ph = cur(); if (ph) { ph.phase = e.target.value; reguess(ph); update(); } });
-  $('redetect').addEventListener('click', () => { const ph = cur(); if (!ph || ph.busy) return; for (const d of defs(ph)) if (d.g === 'body' || (ph.pts[d.id] && ph.pts[d.id].auto)) { delete ph.pts[d.id]; delete ph.skip[d.id]; } S.chk = { st: 'load', i: 1, n: 1 }; runPose(ph, false).then(mirrorCheck); });
-  $('copybike').addEventListener('click', () => {
-    const ph = cur(), o = ph && donor(ph); if (!o) return;
-    copyBike(o, ph, false); reguess(ph);
-    S.sel = nextTodo(ph); update(); toast('Rower przeniesiony, sprawdź pedał');
-  });
+  $('phase').addEventListener('change', e => { const ph = cur(); if (ph) { ph.phase = e.target.value; recalc(); } });
+  $('redetect').addEventListener('click', () => { const ph = cur(); if (!ph || ph.busy) return; for (const d of defs(ph)) if (d.g === 'body' || (ph.pts[d.id] && ph.pts[d.id].auto)) { delete ph.pts[d.id]; delete ph.skip[d.id]; } S.chk = { st: 'load', i: 1, n: 1 }; loadThen(() => runPose(ph, false)); });
   const pickOf = e => {
     const r = e.target.closest('[data-id]'); if (!r) return; const id = r.dataset.id, i = +r.dataset.src; S.pick = S.pick === id ? null : id;
     if (S.pick && !S.lines) { S.lines = true; $('lines').setAttribute('aria-pressed', 'true'); }
@@ -1898,8 +1794,8 @@
 
   { const RO = new ResizeObserver(es => { for (const e of es) if (e.target === stage) sizeStage(); else if (e.target.id === 's-anim') { const w = Math.round(e.contentRect.width); if (w && w !== AN.W) { AN.W = w; animSetup(); } } sizeBars(); });
     for (const el of [stage, $('hint'), $('tools'), $('s-anim')]) RO.observe(el); }
-  if (window.IntersectionObserver) new IntersectionObserver(es => { AN.seen = es[es.length - 1].isIntersecting; animKick(); }).observe($('anim')); else AN.seen = true;
-  const BF = window.BF = { AN, report, animSetup, animStep, animDraw, mirrorCheck, checkNow, lookCheck, inWorld, S, cfg, VB, update, compute, drawNow, work, wkEnd, select, addFiles, addDemo, undo, hist, autoBike, shoeGroup, shoeRefit, sharePoint, ringBB, get lite() { return lite; }, unifyCrank, unifyStatic, placeSaddle, shoeShots, camOf }; // do testów w przeglądarce i dla foto.py w skillu
+  if (window.IntersectionObserver) new IntersectionObserver(es => { AN.seen = es[es.length - 1].isIntersecting; if (AN.seen && AN.late) animSetup(); animKick(); }, { rootMargin: '150px' }).observe($('anim')); else AN.seen = true;
+  const BF = window.BF = { AN, report, verdict, rideSeg, animSetup: () => animSetup(true), animStep, animDraw, mirrorCheck, checkNow, lookCheck, inWorld, S, cfg, VB, update, compute, drawNow, work, wkEnd, select, addFiles, addDemo, undo, hist, autoBike, shoeGroup, shoeRefit, sharePoint, follow, recalc, get lite() { return lite; }, unifyCrank, unifyStatic, placeBike, shoeShots, camOf }; // do testów w przeglądarce i dla foto.py w skillu
   sizeStage(); update();
   // kroje opisów (css/fonts.css) — canvas użyje ich dopiero po wczytaniu
   if (document.fonts && document.fonts.load) Promise.all(['500 12px Saira', '600 12px Saira', '700 12px "Saira Condensed"'].map(f => document.fonts.load(f))).then(() => { LOOK.forget(); TILES.clear(); relayout(); draw(); AN.sig = ''; animSetup(); }).catch(() => {});

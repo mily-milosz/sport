@@ -20,11 +20,11 @@ const P = { elbow: { x: 0.655, y: 0.36 }, wrist: { x: 0.705, y: 0.44 }, hip: { x
 const E = (() => { const ux = (P.toe.x - P.heel.x) * w, uy = (P.toe.y - P.heel.y) * h; return Object.assign({}, P, { wrist: { x: P.wrist.x + L.WRIST * (P.wrist.x - P.elbow.x), y: P.wrist.y + L.WRIST * (P.wrist.y - P.elbow.y) }, ankle: { x: P.ankle.x + (L.ANKLE[0] * ux + L.ANKLE[1] * uy) / w, y: P.ankle.y + (L.ANKLE[0] * uy - L.ANKLE[1] * ux) / h } }); })();
 function fake(b, near, dx = {}) {
   const K = 26, nx = L.W * 2, ny = L.H * 2, X = new Float32Array(2 * K * nx), Y = new Float32Array(2 * K * ny);
-  for (const k in L.JOINT) { const u = (P[k].x * w - b.ox) * b.k, v = (P[k].y * h - b.oy) * b.k, i = L.JOINT[k][near], j = K + L.JOINT[k][1 - near]; X[i * nx + Math.round(u * 2)] = 1; Y[i * ny + Math.round(v * 2)] = 1; X[j * nx + Math.round((L.W - 1 - u - (dx[k] || 0) * b.k) * 2)] = 1; Y[j * ny + Math.round(v * 2)] = 1; }
+  for (const k in L.JOINT) { const u = (P[k].x * w - b.ox) * b.k - 0.5, v = (P[k].y * h - b.oy) * b.k - 0.5, i = L.JOINT[k][near], j = K + L.JOINT[k][1 - near]; X[i * nx + Math.round(u * 2)] = 1; Y[i * ny + Math.round(v * 2)] = 1; X[j * nx + Math.round((L.W - 1 - u - (dx[k] || 0) * b.k) * 2)] = 1; Y[j * ny + Math.round(v * 2)] = 1; }
   return L.read(X, Y, K, nx, ny, b, near, w, h);
 }
 t('odczyt: obie wersje trafiają w to samo miejsce zdjęcia, dla obu stron', () => {
-  for (const near of [0, 1]) { const b = L.box(rider, w, h), r = fake(b, near); for (const k in P) for (const q of [0, 1]) assert(Math.hypot((r[k][q].x - E[k].x) * w, (r[k][q].y - E[k].y) * h) < 2.5, JSON.stringify(r[k])); assert(r.elbow[2] < 0.002); }
+  for (const near of [0, 1]) { const b = L.box(rider, w, h), r = fake(b, near); for (const k in P) for (const q of [0, 1]) assert(Math.hypot((r[k][q].x - E[k].x) * w, (r[k][q].y - E[k].y) * h) < 1.2, JSON.stringify(r[k])); assert(r.elbow[2] < 0.002); }
 });
 const copy = a => a.map(p => Object.assign({}, p)), flip = a => a.map(p => Object.assign({}, p, { x: 1 - p.x }));
 t('wstawienie: bliższa strona w obu spojrzeniach, biodro średnie z obu modeli, reszta bez zmian', () => {

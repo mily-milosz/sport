@@ -33,9 +33,10 @@ function palette(samples, fixed, n) {
 function mapper(pal) {
   const lut = new Int16Array(262144).fill(-1), n = pal.length, R = pal.map(c => c[0]), G = pal.map(c => c[1]), B = pal.map(c => c[2]), exact = new Map(pal.map((c, i) => [c[0] << 16 | c[1] << 8 | c[2], i]));
   const near = (r, g, b) => { let bi = 0, bd = Infinity; for (let i = 0; i < n; i++) { const x = r - R[i], y = g - G[i], z = b - B[i], d = 2 * x * x + 4 * y * y + 3 * z * z; if (d < bd) { bd = d; bi = i; } } return bi; };
+  const own = new Uint8Array(262144); for (const c of pal) own[(c[0] >> 2) << 12 | (c[1] >> 2) << 6 | c[2] >> 2] = 1; // komórki, w których w ogóle może być kolor dokładnie z palety
   return (r, g, b) => {
-    const e = exact.get(r << 16 | g << 8 | b); if (e !== undefined) return e;
-    const k = (r >> 2) << 12 | (g >> 2) << 6 | b >> 2; let v = lut[k]; if (v < 0) lut[k] = v = near((r & 252) + 2, (g & 252) + 2, (b & 252) + 2); return v;
+    const k = (r >> 2) << 12 | (g >> 2) << 6 | b >> 2; if (own[k]) { const e = exact.get(r << 16 | g << 8 | b); if (e !== undefined) return e; }
+    let v = lut[k]; if (v < 0) lut[k] = v = near((r & 252) + 2, (g & 252) + 2, (b & 252) + 2); return v;
   };
 }
 

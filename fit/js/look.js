@@ -13,7 +13,7 @@
   const TL = {
     col: { body: '#eef6fb', bike: '#bcaef0', ok: '#7fd8b5', warn: '#f3c969', bad: '#ff8f80', info: '#b4bfca', na: '#b4bfca' },
     halo: 'rgba(6,10,16,.45)', halo2: 'rgba(6,10,16,.7)', ref: 'rgba(238,246,251,.65)', ankle: 'rgba(255,190,120,.6)', bodyW: 1.5, arcW: 1.5, arcFill: 0.14, leaderW: 1.1,
-    box: { bg: 'rgba(16,22,30,.62)', r: 4, shadow: 'rgba(0,0,0,.22)' }, padX: 7, padY: 4, lineH: [11, 18, 11],
+    box: { bg: 'rgba(16,22,30,.62)', r: 4, shadow: 'rgba(0,0,0,.22)' }, padX: 7, padY: 4, lineH: [11, 18],
     ink: { name: '#c5cfd9', val: '#ffffff', sub: '#a3afbb' },
     fonts: { name: [500, 9, 'Saira'], val: [700, 17, '"Saira Condensed"'], sub: [500, 8.6, 'Saira'], label: [600, 10.5, 'Saira'] } };
 
@@ -21,23 +21,17 @@
   const env = { ctx: null, font: (f, u) => `${f[0]} ${f[1] * u}px ${f[2]},system-ui,sans-serif` };
   const fontOf = (f, u) => env.font(f, u), TXT = new Map();
   const textW = (f, t) => { const k = f[0] + '|' + f[1] + f[2] + '|' + t; let w = TXT.get(k); if (w == null) { env.ctx.font = fontOf(f, 1); w = env.ctx.measureText(t).width; if (TXT.size > 600) TXT.clear(); TXT.set(k, w); } return w; };
-  const rngTxt = inf => {
-    if (!inf || !inf.range) return '';
-    const [lo, hi] = inf.range, un = inf.unit === 'mm' ? ' mm' : '°';
-    return 'norma ' + (lo == null ? `do ${F.N(hi)}${un}` : hi == null ? `od ${F.N(lo)}${un}` : `${F.N(lo)}–${F.N(hi)}${un}`).replace('–−', ' … −');
-  };
 
   // ── kafelek: n = { name, text, color, inf: { range, value, after, unit } | null } ──
   function sizeTile(n) {
     const f = TL.fonts, inf = n.inf, L = TL.lineH;
     n.aft = inf && inf.after != null ? '→ ' + F.N(inf.after) + (inf.unit === 'mm' ? ' mm' : '°') : '';
-    n.bar = !!(inf && inf.range && inf.value != null); // pasek zakresu; granice normy stoją pod nim zamiast linii „norma …”
-    n.sub = n.bar ? '' : rngTxt(inf);
+    n.bar = !!(inf && inf.range && inf.value != null); // pasek zakresu, pod nim granice normy
     n.wVal = textW(f.val, n.text);
-    n.w = Math.max(textW(f.name, n.name), n.wVal + (n.aft ? textW(f.sub, n.aft) + 5 : 0), n.sub ? textW(f.sub, n.sub) : 0) + 2 * TL.padX;
-    n.h = L[0] + L[1] + (n.sub ? L[2] : 0) + 2 * TL.padY;
+    n.w = Math.max(textW(f.name, n.name), n.wVal + (n.aft ? textW(f.sub, n.aft) + 5 : 0)) + 2 * TL.padX;
+    n.h = L[0] + L[1] + 2 * TL.padY;
     if (n.bar) { n.w = Math.max(n.w, 2 * TL.padX + 78); n.h += 20; }
-    n.key = [n.name, n.text, n.aft, n.sub, n.color, n.bar ? [inf.range[0], inf.range[1], inf.value.toFixed(2), inf.after == null ? '' : inf.after.toFixed(2), inf.unit].join() : ''].join('|');
+    n.key = [n.name, n.text, n.aft, n.color, n.bar ? [inf.range[0], inf.range[1], inf.value.toFixed(2), inf.after == null ? '' : inf.after.toFixed(2), inf.unit].join() : ''].join('|');
   }
   // Ramka (prośba właściciela 22.12): cienka w kolorze oceny, gdy kąt jest poza normą — od razu widać, gdzie jest problem; gruba z poświatą
   // (n.hl — kolor), gdy animacja na nim stoi. Poświata wycina środek, więc taki kafelek rysuję na osobnym, pustym płótnie.
@@ -45,7 +39,7 @@
   // kafelek w lewym górnym rogu układu c, w pikselach ekranu
   function drawTile(c, n) {
     if (n.hl) { c.save(); c.shadowColor = n.hl; c.shadowBlur = 26; c.fillStyle = n.hl; boxPath(c, 0, 0, n.w, n.h, 4); c.fill(); c.restore(); c.save(); boxPath(c, 0, 0, n.w, n.h, 4); c.clip(); c.clearRect(0, 0, n.w, n.h); c.restore(); }
-    const w = n.w, h = n.h, px = TL.padX, py = TL.padY, [h1, h2, h3] = TL.lineH, f = TL.fonts, ink = TL.ink, r = TL.box.r;
+    const w = n.w, h = n.h, px = TL.padX, py = TL.padY, [h1, h2] = TL.lineH, f = TL.fonts, ink = TL.ink, r = TL.box.r;
     c.save(); c.shadowColor = TL.box.shadow; c.shadowBlur = 10; c.shadowOffsetY = 1.5;
     c.fillStyle = TL.box.bg; c.beginPath(); if (c.roundRect) c.roundRect(0, 0, w, h, r); else c.rect(0, 0, w, h); c.fill(); c.restore();
     if (n.bar) rangeBar(c, n); else { c.fillStyle = n.color; c.fillRect(r, h - 1.6, w - 2 * r, 1.6); }
@@ -54,15 +48,15 @@
     c.font = fontOf(f.val, 1); c.fillStyle = ink.val; c.fillText(n.text, px, py + h1 + h2 * 0.82);
     c.font = fontOf(f.sub, 1); c.fillStyle = ink.sub;
     if (n.aft) c.fillText(n.aft, px + n.wVal + 5, py + h1 + h2 * 0.82);
-    if (n.sub) c.fillText(n.sub, px, py + h1 + h2 + h3 * 0.82);
     const e = n.hl || (n.color === TL.col.warn || n.color === TL.col.bad ? n.color : null); if (!e) return;
     if (n.hl) { c.fillStyle = e; c.globalAlpha = 0.16; boxPath(c, 0, 0, w, h, 4); c.fill(); c.globalAlpha = 1; }
     const lw = n.hl ? 2.4 : 1.1; c.strokeStyle = e; c.lineWidth = lw; boxPath(c, lw / 2, lw / 2, w - lw, h - lw, 4 - lw / 3); c.stroke();
   }
-  // Skala paska zakresu: norma w środku, po obu stronach martwa strefa (2° / 10 mm; noga z klatek z jazdy 3°) i „poza”; wartość poza skalą stoi przy brzegu
+  // Skala paska zakresu: norma w środku, po obu stronach martwa strefa (inf.db, a bez niej DEADBAND) i „poza”; wartość poza skalą stoi przy brzegu.
+  // Udziały i procenty (zdjęcie z przodu) nie mają martwej strefy — biorę 15% szerokości normy.
   function scale(inf, tol) {
     const [lo0, hi0] = inf.range, lo = lo0 != null ? lo0 : hi0 - 25, hi = hi0 != null ? hi0 : lo0 + 25;
-    if (tol == null) tol = inf.db ? inf.db : inf.unit === 'mm' ? F.DEADBAND.mm : F.DEADBAND.deg;
+    if (tol == null) tol = inf.db || (inf.unit === 'mm' ? F.DEADBAND.mm : inf.unit === '°' ? F.DEADBAND.deg : 0.15 * (hi - lo));
     const span = Math.max(tol * 2.5, 0.45 * (hi - lo));
     return { lo0, hi0, lo, hi, tol, A: lo - span, B: hi + span };
   }
@@ -137,5 +131,5 @@
     if (P.bb && P.pedal) { const rc = F.dist(P.bb, P.pedal) / u, x = P.bb.x / u, y = P.bb.y / u; out.push({ ax: x, ay: y, bx: x, by: y, r: rc + 0.05 * t + pad, core: rc, w: 0.5 }); }
     return out;
   }
-  return { TL, COL: TL.col, env, fontOf, textW, forget: () => TXT.clear(), rngTxt, sizeTile, drawTile, rangeBar, scale, pen, arcR, caps };
+  return { TL, COL: TL.col, env, fontOf, textW, forget: () => TXT.clear(), sizeTile, drawTile, scale, pen, arcR, caps };
 });
