@@ -297,16 +297,21 @@ def main():
         if rest_pen(y) < rest_pen(x) - 0.3:
             bar_needed = True; x = descend(y, IDEAL, False)
     # Mniej ruchów, gdy dodatkowy prawie nic nie daje: na filmie 5 „siodło 11 mm do tyłu” poprawiało tylko kolano u góry o 0,3°, czyli
-    # o ułamek dokładności pomiaru. Bez takiego ruchu liczę resztę od nowa i biorę ją, jeśli jest prawie tak samo dobra (LITTLE).
-    off = ()
+    # o ułamek dokładności pomiaru. Bez takiego ruchu liczę resztę od nowa i biorę ją, jeśli jest prawie tak samo dobra (LITTLE) i nie większa:
+    # do 23.12 krótki film dostawał przez to 30 mm do przodu zamiast 3 mm w dół, czyli zamiast „zostaw”.
+    off = (); span = lambda q: sum(abs(v) for v in q); zero = (0.0, 0.0, 0.0, 0.0)
+    put = lambda q, j, v: tuple(v if i == j else w for i, w in enumerate(q))  # ten sam ruch, tylko oś j = v
+    def retrace(q):
+        sd_ = (q[0], q[1], 0.0, 0.0)
+        trace[:] = ([{"what": "siodło", "from": zero, "to": sd_}] if q[0] or q[1] else []) + ([{"what": "kierownica", "from": sd_, "to": q}] if q[2] or q[3] else [])
     for j in (1, 2, 3, 0):
         if not x[j]: continue
         was = [dict(s_) for s_ in trace]
-        y = descend(tuple(0.0 if i == j else v for i, v in enumerate(x)), IDEAL, False, None, off + (j,)) if j < 2 else \
-            descend(descend(tuple(0.0 if i == j else v for i, v in enumerate(x)), 0.0, True, rest, off + (j,)), IDEAL, False, None, off)
-        if cost(y) <= cost(x) + LITTLE:
-            x, off = y, off + (j,); bar_needed = bool(x[2] or x[3]); sd_ = (x[0], x[1], 0.0, 0.0)
-            trace[:] = ([{"what": "siodło", "from": (0.0, 0.0, 0.0, 0.0), "to": sd_}] if x[0] or x[1] else []) + ([{"what": "kierownica", "from": sd_, "to": x}] if bar_needed else [])
+        y = descend(put(x, j, 0.0), IDEAL, False, None, off + (j,)) if j < 2 else \
+            descend(descend(put(x, j, 0.0), 0.0, True, rest, off + (j,)), IDEAL, False, None, off)
+        # większy ruch — tylko gdy kąty są po nim wyraźnie bliżej normy
+        if cost(y) <= cost(x) + LITTLE if span(y) <= span(x) else cost(y) < cost(x) and penalty(y) < penalty(x) - LITTLE:
+            x, off = y, off + (j,); bar_needed = bool(x[2] or x[3]); retrace(x)
         else: trace[:] = was
     bar_dropped = None
     if not bar_needed and not bar_off:  # co zrobiłby rachunek bez tej zasady — do wyjaśnienia (bez śladu w etapach dojścia)
@@ -319,16 +324,19 @@ def main():
         g_ = lambda k: float(str(opt.get(k, 0)).replace(",", "."))
         x = (g_("saddle-h"), -g_("saddle-x") + 0.0, g_("bar-x"), g_("bar-h"))
         trace, bar_needed = [], False
-    zero = (0.0, 0.0, 0.0, 0.0)
-    if not given:  # ruch poniżej 5 mm to „zostaw” — mniej niż podziałka kierownicy i dokładność pomiaru (tak samo liczy strona)
-        small = [abs(v) < MIN_MOVE for v in x]
-        cut = lambda y: tuple(0.0 if small[j] else v for j, v in enumerate(y))
-        x, clean = cut(x), []
-        for s_ in trace:
-            fr = clean[-1]["to"] if clean else zero
-            if cut(s_["to"]) != fr: clean.append({**s_, "from": fr, "to": cut(s_["to"])})
-        trace[:] = clean
-        bar_needed = bar_needed and bool(x[2] or x[3])
+    if not given:  # ruch poniżej 5 mm to „zostaw” — mniej niż podziałka kierownicy i dokładność pomiaru (tak samo liczy strona); resztę liczę bez niego
+        # Wyjątek (23.12): mały ruch, który wyrównuje duży — siodło 30 mm do tyłu wydłuża nogę, więc 4 mm w dół są potrzebne. Gdy bez niego
+        # wynik jest gorszy, zaokrąglam go do 5 mm.
+        off, n_ = (), 0
+        while n_ < 4 and any(v and abs(v) < MIN_MOVE for v in x):
+            j = min((i for i in range(4) if x[i] and abs(x[i]) < MIN_MOVE), key=lambda i: abs(x[i])); n_ += 1
+            z, up, o2 = put(x, j, 0.0), put(x, j, MIN_MOVE if x[j] > 0 else -MIN_MOVE), off + (j,)
+            y = descend(descend(z, 0.0, True, rest, o2) if z[2] or z[3] else z, IDEAL, False, None, o2)
+            if span(y) > span(x): y = z
+            if any(abs(v) >= MIN_MOVE for v in z) and penalty(y) > penalty(up) + LITTLE: x = up
+            else: x, off = y, o2
+        if n_: x = tuple(0.0 if abs(v) < MIN_MOVE else v for v in x); retrace(x)
+        bar_needed = bool(x[2] or x[3])
     best_x = x
     arms = next((t for t in terms if t["free"] and left_of(t, val(t, x)) > 0.15), None)  # zostaje pod normą, bo ręce są prawie proste — do wyjaśnienia
     fmt = lambda v, k: (f"{v:+.0f} mm" if k == "kops" else f"{v:.0f}°")

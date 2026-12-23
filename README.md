@@ -308,6 +308,8 @@ po zmianach z werdyktu; żółty cel przy dłoniach pokazuje miejsce z estymacji
 1. Kolano na dole pilnuje wysokości siodła: siodło w górę dla kolana u góry nie wpycha kolana na dole w brzeg normy (30% szerokości),
    a martwa strefa działa tylko po stronie, po której kąt już wyszedł. Film 5: było 28 mm w górę i kolano 31° (norma 33–43°), jest 18 mm i 36°.
 2. Bez zbędnych ruchów: ruch, bez którego wynik jest prawie tak samo dobry (`PLAN.little`), odpada — film 5: siodło 11 mm do tyłu dla 0,3°.
+   Na większy zamieniam go tylko, gdy kąty są po nim wyraźnie bliżej normy (23.12). Ruch poniżej 5 mm to „zostaw”, a reszta liczy się wtedy
+   od nowa; wyjątek: mały ruch, który wyrównuje duży (siodło 30 mm do tyłu i 4 mm w dół) — zaokrąglam go do 5 mm.
 3. Prawie proste ręce (szosa: łokieć od 155°) blokują kierownicę do przodu i siodło do tyłu (wyjątek: kolano za daleko przed osią pedału), a bark
    do nadgarstka pod normą nie rusza wtedy roweru (`plan.armsLock`). Zdjęcia ze statywu: było „siodło 30 mm do tyłu”, jest „zostaw, ugnij łokcie”.
 

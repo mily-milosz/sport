@@ -623,6 +623,22 @@ t('estymacja: kolano na dole pilnuje siodła, proste ręce nie ciągną kierowni
   assert(n > 100 && up > 5 && arms > 20 && lock > 5, JSON.stringify({ n, up, arms, lock }));
 })
 
+t('estymacja: mniej ruchów, ale nie większe; mały ruch zostaje, gdy wyrównuje duży (23.12)', () => {
+  const plan = (o, cfg) => F.analyze([176, 4, 88].map(d => ({ kind: 'side', pts: F.demo(Object.assign({ crankDeg: d }, o)).pts, phase: 'auto' })), Object.assign({ style: 'endurance', trainer: true }, cfg)).plan;
+  // było: siodło 26 mm w górę i kierownica 76 mm w górę — zamiast kierownicy 5 mm bliżej, przy tych samych kątach w normie
+  const a = plan({ saddleH: 640, saddleX: -20, torso: 42, foot: -14 }, { dynamic: true });
+  assert(Math.abs(a.move.bu) + Math.abs(a.move.bf) <= 12 && a.penalty < 0.3, JSON.stringify([a.move, a.penalty]));
+  // było: siodło 30 mm do tyłu bez 4 mm w dół, więc kolano na dole wychodziło poza normę
+  const b = plan({ saddleH: 700, saddleX: -40, torso: 48, foot: -6 }, { dynamic: false });
+  assert(b.move.sb >= 25 && b.move.su === -5 && b.penalty < 0.3, JSON.stringify([b.move, b.penalty]));
+  let n = 0; // żadnego ruchu poniżej 5 mm, a po zmianie nie dalej od normy niż teraz
+  for (let h = 640; h <= 720; h += 16) for (const saddleX of [-40, 0, 40]) for (const torso of [36, 46, 54]) for (const dynamic of [true, false]) {
+    const p = plan({ saddleH: h, saddleX, torso, foot: -6 }, { dynamic }), tag = JSON.stringify([h, saddleX, torso, dynamic, p.move, p.penaltyNow, p.penalty]); n++;
+    assert(Object.values(p.move).every(v => !v || Math.abs(v) >= 5) && p.penalty <= p.penaltyNow + 0.6, tag);
+  }
+  assert(n > 100, String(n));
+});
+
 t('kostka z modelu pozy przesunięta w dół goleni (kalibracja na zdjęciach)', () => {
   const lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5 }));
   lm[24] = { x: 0.5, y: 0.4 }; lm[23] = lm[24]; lm[16] = { x: 0.7, y: 0.45 }; lm[15] = lm[16]; lm[12] = { x: 0.6, y: 0.2 }; lm[11] = lm[12];
