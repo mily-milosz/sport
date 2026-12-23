@@ -13,12 +13,21 @@ a poza nim — z ~/.cache/bikefit-film/sport (git clone z GitHuba, raz; potem od
 
 Wynik w katalogu: raport.txt (werdykt i pomiary), wynik.json, zdjecie-N.png (zdjęcie z punktami i kątami — obejrzyj każde), strona.png (cała strona z wynikiem).
 """
-import argparse, functools, http.server, json, os, shutil, subprocess, sys, threading, time
+import argparse, functools, http.server, json, os, re, shutil, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(os.path.expanduser("~"), ".cache", "bikefit-film")
 REPO = "https://github.com/mily-milosz/sport.git"
 WAIT = 420  # s na całe liczenie (pierwsze uruchomienie wczytuje modele)
+
+
+def version(d):
+    """Wersja silnika strony w katalogu d (np. 2026-12-23d) albo None."""
+    try:
+        m = re.search(r"\?v=([\w-]+)", open(os.path.join(d, "fit", "index.html"), encoding="utf-8").read())
+        return m.group(1) if m else None
+    except OSError:
+        return None
 
 
 def site(explicit=None):
@@ -34,11 +43,20 @@ def site(explicit=None):
         return root
     d = os.path.join(CACHE, "sport")
     git = lambda *a, cwd=None: subprocess.run(["git", *a], cwd=cwd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    mine = os.path.join(HERE, "..", "engine", "VERSION")
+    mine = open(mine, encoding="utf-8").read().strip() if os.path.exists(mine) else None
+
+    def checked():
+        if mine and version(d) != mine:
+            print(f"UWAGA: zdjęcia liczy strona w wersji {version(d)}, a skill ma silnik {mine} — normy ze zdjęć i z filmu mogą się różnić.", flush=True)
+        return d
+
     if os.path.exists(os.path.join(d, "fit", "index.html")):
-        if time.time() - os.path.getmtime(d) > 6 * 3600:
+        # stara kopia strony = stare normy: odśwież po 6 godzinach i zawsze, gdy ma inną wersję niż silnik skilla
+        if time.time() - os.path.getmtime(d) > 6 * 3600 or (mine and version(d) != mine):
             if git("pull", "-q", "--ff-only", cwd=d).returncode == 0:
                 os.utime(d)
-        return d
+        return checked()
     print("Pobieram pliki strony (ok. 60 MB, raz)…", file=sys.stderr, flush=True)
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(CACHE, exist_ok=True)
@@ -47,7 +65,7 @@ def site(explicit=None):
         r = git("sparse-checkout", "set", "fit", cwd=d)
     if r.returncode or not os.path.exists(os.path.join(d, "fit", "index.html")):
         sys.exit("Nie udało się pobrać strony z GitHuba: " + (r.stderr or "").strip()[-300:] + "\nPodaj jej katalog przez --site albo użyj strony w przeglądarce.")
-    return d
+    return checked()
 
 
 def chrome():
