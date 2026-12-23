@@ -11,8 +11,8 @@
 <meta name="theme-color" content="#f3f4f6">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../css/ironroad.css">
-<link rel="stylesheet" href="css/fonts.css?v=2026-12-23b">
-<link rel="stylesheet" href="css/fit.css?v=2026-12-23b">
+<link rel="stylesheet" href="css/fonts.css?v=2026-12-23c">
+<link rel="stylesheet" href="css/fit.css?v=2026-12-23c">
 <script src="../js/boot.js"></script>
 </head>
 <body class="bf-body">
@@ -69,15 +69,17 @@
           <button type="button" data-v="side">Z boku</button><button type="button" data-v="front">Z przodu</button>
         </div>
         <div class="bf-chips" id="chips"></div>
+        <p class="bf-note bf-tip" id="pts-tip" hidden></p>
         <label class="bf-field" id="phase-f"><span>Korba</span><select class="bf-in" id="phase">
           <option value="auto">rozpoznaj sama</option><option value="bottom">pedał na dole (6:00)</option><option value="front">pedał z przodu (3:00)</option><option value="top">pedał u góry (12:00)</option><option value="back">pedał z tyłu (9:00)</option><option value="other">pomiędzy</option>
         </select></label>
         <div class="bf-row">
+          <button class="bf-btn" id="okall" type="button" hidden title="Zatwierdź wszystkie propozycje naraz">Wszystkie dobrze</button>
           <button class="bf-btn" id="redetect" type="button" title="Ustaw od nowa punkty ciała i te punkty roweru, których jeszcze nie poprawiono">Wykryj od nowa</button>
           <button class="bf-btn" id="copybike" type="button" hidden title="Aparat i rower stały w tym samym miejscu? Przenieś punkty roweru z innego zdjęcia.">Rower jak na innym zdjęciu</button>
         </div>
         <details class="bf-box bf-mini"><summary>Jak poprawiać punkty</summary>
-        <p class="bf-note" id="pts-note">Puste kółka to propozycje strony: przeciągnij te, które nie trafiły, a dobre zatwierdź („Dobrze” albo „Wszystkie dobrze” u góry). Brakujący punkt: kliknij go na liście, potem miejsce na zdjęciu. Pomyłkę cofa „↶ Cofnij” pod zdjęciem, a zaznaczony punkt zdejmuje „Usuń punkt” u góry; punktu, którego nie widać, nie musisz stawiać — „Pomiń”. Z klawiatury: strzałki przesuwają o 1 piksel, Delete usuwa, Ctrl+Z cofa. Kółko myszy albo dwa palce — powiększenie. Przy trzech–czterech zdjęciach z boku kostka, pięta, palce i oś pedału pochodzą z jednego buta: popraw je na jednym zdjęciu, a pozostałe przesuną się same (punkt poprawiony ręcznie zostaje Twój). Oś pedału przesunięta ręcznie przelicza też suport. Siodło, suport, kierownica, biodro i nadgarstek stoją między zdjęciami w miejscu — poprawka na jednym zdjęciu przechodzi na pozostałe. Po wykryciu korby jej długość jest zablokowana: oś pedału przesuwasz tylko po okręgu (zmieniasz godzinę korby), a przesunięty suport zabiera okrąg ze sobą. Kolano postawione ręcznie wyznacza długość uda i podudzia — animacja obrotu i kolana na pozostałych zdjęciach przeliczają się od razu.</p>
+        <p class="bf-note" id="pts-note">Puste kółka to propozycje strony: przeciągnij te, które nie trafiły, a dobre zatwierdź („Dobrze” nad zdjęciem albo „Wszystkie dobrze” pod listą). Brakujący punkt: kliknij go na liście, potem miejsce na zdjęciu. Pomyłkę cofa „↶ Cofnij”, a zaznaczony punkt zdejmuje „Usuń”; punktu, którego nie widać, nie musisz stawiać — „Pomiń”. Zdjęcia z innego miejsca aparatu liczę osobno (ust. 1 i 2 na miniaturach): wynik jest dla zdjęcia, które oglądasz, a stare usuwa ×. Z klawiatury: strzałki przesuwają o 1 piksel, Delete usuwa, Ctrl+Z cofa. Kółko myszy albo dwa palce — powiększenie. Przy trzech–czterech zdjęciach z boku kostka, pięta, palce i oś pedału pochodzą z jednego buta: popraw je na jednym zdjęciu, a pozostałe przesuną się same (punkt poprawiony ręcznie zostaje Twój). Oś pedału przesunięta ręcznie przelicza też suport. Siodło, suport, kierownica, biodro i nadgarstek stoją między zdjęciami w miejscu — poprawka na jednym zdjęciu przechodzi na pozostałe. Po wykryciu korby jej długość jest zablokowana: oś pedału przesuwasz tylko po okręgu (zmieniasz godzinę korby), a przesunięty suport zabiera okrąg ze sobą. Kolano postawione ręcznie wyznacza długość uda i podudzia — animacja obrotu i kolana na pozostałych zdjęciach przeliczają się od razu.</p>
         </details>
       </section>
 
@@ -104,7 +106,7 @@
           <li>Suport, pedał, siodło i mostek proponuję z typowej geometrii roweru i z sylwetki — to przybliżenie o kilka centymetrów, dlatego są pustymi kółkami, a wymiary z nich mają „~”, dopóki ich nie sprawdzisz.</li>
           <li>Poziom to krawędź zdjęcia, a skala — długość korby. Z punktów wychodzą kąty w stawach i wymiary roweru w milimetrach.</li>
           <li>Kolano w innym położeniu korby szacuję tylko ze sprawdzonego suportu i pedału i tylko z bliska: kolano na dole i u góry najwyżej z 60° obrotu (dwie godziny na tarczy), kolano nad osią pedału z 45°. Dalej błąd rośnie do kilku stopni i kilku centymetrów, więc liczby nie pokazuję. Rada o siodle przód–tył jest tylko ze zdjęcia przy 3:00.</li>
-          <li><b>Potwierdzone w badaniach:</b> zgięcie kolana w dolnym położeniu korby — zakres zależy od roweru, np. na szosie endurance podczas jazdy 33–43°, a na zdjęciu z zatrzymanymi pedałami o ok. 8° mniej (25–35°), bo w bezruchu pięta opada i noga się prostuje. Dlatego trzeba wybrać „Zdjęcie w bezruchu” albo „Z jazdy” — bez tego strona nie ocenia wysokości siodła, gdy wynik od tego zależy.</li><li><b>Dokładność:</b> punkty postawione co do centymetra dają kolano ±3°, tułów ±2°, łokieć ±5°, kolano nad osią pedału ±12 mm. Do 2° (10 mm) za granicą zakresu nic nie zalecam, z klatek z jazdy do 3° w kolanie i biodrze (jeden obrót zamiast kilkunastu), a dla szacunku z innego położenia korby dwa razy tyle. Ruch poniżej 5 mm to „zostaw”.</li><li><b>Zdjęcie i jego odbicie:</b> model pozy ogląda każde zdjęcie dwa razy — wprost i w lustrze — i biorę średnią, więc wynik nie zależy od tego, z której strony stoi aparat.</li>
+          <li><b>Potwierdzone w badaniach:</b> zgięcie kolana w dolnym położeniu korby — zakres zależy od roweru, np. na szosie (endurance i wyścig) podczas jazdy 33–43°, a na zdjęciu z zatrzymanymi pedałami o ok. 8° mniej (25–35°), bo w bezruchu pięta opada i noga się prostuje. Dlatego trzeba wybrać „Zdjęcie w bezruchu” albo „Z jazdy” — bez tego strona nie ocenia wysokości siodła, gdy wynik od tego zależy.</li><li><b>Dokładność:</b> punkty postawione co do centymetra dają kolano ±3°, tułów ±2°, łokieć ±5°, kolano nad osią pedału ±12 mm. Do 2° (10 mm) za granicą zakresu nic nie zalecam, z klatek z jazdy do 3° w kolanie i biodrze (jeden obrót zamiast kilkunastu), a dla szacunku z innego położenia korby dwa razy tyle. Ruch poniżej 5 mm to „zostaw”.</li><li><b>Zdjęcie i jego odbicie:</b> model pozy ogląda każde zdjęcie dwa razy — wprost i w lustrze — i biorę średnią, więc wynik nie zależy od tego, z której strony stoi aparat.</li>
           <li><b>Tylko praktyka fitterów:</b> kąt tułowia, barku i biodra, wysokość kierownicy, tor kolan. Bark mierzę pod pachą na dwa sposoby: do nadgarstka (biodro–bark–nadgarstek, szosa 80–90°, decyduje o wysięgu kierownicy) i do łokcia (tylko do wglądu — to bark do nadgarstka minus połowa ugięcia łokcia). Przeglądy literatury mówią wprost, że dla tych wielkości nie ma ustalonych zaleceń, a jakość badań jest słaba — traktuj je jako punkt wyjścia.</li>
           <li><b>Bez podstaw naukowych:</b> reguła „kolano nad osią pedału” — pokazuję ją tylko jako wskazówkę, a w pozycji aero (czasówka, lemondka) nie oceniam jej wcale.</li>
           <li><b>Styl musi pasować do zdjęcia:</b> gdy przedramiona leżą poziomo, a wybrana jest szosa albo MTB, pytam, czy to tri, zamiast zalecać przebudowę kierownicy.</li>
@@ -131,17 +133,17 @@
     <div class="bf-hint" id="hint" role="status" aria-live="polite" hidden></div>
     <canvas class="bf-loupe" id="loupe" width="150" height="150" hidden></canvas>
     <div class="bf-tools" id="tools" role="group" aria-label="Widok" hidden>
-      <button type="button" id="undo" title="Cofnij ostatnią zmianę punktu (Ctrl+Z)" disabled>↶ Cofnij</button><button type="button" id="z-in" title="Powiększ" aria-label="Powiększ">＋</button><button type="button" id="z-out" title="Pomniejsz" aria-label="Pomniejsz">−</button><button type="button" id="z-fit" title="Całe zdjęcie">Całość</button><button type="button" id="lines" aria-pressed="true" title="Pokaż albo ukryj linie i kąty">Linie</button>
+      <button type="button" id="undo" title="Cofnij (Ctrl+Z)" disabled>↶ Cofnij</button><button type="button" id="z-in" title="Powiększ" aria-label="Powiększ">＋</button><button type="button" id="z-out" title="Pomniejsz" aria-label="Pomniejsz">−</button><button type="button" id="z-fit" title="Całe zdjęcie">Całość</button><button type="button" id="lines" aria-pressed="true" title="Linie i kąty">Linie</button>
     </div>
     <div class="bf-toast" id="toast" role="status" aria-live="polite" hidden></div>
     <div class="bf-empty" id="empty">
       <h2>Pozycja na rowerze ze zdjęć</h2>
-      <p>Wrzuć zdjęcia z boku (i z przodu). Strona sama znajdzie stawy, zaproponuje punkty roweru, policzy kąty i długości i powie, co zmienić w siodle i kierownicy. Ty tylko poprawiasz punkty, które nie trafiły.</p>
+      <p>Wrzuć 3–4 zdjęcia z boku: pedał na dole, z przodu, u góry i z tyłu.</p>
       <div class="bf-row">
         <label class="bf-btn bf-primary">Dodaj zdjęcia<input type="file" id="files" accept="image/*" multiple hidden></label>
         <button class="bf-btn" id="demo" type="button">Zobacz przykład</button>
       </div>
-      <p class="bf-note">Zdjęcia nie opuszczają tej przeglądarki — analiza działa na Twoim urządzeniu.</p>
+      <p class="bf-note">Zdjęcia zostają na Twoim urządzeniu.</p>
     </div>
   </div>
     <div class="bf-low" id="low" hidden>
@@ -168,14 +170,14 @@
     </div>
   </main>
 </div>
-<script src="js/geom.js?v=2026-12-23b"></script>
-<script src="js/look.js?v=2026-12-23b"></script>
-<script src="js/detect.js?v=2026-12-23b"></script>
-<script src="js/shoe.js?v=2026-12-23b"></script>
-<script src="js/limbs.js?v=2026-12-23b"></script>
-<script src="js/mirror.js?v=2026-12-23b"></script>
-<script src="js/tiles.js?v=2026-12-23b"></script>
-<script src="js/ride.js?v=2026-12-23b"></script>
-<script src="js/app.js?v=2026-12-23b"></script>
+<script src="js/geom.js?v=2026-12-23c"></script>
+<script src="js/look.js?v=2026-12-23c"></script>
+<script src="js/detect.js?v=2026-12-23c"></script>
+<script src="js/shoe.js?v=2026-12-23c"></script>
+<script src="js/limbs.js?v=2026-12-23c"></script>
+<script src="js/mirror.js?v=2026-12-23c"></script>
+<script src="js/tiles.js?v=2026-12-23c"></script>
+<script src="js/ride.js?v=2026-12-23c"></script>
+<script src="js/app.js?v=2026-12-23c"></script>
 </body>
 </html>

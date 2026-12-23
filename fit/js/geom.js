@@ -39,7 +39,7 @@
   // przeliczone na konwencje strony): https://claude.ai/artifact/JfhkGXSQ4VQpy4fSuxt9fU. Punkt wyjścia: przedział, który mieści
   // ponad połowa źródeł; dalej poprawki właściciela. Kolano na dole w ruchu (w STYLES w bezruchu, czyli o DYNAMIC mniej):
   //   szosa endurance 33–43° (Holmes, Ferrer-Roca, Swart i Holliday, Velogic, Motionysis, Physiosports, BikeFittr, AiFitting),
-  //   szosa wyścig 33–40°, tri 32–45° (pracownie Retül 35–43, aplikacje 20–35), MTB endurance 30–40°, MTB wyścig 32–42°.
+  //   szosa wyścig tak samo (23.12; było 33–40° — noga nie zależy od stylu, różni się tułów i ręce), tri 32–45° (pracownie Retül 35–43, aplikacje 20–35), MTB endurance 30–40°, MTB wyścig 32–42°.
   // Kolano u góry: szosa i tri do 112° (Velogic, Motionysis), MTB 107–113° (Retül). Biodro u góry: szosa 55–65° (Burt, Motionysis),
   // tri 35–55°, MTB 48–76° i 50–76° (Retül 66–76, BikeFittr 50–65). Tułów: szosa 40–50° i 30–45° (Pruitt i Matheny, Burt, Velogic),
   // tri 15–25° (Velogic, Motionysis, Nick Harris — długi dystans), MTB 50–65° i 45–65° (Retül, BikeFittr). Bark: szosa 65–90°
@@ -52,7 +52,7 @@
   // drop     siodło wyżej niż kierownica o tyle mm · tilt pochylenie siodła (− = nos w dół) · head kąt główki ramy
   // hands    rozstaw nadgarstków / rozstaw barków na zdjęciu z przodu — umowny
   const STYLES = {
-    race: { name: 'Szosa — wyścigowa', short: 'szosy wyścigowej', knee: [25, 32], kneeTop: [null, 112], torso: [30, 45], shoulder: [65, 90], shoulderWrist: [80, 90], elbow: [150, 160], hipMin: 55, hipMax: 65, ankle: [20, 30], kops: [-40, 0], drop: [50, 110], tilt: [-3, 0.5], head: 73, hands: [0.9, 1.3], bar: true },
+    race: { name: 'Szosa — wyścigowa', short: 'szosy wyścigowej', knee: [25, 35], kneeTop: [null, 112], torso: [30, 45], shoulder: [65, 90], shoulderWrist: [80, 90], elbow: [150, 160], hipMin: 55, hipMax: 65, ankle: [20, 30], kops: [-40, 0], drop: [50, 110], tilt: [-3, 0.5], head: 73, hands: [0.9, 1.3], bar: true },
     endurance: { name: 'Szosa — endurance', short: 'szosy endurance', knee: [25, 35], kneeTop: [null, 112], torso: [40, 50], shoulder: [65, 90], shoulderWrist: [80, 90], elbow: [140, 160], hipMin: 55, hipMax: 65, ankle: [20, 30], kops: [-40, 0], drop: [10, 70], tilt: [-3, 0.5], head: 72.5, hands: [0.9, 1.3], bar: true },
     tt: { name: 'Czasówka / triathlon', short: 'czasówki', knee: [24, 37], kneeTop: [null, 112], torso: [15, 25], shoulder: [75, 90], elbow: [90, 100], hipMin: 35, hipMax: 55, kops: null, drop: [70, 160], tilt: [-9, 0], head: 73, hands: null, aero: true },
     xc: { name: 'MTB XC / maraton', short: 'MTB XC', knee: [24, 34], kneeTop: [107, 113], torso: [45, 65], shoulder: [60, 90], elbow: [140, 168], hipMin: 50, hipMax: 76, kops: [-35, -5], drop: [0, 60], tilt: [-3, 0.5], head: 69, hands: [1.6, 2.3] },
@@ -1024,13 +1024,12 @@
   // Model 2D z punktów zdjęć: noga — z kinematyki dwóch odcinków przy pedale obracanym wokół suportu (legAt), biodro przesuwa się
   // z siodłem wzdłuż rury podsiodłowej (wysokość) i poziomo (przód–tył); ręce — tułów obraca się wokół biodra za dłońmi, a łokieć
   // ma stałe ugięcie (kierownica go nie zmienia — to wybór zawodnika): do decyzji ugięcie z normy (łokieć poza nią przycięty do najbliższej
-  // granicy), do wartości „po zmianach” — jak teraz. W każdym kroku sprawdzam
-  // ruchy siodła i kierownicy o 1 mm (i pary w obrębie jednego elementu), biorę ten, który najbardziej poprawia ważony wynik, i liczę
-  // od nowa — aż nic nie pomaga. Kąt poza zakresem ciągnę mocno w głąb zakresu (kolano na dole 30% szerokości, reszta 10%), a każdy kąt —
-  // słabiej — ku środkowi zakresu (±10% szerokości): ideał, nie tylko „w normie”. Kąt w zakresie nie może z niego wyjść, każdy milimetr
-  // kosztuje odrobinę, więc ruch pojawia się tylko tam, gdzie coś realnie zyskuje. Siodło przód–tył tylko przy kolanie nad osią pedału zmierzonym przy 3:00;
+  // granicy), do wartości „po zmianach” — jak teraz. Siodło i kierownicę liczę po kolei (fitPart): w każdym kroku sprawdzam ruchy o 1 mm,
+  // biorę ten, który najbardziej poprawia ważony wynik, i liczę od nowa — aż nic nie pomaga. Kąt nogi poza zakresem ciągnę mocno w głąb zakresu
+  // (kolano na dole 30% szerokości, reszta 10%), a w zakresie — słabiej — ku środkowi (±10% szerokości): ideał, nie tylko „w normie”. Każdy
+  // milimetr kosztuje odrobinę, więc ruch pojawia się tylko tam, gdzie coś realnie zyskuje. Siodło przód–tył tylko przy kolanie nad osią pedału zmierzonym przy 3:00;
   // ruch kierownicy do przodu odpada przy łokciu od 5° przed górną granicą. Zwraca { move: {su, sb, bf, bu} mm, now, after, norm, out, atLimit, trace } albo null.
-  const PLAN = { hard: 4, reg: 0.01, ideal: 0.3, band: 0.1, step: 1, min: 5, little: 0.5, lim: [40, 30, 80, 80], margin: { kneeBottom: 0.3 } };
+  const PLAN = { hard: 4, reg: 0.01, ideal: 0.3, band: 0.1, step: 1, min: 5, little: 0.5, lim: [40, 30, 80, 80], net: [8, 10, 20, 20], margin: { kneeBottom: 0.3 } };
   // Noga: tylko te kąty ciągną w głąb zakresu (gdy są poza nim) i ku środkowi (gdy są w nim). Reszta — tułów, biodro, bark do nadgarstka —
   // ma tylko karę za wyjście poza normę (ustalenie 22.12 po klatkach z filmu 7: tułów 42° w normie 40–55 obniżał siodło o 16 mm).
   const LEG_IDS = ['kneeBottom', 'kneeTop', 'kops'];
@@ -1129,75 +1128,70 @@
     // „siodło 30 mm do tyłu” dla barku do nadgarstka i zaraz „kierownica 10 mm do tyłu”). Wyjątek: kolano za daleko przed osią pedału.
     const kt_ = terms.find(t => t.id === 'kops'), holdBack = hold && !(kt_ && kt_.out0 && kt_.m.range[1] != null && kt_.m.value > kt_.m.range[1]);
     const valOf = (t, mod) => t.m.value + (mod[t.id] - base[t.id]);
-    const costW = ideal => x => { const mod = model(x, true); let c = PLAN.reg * (Math.abs(x[0]) + Math.abs(x[1]) + (Math.abs(x[2]) + Math.abs(x[3])) / 2);
-      for (const t of terms) { const v = valOf(t, mod); let e = t.out(v) * PLAN.hard + t.guard(v);
-        if (t.leg) e += (t.out0 ? t.inner(v) : 0) + ideal * t.toIdeal(v); // noga: poza zakresem — mocno w głąb; w zakresie — słabiej ku środkowi
-        c += t.m.w * t.sc * e; } return c; };
-    const cost = costW(PLAN.ideal);
-    const penalty = x => { const mod = model(x, true); return terms.reduce((s, t) => s + t.m.w * t.sc * t.out(valOf(t, mod)), 0); };
+    // Kto za co odpowiada (23.12, uwaga właściciela: „to głównie noga, a pozycja wyścigowa wiąże się bardziej z tułowiem i rękami”): o siodle
+    // decyduje tylko noga — kolano na dole, u góry i nad pedałem — a tułów, biodro i bark do nadgarstka ustawia kierownica.
+    // Przedtem wszystkie kąty liczyły się razem i siodło szło w górę także po to, żeby obniżyć tułów: klatki z filmu 7 w stylu wyścigowym
+    // dostawały 15 mm w górę (kolano 33 → 27°), a w endurance nic. Biodro też nie rusza siodła: przy kolanie 9 cm przed pedałem ciągnęło je jeszcze
+    // do przodu. Tak samo simulate.py.
+    const legTerm = (t, v) => t.m.w * t.sc * (t.out(v) * PLAN.hard + t.guard(v) + (t.out0 ? t.inner(v) : 0) + PLAN.ideal * t.toIdeal(v)); // poza zakresem — mocno w głąb; w zakresie — słabiej ku środkowi
+    const sumOut = (x, on) => { const mod = model(x, true); return terms.reduce((q, t) => on(t) ? q + t.m.w * t.sc * t.out(valOf(t, mod)) : q, 0); };
+    const seatCost = x => { const mod = model([x[0], x[1], 0, 0], true); return PLAN.reg * (Math.abs(x[0]) + Math.abs(x[1])) + terms.reduce((q, t) => t.leg ? q + legTerm(t, valOf(t, mod)) : q, 0); };
+    const seatPen = x => sumOut([x[0], x[1], 0, 0], t => t.leg), barPen = x => sumOut(x, t => !t.leg);
+    const barCost = x => PLAN.reg * (Math.abs(x[2]) + Math.abs(x[3])) / 2 + PLAN.hard * barPen(x); // tylko do normy, bez ciągnięcia ku środkowi
+    const cost = x => seatCost(x) + barCost(x), penalty = x => sumOut(x, () => true); // cost — do porównania dwóch przebiegów (mirror.js pick)
     const DIRS = [[1, 0, 0, 0], [-1, 0, 0, 0], [0, 1, 0, 0], [0, -1, 0, 0], [0, 0, 1, 0], [0, 0, -1, 0], [0, 0, 0, 1], [0, 0, 0, -1],
       [1, 1, 0, 0], [1, -1, 0, 0], [-1, 1, 0, 0], [-1, -1, 0, 0], [0, 0, 1, 1], [0, 0, 1, -1], [0, 0, -1, 1], [0, 0, -1, -1]];
     const trace = [];
-    const descend = (x, fn, barOk, off = []) => { let c = fn(x); // off — ruchy, które mają zostać na zerze
-      for (let it = 0; it < 1500; it++) { // także gdy wszystko jest w normie: ku środkom zakresów
+    const stay = (d, off) => d.some((v, j) => v && (lock[j] || off.includes(j))) || (hold && d[2] > 0) || (holdBack && d[1] > 0); // ruch niedozwolony; off — osie, które mają zostać, jakie są
+    const descend = (x, fn, off) => { let c = fn(x);
+      for (let it = 0; it < 1500; it++) {
         let best = null;
         for (const d of DIRS) {
-          if (d.some((v, j) => v && (lock[j] || off.includes(j))) || (hold && d[2] > 0) || (holdBack && d[1] > 0) || (!barOk && (d[2] || d[3]))) continue;
+          if (stay(d, off)) continue;
           const y = x.map((v, j) => v + d[j] * PLAN.step); if (y.some((v, j) => Math.abs(v) > PLAN.lim[j])) continue;
-          const cy = fn(y); if (!best || cy < best.c) best = { c: cy, y, d };
+          const cy = fn(y); if (!best || cy < best.c) best = { c: cy, y };
         }
         if (!best || best.c > c - 1e-6) break;
         c = best.c; x = best.y;
-        const what = best.d[0] || best.d[1] ? 'saddle' : 'bar', last = trace[trace.length - 1];
-        if (last && last.what === what) last.to = x.slice(); else trace.push({ what, to: x.slice() });
       }
       return x; };
-    // Kierownica rusza się tylko po to, żeby wprowadzić do normy nogę, biodro, tułów, bark do nadgarstka albo kolano nad pedałem,
-    // których samo siodło nie wprowadzi — i tylko o tyle (bez ciągnięcia ku środkowi). Nie dla łokcia ani barku do łokcia (waga 0 —
-    // ugięcie to wybór zawodnika) i nie dla kąta, który już jest w normie. Ustalenia: rower z kołami — kierownica trudna do zmiany (21.12); film 7
-    // i klatki z niego na stronie — „kierownica 80 mm w górę i 68 do przodu” tylko dla tułowia 43 → 46° w normie i łokcia (22.12).
-    // Najpierw samo siodło (z ciągnięciem ku środkowi), potem ewentualnie kierownica, na koniec siodło jeszcze raz do nowej kierownicy.
-    const saddleFirst = !lock[2]; // dawniej tylko rower z kołami; od 22.12 każdy
-    const rest = terms; // łokieć i bark do łokcia w ogóle nie są składnikami rachunku
-    const restPen = xx => { const mod = model(xx, true); return rest.reduce((c, t) => c + t.m.w * t.sc * t.out(valOf(t, mod)), 0); };
-    const costRest = xx => { const mod = model(xx, true); let c = PLAN.reg * (Math.abs(xx[0]) + Math.abs(xx[1]) + (Math.abs(xx[2]) + Math.abs(xx[3])) / 2);
-      for (const t of rest) { const v = valOf(t, mod); c += t.m.w * t.sc * (t.out(v) * PLAN.hard + t.guard(v) + (t.leg && t.out0 ? t.inner(v) : 0)); } return c; };
-    const force = cfg.force; // ruch ustalony z zewnątrz (podwójne sprawdzenie w lustrze: to, co potwierdzają oba przebiegi)
-    let x = force ? force.slice() : descend(zero.slice(), cost, false), barNeeded = !!(force && (force[2] || force[3])), barDropped = null;
-    if (!force && saddleFirst && restPen(x) > 0.15) {
-      const y = descend(x, costRest, true);
-      if (restPen(y) < restPen(x) - 0.3) { barNeeded = true; x = descend(y, cost, false); }
-    }
-    // Mniej ruchów, gdy dodatkowy prawie nic nie daje: na filmie 5 „siodło 11 mm do tyłu” poprawiało tylko kolano u góry o 0,3°, czyli
-    // o ułamek dokładności pomiaru. Bez takiego ruchu liczę resztę od nowa i biorę ją, jeśli jest prawie tak samo dobra (tak samo simulate.py).
-    // Nie zamieniam jednak ruchu na większy: do 23.12 krótki film dostawał przez to 30 mm do przodu zamiast 3 mm w dół, czyli zamiast „zostaw”.
-    const span = q => q.reduce((t, v) => t + Math.abs(v), 0);
-    const retrace = () => { barNeeded = !!(x[2] || x[3]); trace.length = 0; if (x[0] || x[1]) trace.push({ what: 'saddle', to: [x[0], x[1], 0, 0] }); if (barNeeded) trace.push({ what: 'bar', to: x.slice() }); };
-    if (!force) { let off = []; for (const j of [1, 2, 3, 0]) {
-      if (!x[j]) continue; const was = trace.map(t => ({ what: t.what, to: t.to.slice() })), z = x.map((v, i) => i === j ? 0 : v), o2 = off.concat(j);
-      const y = j < 2 ? descend(z, cost, false, o2) : descend(descend(z, costRest, true, o2), cost, false, off);
-      // większy ruch — tylko gdy kąty są po nim wyraźnie bliżej normy
-      if (span(y) <= span(x) ? cost(y) <= cost(x) + PLAN.little : cost(y) < cost(x) && penalty(y) < penalty(x) - PLAN.little) { x = y; off = o2; retrace(); }
-      else { trace.length = 0; trace.push(...was); }
-    } }
-    if (!force && !barNeeded && !lock[2]) { // co zrobiłby rachunek bez tej zasady — do wyjaśnienia w szczegółach
-      const keep = trace.map(t => ({ what: t.what, to: t.to.slice() })), all = descend(zero.slice(), cost, true); // bez śladu w etapach dojścia
-      trace.length = 0; trace.push(...keep);
-      if (Math.abs(all[2]) >= 3 || Math.abs(all[3]) >= 3) {
-        barDropped = { bf: all[2], bu: all[3], out: terms.filter(t => t.out(valOf(t, baseN)) > 0.15).map(t => t.id) }; // poza normą teraz
+    const span = q => q.reduce((t, v) => t + Math.abs(v), 0), put = (q, j, v) => q.map((w, i) => i === j ? v : w);
+    // Samo zejście co 1 mm czasem utyka (na siatce 1800 ustawień 48 razy przy siodle: „15 mm w dół i 7 do przodu” zamiast „16 mm w dół” z sześć razy
+    // mniejszą karą). Dlatego drugi raz schodzę z najlepszego miejsca rzadkiej siatki całego zakresu i biorę lepszy wynik (23.12).
+    const search = (x, [p, q], fn, off) => {
+      const a = descend(x, fn, off); let b = null, cb = fn(a) - 0.05;
+      for (let i = -PLAN.lim[p]; i <= PLAN.lim[p]; i += PLAN.net[p]) for (let k = -PLAN.lim[q]; k <= PLAN.lim[q]; k += PLAN.net[q]) {
+        const y = put(put(x, p, i), q, k); if (stay(y.map((v, j) => v - x[j]), off)) continue; const c = fn(y); if (!b || c < b.c) b = { c, y }; }
+      const z = b && descend(b.y, fn, off); return z && fn(z) < cb ? z : a;
+    };
+    // Jedna część roweru: axes — jej dwa ruchy, fn — koszt, pen — ile kąty wychodzą poza normę. Najlepszy ruch, a potem:
+    //  · bez zbędnych: ruch, bez którego wynik jest prawie tak samo dobry (PLAN.little), odpada — film 5: „siodło 11 mm do tyłu” dla 0,3°. Na
+    //    większy zamieniam go tylko, gdy kąty są po nim wyraźnie bliżej normy (do 23.12 krótki film dostawał 30 mm do przodu zamiast 3 mm w dół);
+    //  · bez drobnych: poniżej 5 mm to „zostaw” — mniej niż podziałka kierownicy (5 mm) i siodła (10 mm) i niż dokładność pomiaru; reszta liczy
+    //    się wtedy bez niego. Wyjątek: mały ruch, który wyrównuje duży (siodło 30 mm do tyłu wydłuża nogę, więc 4 mm w dół są potrzebne) — 5 mm.
+    const fitPart = (x, axes, fn, pen) => {
+      let off = [0, 1, 2, 3].filter(j => !axes.includes(j)); x = search(x, axes, fn, off);
+      for (const j of axes) {
+        if (!x[j]) continue; const y = descend(put(x, j, 0), fn, off.concat(j));
+        if (span(y) <= span(x) ? fn(y) <= fn(x) + PLAN.little : fn(y) < fn(x) && pen(y) < pen(x) - PLAN.little) { x = y; off = off.concat(j); }
       }
+      for (let n = 0; n < 4; n++) {
+        const j = axes.filter(i => x[i] && Math.abs(x[i]) < PLAN.min).sort((p, q) => Math.abs(x[p]) - Math.abs(x[q]))[0]; if (j == null) break;
+        const z = put(x, j, 0), up = put(x, j, Math.sign(x[j]) * PLAN.min); let y = descend(z, fn, off.concat(j)); if (span(y) > span(x)) y = z;
+        if (axes.some(i => Math.abs(z[i]) >= PLAN.min) && pen(y) > pen(up) + PLAN.little) x = up; else { x = y; off = off.concat(j); }
+      }
+      return x.map((v, j) => axes.includes(j) && Math.abs(v) < PLAN.min ? 0 : v);
+    };
+    // Najpierw siodło — na każdym rowerze. Potem kierownica, tylko gdy tułów, biodro albo bark do nadgarstka zostają poza normą, i tylko tyle,
+    // ile trzeba do normy. Nie dla łokcia ani barku do łokcia (waga 0 — ugięcie to wybór zawodnika) i nie dla kąta, który już jest w normie
+    // (film 7: „kierownica 80 mm w górę i 68 do przodu” tylko dla tułowia 43 → 46° w normie i łokcia, 22.12).
+    const saddleFirst = !lock[2], force = cfg.force; // force — ruch ustalony z zewnątrz (podwójne sprawdzenie w lustrze: to, co potwierdzają oba przebiegi)
+    let x = force ? force.map(v => Math.abs(v) < PLAN.min ? 0 : v) : fitPart(zero.slice(), [1, 0], seatCost, seatPen);
+    if (!force) {
+      if (x[0] || x[1]) trace.push({ what: 'saddle', to: x.slice() });
+      if (!lock[2] && barPen(x) > 0.15) { const y = fitPart(x, [2, 3], barCost, barPen); if ((y[2] || y[3]) && barPen(y) < barPen(x) - 0.3) { x = y; trace.push({ what: 'bar', to: x.slice() }); } }
     }
-    // Ruch poniżej 5 mm to „zostaw”: mniej niż jedna podziałka kierownicy (5 mm) i siodła (10 mm) i mniej niż dokładność pomiaru ze zdjęć —
-    // na klatkach z filmu 7 wychodziło „4 mm w górę”, a z ich odbić „zostaw”. Resztę liczę wtedy bez niego. Wyjątek (23.12): mały ruch, który
-    // wyrównuje duży — siodło 30 mm do tyłu wydłuża nogę, więc 4 mm w dół są potrzebne; gdy bez niego wynik jest gorszy, zaokrąglam go do 5 mm.
-    if (!force) { let off = [], n = 0; for (; n < 4; n++) {
-      const j = [0, 1, 2, 3].filter(i => x[i] && Math.abs(x[i]) < PLAN.min).sort((p, q) => Math.abs(x[p]) - Math.abs(x[q]))[0]; if (j == null) break;
-      const z = x.map((v, i) => i === j ? 0 : v), up = x.map((v, i) => i === j ? Math.sign(v) * PLAN.min : v), o2 = off.concat(j);
-      let y = descend(z[2] || z[3] ? descend(z, costRest, true, o2) : z, cost, false, o2); if (span(y) > span(x)) y = z;
-      if (z.some(v => Math.abs(v) >= PLAN.min) && penalty(y) > penalty(up) + PLAN.little) x = up; else { x = y; off = o2; }
-    } if (n) retrace(); }
-    if (x.some(v => v && Math.abs(v) < PLAN.min)) { x = x.map(v => Math.abs(v) < PLAN.min ? 0 : v); retrace(); if (force) trace.length = 0; }
-    if (!x[2] && !x[3]) barNeeded = false;
+    const barNeeded = !!(x[2] || x[3]);
     trace.forEach(t => { t.penalty = penalty(t.to); });
     // now / after — z łokciem jak teraz (to zobaczysz na zdjęciu po zmianie); norm — wartości do decyzji przy łokciu w normie
     const mod = model(x), modN = model(x, true), now = {}, after = {}, nowN = {}, afterN = {};
@@ -1207,7 +1201,7 @@
     // łokieć prawie prosty, a model go nie zmienia (ugięcie to wybór zawodnika): rada — ugnij łokcie albo kierownica 10 mm bliżej
     const elbowTip = !!(arm && after.elbow != null && after.elbow >= elbowFull(by.elbow && by.elbow.range) && x[2] > -5);
     const sw = terms.find(t => t.free && t.left(afterN[t.id]) > 0.15); // bark do nadgarstka zostaje pod normą, bo ręce są prawie proste — do wyjaśnienia
-    return { barDropped, elbowTip, armsLock: sw ? { value: afterN[sw.id], range: sw.m.range } : null, saddleFirst, barNeeded, move: { su: x[0], sb: x[1], bf: x[2], bu: x[3] }, now, after, ideal, penaltyNow: penalty(zero), penalty: penalty(x),
+    return { elbowTip, armsLock: sw ? { value: afterN[sw.id], range: sw.m.range } : null, saddleFirst, barNeeded, move: { su: x[0], sb: x[1], bf: x[2], bu: x[3] }, now, after, ideal, penaltyNow: penalty(zero), penalty: penalty(x),
       norm: eNorm != null ? { elbow: eNorm, now: nowN, after: afterN } : null,
       foot: footFix && nowN.kneeBottom != null ? { value: ftM.value, to: ftM.value + footFix, now: nowN.kneeBottom, after: afterN.kneeBottom } : null, // kolano na dole przy typowym ułożeniu stopy
       out: terms.filter(t => t.left(afterN[t.id]) > 0.15).map(t => t.id), atLimit: x.map((v, j) => Math.abs(v) >= PLAN.lim[j]),

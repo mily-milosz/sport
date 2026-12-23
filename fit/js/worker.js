@@ -69,7 +69,7 @@ const OPS = {
   warm: async () => { await Promise.all([pose(), limbModel()]); return true; },
   // plik → zdjęcie o dłuższym boku najwyżej max, jego połówka do pokazania, miniatura, odcisk tła, krawędzie i szarość do dopasowania buta
   open: async ({ file, id, max }, move) => {
-    const src = await createImageBitmap(file, { imageOrientation: 'from-image' }), k = Math.min(1, max / Math.max(src.width, src.height));
+    const src = await createImageBitmap(file, { imageOrientation: 'from-image' }), k = Math.min(1, max / Math.max(src.width, src.height)), size = [src.width, src.height];
     const [c, x] = canvas(src.width * k, src.height * k), w = c.width, h = c.height; x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, w, h); src.close();
     const d = x.getImageData(0, 0, w, h), sig = FITS.camSig(d), { E, G } = edgesFor(d, id, edgeK(w, h));
     const [hc, hx] = canvas(w / 2, h / 2); hx.imageSmoothingQuality = 'high'; hx.drawImage(c, 0, 0, hc.width, hc.height);
@@ -77,7 +77,7 @@ const OPS = {
     const thumb = await tc.convertToBlob({ type: 'image/jpeg', quality: 0.7 });
     MEM.set(id, { E, G, bmp: await createImageBitmap(c) });
     const bmp = c.transferToImageBitmap(), half = hc.transferToImageBitmap(); move.push(bmp, half);
-    return { bmp, half, thumb, sig, E, G };
+    return { bmp, half, thumb, sig, E, G, size };
   },
   // punkty modelu pozy; zdjęcie z „open” albo przysłane (ponowne szukanie). Oba modele oglądają zdjęcie wprost i w odbiciu.
   pose: async ({ id, bmp }) => {

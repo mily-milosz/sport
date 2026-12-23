@@ -102,10 +102,11 @@
       if (auto) { c.lineWidth = (big ? 1.6 : 1.2) * u; c.strokeStyle = color; c.stroke(); } else { c.fillStyle = color; c.fill(); }
       return r;
     };
-    const label = (p, text, color, dx, dy) => {
+    const label = (p, text, color, dx, dy, hot) => { // hot — zaznaczony na liście: ramka w kolorze opisu
       const f = TL.fonts.label, w = (textW(f, text) + 12) * u, h = 18 * u, x = p.x + (dx || 0) * u - w / 2, y = p.y + (dy || 0) * u - h / 2;
       c.fillStyle = 'rgba(16,22,30,.78)'; c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, 4 * u); else c.rect(x, y, w, h);
       c.fill(); c.font = fontOf(f, u); c.fillStyle = color || '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, x + w / 2, y + h / 2 + 0.5 * u);
+      if (hot) { c.save(); c.shadowColor = color || '#fff'; c.shadowBlur = 14; c.strokeStyle = color || '#fff'; c.lineWidth = 2.2 * u; boxPath(c, x, y, w, h, 4 * u); c.stroke(); c.restore(); }
     };
     // łuk przy wierzchołku v między kierunkami do a i do b (krótszą drogą), r — px ekranu; zwraca początek i rozwartość (radiany)
     const arc = (v, a, b, r, color) => {
