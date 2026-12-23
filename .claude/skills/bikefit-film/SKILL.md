@@ -1,19 +1,21 @@
 ---
 name: bikefit-film
-description: Analiza filmu z jazdy na rowerze lub trenażerze do bike fittingu — pomiar kątów modelem pozy, porównanie z poprzednimi filmami i jedna decyzja, co zmienić w ustawieniu roweru (siodło wysokość i przód–tył, kierownica, mostek). Użyj zawsze, gdy użytkownik dołącza film albo nagranie z jazdy z boku (mp4, mov, webm), pisze o bike fittingu, pozycji na rowerze, ustawieniu siodła, kierownicy lub mostka, prosi „sprawdź pozycję", „nagrałem kolejny film", „co zmienić na rowerze", albo wraca po zmianie ustawień i pyta, czy pomogła — także gdy nie pada słowo „fitting". Również do samego wglądu w historię dotychczasowych filmów i zmian na rowerze.
+description: Analiza filmu albo zdjęć z boku na rowerze lub trenażerze do bike fittingu — pomiar kątów modelami pozy, podwójne sprawdzenie w lustrze, porównanie z poprzednimi filmami i jedna decyzja, co zmienić w ustawieniu roweru (siodło wysokość i przód–tył, kierownica). Użyj zawsze, gdy użytkownik dołącza film, nagranie albo zdjęcia kolarza z boku (mp4, mov, webm, jpg), pisze o bike fittingu, pozycji na rowerze, ustawieniu siodła, kierownicy lub mostka, prosi „sprawdź pozycję", „nagrałem kolejny film", „co zmienić na rowerze", albo wraca po zmianie ustawień i pyta, czy pomogła — także gdy nie pada słowo „fitting". Również do samego wglądu w historię dotychczasowych filmów i zmian na rowerze.
 ---
 
-# Bike fit z filmu
+# Bike fit z filmu i ze zdjęć
 
-Pomiar robią skrypty z tego skilla (model pozy MediaPipe i ten sam silnik obliczeń co strona `/fit/`), a ocenę robisz
+Pomiar robią skrypty z tego skilla (dwa modele pozy i ten sam silnik obliczeń co strona `/fit/`), a ocenę robisz
 Ty: sprawdzasz nagranie, patrzysz na klatki, porównujesz z historią i mówisz jedną rzecz naraz. Użytkownik chce krótkiej
 decyzji, nie raportu — wcześniejsze automatyczne wnioski zawiodły właśnie dlatego, że nie umiały ocenić, kiedy pomiar
 jest podejrzany.
 
 Skrypty leżą w `scripts/` obok tego pliku (`SK` = katalog tego skilla). Potrzebują `python3` i `node`; brakujące
-biblioteki Pythona (`mediapipe`, `opencv-python-headless`, `pillow`) doinstalują się same, tak samo `@napi-rs/canvas` z npm dla
+biblioteki Pythona (`mediapipe`, `onnxruntime`, `opencv-python-headless`, `pillow`) doinstalują się same, tak samo `@napi-rs/canvas` z npm dla
 obrazka z wynikiem (`wynik.js`; ok. 35 MB, raz, do `~/.cache/bikefit-film/node`). Kroje strony są w skillu (`assets/fonts`).
 `picture.py` pisze polskie znaki czcionką systemową (DejaVu, Liberation, Arial); bez niej wychodzi bez ogonków.
+
+Są zdjęcia zamiast filmu — przejdź do sekcji „Zdjęcia”.
 
 ## Przebieg
 
@@ -24,35 +26,32 @@ obrazka z wynikiem (`wynik.js`; ok. 35 MB, raz, do `~/.cache/bikefit-film/node`)
 2. **Historii i prognoz jeszcze nie czytaj.** Sprawdź tylko `node SK/scripts/history.js where`, czy plik historii jest na
    miejscu (patrz „Historia") — korbę i styl `analyze.js` bierze z niego sam. Porównania i prognozy dopiero po własnym
    odczycie filmu (krok 6 i „Analiza niezależna od prognoz").
-3. **Policz film** (ok. trzy minuty na minutę nagrania w pełnym HD, minuta przy małym nagraniu):
+3. **Policz film** (ok. cztery minuty na minutę nagrania w pełnym HD, półtorej minuty przy małym nagraniu):
    `node SK/scripts/analyze.js <film> --out <katalog roboczy>`
    Dodaj `--clipon`, gdy na rowerze jest lemondka (wtedy najniższa pozycja to podłokietniki, nie „aero na klamkach"; liczona zakresami tri).
    Styl i długość korby biorą się z profilu w historii; `--style race|endurance` i `--crank MM` je zmieniają.
-   Stopę liczy `shoe.py`: but śledzony na całym filmie jako sztywny kształt zastępuje kostkę, piętę i palce z modelu pozy
-   (model myli się na bucie o 5–8 cm, zawsze w tę samą stronę w danym miejscu obrotu), a suport i oś pedału biorą się ze
-   środka okręgu, po którym krąży oś pedału pod butem (poziomo: z tarczy na tle). Na filmie 5 bez żadnych kliknięć dało to
-   kolano na dole 43° (z ręczną kalibracją 43–44°, sam model 33°) i suport 4 mm od wskazanego ręcznie. Wydruk mówi w
-   wierszu „Punkty:", skąd jest stopa. Wzoru buta skrypt szuka na co kilku klatkach, a gdy ich nie starczy — na
-   wszystkich, z tym samym progiem (film 7: bez tego wracał do modelu). Gdy but nie odcina się od tła albo tor jest
-   poszarpany, wraca do punktów modelu i pisze dlaczego. Takiego filmu nie porównuj z filmem liczonym z buta: na filmie 7
-   punkty modelu dały kolano na dole 29–33° i okrąg korby 67 px, a but 34–39° i 76 px. Obejrzyj wtedy stopę na klatkach
-   i zrób kalibrację punktami (krok 5), zamiast podawać te liczby jako pewne. `--shoe off` wymusza punkty modelu. Domyślnie (od 21.12.2026) liczy duży model pozy
-   (pobierany raz do `~/.cache/bikefit-film`) i kolano z długości uda i podudzia: na filmie 5 stosunek uda do podudzia
-   wyszedł z niego taki sam we wszystkich chwytach (0,96), a z dołączonego modelu pływał 0,78–0,96, i użytkownik ocenił
-   kolano z długości odcinków na filmiku nogi jako trafione. Kolano na dole wychodzi o 4–6° bardziej zgięte niż w starszych
-   wpisach historii (film 5: 47–49° zamiast 42–46°), łokieć w niskich chwytach o 4–15° inaczej — przy porównaniu ze
-   starszymi filmami powiedz to wprost. `--model full` wraca do dołączonego modelu (ten sam co na stronie); gdy dużego nie
-   da się pobrać, skrypt sam wraca do dołączonego i pisze o tym w wierszu „Punkty:".
-   Łokieć (od 21.12.2026) wynika z odległości bark–nadgarstek przy stałych długościach ramienia i przedramienia (mediany
-   z pozycji na klamkach): model gubił łokieć, gdy ręka bliżej aparatu nakłada się na dalszą (stosunek ramię/przedramię
-   skakał 0,93–1,16 między chwytami). Film 5: klamki 154°, na kierownicy 176° (ręce proste), dolny chwyt 105°, aero 86°.
-   `--elbow model` wraca do łokcia z modelu.
-   **Film i jego odbicie lustrzane dają to samo** (od 22.12.2026, pytanie właściciela). Model pozy nie jest symetryczny: na
-   odbitym filmie 7 kolano na klamkach przy pedale na dole wychodziło 39° zamiast 34°, a tarcza o ćwierć za duża. Teraz każdą
-   klatkę model ogląda dwa razy — wprost i w odbiciu — a punkty są średnią; tarczę szukam w obu kierunkach (film 7: 36,5° i
-   37,2°, pozostałe kąty do 0,7°). Starsze wpisy historii (bez „mirror" w `quality`) mogą się od nowych różnić o 2–5° w kolanie
-   na dole, zależnie od strony, z której stała kamera — film 7 zmienił się z 34 na 36°. Przy porównaniu powiedz to wprost.
-   Obok `landmarks.json` powstaje `tlo.gray` (tło filmu bez kolarza — z niego jest tarcza i mostek).
+   **Skąd są punkty** (wiersz „Punkty:” na wydruku mówi, co zadziałało):
+   - But (pięta, palce), oś pedału i suport — `shoe.py`: but śledzony na całym filmie jako sztywny kształt, suport to środek okręgu, po którym
+     krąży oś pedału pod butem (poziomo: z tarczy na tle).
+   - Łokieć, nadgarstek, kolano i kostka — `limbs.py` (od 23.12.2026): drugi model pozy, RTMPose, na ok. czterech klatkach na sekundę, każda
+     wprost i w odbiciu; między nimi prowadzi je tor z wielu obrotów i ruch z pierwszego modelu. Plik (113 MB) pobiera się raz do
+     `~/.cache/bikefit-film`; gdy się nie da, skrypt bierze mniejszy z GitHuba.
+   - Biodro — z toru kolana: udo jest sztywne, więc biodro to miejsce, od którego kolano jest w całym obrocie tak samo daleko. Pod
+     spodenkami biodra nie widać i model pozy stawiał je w każdym chwycie gdzie indziej (2–4 cm). Przez to jedno i to samo siodło dawało na
+     filmie 4 kolano na dole 37, 41, 45 i 42°, a teraz 42–43° we wszystkich czterech chwytach.
+   - Bark — duży model MediaPipe (od 21.12), średnia z klatki i jej odbicia.
+   **Jak dokładnie** — sprawdzone w ciemno (23.12.2026): czterech niezależnych agentów (AI, nie ludzie) wskazało stawy na klatkach filmów 4, 5 i 7,
+   w obrazie zwykłym i w odbiciu. Średnia odległość punktu od stawu w mm, w nawiasie poprzedni zestaw punktów: bark 8 (11), łokieć 8 (13),
+   nadgarstek 5 (18), biodro 6 (24), kolano 7 (17), kostka 9 (23), pięta i czubek buta 7 (4 i 15). Największe pojedyncze błędy ok. 2 cm: biodro
+   pod spodenkami i bark. Kolano na dole wychodzi w każdym chwycie tak samo (do 1,6°), a ten sam film w pełnym HD i w małej kopii z
+   komunikatora (854×480) różni się o najwyżej 1° i daje tę samą decyzję.
+   Zapasowo: gdy but nie odcina się od tła albo jego tor jest poszarpany, stopa zostaje z modelu pozy (wydruk pisze dlaczego) — obejrzyj ją
+   wtedy na klatkach i zrób kalibrację punktami (krok 5). Gdy drugi model się nie wczyta albo jego punkty wychodzą inaczej wprost i w odbiciu,
+   zostają punkty MediaPipe z dawnymi poprawkami (kolano i łokieć z długości odcinków) i błędem 2–4 cm: powiedz to w odpowiedzi.
+   Wyłączniki do prób: `--limbs off`, `--shoe off`, `--model full`, `--elbow model`.
+   **Porównanie ze starszymi wpisami historii:** wpisy bez `limbs` w `quality` liczył starszy zestaw punktów — kolano na dole potrafi się przez to
+   różnić o 4–5°, biodro i tułów o 3–5°, łokieć o kilka stopni, przy tym samym ustawieniu roweru (filmy 4, 5 i 7 są przeliczone nową wersją).
+   Powiedz to wprost, zamiast tłumaczyć różnicę zmianą na rowerze. Obok `landmarks.json` powstaje `tlo.gray` (tło filmu bez kolarza).
 4. **Oceń nagranie i sprawdź je drugi raz w lustrze, zanim uwierzysz liczbom.** Najpierw pierwsze linie wydruku: okrąg korby,
    liczba obrotów i skąd jest suport. Potem **za każdym razem** (ustalenie właściciela, 22.12.2026) podwójne sprawdzenie:
    `node SK/scripts/lustro.js <film> <katalog>`
@@ -60,6 +59,11 @@ obrazka z wynikiem (`wynik.js`; ok. 35 MB, raz, do `~/.cache/bikefit-film/node`)
    porównuje kąty w każdym chwycie oraz estymację siodła i kierownicy. Odbity kolarz ma te same kąty, więc każda różnica to błąd
    pomiaru. Zgodne: kąty z wagą do 2°, kolano nad pedałem do 10 mm, ruchy do 5 mm, te same chwyty. Film 7 po poprawce: różnica
    0,4° i ta sama decyzja; przed poprawką kolano na dole 34,5° i 38,7° — taki błąd widać dopiero w lustrze.
+   Gdy kąty są zgodne, a estymacje różnią się ruchem na granicy opłacalności, skrypt podaje **decyzję wspólną** (ruch, który wychodzi w obu
+   przebiegach) i gotowe polecenie `simulate.py …` — policz nim kąty po zmianie i tę decyzję podaj.
+   Trzecie sprawdzenie w tym samym wydruku: **kolano na dole w chwytach**. Siodło jest jedno, więc noga powinna być wszędzie zgięta tak samo
+   (dobrze do 3°; filmy 4, 5 i 7: 0,6, 0,8 i 1,6°). Większy rozrzut to najczęściej źle postawione biodro w jednym chwycie — obejrzyj jego
+   klatki, zanim podasz wysokość siodła.
    Zgodność nie znaczy, że kąty są dokładne: błędu jednakowego po obu stronach (punkt obok stawu, rozmyty but) lustro nie pokaże —
    klatki z kroku 5 oglądasz zawsze.
    - „ZGODNE” — idź dalej; wynik zapisuje się w `lustro.json` i w `result.json` (`quality.mirrorCheck`), a stąd w historii.
@@ -81,7 +85,8 @@ obrazka z wynikiem (`wynik.js`; ok. 35 MB, raz, do `~/.cache/bikefit-film/node`)
    Środek suportu z buta leży ok. 2,5 cm niżej niż środek czarnej osłony tarczy — to perspektywa (pedał i stopa są bliżej
    aparatu niż osłona), a nie błąd. Dla stopy, kostki i osi pedału właściwy jest okrąg z buta; tak też krążą osie pedału
    wskazane ręcznie przez użytkownika. Gdy ktoś pyta, czemu kropka suportu nie leży w środku osłony — to jest powód.
-   **Kalibracja punktami użytkownika (zalecana przy każdym filmie, a koniecznie przy rozmytej stopie):** zrób edytor
+   **Kalibracja punktami użytkownika** — gdy but nie dał się śledzić, stopa jest rozmyta albo użytkownik mówi, że punkt jest obok stawu (od 23.12
+   już nie przy każdym filmie: punkty leżą średnio 5–9 mm od stawów, czyli tyle, ile wynosi dokładność wskazania palcem). Zrób edytor
    (`editor.py`, patrz krok 8) dla pozycji na klamkach i poproś o poprawienie kostki, pięty, palców i osi pedału na
    czterech klatkach (korba na dole, z przodu, u góry, z tyłu; minimum trzy z osią pedału), w razie potrzeby kolana. Wklejony tekst zapisz do pliku i policz
    film jeszcze raz: `node SK/scripts/analyze.js <film> --out <nowy katalog> --landmarks <katalog>/landmarks.json --calib <plik>`
@@ -98,9 +103,8 @@ obrazka z wynikiem (`wynik.js`; ok. 35 MB, raz, do `~/.cache/bikefit-film/node`)
    poza nią przy dole obrotu). Obejrzyj kilka klatek (np. `ffmpeg -ss 0.5 -i noga.mp4 -frames:v 1 x.png`) — kreski mają
    leżeć na nodze — i wyślij użytkownikowi GIF razem z wynikiem (MP4 dodatkowo, gdy GIF jest duży). Bez kalibracji też
    działa, ale wtedy stopa bywa przesunięta.
-   Na filmiku biodro idzie gładkim torem od kąta korby (ze wszystkich obrotów), a kolano wynika z długości uda i
-   podudzia między biodrem a kostką — model pozy gubi kolano, gdy udo zlewa się z ciemną nogawką. Liczby w werdykcie
-   nadal pochodzą z analizy, nie z filmiku.
+   Na filmiku kolano, kostka i biodro idą zmierzonym torem (od 23.12), więc kreski pokazują to samo, co liczby. Tylko bez drugiego modelu
+   kolano wynika jak dawniej z długości uda i podudzia.
 6. **Zinterpretuj** według zasad niżej, najpierw tylko z tego filmu: zapisz do `<katalog>/odczyt.md` kąty, ocenę nagrania
    i decyzję z kroków 6–7. Dopiero potem otwórz historię (`node SK/scripts/history.js table` — profil, filmy pozycja po
    pozycji, dziennik) i powiedz, co się zmieniło od ostatniego filmu i czy prognoza się sprawdziła. Zapisanych kątów
@@ -110,15 +114,17 @@ obrazka z wynikiem (`wynik.js`; ok. 35 MB, raz, do `~/.cache/bikefit-film/node`)
    rower stoi jeszcze tak samo. Gdy nie, napisz w odpowiedzi i w GIF-ie (`--note "Stary film: …"`), żeby nie ustawiać teraz roweru
    według niego. Drugi raz go do historii nie dodawaj — wystarczy wpis w dzienniku, co zmieniło przeliczenie. Gdy to ta sama jazda w
    lepszej jakości (oryginał z telefonu zamiast kopii z komunikatora — porównaj czas trwania, datę w metadanych i kilka klatek),
-   zastąp liczby starego wpisu: `history.js add … --id film-05 --date …`. Film 5 z WhatsAppa (854×480) i oryginał Full HD różniły się
-   w kątach do 1,6°, a decyzja wyszła 18 i 17 mm.
+   zastąp liczby starego wpisu: `history.js add … --id film-05 --date …`. Film 5 z WhatsAppa (854×480) i oryginał Full HD różnią się
+   w kątach do 1°, a decyzja jest ta sama (siodło 17 mm w górę).
 7. **Policz, co dadzą siodło i kierownica:** `python3 SK/scripts/simulate.py <katalog>`
    To jest ESTYMACJA ŁĄCZNA — z niej bierzesz liczby do przestawienia. Symulacja buduje model 2D każdej pozycji z filmu
    (długości odcinków ciała, okrąg kostki, korba; kolano na dole przy 6:00; tułów idzie za kierownicą) i szuka ustawienia
    krok po kroku, co 1 mm: w każdym kroku sprawdza na modelu ruch siodła (góra/dół, przód/tył) i kierownicy (góra/dół,
    dalej/bliżej), bierze ten, który najbardziej poprawia wynik we wszystkich pozycjach naraz (klamki z wagą 1, pozostałe
    0,5; wagi kątów jak w „Wagi kątów"), i liczy od nowa — aż żaden ruch nie pomaga. Kąt, który dziś jest poza zakresem,
-   ciągnie w głąb zakresu (kolano na dole 30% szerokości, reszta 10%); kąt, który jest w zakresie, nie może z niego wyjść.
+   ciągnie w głąb zakresu (kolano na dole 30% szerokości, reszta 10%); kąt, który jest w zakresie, może z niego wyjść najwyżej o
+   dokładność pomiaru (kąty 2°, kolano nad pedałem 20 mm) — kolano na dole i u góry wcale. Ta zasada jest od 23.12: wcześniej 3 mm różnicy w
+   pomiarze zmieniały radę dla filmu 4 z „17 mm w górę i 11 do przodu” na „8 mm w górę”, teraz film, jego odbicie i mała kopia dają to samo.
    W głąb zakresu i ku środkowi ciągnie tylko noga (kolano na dole, kolano u góry, kolano nad pedałem), i dopiero poza
    martwą strefą i rozrzutem; tułów, biodro i bark do nadgarstka mają tylko karę za wyjście z normy, a łokieć i bark do łokcia nie liczą się wcale (22.12: zysk kąta, który
    już jest w normie, nie uzasadnia ruchu — tułów 42° obniżał siodło o 16 mm). Kolano nad pedałem z filmu liczy się
@@ -139,8 +145,8 @@ obrazka z wynikiem (`wynik.js`; ok. 35 MB, raz, do `~/.cache/bikefit-film/node`)
    Ruch poniżej 5 mm estymacja zeruje (to „zostaw"): mniej niż podziałka kierownicy i dokładność pomiaru.
    Trzy zasady dołożone 22.12 po przeliczeniu filmu 5 (strona liczy tak samo):
    - **Kolano na dole pilnuje wysokości siodła.** Siodło w górę dla kolana u góry nie może wepchnąć kolana na dole w brzeg normy (30%
-     szerokości), a martwa strefa działa tylko po tej stronie, po której kąt już wyszedł. Przedtem film 5 dostawał 28 mm w górę i kolano
-     31° przy normie 33–43°; teraz 18 mm i 36°.
+     szerokości), a jego martwa strefa działa tylko po tej stronie, po której kąt już wyszedł. Przedtem film 5 dostawał 28 mm w górę i kolano
+     31° przy normie 33–43°; teraz 17 mm i 36°.
    - **Bez zbędnych ruchów.** Drugi ruch, który prawie nic nie poprawia (film 5: siodło 11 mm do tyłu dla 0,3° u góry), odpada.
    - **Proste ręce** (łokieć jak wyżej) blokują też siodło do tyłu — chyba że kolano jest za daleko przed osią pedału — a bark do
      nadgarstka pod normą nie rusza wtedy roweru (`armsLock` w symulacja.json): kierownica w dół daje ok. 1° na 50 mm i tułów 5° niżej.
@@ -215,6 +221,26 @@ obrazka z wynikiem (`wynik.js`; ok. 35 MB, raz, do `~/.cache/bikefit-film/node`)
 Jeśli skrypt się wywróci, przeczytaj komunikat i napraw przyczynę (brak pakietu, nieczytelny film). Nie zastępuj
 pomiaru ocenianiem kątów „na oko" z klatek — dokładności 2–3° tak się nie uzyska. Gdy się nie da, powiedz, co blokuje.
 
+## Zdjęcia
+
+Zdjęcia (2–4 z jednego miejsca z boku: korba na dole, z przodu, u góry, z tyłu) ocenia ten sam silnik co strona:
+`python3 SK/scripts/foto.py <zdjęcia…> --postoj|--jazda --out <katalog> [--bike trainer|road|mtb] [--style endurance|race|tri] [--crank MM]`
+
+- `--postoj` — rower stoi i korba jest ustawiana ręcznie; `--jazda` — w trakcie pedałowania albo klatki z filmu. Normy kolana różnią się o 8°,
+  więc wybierz na podstawie zdjęć i słów użytkownika; gdy nie wiadomo, zapytaj.
+- Skrypt otwiera stronę `/fit/` w niewidocznej przeglądarce (Chrome i `playwright`; pliki strony z repozytorium albo z GitHuba, raz ok. 60 MB) —
+  zdjęcia nie opuszczają komputera. Trwa ok. pół minuty. Podwójne sprawdzenie w lustrze robi się samo.
+- **Obejrzyj każde `zdjecie-N.png`** (punkty na stawach?), a dopiero potem czytaj `raport.txt`. „NIE ZGADZA SIĘ” = bez decyzji; powiedz, który punkt
+  jest niepewny. Ręcznie punkty poprawia się na stronie (https://mily-milosz.github.io/sport/fit/ — przeciąganie, wynik przelicza się od razu).
+- Odpowiedź jak przy filmie (sekcja „Odpowiedź”), z obrazkiem `strona.png` albo `zdjecie-N.png`. Do historii filmów zdjęć nie dodawaj —
+  wystarczy wpis w dzienniku. Na zdjęciach z postoju kąty są o kilka stopni inne niż w ruchu, więc nie porównuj ich wprost z filmem.
+- Dokładność (te same oceny w ciemno, 15 zdjęć i odbić): punkty średnio 7–9 mm od stawów, biodro 12 mm. Ta sama klatka na stronie i w analizie filmu:
+  kolano −1,3 ± 1,6°, biodro ± 1,1°, tułów ± 0,7°, bark do nadgarstka ± 1,1°. Zdjęcie szerokie na 900 px, prześwietlone albo mocno skompresowane jeszcze
+  wystarcza (kąty do 2°). Bardzo ciemne z szumem daje kąty do 3°, a gdy punkty się rozjeżdżają, podwójne sprawdzenie wstrzymuje wynik i nazywa punkt.
+- Kolano na dole przy prawie prostej nodze jest bardzo czułe na ułożenie stopy: opuszczenie pięty o 5° prostuje je o 6–11°. Gdy stopa na dole jest poza
+  typowym zakresem (−2…28°), strona liczy wysokość siodła tak, jakby stała na jego brzegu, i pisze to w szczegółach. Powiedz wtedy, że najpewniejsze
+  jest zdjęcie ze stopą jak w czasie jazdy albo film.
+
 ## Analiza niezależna od prognoz
 
 Ustalenie właściciela (22.12.2026): każdy film oceniasz od zera, z tego, co na nim widać. Prognoza z modelu i wcześniejsze
@@ -272,8 +298,8 @@ czeka na decyzję właściciela — na filmie 7 dawałoby kierownicę 27 mm w d�
 | praca kostki | 0,5 | tylko świadek wysokości siodła |
 | łokieć, bark do łokcia | 0 | sposób trzymania rąk, nie ustawienie roweru — tylko do wglądu |
 
-Martwa strefa: odchylenie do 2° (kolano nad pedałem — do 10 mm) mieści się w powtarzalności pomiaru i nie jest
-powodem do ruchu — ta sama strefa decyduje o kolorze na stronie, o zaleceniu i o werdykcie. Kolano nad osią pedału
+Martwa strefa: odchylenie do 2° (kolano nad pedałem — do 10 mm, z filmu do 20 mm) mieści się w powtarzalności pomiaru i nie jest
+powodem ani do ruchu, ani do jego wstrzymania — ta sama strefa decyduje o kolorze na stronie, o zaleceniu i o werdykcie. Kolano nad osią pedału
 z filmu i praca kostki są w silniku tylko informacją (nie trafiają do priorytetów); symulacja liczy kolano nad osią
 pedału tylko przy pewnym torze stopy, a kostki wcale. Wydruk `analyze.js` oznacza `!` kąt
 poza zakresem i martwą strefą, `~` — tuż za granicą, w martwej strefie, a wiersz „priorytety" układa przekroczenia od
@@ -302,12 +328,11 @@ tak samo. Nie podawaj osobnych zaleceń dla każdej pozycji — prowadzi pozycja
   bez wartości; kąty ucierpią mniej. Ten sam film potrafi dać 1,08 w jednym przebiegu i 1,13 w drugim — wynik blisko
   progu traktuj jako niepewny, zamiast powtarzać przebieg, aż przejdzie.
 - Rozrzut stopy powyżej 0,10 = rozmyty but (słabe światło, okno w tle): kierunek pewny, milimetry orientacyjne.
-  Model pozy stawia wtedy całą stopę (piętę, palce, kostkę) obok buta — na nagraniu 854×480 z ciemnym butem na tle
-  ciemnej osłony tarczy wypadała o kilka centymetrów za wysoko i za bardzo z tyłu, w obu modelach (full i heavy).
-  Kolano nad pedałem wyszło na tym samym filmie od −41 do +48 mm zależnie od modelu i metody, więc przy takim rozrzucie
-  **nie opieraj na nim decyzji przód–tył** — decyduje odczucie, a ruch siodła najwyżej 5 mm na próbę. Kąt kolana na dole
-  różnił się między modelami o 3–5°: ocenę wysokości dawaj tylko wtedy, gdy wszystkie pozycje wypadają po tej samej
-  stronie zakresu. Na klatkach kontrolnych sprawdzaj, czy kostka leży na stawie (kostka boczna), a palce na czubku buta.
+  Kąty z małego nagrania (854×480) są wiarygodne (film 5: do 1° od oryginału), ale kolano nad pedałem tylko do 1–2 cm, więc przy dużym
+  rozrzucie **nie opieraj na nim decyzji przód–tył** — decyduje odczucie, a ruch siodła najwyżej 5 mm na próbę. Gdy liczą same punkty
+  MediaPipe (brak drugiego modelu), stopa bywa kilka centymetrów obok buta, a kolano na dole o 3–5° inne: ocenę wysokości dawaj wtedy tylko, gdy
+  wszystkie pozycje wypadają po tej samej stronie zakresu. Na klatkach kontrolnych sprawdzaj, czy kostka leży na stawie (kostka boczna), a
+  palce na czubku buta.
 - Mniej niż 4 obroty w pozycji = za mało na średnią.
 - Film i jego odbicie różnią się o więcej niż 2° albo dają inną decyzję (krok 4) = jeden z przebiegów jest błędny; dopóki nie wiesz
   który, nie ma decyzji.
@@ -358,8 +383,8 @@ Obniżenie siodła zamyka biodro jeszcze bardziej — nie dawaj dwóch rad, któ
 
 **Trenażer bez kół.** Skala pochodzi z długości korby (z profilu), poziom z krawędzi kadru — kamera musi stać poziomo,
 prostopadle do roweru, na wysokości bioder, z mocnym światłem na rower. Środek suportu — z osłony tarczy (na Zwift Ride
-to czarne kółko przy korbie). Żeby model trafiał w stopę: nagrywaj w 1080p albo 4K (film 854×480 to za mało na stopę),
-z mocnym światłem skierowanym na buty (krótszy czas naświetlania = mniej rozmycia), najlepiej z jasnym tłem za korbą;
+to czarne kółko przy korbie). Najlepiej nagrywaj w 1080p albo 4K i wysyłaj oryginał z telefonu, nie kopię z komunikatora
+(854×480 wystarcza do kątów, do milimetrów mniej), z mocnym światłem skierowanym na buty (krótszy czas naświetlania = mniej rozmycia), najlepiej z jasnym tłem za korbą;
 pomaga też jasna naklejka na kostce bocznej i na bucie przy pięcie i palcach.
 
 **Odczucia ważą więcej niż zakresy.** Ból, ucisk na dłonie, drętwienie, zsuwanie się z siodła — to są dane. Jeśli liczby

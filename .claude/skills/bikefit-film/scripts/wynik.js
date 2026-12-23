@@ -85,26 +85,26 @@ const degOf = p => ((Math.atan2((p.x - C.cx) * fc, -(p.y - C.cy)) / D2R) + 360) 
 // klatka źródła, na której policzono próbkę (pose.py: int(round(k / fps * src_fps)), zaokrąglenie do parzystej)
 const pyRound = x => { const f = Math.floor(x), r = x - f; return Math.abs(r - 0.5) < 1e-9 ? f + (f % 2) : Math.round(x); };
 
-// Model jednej pozycji: tory biodra, barku i nadgarstka oraz stopy względem osi pedału jako gładkie funkcje kąta korby (ze wszystkich
-// obrotów), kolano i łokieć z długości odcinków. shift — przesunięcie do jednego obrotu, żeby linie leżały na ciele na tych klatkach.
+// Model jednej pozycji: tory stawów i stopy względem osi pedału jako gładkie funkcje kąta korby (ze wszystkich obrotów). Kolano i łokieć stoją
+// tam, gdzie je zmierzono; po przesunięciu biodra, barku albo dłoni idą za nimi — z długości odcinków w tym samym miejscu obrotu (od 23.12;
+// przedtem z jednej, średniej długości: linie pokazywały kolano o 4° i łokieć o 4° inaczej niż pomiar). shift — przesunięcie do jednego obrotu, żeby linie leżały na ciele na tych klatkach.
 function model(pi) {
   const J = ['shoulder', 'elbow', 'wrist', 'hip', 'knee', 'ankle', 'heel', 'toe', 'pedal'], S = RU.positions[pi].frames.filter(q => J.every(j => q[j])); if (S.length < 40) return null;
   const deg = S.map(q => degOf(q.pedal)), ph = Float64Array.from(deg, d => d / 360), wave = (j, rel) => { const w = ['x', 'y'].map(a => FM.wave(ph, Float64Array.from(S, q => q[j][a] - (rel ? q[rel][a] : 0)))); return d => ({ x: w[0].at(d / 360), y: w[1].at(d / 360) }); };
-  const hip = wave('hip'), sh = wave('shoulder'), el = wave('elbow'), wr = wave('wrist'), an = wave('ankle', 'pedal'), he = wave('heel', 'pedal'), to = wave('toe', 'pedal');
-  const len = (a, b) => median(S.map(q => F.dist(q[a], q[b]))), Lu = len('shoulder', 'elbow'), Lf = len('elbow', 'wrist'); let L1 = len('hip', 'knee'), L2 = len('knee', 'ankle');
-  const far = Math.max(...Array.from({ length: 36 }, (_, i) => F.dist(hip(i * 10), V.add(ped(i * 10), an(i * 10))))); if (far > (L1 + L2) * 0.999) { const k = far / (L1 + L2) * 1.004; L1 *= k; L2 *= k; }
+  const hip = wave('hip'), kn = wave('knee'), sh = wave('shoulder'), el = wave('elbow'), wr = wave('wrist'), an = wave('ankle', 'pedal'), he = wave('heel', 'pedal'), to = wave('toe', 'pedal');
   const ik = (A, B, l1, l2, near) => { const d0 = F.dist(A, B) || 1e-6, d = clamp(d0, Math.abs(l1 - l2) + 1e-6, l1 + l2 - 1e-6), a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - a * a)), u = V.mul(V.sub(B, A), 1 / d0), m = V.add(A, V.mul(u, a)), p = { x: m.x - h * u.y, y: m.y + h * u.x }, q = { x: m.x + h * u.y, y: m.y - h * u.x }; return F.dist(p, near) < F.dist(q, near) ? p : q; };
   const Z = { x: 0, y: 0 };
   const body = (d, o) => { // o: { shift: { hip, shoulder, wrist }, dH, dW } — piksele klatek kontrolnych
     o = o || {}; const s = o.shift || {}, H0 = V.add(hip(d), s.hip || Z), S0 = V.add(sh(d), s.shoulder || Z), W0 = V.add(wr(d), s.wrist || Z), P = ped(d), A = V.add(P, an(d)); let H = H0, S1 = S0, W1 = W0;
     if (o.dH || o.dW) { H = V.add(H0, o.dH || Z); W1 = V.add(W0, o.dW || Z); S1 = ik(H, W1, F.dist(H0, S0), F.dist(S0, W0), V.add(S0, o.dH || Z)); } // tułów idzie za dłońmi, łokieć ugięty jak teraz
-    const K = ik(H, A, L1, L2, { x: H.x + fc * 100, y: H.y + 60 }), E = ik(S1, W1, Lu, Lf, V.add(el(d), V.sub(S1, sh(d))));
+    const K0 = V.add(kn(d), V.mul(s.hip || Z, 0.5)), E0 = V.add(el(d), V.mul(V.add(s.shoulder || Z, s.wrist || Z), 0.5)); // na tym obrocie kolano idzie z biodrem w połowie, łokieć — z barkiem i dłonią
+    const moved = o.dH || o.dW, K = moved ? ik(H, A, F.dist(H0, K0), F.dist(K0, A), V.add(K0, V.mul(o.dH || Z, 0.5))) : K0, E = moved ? ik(S1, W1, F.dist(S0, E0), F.dist(E0, W0), V.add(E0, V.mul(V.add(V.sub(S1, S0), V.sub(W1, W0)), 0.5))) : E0;
     return { hip: H, knee: K, ankle: A, heel: V.add(P, he(d)), toe: V.add(P, to(d)), pedal: P, shoulder: S1, elbow: E, wrist: W1, bb: { x: C.cx, y: C.cy }, flex: 180 - F.angle(H, K, A) };
   };
   // próbki z numerem klatki źródła i narastającym kątem korby
   const fps = (LM && LM.sampleFps) || RES.settings.sampleFps || 20, smp = S.map((q, i) => ({ q, i, n: q.n != null ? q.n : pyRound(Math.round(q.t * fps) / fps * srcFps), deg: deg[i] })); let acc = smp[0].deg; smp.forEach((s, i) => { if (i) acc += dA(s.deg, smp[i - 1].deg); s.a = acc; });
   const kw = FM.wave(ph, Float64Array.from(S, q => q.knee_deg == null ? NaN : q.knee_deg)); // zmierzone zgięcie kolana w obrocie, średnio ze wszystkich obrotów
-  return { pi, S, smp, body, L1, L2, knee: kw ? d => kw.at(d / 360) : null };
+  return { pi, S, smp, body, knee: kw ? d => kw.at(d / 360) : null };
 }
 
 // Kolejne typowe obroty (do want), każdy od pedału na dole do następnego przejścia przez dół: ciągłe próbki i najmniejsza odchyłka

@@ -14,7 +14,11 @@ t('szersza granica tylko dla wskazanego kąta (noga na klatkach z jazdy: 3°)', 
 });
 t('zgodne kąty, a różne ruchy: „zostaw” wygrywa, inaczej ruch lepszy w obu przebiegach, przy remisie mniejszy', () => {
   assert.deepStrictEqual(M.pick([6, 0, 0, 0], [0, 0, 0, 0], () => 1), [0, 0, 0, 0]);
-  const A = [0, 10, 0, -44], B = [0, 30, 0, 0]; assert.strictEqual(M.pick(A, B, v => v === A ? 5 : 3), B); assert.strictEqual(M.pick(A, B, v => v === A ? 3 : 5), A); assert.strictEqual(M.pick(A, B, () => 4), B);
+  // wspólna część wyraźnie gorsza — wygrywa mniejszy koszt w obu przebiegach razem, przy remisie mniejszy ruch
+  const A = [0, 10, 0, -44], B = [0, 30, 0, 0], C = (a, b) => v => v === A ? a : v === B ? b : 9; assert.strictEqual(M.pick(A, B, C(5, 3)), B); assert.strictEqual(M.pick(A, B, C(3, 5)), A); assert.strictEqual(M.pick(A, B, C(4, 4)), B);
+  // ruch tylko z jednego przebiegu odpada, gdy bez niego jest prawie tak samo dobrze (do 0,5 punktu na przebieg); z dwóch zgodnych — mniejszy
+  assert.deepStrictEqual(M.pick([11, 0, 0, 0], [11, 0, 0, -8], v => v[3] ? 1.3 : 2.0), [11, 0, 0, 0]); assert.deepStrictEqual(M.pick([14, -6, 0, 0], [20, 0, 0, 0], () => 2), [14, 0, 0, 0]);
+  assert.deepStrictEqual(M.pick([12, 0, 0, 0], [0, 0, 0, 9], v => v.some(Boolean) ? 2 : 2.9), [0, 0, 0, 0]);
 });
 
 const Q = { kneeBottom: [33, 43], kneeTop: [null, 112], hipTop: [55, 65], torso: [40, 50], shoulderWrist: [80, 90], elbow: [140, 160] };

@@ -300,8 +300,10 @@
         noise = wk.noise; // typowy błąd kąta kolana na jednej klatce — miara jakości nagrania
         // Kolano „na dole” to kolano przy korbie pionowo w dół (6:00), tak jak na stronie ze zdjęć — nie największy wyprost w obrocie,
         // który wypada 10–15° wcześniej i jest o 1–2° prostszy. Położenie korby biorę z osi pedału względem suportu z dopasowanego okręgu;
-        // gdy okręgu nie ma albo wynik odbiega od największego wyprostu o ponad 6°, zostaje największy wyprost (st.kneeAt mówi, co wzięto).
-        const ck0 = res.crank;
+        // gdy okręgu nie ma albo wynik odbiega od największego wyprostu za bardzo, zostaje największy wyprost (st.kneeAt mówi, co wzięto).
+        // Za bardzo: przy niepewnym okręgu ponad 6°, przy pewnym (oś pedału z buta, rozrzut do 0,05) ponad 15°. Na filmie 5 różnica wynosi
+        // 5,9°, a w jego odbiciu 6,1° — stały próg 6° dawał tam kolano na klamkach 41,8° i 35,6° (22.12).
+        const ck0 = res.crank, far6 = ck0 && ck0.ok && ck0.rms != null && ck0.rms <= 0.05 ? 15 : 6;
         if (ck0 && ck0.ratio >= 0.85 && ck0.ratio <= 1.15) {
           const ix = SIDE[facing >= 0 ? 'r' : 'l'], pc = new Float64Array(frames.length).fill(NaN);
           for (let i = 0; i < frames.length; i++) {
@@ -313,7 +315,7 @@
             pc[i] = a;
           }
           const wc = wave(pc, S.knee), k6 = wc ? wc.at(0.5) : NaN;
-          if (k6 === k6 && k6 >= wk.min - 1 && k6 - wk.min <= 6) { set('kneeBottom', k6); st.kneeAt = '6:00'; st.kneeMinExt = wk.min; pcAll = pc; }
+          if (k6 === k6 && k6 >= wk.min - 1 && k6 - wk.min <= far6) { set('kneeBottom', k6); st.kneeAt = '6:00'; st.kneeMinExt = wk.min; pcAll = pc; }
         }
       }
       // klatki reprezentatywne: obrót, w którym kolano na dole (u góry) jest najbliżej średniej

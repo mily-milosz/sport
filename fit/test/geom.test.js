@@ -553,6 +553,14 @@ t('zamknięte biodro: kierownica w górę, nigdy w dół ani o korbie; zalecenia
   assert(hit >= 6, 'przypadków z zamkniętym biodrem: ' + hit);
 });
 
+t('stopa poza typowym zakresem: wysokość siodła liczona przy typowym ułożeniu stopy, kąty do wglądu jak na zdjęciu', () => {
+  const run = o => F.analyze([176, 4, 88].map(d => ({ kind: 'side', pts: F.demo(Object.assign({ crankDeg: d }, o)).pts, phase: 'auto' })), { style: 'endurance', dynamic: true });
+  const a = run({ saddleH: 660, foot: -32 }), k = met(a, 'kneeBottom').value, p = a.plan; // pięta niżej niż palce: kolano wychodzi prostsze
+  assert(met(a, 'foot').value < -5 && p.foot && p.foot.to === -2 && p.foot.now > k + 4 && p.now.kneeBottom === k && p.move.su > -22, JSON.stringify({ k, foot: p.foot, move: p.move }));
+  const b = run({ saddleH: 680, foot: 14 }); assert(b.plan.foot && b.plan.foot.to === 28 && b.plan.foot.now < met(b, 'kneeBottom').value - 1, 'palce mocno w dół: kolano przy typowej stopie prostsze');
+  assert.strictEqual(run({ saddleH: 660, foot: -10 }).plan.foot, null); // stopa w typowym zakresie — nic nie przeliczam
+});
+
 t('estymacja łączna ze zdjęć: siodło i kierownica naraz, krok po kroku na modelu, kąty po zmianach w zakresach', () => {
   const run = (o, cfg, degs) => F.analyze((degs || [176, 4, 88]).map(d => ({ kind: 'side', pts: F.demo(Object.assign({ crankDeg: d }, o)).pts, phase: 'auto' })), Object.assign({ style: 'endurance', dynamic: true }, cfg));
   const inR = (v, r, db) => (r[0] == null || v >= r[0] - db) && (r[1] == null || v <= r[1] + db);

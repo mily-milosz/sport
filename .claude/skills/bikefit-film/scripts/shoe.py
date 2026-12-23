@@ -135,8 +135,9 @@ def _blob(fg, hint, reach, min_area):
 
 def _shape(mask):
     """Oś podeszwy i punkty buta z sylwetki (czubek w prawo): palce — skrajny punkt z przodu, pięta — dół zapiętka,
-    kostka — 23 % długości buta od pięty i 29 % nad linią pięta–palce (kostka boczna w bucie). Współrzędne jak maska.
-    Miary dobrane do punktów wskazanych ręcznie na filmie z trenażera (różnica 2–4 px przy bucie długim na 77 px)."""
+    kostka — 27 % długości buta od pięty i 34 % nad linią pięta–palce (kostka boczna). Współrzędne jak maska.
+    Kostka: średnia z ośmiu niezależnych ocen na filmach i zdjęciach (do 22.12 było 23 i 29 %). Gdy działa drugi model (limbs.py), jej
+    miejsce na bucie bierze się z niego."""
     ys, xs = np.nonzero(mask)
     Q = np.c_[xs, ys].astype(float)
     c = Q.mean(0)
@@ -160,7 +161,7 @@ def _shape(mask):
         n = -n
     t, q = (Q - c) @ u, (Q - c) @ n
     Ls = float(np.hypot(*(toe - heel)))
-    return dict(c=c, u=u, n=n, toe=toe, heel=heel, ankle=heel + 0.23 * Ls * u - 0.29 * Ls * n, len=Ls,
+    return dict(c=c, u=u, n=n, toe=toe, heel=heel, ankle=heel + 0.27 * Ls * u - 0.34 * Ls * n, len=Ls,
                 length=float(np.percentile(t, 99) - np.percentile(t, 1)), width=float(np.percentile(q, 97) - np.percentile(q, 3)))
 
 
@@ -425,6 +426,9 @@ def fill(poses, F, frames, max_gap=2):
     return out
 
 
+TIP = 1.055  # sylwetka buta kończy się 15 mm (±1,4) przed czubkiem podeszwy: przód jest cienki, rozmyty i odcięty percentylem — film 4, 14 klatek
+
+
 def apply(frames, poses, tmpl, F, P):
     """Wpisuje kostkę, piętę i palce z buta do punktów ciała (noga od strony kamery). Klatka, na której but się zgubił,
     dostaje pewność 0 dla tych punktów — silnik ją pominie, zamiast mieszać dwa źródła. Zwraca liczbę poprawionych klatek."""
@@ -433,6 +437,8 @@ def apply(frames, poses, tmpl, F, P):
         p["good"] = p["score"] >= MIN_SCORE and not p.get("edge") and k not in bad and \
             abs(np.hypot(*(carry(p, F["axle"]) - np.array(F["bb"]))) - F["r"]) <= max(3.0, 0.08 * F["r"])
     poses.update(fill(poses, F, frames))
+    q = {k: np.array(v, float) for k, v in tmpl["q"].items()}
+    q["toe"] = q["heel"] + TIP * (q["toe"] - q["heel"])
     n = 0
     for k, f in enumerate(frames):
         lm = f.get("lm")
@@ -441,7 +447,7 @@ def apply(frames, poses, tmpl, F, P):
         p = poses.get(k)
         if p and p.get("good"):
             for name in ("ankle", "heel", "toe"):
-                x = from_ts(P, carry(p, tmpl["q"][name]))
+                x = from_ts(P, carry(p, q[name]))
                 lm[ix[name]] = [round(float(x[0]) / P["w"], 5), round(float(x[1]) / P["h"], 5), 1.0]
             n += 1
         elif P["ride"].get(k):
