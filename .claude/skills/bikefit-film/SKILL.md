@@ -118,10 +118,13 @@ Są zdjęcia zamiast filmu — przejdź do sekcji „Zdjęcia”.
    w kątach do 1°, a decyzja jest ta sama (siodło 17 mm w górę).
 7. **Policz, co dadzą siodło i kierownica:** `python3 SK/scripts/simulate.py <katalog>`
    To jest ESTYMACJA ŁĄCZNA — z niej bierzesz liczby do przestawienia. Symulacja buduje model 2D każdej pozycji z filmu
-   (długości odcinków ciała, okrąg kostki, korba; kolano na dole przy 6:00; tułów idzie za kierownicą) i szuka ustawienia
-   krok po kroku, co 1 mm: w każdym kroku sprawdza na modelu ruch siodła (góra/dół, przód/tył) i kierownicy (góra/dół,
-   dalej/bliżej), bierze ten, który najbardziej poprawia wynik we wszystkich pozycjach naraz (klamki z wagą 1, pozostałe
-   0,5; wagi kątów jak w „Wagi kątów"), i liczy od nowa — aż żaden ruch nie pomaga. Kąt, który dziś jest poza zakresem,
+   (długości odcinków ciała, okrąg kostki, korba; kolano na dole przy 6:00; tułów idzie za kierownicą) i szuka ustawienia co 1 mm.
+   **Siodło ustawia noga, kierownicę — tułów i ręce** (ustalenie właściciela, 23.12: „to głównie noga, a pozycja wyścigowa wiąże się bardziej z
+   tułowiem i rękami”). Najpierw siodło (góra/dół, przód/tył) tylko z kolana na dole, kolana u góry i kolana nad pedałem, potem kierownica (góra/dół,
+   dalej/bliżej) z tułowia, biodra i barku do nadgarstka. Dlatego siodło wychodzi takie samo w stylu endurance i wyścigowym. Przedtem kąty
+   liczyły się razem i siodło szło w górę także po to, żeby obniżyć tułów (klatki z filmu 7 w stylu wyścigowym: 15 mm w górę, kolano 33 → 27°).
+   W każdej części bierze ruch, który najbardziej poprawia wynik we wszystkich pozycjach naraz (pozycje z wagą czasu jazdy, wagi kątów jak w
+   „Wagi kątów"). Kąt nogi, który dziś jest poza zakresem,
    ciągnie w głąb zakresu (kolano na dole 30% szerokości, reszta 10%); kąt, który jest w zakresie, może z niego wyjść najwyżej o
    dokładność pomiaru (kąty 2°, kolano nad pedałem 20 mm) — kolano na dole i u góry wcale. Ta zasada jest od 23.12: wcześniej 3 mm różnicy w
    pomiarze zmieniały radę dla filmu 4 z „17 mm w górę i 11 do przodu” na „8 mm w górę”, teraz film, jego odbicie i mała kopia dają to samo.
@@ -133,13 +136,12 @@ Są zdjęcia zamiast filmu — przejdź do sekcji „Zdjęcia”.
    dojścia i wiersz „ESTYMACJA ŁĄCZNA" — suma ruchów do przestawienia naraz, kąty po zmianie w każdej pozycji i to, co
    zostaje poza zakresem. Gdy któryś ruch dojdzie do granicy modelu (siodło 40/30 mm, kierownica 80 mm), wydruk mówi to
    wprost: to znaczy „ile się da", a nie dokładna liczba — powiedz to użytkownikowi. Kierownicę symulacja rusza tylko
-   wtedy, gdy samo siodło nie wprowadzi do normy nogi, biodra, tułowia, barku do nadgarstka albo kolana nad pedałem — nie
+   wtedy, gdy tułów, biodro albo bark do nadgarstka są poza normą (po ruchu siodła), i tylko tyle, ile trzeba do normy — nie
    dla barku do łokcia ani łokcia (waga 0 — ugięcie to wybór zawodnika) ani kąta, który już jest w normie (filmy 6 i 7:
    76–80 mm do przodu tylko dla barku do łokcia; klatki z filmu 7 na stronie: 80 mm w górę i 68 do przodu dla tułowia
    43 → 46° w normie i łokcia). Łokieć poza normą: tułów i bark do nadgarstka symulacja liczy przy łokciu przyciętym do
    najbliższej granicy (wydruk: „przy łokciu 140°: …”, w symulacja.json `nowForDecision`, `elbowNorm`; kąty jak na filmie
-   — `afterAsFilmed`). Gdy
-   wydruk ma wiersz „Rachunek bez tej zasady”, powiedz jednym zdaniem, czego kierownica nie dostała i dlaczego. Właściciel chce przestawiać od razu całość z estymacji, a potem korygować mniejszymi krokami na nowym filmie; nie dziel zmian na etapy i nie każ czekać
+   — `afterAsFilmed`). Właściciel chce przestawiać od razu całość z estymacji, a potem korygować mniejszymi krokami na nowym filmie; nie dziel zmian na etapy i nie każ czekać
    z kierownicą na siodło. „Wynik z rachunku" z analyze.js liczy jednym strzałem i bez modelu — gdy się różni, powiedz to
    jednym zdaniem i podaj estymację. Wynik idzie też do `<katalog>/symulacja.json` (z niego korzystają edytor i filmiki).
    Ruch poniżej 5 mm estymacja zeruje (to „zostaw"): mniej niż podziałka kierownicy i dokładność pomiaru; resztę liczy wtedy od nowa. Wyjątek:
@@ -269,11 +271,12 @@ na podstawie zestawienia 22 źródeł (literatura, fitterzy, aplikacje). W ruchu
 | | kolano na dole | kolano u góry | biodro u góry | tułów | bark do nadgarstka | bark do łokcia | łokieć | kolano nad pedałem |
 |---|---|---|---|---|---|---|---|---|
 | szosa endurance | 33–43° | do 112° | 55–65° | 40–50° | 80–90° | 65–90° | 140–160° | −40…0 mm |
-| szosa wyścig | 33–40° | do 112° | 55–65° | 30–45° | 80–90° | 65–90° | 150–160° | −40…0 mm |
+| szosa wyścig | 33–43° | do 112° | 55–65° | 30–45° | 80–90° | 65–90° | 150–160° | −40…0 mm |
 | tri (lemondka) | 32–45° | do 112° | 35–55° | 15–25° | — | 75–90° | 90–100° | — |
 | MTB endurance | 30–40° | 107–113° | 48–76° | 50–65° | — | 60–70° | 140–168° | −35…−5 mm |
 | MTB wyścig (XC) | 32–42° | 107–113° | 50–76° | 45–65° | — | 60–90° | 140–168° | −35…−5 mm |
 
+Noga ma na szosie te same normy w obu stylach (23.12; wyścig miał kolano na dole 33–40°) — styl zmienia tylko tułów i łokieć.
 Kostka na szosie pracuje 20–30°. Na zdjęciu w bezruchu kolano na dole ma o 8° mniej. Dla barku, biodra i łokcia badania
 nie mają zaleceń — to praktyka fitterów. W niższych chwytach tułów i biodro schodzą o tyle samo (górny +6°, aero −8°,
 dolny −12°). Pozycja na lemondce (`--clipon`) liczy się zakresami tri — osobnego stylu „szosa z lemondką” już nie ma.
@@ -359,9 +362,8 @@ siodła wydłuża drogę do pedału: na 10 mm do tyłu ok. 3 mm w dół. Oś ped
 między filmami z tym samym źródłem suportu (wiersz „suport z" w historii); kąty porównuj zawsze. Zsuwanie się na ręce
 przy kolanie daleko za osią pedału nie jest powodem do cofania siodła — sprawdź najpierw, czy nos siodła nie opada.
 
-**Najpierw siodło — na każdym rowerze** (od 22.12; wcześniej tylko z kołami). Model najpierw walczy samym siodłem, także
-o środek zakresu kolana, a kierownicę proponuje dopiero, gdy po siodle noga, biodro, tułów, bark do nadgarstka albo kolano nad pedałem zostają poza
-zakresem — i tylko tyle, ile trzeba do normy. Strona liczy tak samo. Na rowerze z kołami (szosa, MTB) kierownicę
+**Najpierw siodło — na każdym rowerze.** Siodło wynika tylko z nogi (kolano na dole, u góry, nad pedałem), a kierownica z tułowia, biodra i
+barku do nadgarstka — i tylko tyle, ile trzeba do normy. Nie tłumacz ruchu siodła tułowiem ani stylem jazdy. Strona liczy tak samo. Na rowerze z kołami (szosa, MTB) kierownicę
 zmienia się podkładkami pod mostkiem albo innym mostkiem: uruchom wtedy `simulate.py … --bike road` (albo `mtb`)
 i opisuj kierownicę jako „podkładki pod/nad mostek” i „krótszy/dłuższy mostek”.
 

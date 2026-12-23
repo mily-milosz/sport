@@ -128,13 +128,15 @@
     // Pasek z rekomendacją stoi na dole zdjęcia; gdy zasłoniłby mierzony kąt albo jego kafelek (kolano na dole, oś pedału) — u góry.
     // Inne kafelki, na które by zaszedł, znikają na czas zatrzymania (hides).
     function banner(s, id, N) {
-      const q = s.q(id), v = s.value(id), un = q.unit === 'mm' ? ' mm' : '°', [b, t] = s.tip(id), PXB = 5, w = W - 2 * PXB, head = `${NAME[id]} ${F.N(v)}${un}`, norm = `norma ${rg(q.range, q.unit)}`, wd = (t, b) => glue(t).split(' ').map(x => ({ t: x.replace(/\u00A0/g, ' '), b }));
-      const Ls = wrap([...wd(b, true), ...wd(t)], w - 26), h = 36 + Ls.length * 16, Y = y => (y - Y0) * k, tile = n => { const z = SLOT[n.id]; return { y0: Y(z.y * U), y1: Y((z.y + Math.max(n.h || 0, z.h)) * U) }; };
+      const q = s.q(id), v = s.value(id), un = q.unit === 'mm' ? ' mm' : '°', [b, t] = s.tip(id), PXB = 5, w = W - 2 * PXB, head = `${NAME[id]} ${F.N(v)}${un}`, wd = (t, b) => glue(t).split(' ').map(x => ({ t: x.replace(/\u00A0/g, ' '), b }));
+      // nagłówek i norma w jednej linii: gdy norma się nie mieści, odpada (jest na kafelku obok), a za długi nagłówek ma mniejsze litery (23.12: „norma −40–0 mm” wychodziła poza ramkę)
+      const room = w - 26, w19 = tw(font(700, 19, true), head), hp = Math.min(19, 19 * room / w19), hw = w19 * hp / 19, norm = [rg(q.range, q.unit), rg(q.range, q.unit).replace(' mm', '')].map(z => `norma ${z}`).find(z => hw + 9 + tw(font(400, 12.4), z) <= room);
+      const Ls = wrap([...wd(b, true), ...wd(t)], room), h = 36 + Ls.length * 16, Y = y => (y - Y0) * k, tile = n => { const z = SLOT[n.id]; return { y0: Y(z.y * U), y1: Y((z.y + Math.max(n.h || 0, z.h)) * U) }; };
       const own = N.find(n => n.hl), need = own ? [...(own.arc ? own.arc.slice(0, 3) : own.plumb || []).map(p => ({ y0: Y(p.y) - 5, y1: Y(p.y) + 5 })), tile(own)] : [], hit = y => need.filter(r => r.y1 > y - 3 && r.y0 < y + h + 3).length, low = HS - h - PXB, y = hit(low) > hit(PXB) ? PXB : low;
       return { hides: n => { const z = tile(n); return z.y1 > y - PXB && z.y0 < y + h + PXB; }, draw: c => {
         c.save(); c.setTransform(Q, 0, 0, Q, 0, 0); c.fillStyle = UI.bg; c.fillRect(0, y - PXB, W, h + 2 * PXB); // tło jak panel, żeby spod paska nic nie wystawało
         c.strokeStyle = COL.bad; c.lineWidth = 2; c.beginPath(); c.roundRect(PXB + 1, y + 1, w - 2, h - 2, 4.5); c.stroke(); c.fillStyle = COL.bad; c.fillRect(PXB + 1, y + 4, 5, h - 8);
-        text(c, head, PXB + 15, y + 23, 700, 19, '#fff', true); text(c, norm, PXB + 15 + tw(font(700, 19, true), head) + 9, y + 23, 400, 12.4, UI.muted);
+        text(c, head, PXB + 15, y + 23, 700, hp, '#fff', true); if (norm) text(c, norm, PXB + 15 + hw + 9, y + 23, 400, 12.4, UI.muted);
         Ls.forEach((ln, i) => ln.forEach(x => text(c, x.t, PXB + 15 + x.x, y + 41 + i * 16, x.b ? 600 : 400, 12.4, x.b ? UI.fg : UI.name))); c.restore(); } };
     }
 

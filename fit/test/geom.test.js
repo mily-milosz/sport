@@ -330,7 +330,7 @@ t('stopa i siodło: kąt kolana czytany razem z ułożeniem stopy', () => {
     else assert(!s, h + ': w zakresie bez zalecenia');
   }
   // kolano w zakresie, ale pięta opada: siodło może być za nisko
-  r = side({ saddleH: 650, foot: -30 }, { style: 'race' });
+  r = side({ saddleH: 643, foot: -30 }, { style: 'race' });
   assert(met(r, 'kneeBottom').status === 'ok' && rec(r, 'foot') && rec(r, 'foot').level === 'info' && /za nisko/.test(rec(r, 'foot').title), 'opadająca pięta');
   // kolano poza zakresem tylko przez stopę: siodła nie ruszać
   r = side({ saddleH: 660, foot: -30 }, { style: 'race' });
@@ -628,8 +628,8 @@ t('estymacja: mniej ruchów, ale nie większe; mały ruch zostaje, gdy wyrównuj
   // było: siodło 26 mm w górę i kierownica 76 mm w górę — zamiast kierownicy 5 mm bliżej, przy tych samych kątach w normie
   const a = plan({ saddleH: 640, saddleX: -20, torso: 42, foot: -14 }, { dynamic: true });
   assert(Math.abs(a.move.bu) + Math.abs(a.move.bf) <= 12 && a.penalty < 0.3, JSON.stringify([a.move, a.penalty]));
-  // było: siodło 30 mm do tyłu bez 4 mm w dół, więc kolano na dole wychodziło poza normę
-  const b = plan({ saddleH: 700, saddleX: -40, torso: 48, foot: -6 }, { dynamic: false });
+  // siodło 30 mm do tyłu wydłuża nogę: bez kilku milimetrów w dół kolano na dole wychodziłoby poza normę
+  const b = plan({ saddleH: 705, saddleX: -50, torso: 44, foot: -6 }, { dynamic: false });
   assert(b.move.sb >= 25 && b.move.su === -5 && b.penalty < 0.3, JSON.stringify([b.move, b.penalty]));
   let n = 0; // żadnego ruchu poniżej 5 mm, a po zmianie nie dalej od normy niż teraz
   for (let h = 640; h <= 720; h += 16) for (const saddleX of [-40, 0, 40]) for (const torso of [36, 46, 54]) for (const dynamic of [true, false]) {
@@ -637,6 +637,18 @@ t('estymacja: mniej ruchów, ale nie większe; mały ruch zostaje, gdy wyrównuj
     assert(Object.values(p.move).every(v => !v || Math.abs(v) >= 5) && p.penalty <= p.penaltyNow + 0.6, tag);
   }
   assert(n > 100, String(n));
+});
+
+t('siodło ustawia noga, kierownicę tułów i ręce: wyścig i endurance dają to samo siodło (23.12)', () => {
+  assert.deepStrictEqual(F.STYLES.race.knee, F.STYLES.endurance.knee); let n = 0, bars = 0;
+  for (const saddleH of [645, 670, 695, 715]) for (const saddleX of [-40, 0, 40]) for (const torso of [34, 44, 54]) for (const dynamic of [true, false]) {
+    const shots = [176, 4, 88].map(d => ({ kind: 'side', pts: F.demo({ crankDeg: d, saddleH, saddleX, torso }).pts, phase: 'auto' })), run = style => F.analyze(shots, { style, dynamic, trainer: true }).plan;
+    const e = run('endurance'), r = run('race'), tag = JSON.stringify([saddleH, saddleX, torso, dynamic, e.move, r.move]); n++;
+    assert(e.move.su === r.move.su && e.move.sb === r.move.sb, 'siodło zależy od stylu ' + tag); if (e.move.bu !== r.move.bu || e.move.bf !== r.move.bf) bars++;
+    // kolano daleko za pedałem nigdy nie cofa siodła, a daleko przed nim — nie przesuwa go do przodu
+    if (!dynamic && e.now.kops != null) assert(!(e.now.kops < -60 && e.move.sb > 0) && !(e.now.kops > 20 && e.move.sb < 0), 'siodło w złą stronę ' + tag);
+  }
+  assert(n > 60 && bars > 10, JSON.stringify({ n, bars })); // styl ma ruszać kierownicę
 });
 
 t('kostka z modelu pozy przesunięta w dół goleni (kalibracja na zdjęciach)', () => {

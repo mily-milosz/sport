@@ -152,7 +152,7 @@ Strona to szybki podgląd ze zdjęć; film z jazdy analizuje Claude (skill `bike
   propozycji i bierze jego środek (przerywane kółko wokół suportu). Przy co najmniej trzech zdjęciach z boku o tych samych
   wymiarach (statyw) szuka na medianie zdjęć — nogi są na każdym gdzie indziej, więc znikają; wtedy też promień korby to
   mediana odległości suport–stopa, a pedał leży na tym okręgu w kierunku stopy. Propozycje to puste kółka z dokładnością kilku centymetrów: dobre się zatwierdza
-  („Dobrze", „Wszystkie dobrze"), złe przeciąga; niesprawdzone idą za poprawkami innych punktów, a wymiary z nich mają `~`.
+  („Dobrze" nad zdjęciem, „Wszystkie dobrze" pod listą punktów), złe przeciąga; niesprawdzone idą za poprawkami innych punktów, a wymiary z nich mają `~`.
   Sprawdzone punkty roweru przenoszą się na pozostałe zdjęcia z boku o tych samych wymiarach (aparat na statywie).
 - **Poziom i skala:** poziom to linia osi kół, skala — promień koła z oponą (w zapasie długość korby), więc wyniki są
   w milimetrach i nie zależą od przechyłu aparatu ani od tego, w którą stronę stoi rower.
@@ -313,13 +313,23 @@ po zmianach z werdyktu; żółty cel przy dłoniach pokazuje miejsce z estymacji
 3. Prawie proste ręce (szosa: łokieć od 155°) blokują kierownicę do przodu i siodło do tyłu (wyjątek: kolano za daleko przed osią pedału), a bark
    do nadgarstka pod normą nie rusza wtedy roweru (`plan.armsLock`). Zdjęcia ze statywu: było „siodło 30 mm do tyłu”, jest „zostaw, ugnij łokcie”.
 
-**Dwie zasady z 23.12.2026.**
-1. Martwa strefa to dokładność pomiaru, więc dla tułowia, biodra, barku do nadgarstka i kolana nad pedałem działa po obu stronach normy: wyjście o tyle nie
+**Zasady z 23.12.2026.**
+1. Siodło ustawia noga, kierownicę — tułów i ręce (uwaga właściciela). Siodło liczy się tylko z kolana na dole, u góry i nad pedałem, a potem kierownica z
+   tułowia, biodra i barku do nadgarstka (`geom.js → fitPart`, `simulate.py → fit_part`). Kolano na dole w stylu wyścigowym ma tę samą normę co
+   endurance (33–43°; było 33–40°). Siodło wychodzi więc tak samo w obu stylach — na siatce 1440 ustawień różniło się w 952, teraz w żadnym.
+   Szukanie zaczyna się też z najlepszego miejsca rzadkiej siatki całego zakresu, bo samo zejście co 1 mm czasem utykało (48 z 1800 ustawień).
+2. Martwa strefa to dokładność pomiaru, więc dla tułowia, biodra, barku do nadgarstka i kolana nad pedałem działa po obu stronach normy: wyjście o tyle nie
    jest powodem ani do ruchu, ani do jego wstrzymania (`estimate`, `simulate.py`). Film 4 dawał „17 mm w górę i 11 do przodu” w pełnym HD, a „8 mm w górę” w
    małej kopii (kolano nad pedałem 38 i 41 mm za osią, granica 40); teraz film, jego odbicie i kopia dają 16–17 mm w górę. Kolano na dole i u góry
    zostaje przy strefie tylko po stronie, po której już wyszło.
-2. Zdjęcia: gdy stopa na dole jest poza typowym zakresem (`FOOT`, −2…28°), wysokość siodła liczy się przy stopie na brzegu tego zakresu (`plan.foot`) —
+3. Zdjęcia: gdy stopa na dole jest poza typowym zakresem (`FOOT`, −2…28°), wysokość siodła liczy się przy stopie na brzegu tego zakresu (`plan.foot`) —
    opuszczona pięta prostuje kolano o 6–11° na każde 5°. Do tej pory pod uwagą „wysokość siodła zostaw, kąt kolana wynika z ułożenia stopy” stało „21 mm w dół”.
+
+**Na zdjęciu tylko krótkie informacje (23.12.2026).** Dymek mówi, co się liczy („Liczę 2 z 4”, „Sprawdzam…”), a po policzeniu znika. Wiadomości mają
+najwyżej kilka słów, objaśnienie wybranego punktu jest w panelu pod listą. Dotknięty kafelek w „Kątach i normach” (`S.pick`) dostaje świecącą ramkę
+i tak samo świeci jego kafelek na zdjęciu; pomiar, którego zwykle na zdjęciu nie ma (wymiary roweru, stopa, bark do łokcia), pokazuje się tam na
+czas zaznaczenia (`EXTRA` w `app.js`). Zdjęcia o rozmiarze klatki wideo (1920×1080, 2560×1440, 3840×2160) strona sama liczy „z jazdy”, dopóki ktoś
+nie wybierze inaczej (`frameMode`): te same klatki filmu 7 liczone jak zdjęcia w bezruchu dawały siodło 26–28 mm do przodu, a z jazdy — „zostaw”.
 
 **Werdykt.** Wynik zaczyna się od trzech linijek: siodło — wysokość, siodło — przód–tył, kierownica — każda z jedną decyzją
 („Zostaw”, „Podnieś siodło o ok. 10 mm”…) i jednym zdaniem dlaczego. Pełne zalecenia, priorytety i objaśnienia są zwinięte.
@@ -410,10 +420,9 @@ resztę — ten sam silnik `fit/js/geom.js` i `motion.js` uruchomiony w Node.
   pedału, suport), z lupą i kątami liczonymi na żywo; „Kopiuj punkty" daje tekst JSON, który `picture.py --points`
   przyjmuje zamiast punktów modelu.
 - `scripts/simulate.py <katalog>` — symulacja ustawienia: model 2D z długościami uda, goleni, ramienia i przedramienia
-  z filmu (`body` w `result.json`), okręgiem kostki i korbą przelicza ok. 5000 ustawień siodła (wysokość, przód–tył) i
-  kierownicy (dalej–bliżej, wyżej–niżej) i szuka najmniejszego ruchu, który zeruje ważoną karę (waga × stopnie ponad
-  zakres i martwą strefę). Kolano bierze jako średnią ze wszystkich pozycji filmu. Siodło rusza tylko wtedy, gdy
-  kierownica nie wystarczy. Gdy czegoś nie da się poprawić siodłem i kierownicą, mówi dlaczego (np.
+  z filmu (`body` w `result.json`), okręgiem kostki i korbą szuka najmniejszego ruchu, który zeruje ważoną karę (waga × stopnie ponad
+  zakres i martwą strefę): najpierw siodła (wysokość, przód–tył) z kątów nogi, potem kierownicy (dalej–bliżej, wyżej–niżej) z tułowia,
+  biodra i barku do nadgarstka. Kolano bierze jako średnią ze wszystkich pozycji filmu. Gdy czegoś nie da się poprawić siodłem i kierownicą, mówi dlaczego (np.
   kolano u góry: siodło 10 mm w górę zmienia je o ok. 1,5°, a dół o 5°). Model jest dopasowany do zmierzonego kolana na
   dole i łokcia, więc pewne są zmiany kątów, nie liczby bezwzględne. Korby nie zaleca — tylko siodło i kierownica.
 - `scripts/history.js table|add|log|where` — historia w jednym pliku `bikefit-historia.json`: profil roweru, dziennik
