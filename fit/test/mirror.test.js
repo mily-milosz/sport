@@ -72,6 +72,7 @@ t('rada przy czerwonym kącie: ruch tylko wtedy, gdy widać poprawę; łokieć n
   assert.deepStrictEqual(q({ after: 113.7 }), ['Zmiana tego nie poprawi.', 'O wysokości siodła decyduje kolano na dole.']); // „114° → 114°”
   assert.deepStrictEqual(q({ v: 118, saddle: '28 mm w górę', after: 113 }), ['Siodło 28 mm w górę.', 'Po zmianie 113°.']);
   assert.deepStrictEqual(q({ id: 'torso', v: 35, range: [40, 50], saddle: '', bar: '14 mm w górę', after: 37 }), ['Kierownica 14 mm w górę.', 'Po zmianie 37°.']);
+  assert.deepStrictEqual(q({ id: 'torso', v: 55, range: [35, 50], saddle: '', bar: '', near: true }), ['Na granicy normy.', 'Sprawdź filmem, zanim ruszysz kierownicę.']); assert.strictEqual(q({ v: 118, saddle: '28 mm w górę', after: 113, near: true })[0], 'Siodło 28 mm w górę.', 'granica kierownicy nie dotyczy nogi');
   assert.deepStrictEqual(q({ id: 'elbow', v: 123, range: [140, 160], saddle: '', bar: '' })[0], 'Kierownica zostaje.'); assert(/^Ugnij łokcie/.test(q({ id: 'elbow', v: 166, range: [140, 160] })[0]));
 });
 

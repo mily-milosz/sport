@@ -36,7 +36,7 @@
 
   // Rekomendacja przy czerwonym kącie: [co zrobić, dlaczego]. q: { id, v, range, unit, saddle, bar — ruchy słowami albo '', after — kąt po
   // zmianach albo null, reach — kierownica stanęła na zapasie rąk (dalej łokcie byłyby prawie proste), plus — nieobowiązkowa podpowiedź, która ten kąt poprawia: { text, after } albo null, known — czy kąty po zmianach są
-  // policzone, arms — bark do nadgarstka pod normą przy prawie prostych rękach (kierownicy dla niego nie ruszam, armsLock), pads — tri: kierownica to
+  // policzone, near — kierownica stoi na granicy normy i czeka na film (geom.js), arms — bark do nadgarstka pod normą przy prawie prostych rękach (kierownicy dla niego nie ruszam, armsLock), pads — tri: kierownica to
   // podłokietniki, wheels — rower z kołami, rare — rzadszy chwyt, apart — lemondka obok zwykłej kierownicy (własne podłokietniki), mean — kolano średnio z chwytów, foot — kolano na dole przy typowym ułożeniu stopy,
   // gdy na zdjęciu stopa jest poza nim, final — obraz „po zmianach” }
   function tip(q) {
@@ -49,6 +49,7 @@
     const off = x => F.excess(Math.round(x), range, q.unit, 0);
     if (q.reach && !q.rare && !q.apart && (id === 'shoulderWrist' && !high || id === 'torso' && high) && (q.final || !(q.after != null && off(q.after) < off(v) - 0.5))) return [q.final ? 'Tyle da się zrobić.' : q.bar ? 'Zmiana tego nie poprawi.' : stays, 'Dalej do przodu łokcie byłyby prawie proste.'];
     if (q.final) return q.limit ? ['Tyle na jeden raz.', 'Resztę pokaże następny film.'] : ['Tyle da się zrobić.', 'Dalszy ruch zepsułby ważniejsze kąty.']; // limit — zatrzymała się granica modelu (80 mm) albo ktoś podał mniejszy ruch, a nie inny kąt
+    if (q.near && !leg && id !== 'kops') return ['Na granicy normy.', `Sprawdź filmem, zanim ruszysz ${q.pads ? 'podłokietniki' : 'kierownicę'}.`];
     if (id === 'shoulderWrist' && q.arms && !high) return q.bar ? ['Zmiana tego nie poprawi.', 'Przy prostych rękach kierownica prawie nie zmienia tego kąta.'] : ['Kierownica zostaje.', 'Przy prostych rękach prawie nie zmienia tego kąta.'];
     const mv = [q.saddle && `siodło ${q.saddle}`, q.bar && !leg && id !== 'kops' && `${bar} ${q.bar}`].filter(Boolean).join(', '), ex = x => F.excess(Math.round(x), range, q.unit, 0), better = q.after != null && ex(q.after) < ex(v) - 0.5; // liczy się to, co widać na kafelkach: „114° → 114°” to nie poprawa
     if (mv && (better || !q.known)) return [cap(mv) + '.', better ? `Po zmianie ${F.N(q.after)}${un}.` : 'Kąt po zmianie pokaże następny film.'];

@@ -98,6 +98,15 @@ t('film: 2–4° poza normą to granica — ruch jest, ale najpierw drugi film; 
   { const [R, K] = film({ kneeBottom: 35 }), S = SM.decide(R, K); assert(Math.abs(S.per10['siodło 10 mm w górę'].kneeBottom + 2.9) < 0.4, JSON.stringify(S.per10)); }
   { const [R, K] = film({ kneeBottom: 49 }); assert(/65%/.test(SM.report(R, SM.decide(R, K)))); }
 });
+t('film: kierownica 2–4° poza normą — ruch jest, ale najpierw drugi film; dalej już bez zastrzeżenia, a w normie cisza (24.12, decyzja właściciela)', () => {
+  for (const [torso, edge] of [[58, true], [59, true], [42, true], [61, false], [39, false], [57, null], [50, null]]) {
+    const [R, K] = film({ grips: [{ kind: 'hoods', torso, sw: 85, elbow: 155 }] }), S = SM.decide(R, K), txt = SM.report(R, S), tag = JSON.stringify([torso, S.move, S.borderBar]);
+    assert.strictEqual(!!(S.move.bu || S.move.bf), edge !== null, tag); assert.strictEqual(!!S.borderBar, !!edge, tag); assert.strictEqual(/NA GRANICY: kierownica rusza tylko/.test(txt), !!edge, txt);
+  }
+  // prawie proste ręce i bark do nadgarstka 6° pod normą: ten kąt ruchu nie wywołuje, więc granica jest ta sama przy łokciu 163° i 167°
+  for (const elbow of [163, 167]) { const [R, K] = film({ grips: [{ kind: 'hoods', torso: 58, sw: 74, elbow }] }), S = SM.decide(R, K); assert(S.move.bu < -20 && S.borderBar && S.borderBar.map(q => q.id).join() === 'torso', JSON.stringify([elbow, S.move, S.borderBar])); }
+  const [R, K] = film({ grips: [{ kind: 'hoods', torso: 58, sw: 85, elbow: 155 }] }), S = SM.decide(R, K, { given: [0, 0, 0, -20] }); assert(!S.borderBar, 'ustawienie podane przez człowieka nie dostaje zastrzeżenia');
+});
 t('film: opuszczona pięta to sposób pedałowania — kolano w normie nie rusza siodła (24.12)', () => {
   for (const v of [-12, 34]) { const [R, K] = film({ kneeBottom: 37 }); for (const p of R.positions) p.m.foot = { v, range: [-2, 28] }; const S = SM.decide(R, K); assert.strictEqual(S.move.su, 0, JSON.stringify([v, S.move])); }
 });

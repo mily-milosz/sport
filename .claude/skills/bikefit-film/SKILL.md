@@ -75,7 +75,7 @@ kadrze, dużo światła, po 10 obrotów w każdym chwycie”. Gdy wywróci się 
 - **Tylko siodło i kierownica, tylko w milimetrach.** Nigdy długość korby ani bloki, żadnych kresek ani liter ze sztycy.
 - **Wysokość siodła ustawia kolano na dole, kierownicę tułów, biodro i bark do nadgarstka.** Siodło przód–tył zostaje: kolano nad pedałem to zwyczaj, a przesuwanie siodła prawie
   nie zmienia docisku rzepki. Rusz je tylko z powodu odczuć (np. zsuwanie się na ręce). Jeden rower, jedna decyzja — bez osobnych rad dla chwytów.
-- **Czy ruszać, mówi norma z martwą strefą, a ile — środek normy.** Do 2° poza normą siodło zostaje; 2–4° to granica: podaj ruch, ale poproś, żeby najpierw potwierdzić go drugim
+- **Czy ruszać, mówi norma z martwą strefą, a ile — środek normy.** Do 2° poza normą rower zostaje; 2–4° to granica, przy siodle i przy kierownicy: podaj ruch, ale poproś, żeby najpierw potwierdzić go drugim
   filmem (wydruk: „NA GRANICY”). Poniżej 5 mm — „zostaw”.
 - **Porównanie filmów** ma sens przy podobnej mocy i kadencji (moc dopisz w `--note`). Ten sam człowiek ma między dniami kolano inne o 2–3°. Pewna jest dopiero zmiana o 6–8° (w jednej sesji, bez ruszania kamery, ok. 5°); o mniejszej napisz „w granicach
   błędu”, a nie „poprawa”. 10 mm siodła zmienia kolano w jeździe średnio o 3°, więc jedna para filmów zwykle tego nie rozstrzygnie — liczą się też odczucia.
