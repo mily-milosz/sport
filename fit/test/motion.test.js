@@ -59,6 +59,9 @@ t('rower w lewo, rzadkie klatki, jedna pozycja, film bez pedałowania', () => {
   const quick = synth.film([['hoods', 6, 72], ['move', 1, 72], ['tops', 5, 72], ['move', 1, 72], ['drops', 5, 72], ['move', 1.2, 72], ['clip', 5, 72]], { fps: 20, seed: 4 }), q = M.analyze(quick.frames, { w: quick.w, h: quick.h, clip: true });
   assert.deepStrictEqual(q.segs.map(x => x.kind), ['hoods', 'tops', 'drops', 'clip']); assert(q.segs.every(x => x.n >= 3 && x.n <= 8), JSON.stringify(q.segs.map(x => x.n)));
   for (const x of q.segs) near(x.stat.kneeBottom.mean, synth.truth().knee6, 4, 'kolano z kilku obrotów: ' + x.kind);
+  // długi film ma 10 klatek/s, więc krótki chwyt nie ma przebiegu uśrednionego (poniżej 40 klatek): kolano i stopa i tak są z 6:00, jak w pozostałych chwytach (24.12)
+  const slow = synth.film([['hoods', 20, 75], ['move', 1, 75], ['drops', 3.2, 75], ['move', 1, 75]], { fps: 10, noise: 2, seed: 3 }), d = M.analyze(slow.frames, { w: slow.w, h: slow.h }).segs.find(x => x.kind === 'drops');
+  assert(d && d.n <= 5 && d.stat.kneeAt === 'wyprost + 3°', JSON.stringify(d && [d.n, d.stat.kneeAt])); near(d.stat.kneeBottom.mean - d.stat.kneeMinExt, 3, 1e-9); near(d.stat.kneeBottom.mean, synth.truth().knee6, 2.5, 'krótki chwyt');
 });
 
 t('stopa i kostka z filmu: średnie z obrotów trafiają do pomiarów', () => {
