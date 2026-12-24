@@ -54,10 +54,10 @@
   //     23 mm w dół”, choć łokieć ma nie wpływać na wynik.
   //   kolano nad osią pedału −40…0 mm (Velogic), tri bez normy; reguła umowna; od 24.12 tylko do wglądu, siodła nie rusza.
   //   praca kostki: tylko górna granica 30° (typowo 22 ± 7°, 230 osób), od 24.12 bez wagi.
-  // Od stylu zależą tułów i biodro (24.12.2026; przedtem szosa 40–50° i 30–45°, MTB endurance 50–65°, biodro od 45°, tri od 35°):
+  // Od stylu zależą tułów i biodro (24.12.2026; przedtem szosa 40–50° i 30–45°, MTB endurance 50–65° i wyścig 45–65°, biodro od 45°, tri od 35°):
   //   szosa endurance 45–55° i MTB endurance 50–60°: jedyna próba wygody (35, 45 i 55°) wygrana przez najbardziej wyprostowany tułów (Priego Quesada i in. 2017) i model 24 000 osób. Przy 50° 87% mężczyzn ma w biodrze miejsce, żeby dół
   //     pleców zgiąć najwyżej o 15° (przy 40° 58%), a kark zużywa połowę zakresu zamiast 71%. MTB o 5° wyżej: podjazd 12% zabiera miejsce w biodrze, a 5° tułowia to w wietrze ok. 1 W przy 18 km/h (szosa 30 km/h: 3–5 W).
-  //   szosa wyścig 35–50°: decyzja właściciela. MTB wyścig 45–65° zostaje, biodro z tej samej zasady (+18°).
+  //   szosa wyścig 35–50° i MTB wyścig 45–55° (5° niżej niż MTB endurance; 45–65° sięgało wyżej niż ono): decyzje właściciela, biodro z tej samej zasady (+18°).
   //   tri 15–25°: z 25 na 20° ok. 70 s na 90 km, z 20 na 15° ok. 60 s, a kasuje to 17–20 minut dłuższego siedzenia prosto; przy 15° kark zużywa ok. 90% zakresu, przy 20° ok. 80%. Niżej wolno (DOWN): nic nie rusza, jest uwaga, żeby to
   //     sprawdzić. Biodro 41–51° pilnuje mocy (w sprincie 38° zamiast 54° zabrało 6–7%: Too 1991), dlatego przy siodle jak na szosie rachunek kończy ok. 25°, a przy wysuniętym do przodu ok. 20°.
   // Bark do łokcia tylko do wglądu: szosa 65–90°, tri 75–90°, MTB 60–90°.
@@ -79,7 +79,7 @@
     race: Object.assign({}, ROAD, { name: 'Szosa — wyścigowa', short: 'szosy wyścigowej', torso: [35, 50], hip: [53, 68, UP], ev: { torso: 'p', hipTop: 'p' }, drop: [-20, 160] }),
     endurance: Object.assign({}, ROAD, { name: 'Szosa — endurance', short: 'szosy endurance', torso: [45, 55], hip: [63, 73, UP], drop: [-80, 40] }),
     tt: Object.assign({}, LEG, { name: 'Czasówka / triathlon', short: 'czasówki', torso: [15, 25, DOWN], hip: [41, 51, UP], w: { torso: 1.5, hipTop: 1.5 }, shoulder: [75, 90], elbow: [90, 100], kops: null, drop: [70, 160], tilt: [-9, 0], hands: null, aero: true }),
-    xc: Object.assign({}, MTB, { name: 'MTB XC / maraton', short: 'MTB XC', torso: [45, 65], hip: [63, 83, UP], ev: { torso: 'p', hipTop: 'p' }, drop: [-130, 80] }),
+    xc: Object.assign({}, MTB, { name: 'MTB XC / maraton', short: 'MTB XC', torso: [45, 55], hip: [63, 73, UP], ev: { torso: 'p', hipTop: 'p' }, drop: [-30, 80] }),
     mtb: Object.assign({}, MTB, { name: 'MTB — endurance', short: 'MTB endurance', torso: [50, 60], hip: [68, 78, UP], drop: [-80, 30] }),
   };
   // Chwyt na zdjęciu (tylko kierownica szosowa). Zakresy tułowia, barku i łokcia w STYLES opisują jazdę na klamkomanetkach;

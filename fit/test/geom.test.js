@@ -595,7 +595,8 @@ t('normy (audyt 23.12, kolano od środka stawu 24.12): noga i łokieć mają te 
   const S = F.STYLES, all = ['race', 'endurance', 'tt', 'xc', 'mtb'], road = all.filter(k => k !== 'tt');
   for (const k of all) { assert.deepStrictEqual(S[k].knee, [22, 32], k); assert.deepStrictEqual(S[k].kneeTop, [null, 115], k); assert(S[k].hipMax == null, k); }
   for (const k of road) { assert.deepStrictEqual(S[k].elbow, [140, 170], k); assert.deepStrictEqual(S[k].kops, [-40, 0], k); assert.deepStrictEqual(S[k].hip, [S[k].torso[0] + 18, S[k].torso[1] + 18, 1], 'biodro = tułów + 18° ' + k); }
-  assert.deepStrictEqual(S.tt.hip, [41, 51, 1]); assert(S.tt.kops === null); assert.deepStrictEqual(all.map(k => S[k].torso), [[35, 50], [45, 55], [15, 25, -1], [45, 65], [50, 60]]);
+  assert.deepStrictEqual(S.tt.hip, [41, 51, 1]); assert(S.tt.kops === null); assert.deepStrictEqual(all.map(k => S[k].torso), [[35, 50], [45, 55], [15, 25, -1], [45, 55], [50, 60]]);
+  for (const [r, e] of [['race', 'endurance'], ['xc', 'mtb']]) for (const i of [0, 1]) assert(S[r].torso[i] < S[e].torso[i] && S[r].hip[i] < S[e].hip[i], `wyścig nie sięga wyżej niż endurance: ${r}`);
   // kolano nad pedałem nie rusza siodła, choćby było daleko poza dawnym zakresem
   const run = x => F.analyze([176, 4, 90].map(d => ({ kind: 'side', pts: F.demo({ crankDeg: d, saddleH: 691, saddleX: x, torso: 45, stem: 60 }).pts, phase: 'auto' })), { style: 'endurance', dynamic: false });
   let b = 0; for (let x = 40; x <= 100; x += 5) { const r = run(x), k = met(r, 'kops').value; if (k < -61) b++; assert(r.plan.move.sb === 0, `${k} ${JSON.stringify(r.plan.move)}`); }
