@@ -163,7 +163,7 @@ for (const s of SEG) {
   s.value = id => shown(s, id); s.level = (id, v) => lvl(v, s.m[id], id); const nm = RES.positions[s.pi].name;
   s.after_ = id => s.after || s.pi !== lead ? null : of(END, nm, id);
   s.tip = id => { const q = s.m[id], g = !changed && SIM.hint && [].concat(SIM.hint.saddle, SIM.hint.bar).find(x => x.id === id);
-    return FR_.tip({ id, v: shown(s, id), range: q.range, unit: q.unit, saddle: sTxt, bar: bTxt, known: true, arms: !!SIM.armsLock, reach: SIM.reach != null, wheels: SIM.wheels, rare: s.pi !== lead, apart: APART(RES.positions[s.pi]), final: !!s.after, mean: of(s.after ? SIM.mean.after : SIM.mean.now, null, id), pads: SIM.pads,
+    return FR_.tip({ id, v: shown(s, id), range: q.range, unit: q.unit, saddle: sTxt, bar: bTxt, known: true, arms: !!SIM.armsLock, reach: SIM.reach != null, limit: !!SIM.given || (SIM.atLimit || []).slice(2).some(Boolean), wheels: SIM.wheels, rare: s.pi !== lead, apart: APART(RES.positions[s.pi]), final: !!s.after, mean: of(s.after ? SIM.mean.after : SIM.mean.now, null, id), pads: SIM.pads,
       plus: g ? { text: g.id.startsWith('knee') ? 'siodło ' + sPlus : BAR.toLowerCase() + ' ' + bPlus, after: of(SIM.end, nm, id) } : null, after: changed ? of(SIM.after, nm, id) : null }); };
   s.bike = Object.assign({}, bikePts); if (s.after) { s.bikeNow = bikePts; for (const [ids, d] of [[['saddleBack', 'saddleNose'], dH], [['stemBase', 'bar'], dW]]) for (const id of ids) if (s.bike[id]) s.bike[id] = V.add(s.bike[id], d); } // po zmianach: siodło i kierownica w nowym miejscu
 }
