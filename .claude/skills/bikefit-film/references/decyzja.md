@@ -38,7 +38,7 @@ Model 2D z długości ciała i okręgu korby z filmu, osobny dla każdego chwytu
 
 **Prawie prosty łokieć** (5° przed górną granicą normy, na szosie i w MTB od 165°): kierownica nie idzie do przodu — prostowałyby się tylko ręce. Przy ugiętych łokciach idzie do przodu najwyżej o zapas
 rąk do tego kąta (od 155° ok. 9 mm), bo zmianę zasięgu przejmują głównie bark i łokieć, a nie tułów. Rada to „ugnij łokcie”. Gdy bark
-do nadgarstka jest przy tym pod normą, nie rusza roweru, bo sama kierownica w dół zmienia go o ok. 1° na 50 mm.
+do nadgarstka jest przy tym pod normą, nie rusza roweru, bo sama kierownica w dół zmienia go o ok. 1° na 50 mm; wysokość ustalają wtedy tułów i biodro.
 
 **10 mm siodła** zmienia kolano na dole w jeździe średnio o 2,8° (cztery badania, 75 osób), na postoju o 4–5°: w jeździe część przejmują stopa i miednica. Kąt „po zmianie” liczy się z tą poprawką (65% geometrii), a
 milimetry nie: większy ruch częściej przestrzela, niż mniejszy nie wystarcza.

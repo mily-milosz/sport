@@ -547,6 +547,13 @@ t('kierownica do przodu: najwyżej o zapas rąk, a gdy na nim staje, mówią to 
   }
   assert(at >= 1 && far >= 1, JSON.stringify({ at, far }));
 });
+t('łokieć 163° i 167° na tym samym rowerze dają tę samą wysokość kierownicy: zapas rąk nie zostawia tułowia poza normą (24.12)', () => {
+  const plan = (o, el) => { let lo = 230, hi = 340; const at = arm => [178, 2, 90].map(d => ({ kind: 'side', pts: F.demo(Object.assign({ crankDeg: d, arm, ride: true }, o)).pts, phase: 'auto' }));
+    for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (F.sideMetrics(at(m)[0].pts, {}).v.elbow > el) lo = m; else hi = m; } return F.analyze(at(lo), { style: 'endurance', dynamic: true }).plan; };
+  for (const [o, dir] of [[{ torso: 57, spacers: 80, stem: -30 }, -1], [{ torso: 45, spacers: 30, stem: -70 }, 0], [{ torso: 37, spacers: -40, stem: -60 }, 1]]) {
+    const a = plan(o, 163), b = plan(o, 167), tag = JSON.stringify([o, a.move, b.move]); assert(a.reach != null && !!b.armsLock, tag); near(a.move.bu, b.move.bu, 3, tag); assert.strictEqual(Math.abs(a.move.bu) < 5 ? 0 : Math.sign(a.move.bu), dir, tag);
+  }
+});
 
 t('estymacja: mniej ruchów, ale nie większe; mały ruch zostaje, gdy wyrównuje duży (23.12)', () => {
   const plan = (o, cfg) => F.analyze([176, 4, 88].map(d => ({ kind: 'side', pts: F.demo(Object.assign({ crankDeg: d }, o)).pts, phase: 'auto' })), Object.assign({ style: 'endurance' }, cfg)).plan;

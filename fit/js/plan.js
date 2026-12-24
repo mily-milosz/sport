@@ -63,9 +63,10 @@
     // Przód–tył siodła rusza tylko kolano nad pedałem: kolano na dole zmienia się od niego o 0,6° na 10 mm, a u góry o 0,3°. Do 23.12 rachunek szukał tam milimetrów bez
     // końca — osobie do ok. 165 cm z kolanem na dole dokładnie 38° wychodziło „siodło 30 mm do tyłu”, żeby kolano u góry zmieniło się o 0,8° (sztuczne sylwetki 145–205 cm)
     const foreOut = x => !!kp && (kp.out0 || kp.out(value(kp, seatOf(x))) > 0);
-    const barPen = x => sum(arms, x, (t, v) => t.out(v)), barReg = x => PLAN.reg * (Math.abs(x[2]) + Math.abs(x[3])) / 2;
-    const barCost = x => barReg(x) + PLAN.hard * barPen(x); // czy trzeba: ile kąty wychodzą poza normę i martwą strefę
-    const barEdge = x => barReg(x) + PLAN.hard * sum(arms, x, (t, v) => (t.out0 ? t.raw : t.out)(v)); // ile: gdy kierownica musi ruszyć, kąt wchodzi do samej normy, nie do brzegu martwej strefy
+    // ts — kąty, które ustalają ten ruch: zwykle wszystkie tak samo, a po ucięciu na zapasie rąk (niżej) bark do nadgarstka tylko pilnuje, żeby nie było gorzej
+    const barPen = (x, ts = arms) => sum(ts, x, (t, v) => t.out(v)), barReg = x => PLAN.reg * (Math.abs(x[2]) + Math.abs(x[3])) / 2;
+    const barCost = (x, ts = arms) => barReg(x) + PLAN.hard * barPen(x, ts); // czy trzeba: ile kąty wychodzą poza normę i martwą strefę
+    const barEdge = (x, ts = arms) => barReg(x) + PLAN.hard * sum(ts, x, (t, v) => (t.out0 ? t.raw : t.out)(v)); // ile: gdy kierownica musi ruszyć, kąt wchodzi do samej normy, nie do brzegu martwej strefy
 
     const stay = (d, off) => d.some((v, j) => v && (lock[j] || off.includes(j))) || (hold && d[2] > 0) || (holdBack && d[1] > 0); // ruch niedozwolony; off — osie, które mają zostać
     const descend = (x, fn, off, lim = PLAN.lim) => { // krok po kroku co 1 mm ruchem, który najbardziej poprawia wynik
@@ -108,8 +109,13 @@
     if (barIn) { atReach = o.reach != null && barWant && tooFar(barFit(x)); x = [x[0], x[1], force[2] || 0, force[3] || 0]; } // ruch wspólny filmu (zdjęć) i odbicia: powód „ręce nie mają zapasu” zostaje
     else if (barWant) {
       let y = barFit(x);
-      // zapas rąk: ucinam sam ruch do przodu i nie oddaję go wysokością — liczone od nowa „53 mm w dół i 55 do przodu” zamieniało się w „80 w dół i 13 do przodu”
-      if (tooFar(y)) { atReach = true; const z = put(y, 2, o.reach >= PLAN.min ? Math.floor(o.reach) : 0); y = barPen(z) < barPen(x) - 0.3 ? z : x; }
+      // Zapas rąk ucina ruch do przodu. Wysokość ustalają wtedy tułów i biodro, a bark do nadgarstka pod normą jej nie ciągnie, tak jak przy prawie prostych rękach (t.free): sama kierownica w dół
+      // zmienia go o ok. 1° na 50 mm. Wysokość wzięta z pełnego ruchu nie pasowała do uciętego: „80 mm w dół” przy tułowiu w normie albo „zostaw” przy tułowiu 57°, a przy łokciu 165° „69 w dół”
+      if (tooFar(y)) {
+        atReach = true; const at = put(x, 2, o.reach >= PLAN.min ? Math.floor(o.reach) : 0);
+        const ts = arms.map(t => { const now = value(t, at), top = f => v => f(Math.min(v, now)); return t.id === 'shoulderWrist' && t.lo != null && now < t.lo ? Object.assign({}, t, { out: top(t.out), raw: top(t.raw) }) : t; });
+        const h = fitPart(at, [3], q => barCost(q, ts), q => barPen(q, ts)), z = h[3] ? descend(h, q => barEdge(q, ts), [0, 1, 2]) : h; y = barPen(z) < barPen(x) - 0.3 ? z : x;
+      }
       x = y;
     }
 

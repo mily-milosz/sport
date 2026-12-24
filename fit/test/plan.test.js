@@ -37,6 +37,13 @@ t('zapas rąk: kierownica do przodu najwyżej tyle, zapas poniżej 5 mm to „ni
   for (const [reach, bf] of [[20.7, 20], [9.4, 9], [5, 5], [4.9, 0], [0, 0]]) { const r = run(reach); assert.strictEqual(r.move[2], bf, JSON.stringify([reach, r.move])); assert(r.atReach, String(reach)); assert(!r.hint || r.move[2] + r.hint[2] <= reach); }
   const forced = run(9.4, { force: [0, 0, 8, 0] }); assert.deepStrictEqual(forced.move, [0, 0, 8, 0]); assert(forced.atReach, 'powód nie znika, gdy ruch jest wspólny dla filmu i odbicia'); assert(!run(90, { force: [0, 0, 8, 0] }).atReach);
 });
+t('po ucięciu na zapasie rąk wysokość kierownicy ustala tułów, tak jak przy prawie prostych rękach: bark do nadgarstka jej nie ciągnie, a tułów poza normą nie zostaje (24.12)', () => {
+  const val = (q, x) => q.id === 'kneeBottom' ? q.v0 - 0.45 * x[0] : q.id === 'torso' ? q.v0 + 0.1 * x[3] - 0.08 * x[2] : q.v0 + 0.14 * x[2] - 0.03 * x[3], sw = v0 => ({ id: 'shoulderWrist', leg: false, lead: true, lo: 80, hi: 90, v0, db: 2, w: 1 });
+  const run = (tu, reach, hold) => P.solve({ terms: [knee(38), torso(tu), sw(72)], value: val, lock: [false, true, false, false], hold: !!hold, reach }).move, all = (tu, v) => assert.deepStrictEqual([run(tu, 17)[3], run(tu, 3)[3], run(tu, 0, true)[3]].map(m => Math.round(m / 20)), [v, v, v], JSON.stringify([tu, run(tu, 17), run(tu, 3), run(tu, 0, true)]));
+  all(45, 0); all(39, 0); assert.deepStrictEqual(run(39, 17), [0, 0, 17, 0]); // tułów w normie albo w martwej strefie: wysokość stoi, było 44 mm w górę
+  all(35, 3); assert(run(36, 3)[3] <= 45, 'było 80 mm w górę'); assert.deepStrictEqual(run(36, 3), run(36, 0, true)); // za nisko: do normy, nie do granicy modelu
+  for (const tu of [53, 55, 57]) { const m = run(tu, 3), h = run(tu, 0, true); assert(m[3] <= -30, JSON.stringify([tu, m])); assert(Math.abs(m[3] - h[3]) <= 2, JSON.stringify([tu, m, h])); } // za wysoko: było „zostaw”
+});
 
 // ── film ── wynik analyze.js złożony z kolarza o znanych wymiarach (mm; suport w środku, x do przodu, y w górę), widzianego z lewej albo z prawej
 function film(o = {}) {
