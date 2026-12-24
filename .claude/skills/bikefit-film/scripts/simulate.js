@@ -58,7 +58,7 @@ function model(R, KF, i) {
     return { kneeBottom: L.kneeBottom, kneeTop: L.kneeTop, kops: L.kops, hipTop: F.angle({ x: Hc.x + S.x - H.x, y: Hc.y + S.y - H.y }, Hc, L.K),
       torso: Math.atan2(S.y - H.y, S.x - H.x) / D2R, shoulderWrist: F.angle(H, S, W), shoulder: F.angle(H, S, E), elbow: F.angle(S, E, W) };
   };
-  return { i, name: p.name, kind: p.kind, M, state, base: state([0, 0, 0, 0]), norm, info: { thigh, shank, upperArm: Lu, forearm: Lf, ankleOffset: off, calibration: r1(cal), ankleCircle: !!AC } };
+  return { i, name: p.name, kind: p.kind, M, state, base: state([0, 0, 0, 0]), norm, reserve: el.v != null && el.range ? F.armReserve(Lu, Lf, D0, el.range) : null, info: { thigh, shank, upperArm: Lu, forearm: Lf, ankleOffset: off, calibration: r1(cal), ankleCircle: !!AC } };
 }
 
 // o: { given: [su, sb, bf, bu] — ustawienie wybrane przez człowieka; common — decyzja wspólna filmu i odbicia; hint — podpowiedź potwierdzona w odbiciu;
@@ -82,7 +82,7 @@ function decide(R, KF, o = {}) {
   const zero = [0, 0, 0, 0], memo = new Map(), st = (m, x, dec) => { let c = memo.get(m); if (!c || c.x !== x) memo.set(m, c = { x }); const k = dec ? 'dec' : 'seen'; return c[k] || (c[k] = m.state(x, dec)); };
   const value = (t, x, seen) => t.now + st(t.m, x, !seen)[t.id] - t.m.base[t.id]; for (const t of terms) t.v0 = value(t, zero);
   const el = lead.M.elbow, full = el && el.v != null ? F.elbowFull(el.range) : null, hold = !pads && full != null && el.v >= full, kops = terms.some(t => t.id === 'kops'), arms = terms.some(t => !t.leg), lock = [false, !kops, !arms || pads, !arms]; // podłokietniki tylko w pionie: sięgu na lemondce nie mierzy żadna norma, a rachunek składał ramię pod klatkę piersiową („80 mm do tyłu”)
-  const S = FP.solve({ terms, value, lock, hold, force: o.given || o.common || null, confirmed: o.hint || null, noHint: { saddle: !!o.given, bar: !!o.given } }), x = S.move, end = S.hint ? x.map((v, j) => v + S.hint[j]) : null;
+  const S = FP.solve({ terms, value, lock, hold, reach: pads ? null : lead.reserve, force: o.given || o.common || null, confirmed: o.hint || null, noHint: { saddle: !!o.given, bar: !!o.given } }), x = S.move, end = S.hint ? x.map((v, j) => v + S.hint[j]) : null;
   const mv = v => ({ su: v[0], sb: v[1], bf: v[2], bu: v[3] }), move = mv(x), wheels = !!o.wheels && !pads;
   // kąty chwytu po ruchu: jak na filmie (seen) albo do decyzji; lemondka obok zwykłej kierownicy zostaje na swoim miejscu względem suportu
   const at = (v, dec) => Object.fromEntries(mods.map(m => { const u = (m.kind === 'clip') !== pads ? [v[0], v[1], 0, 0] : v, q = m.state(u, dec); return [m.name, Object.fromEntries(LEG.concat(ARM, INFO).filter(id => m.M[id] && m.M[id].v != null).map(id => [id, r1(m.M[id].v + (FP.RESP[id] || 1) * (q[id] - m.base[id]))]))]; }));
@@ -96,7 +96,7 @@ function decide(R, KF, o = {}) {
   return {
     verdict: [Object.assign({ key: 'saddle', label: 'Siodło', text: words('saddle') || 'zostaw', mm: move.su, back: move.sb }, plus('saddle') ? { plus: plus('saddle') } : {}),
       Object.assign({ key: 'bar', label: bar, text: tri && !aero ? 'bez oceny — na filmie nie ma pozycji na lemondce' : (words('bar') || 'zostaw') + FP.elbows(P, wheels), dx: move.bf, dy: move.bu }, plus('bar') ? { plus: plus('bar') } : {})],
-    move, given: !!o.given, common: !!o.common, wheels, pads, noAero: tri && !aero, elbowTip, armsLock: S.armsLock, atLimit: S.atLimit, border, lead: lead.name,
+    move, given: !!o.given, common: !!o.common, wheels, pads, noAero: tri && !aero, elbowTip, armsLock: S.armsLock, reach: S.atReach ? r1(lead.reserve) : null, atLimit: S.atLimit, border, lead: lead.name,
     mean: { now: mean(zero), after: mean(x), end: end ? mean(end) : null, geo: Object.fromEntries(terms.filter(t => t.leg).map(t => [t.id, r1(value(t, x, true))])) }, // noga: średnia z chwytów — z niej decyzja o siodle
     now: at(zero), after: at(x), end: end ? at(end) : null, // kąty w każdym chwycie: teraz, po decyzji, po decyzji i podpowiedzi — tak, jak byłoby je widać na filmie
     norm: Object.fromEntries(mods.filter(m => m.norm != null).map(m => { const a = m.state(zero, true), b = m.state(x, true), q = s => Object.fromEntries(['torso', 'shoulderWrist'].filter(id => m.M[id]).map(id => [id, r1(m.M[id].v + s[id] - m.base[id])])); return [m.name, { elbow: m.norm, now: q(a), after: q(b) }]; })), // łokieć poza normą: wartości do decyzji
@@ -122,6 +122,7 @@ function report(R, S) {
   if (S.camera && S.camera.roll != null) T.push(`  Kamera była przechylona o ok. ${F.N(Math.abs(S.camera.roll), 1)}°: tułów jest przekłamany o tyle samo, więc kierownicę podaj dopiero z wyrównanego filmu (polecenie w UWAGACH). Kolana nad pedałem nie liczę.`);
   if (S.atLimit.some(Boolean)) T.push(`  Uwaga: rachunek doszedł do granicy modelu (${FP.PLAN.lim.join(' / ')} mm) — to „ile się da”, a nie dokładna liczba. Obejrzyj klatki, zanim to podasz.`);
   for (const [n, q] of Object.entries(S.norm)) T.push(`  ${n}: łokieć poza normą, więc do decyzji liczę przy ${F.N(q.elbow)}°: ` + Object.entries(q.now).map(([id, v]) => `${NAME[id]} ${num(v, id)} (na filmie ${num(S.now[n][id], id)})`).join(', ') + '. Ugięcie rąk to wybór zawodnika.');
+  if (S.reach != null) T.push(`  Dalej do przodu kierownicy nie przesuwam: ręce mają ok. ${F.N(S.reach)} mm zapasu, zanim łokcie będą prawie proste.`);
   if (S.armsLock) T.push(`  Bark do nadgarstka ${F.N(S.armsLock.value)}° zostaje pod normą ${range(S.armsLock.range)}: ręce są prawie proste, więc dalej kierownicy nie przesuwam, a niżej prawie nie zmienia tego kąta.`);
   T.push('  Wpływ ruchu o 10 mm: ' + Object.entries(S.per10).map(([t, q]) => `${t} — ${Object.entries(q).map(([id, v]) => `${NAME[id]} ${v > 0 ? '+' : ''}${F.N(v, 1)}`).join(', ') || 'prawie nic'}`).join('; ') + '.');
   return T.join('\n');

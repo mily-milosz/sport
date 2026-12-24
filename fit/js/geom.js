@@ -47,7 +47,8 @@
   //     obie normy naraz mogło spełnić ok. 60% sylwetek (przy 115° ok. 74%, a u osób 150–160 cm 42%: model na wymiarach 6026 osób, 24.12). Sama ta granica dawała „siodło 17 mm w górę” dla filmów 4 i 5.
   //   biodro u góry: tylko dolna granica 45° (tri 35°). Biodro u góry to tułów + opadanie uda, ok. 17° (11–22°), więc zakres 55–65° liczył tułów drugi raz,
   //     a w wyścigu ponad połowa normy tułowia była przez niego nieosiągalna. Górnej granicy pilnuje tułów.
-  //   łokieć 140–160° (tri 90–100°, PedPowerPerform Lab). Wyścig miał 150–160° i przez przeliczanie tułowia przy łokciu w normie sam dawał „kierownica
+  //   łokieć 140–170° (tri 90–100°, PedPowerPerform Lab). Do 24.12 było do 160°: w widoku z boku 14 obcych kolarzy w jeździe miało 162 ± 6°, 11 z nich od 155°
+  //     (nagrania ze zbioru Vella, Guillaumier 2026), a w bezruchu 50 kolarzy 161 ± 8° (Holliday, Swart 2021). To zakres tego, jak ludzie jeżdżą, nie „najlepszy kąt”. Wyścig miał 150–160° i przez przeliczanie tułowia przy łokciu w normie sam dawał „kierownica
   //     23 mm w dół”, choć łokieć ma nie wpływać na wynik.
   //   kolano nad osią pedału −40…0 mm (Velogic), tri bez normy; reguła umowna, więc rusza siodło dopiero ponad 20 mm poza normą.
   //   praca kostki: tylko górna granica 30° (wytrenowani kolarze w tym samym badaniu 21 ± 7°).
@@ -60,7 +61,7 @@
   // drop     siodło wyżej niż kierownica o tyle mm · tilt pochylenie siodła (− = nos w dół)
   // hands    rozstaw nadgarstków / rozstaw barków na zdjęciu z przodu — umowny
   const LEG = { knee: [25, 35], kneeTop: [null, 115] }; // jedne normy nogi dla każdego roweru
-  const BASE = Object.assign({ elbow: [140, 160], hipMin: 45, kops: [-40, 0], tilt: [-3, 0.5] }, LEG), ROAD = Object.assign({}, BASE, { shoulder: [65, 90], shoulderWrist: [80, 90], ankle: [null, 30], hands: [0.9, 1.3], bar: true }), MTB = Object.assign({}, BASE, { shoulder: [60, 90], drop: [0, 60], hands: [1.6, 2.3] });
+  const BASE = Object.assign({ elbow: [140, 170], hipMin: 45, kops: [-40, 0], tilt: [-3, 0.5] }, LEG), ROAD = Object.assign({}, BASE, { shoulder: [65, 90], shoulderWrist: [80, 90], ankle: [null, 30], hands: [0.9, 1.3], bar: true }), MTB = Object.assign({}, BASE, { shoulder: [60, 90], drop: [0, 60], hands: [1.6, 2.3] });
   const STYLES = {
     race: Object.assign({}, ROAD, { name: 'Szosa — wyścigowa', short: 'szosy wyścigowej', torso: [30, 45], drop: [50, 110] }),
     endurance: Object.assign({}, ROAD, { name: 'Szosa — endurance', short: 'szosy endurance', torso: [40, 50], drop: [10, 70] }),
@@ -87,9 +88,10 @@
   // z 72 klatek filmu 7 i ze zdjęć z 21 i 22.12.2026 (but z sylwetki); rozrzut ±5% długości buta i ±7° — jedna osoba, jedne buty.
   // Długość buta: 33,5% długości nogi (biodro–kolano–kostka; na zdjęciach i filmie 33–34%), pewniej niż z odległości pięta–palce (±13%).
   const POSE_SOLE = { turn: 12, len: 0.75, leg: 0.335, x: 0.065, y: 0.115, ax: 0.695, ay: 0.13 };
-  // Łokieć „prawie prosty”: 5° przed górną granicą zakresu łokcia dla roweru (szosa 155°) — dalsza kierownica wyprostowałaby ręce.
-  // ELBOW_FULL to wartość dla zakresu bez górnej granicy.
-  const ELBOW_FULL = 165, elbowFull = r => (r && r[1] != null ? r[1] - 5 : ELBOW_FULL);
+  // Łokieć „prawie prosty”: 5° przed górną granicą zakresu łokcia dla roweru (szosa i MTB 165°, do 24.12.2026 155°) — dalsza kierownica wyprostowałaby ręce.
+  // ELBOW_FULL to wartość dla zakresu bez górnej granicy. armReserve — ile mm (w tej samej skali co a, b, d) zostało ręce do tego kąta: ramię a, przedramię b,
+  // bark–nadgarstek d; od 155° to ok. 9 mm.
+  const ELBOW_FULL = 165, elbowFull = r => (r && r[1] != null ? r[1] - 5 : ELBOW_FULL), armReserve = (a, b, d, r) => Math.max(0, Math.sqrt(a * a + b * b - 2 * a * b * Math.cos(elbowFull(r) / DEG)) - d);
   // Typowy błąd jednej liczby ze zdjęcia przy punktach postawionych z dokładnością ok. 1 cm (symulacja na silniku); z filmu zastępuje go rozrzut z obrotów.
   const UNCERT = { kneeBottom: 3, kneeTop: 3, hipTop: 2, torso: 2, shoulder: 3, shoulderWrist: 3, elbow: 5, kops: 12 };
   // Jak daleko (w stopniach obrotu korby) wolno szacować z innego położenia: kolano na dole i u góry do 60° (błąd modelu do ok. 4°),
@@ -106,7 +108,8 @@
   // Wagi porządkują decyzje (symulator siodła i kierownicy, kolejność priorytetów), nie zmieniają zakresów.
   // Kolano nad pedałem od 24.12 też 0: zakresu −40…0 mm nie uzasadnia żadne badanie, a przesuwanie siodła przód–tył prawie nie zmienia docisku rzepki
   // (Bini i in. 2013, Ménard i in. 2020, Gatti i in. 2021), więc nie „chroni kolana”. Siodła przód–tył narzędzie samo nie rusza.
-  const WEIGHTS = { kneeBottom: 3, hipTop: 2, kneeTop: 0, torso: 1.5, shoulderWrist: 1, kops: 0, ankleRange: 0.5, elbow: 0, shoulder: 0 };
+  // Praca kostki od 24.12 też 0: górna granica 30° to opis typowych kolarzy (21 ± 7°), a nie próg z badań; narzucanie innej pracy kostki pogarsza sprawność.
+  const WEIGHTS = { kneeBottom: 3, hipTop: 2, kneeTop: 0, torso: 1.5, shoulderWrist: 1, kops: 0, ankleRange: 0, elbow: 0, shoulder: 0 };
   // Biodro u góry do decyzji przy łokciu w normie? Fizycznie tak (prostsze ręce podnoszą tułów i otwierają biodro o tyle samo), ale
   // właściciel zatwierdził przeliczanie tylko tułowia i barku do nadgarstka (22.12). Klatki z filmu 7: biodro 67,5° → 71° przy łokciu
   // 140°, a kierownica 27 mm w dół i 27 do przodu zamiast 5 i 4 — decyzja należy do właściciela, do tego czasu biodro jak na zdjęciu.
@@ -862,6 +865,7 @@
     };
     const zero = [0, 0, 0, 0], base = model(zero), baseN = model(zero, true);
     const hold = !!(arm && !st.aero && by.elbow && by.elbow.value >= elbowFull(by.elbow.range)); // prawie proste ręce
+    const reach = arm && !st.aero && by.elbow && by.elbow.range ? armReserve(dist(armM.Q.shoulder, armM.Q.elbow), dist(armM.Q.elbow, armM.Q.wrist), dist(armM.Q.shoulder, armM.Q.wrist), by.elbow.range) * armM.mm : null; // zapas rąk do przodu (mm)
     // Co oceniam: kąty z zakresem i wagą, które model umie przeliczyć. Łokieć i bark do łokcia nie wchodzą do rachunku; tułów, bark do nadgarstka i kolano
     // na dole — przy łokciu i stopie w normie (v0: wartość do decyzji przed ruchem).
     const terms = [];
@@ -881,7 +885,7 @@
     let at = null, mN = null, mS = null; // model liczę raz na ruch, dla wszystkich kątów naraz
     const value = (t, x, seen) => { if (at !== x) { at = x; mN = mS = null; } const q = seen ? mS || (mS = model(x)) : mN || (mN = model(x, true)); return t.m.value + (q[t.id] - base[t.id]); };
     // force, hint — ruch i podpowiedź ustalone przez podwójne sprawdzenie w lustrze (to, co potwierdzają oba przebiegi)
-    const R = FP.solve({ terms, value, lock, hold, force: cfg.force ? cfg.force.map((v, j) => lock[j] ? 0 : v) : null, confirmed: cfg.hint || null, noHint: { saddle: !!footFix || (cfg.dynamic === false && !(kb && kb.ride)) } }), x = R.move, both = R.hint && x.map((v, j) => v + R.hint[j]); // bez podpowiedzi z kolana przeliczonego na typowe ułożenie stopy
+    const R = FP.solve({ terms, value, lock, hold, reach, force: cfg.force ? cfg.force.map((v, j) => lock[j] ? 0 : v) : null, confirmed: cfg.hint || null, noHint: { saddle: !!footFix || (cfg.dynamic === false && !(kb && kb.ride)) } }), x = R.move, both = R.hint && x.map((v, j) => v + R.hint[j]); // bez podpowiedzi z kolana przeliczonego na typowe ułożenie stopy
     // now / after — z łokciem jak teraz (to zobaczysz na zdjęciu po zmianie); norm — wartości do decyzji przy łokciu w normie
     const mod = model(x), modN = model(x, true), now = {}, after = {}, nowN = {}, afterN = {};
     // Zapowiedź „po zmianie”: w jeździe kolano zmienia się tylko o część tego, co wychodzi z geometrii (FP.RESP); w bezruchu o całość. Milimetrów to nie zmienia.
@@ -890,9 +894,9 @@
     for (const id of ['kneeTop', 'shoulderWrist', 'shoulder', 'elbow']) if (!(id in now) && by[id] && mod[id] != null && base[id] != null) { now[id] = by[id].value; after[id] = by[id].value + resp(id) * (mod[id] - base[id]); }
     // łokieć prawie prosty, a model go nie zmienia (ugięcie to wybór zawodnika): rada — ugnij łokcie albo kierownica 10 mm bliżej
     const elbowTip = !!(arm && !st.aero && after.elbow != null && after.elbow >= elbowFull(by.elbow && by.elbow.range) && x[2] > -5), mv = q => ({ su: q[0], sb: q[1], bf: q[2], bu: q[3] });
-    return { elbowTip, armsLock: R.armsLock, move: mv(x), list: [x, R.hint || zero], now, after, geo: Object.fromEntries(terms.map(t => [t.id, value(t, x, true)])), // geo — kąty po ruchu z samej geometrii (bez FP.RESP)
-      // list — ruch i podpowiedź jako liczby (mirror.js)
-       penaltyNow: R.penaltyNow, penalty: R.penalty, terms: terms.map(t => t.id),
+    // list — ruch i podpowiedź jako liczby (mirror.js); geo — kąty po ruchu z samej geometrii (bez FP.RESP); reach — zapas rąk (mm), na którym stanęła kierownica
+    return { elbowTip, armsLock: R.armsLock, reach: R.atReach ? reach : null, move: mv(x), list: [x, R.hint || zero], now, after, geo: Object.fromEntries(terms.map(t => [t.id, value(t, x, true)])),
+      penaltyNow: R.penaltyNow, penalty: R.penalty, terms: terms.map(t => t.id),
       norm: eNorm != null ? { elbow: eNorm, now: nowN, after: afterN } : null,
       foot: footFix && nowN.kneeBottom != null ? { value: footIs, to: footIs + footFix, now: nowN.kneeBottom, after: afterN.kneeBottom } : null, // kolano na dole przy typowym ułożeniu stopy
       better: both ? (() => { const m = model(both), a = {}; for (const id of Object.keys(after)) if (m[id] != null && base[id] != null) a[id] = now[id] + resp(id) * (m[id] - base[id]);
@@ -928,6 +932,6 @@
     return { w, h, pts, wheels: [px({ x: -404, y: 70 }), px({ x: 588, y: 70 })], wheelPx: R * o.scale, headPx: 62 * o.scale }; // koła są tylko do narysowania
   }
 
-  const FIT = { NAME, low, CAM, camSlack, camYaw, rangesFor, armAt, zoneOf, EV, ELBOW_FULL, elbowFull, WEIGHTS, DEADBAND, LEG_ANG, excess, pedalCircle, POSE_ANKLE, POSE_SOLE, sole, STYLES, DEFAULTS, SIDE_PTS, FRONT_PTS, PHASES, fromPose, guessBike, saddleAt, pedalAt, legMm, sideMetrics, frontMetrics, analyze, demo, phaseOf, clock, angle, dist, median, N };
+  const FIT = { NAME, low, CAM, camSlack, camYaw, rangesFor, armAt, zoneOf, EV, ELBOW_FULL, elbowFull, armReserve, WEIGHTS, DEADBAND, LEG_ANG, excess, pedalCircle, POSE_ANKLE, POSE_SOLE, sole, STYLES, DEFAULTS, SIDE_PTS, FRONT_PTS, PHASES, fromPose, guessBike, saddleAt, pedalAt, legMm, sideMetrics, frontMetrics, analyze, demo, phaseOf, clock, angle, dist, median, N };
   if (typeof module !== 'undefined' && module.exports) module.exports = FIT; else root.FIT = FIT;
 })(typeof self !== 'undefined' ? self : this);

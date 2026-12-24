@@ -164,7 +164,8 @@ domyślnej (norma kolana różni się o 8°); zdjęcia o rozmiarze klatki wideo 
   Gatti i in. 2021).
 - **Zapowiedź „po zmianie”** dla nogi w jeździe to 65% tego, co wychodzi z geometrii: 10 mm siodła zmienia kolano na dole średnio o 2,8° (cztery badania, 75 osób), a na postoju o 4–5°. Milimetrów to nie zmienia.
 - **Łokieć i bark do łokcia nie ruszają roweru** (waga 0): ugięcie rąk to wybór kolarza. Gdy łokieć jest poza normą, tułów i bark do nadgarstka liczą się tak, jakby był na jej granicy. Prawie proste
-  ręce (szosa: od 155°) blokują kierownicę do przodu i siodło do tyłu — rada to „ugnij łokcie”.
+  ręce (szosa i MTB: od 165°) blokują kierownicę do przodu — rada to „ugnij łokcie”. Kierownica idzie do przodu najwyżej o zapas rąk do tego kąta (od 155° ok. 9 mm): zmianę zasięgu przejmują w jeździe głównie
+  bark i łokieć (Brand i in. 2020), a nie tułów, jak zakłada model.
 - Zdjęcie w bezruchu ze stopą na dole poza typowym ułożeniem (−2…28°): wysokość siodła liczy się przy stopie na brzegu tego zakresu, bo pięta niżej o 1° prostuje kolano o 0,6–0,9°. W jeździe nie: tam stopa to sposób
   pedałowania i liczy się kolano takie, jakie jest.
 - Kolano szacowane z innego położenia korby zakłada, że stopa obraca się w jeździe o ±22° (Park, Caldwell 2021; Barratt i in. 2016); do 24.12.2026 było ±9° i szacunek mylił się typowo o 7–10°.
@@ -181,8 +182,8 @@ W ruchu, z rękami na klamkach (MTB: na kierownicy). Leżą w jednym miejscu: `S
 | tułów | 40–50° / 30–45° | 50–65° / 45–65° | 15–25° | 1,5 |
 | bark do nadgarstka | 80–90° | — | — | 1 |
 | kolano nad pedałem | −40…0 mm | −40…0 mm | — | 0 (tylko do wglądu) |
-| praca kostki (film) | do 30° | — | — | 0,5 |
-| łokieć | 140–160° | 140–160° | 90–100° | 0 |
+| praca kostki (film) | do 30° | — | — | 0 (tylko do wglądu) |
+| łokieć | 140–170° | 140–170° | 90–100° | 0 |
 
 W innych chwytach (tylko film) tułów i biodro zmieniają się tak: na kierownicy +4° i +4°, dolny chwyt −9° i −8° (z pomiarów 18 kolarzy: Skovereng i in. 2020), aero na klamkach −8° i −8° (umownie). Chwyty ważą tyle, jak często się w nich jeździ: klamki 5, dolny 3, na
 kierownicy 2, aero 1.

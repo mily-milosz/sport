@@ -32,12 +32,14 @@
   //  terms — kąty do decyzji: { id, leg (rusza siodło), lo, hi (norma; null — bez granicy), v0 (teraz), db (martwa strefa), w (waga z chwytem i jednostką),
   //          lead (z głównego chwytu — z niego są „teraz → po”), pm (niepewność), pull (czy ciągnie ku środkowi), slack (ile poza normą wolno zostać przy podpowiedzi) }
   //  value(t, x, seen) — kąt po ruchu x: do decyzji (łokieć i stopa w normie) albo — seen — taki, jaki widać
-  //  lock — [wysokość, przód–tył, kierownica w poziomie, w pionie] zablokowane; hold — prawie proste ręce
+  //  lock — [wysokość, przód–tył, kierownica w poziomie, w pionie] zablokowane; hold — prawie proste ręce; reach — ile mm kierownica może iść do przodu,
+  //  zanim ręce będą prawie proste (null — bez granicy). Model przesuwa za dłońmi tułów, a w jeździe zmianę zasięgu przejmują głównie bark i łokieć
+  //  (Brand i in. 2020), więc bez tej granicy „55 mm do przodu” skończyłoby się na zablokowanych łokciach
   //  force — ruch ustalony z zewnątrz (podwójne sprawdzenie w lustrze albo decyzja człowieka; null na osi — ta część roweru liczona jak zwykle),
   //  confirmed — podpowiedź potwierdzona w obu przebiegach
   //  noHint — { saddle, bar }: bez podpowiedzi
   function solve(o) {
-    const { terms, value, lock, hold, force, confirmed, noHint = {} } = o;
+    const { terms, value, lock, hold, force, confirmed, noHint = {} } = o, tooFar = x => o.reach != null && x[2] > 0 && x[2] > o.reach;
     for (const t of terms) {
       const { lo, hi, v0, db } = t, wd = lo != null && hi != null ? hi - lo : 25, knee = t.id === 'kneeBottom', wide = !knee && t.id !== 'kneeTop';
       const raw = v => Math.max(lo != null ? lo - v : 0, hi != null ? v - hi : 0, 0);
@@ -62,8 +64,8 @@
     // końca — osobie do ok. 165 cm z kolanem na dole dokładnie 38° wychodziło „siodło 30 mm do tyłu”, żeby kolano u góry zmieniło się o 0,8° (sztuczne sylwetki 145–205 cm)
     const foreOut = x => !!kp && (kp.out0 || kp.out(value(kp, seatOf(x))) > 0);
     const barPen = x => sum(arms, x, (t, v) => t.out(v)), barReg = x => PLAN.reg * (Math.abs(x[2]) + Math.abs(x[3])) / 2;
-    const barCost = x => barReg(x) + PLAN.hard * barPen(x); // czy trzeba: ile kąty wychodzą poza normę i martwą strefę
-    const barEdge = x => barReg(x) + PLAN.hard * sum(arms, x, (t, v) => (t.out0 ? t.raw : t.out)(v)); // ile: gdy kierownica musi ruszyć, kąt wchodzi do samej normy, nie do brzegu martwej strefy
+    const barCost = x => tooFar(x) ? Infinity : barReg(x) + PLAN.hard * barPen(x); // czy trzeba: ile kąty wychodzą poza normę i martwą strefę
+    const barEdge = x => tooFar(x) ? Infinity : barReg(x) + PLAN.hard * sum(arms, x, (t, v) => (t.out0 ? t.raw : t.out)(v)); // ile: gdy kierownica musi ruszyć, kąt wchodzi do samej normy, nie do brzegu martwej strefy
 
     const stay = (d, off) => d.some((v, j) => v && (lock[j] || off.includes(j))) || (hold && d[2] > 0) || (holdBack && d[1] > 0); // ruch niedozwolony; off — osie, które mają zostać
     const descend = (x, fn, off, lim = PLAN.lim) => { // krok po kroku co 1 mm ruchem, który najbardziej poprawia wynik
@@ -114,12 +116,12 @@
       const lim0 = mine.map(t => Math.max(t.raw(value(t, from)), t.slack || 0)), worse = y => mine.reduce((q, t, i) => q + t.w * Math.max(0, t.raw(value(t, y)) - lim0[i]), 0);
       const cap = PLUS.cap.map((c, j) => !axes.includes(j) || (need && !from[j]) || (j === 1 && !F.some(f => f.t.id === 'kops')) ? 0 : Math.max(0, Math.min(need && j > 1 ? c - Math.abs(from[j]) : c, PLAN.lim[j] - Math.abs(from[j]))));
       // ręce liczę i tak, jak je trzymasz, i przy łokciu w normie: ruch ma poprawiać jedno i drugie
-      const fn = z => { if (need && z.some((v, j) => v * from[j] < 0)) return Infinity; const y = add(from, z); return F.reduce((q, f) => q + f.w * ((value(f.t, y) - f.mid) ** 2 + (value(f.t, y, !seat) - f.mid) ** 2) / 2, 0) + PLUS.reg * span(z) + 20 * worse(y); };
+      const fn = z => { if (need && z.some((v, j) => v * from[j] < 0)) return Infinity; const y = add(from, z); if (z[2] > 0 && tooFar(y)) return Infinity; return F.reduce((q, f) => q + f.w * ((value(f.t, y) - f.mid) ** 2 + (value(f.t, y, !seat) - f.mid) ** 2) / 2, 0) + PLUS.reg * span(z) + 20 * worse(y); };
       const run = on => { // on — osie, które mogą się ruszyć
         const off = [0, 1, 2, 3].filter(j => !cap[j] || !on.includes(j)); let z = sure || search(zero, axes, fn, off, cap);
         if (!sure) for (const j of on) if (z[j]) { const y = descend(put(z, j, 0), fn, off.concat(j), cap); if (fn(y) <= fn(z) + PLAN.little) z = y; } // bez ruchów, które prawie nic nie dają
         if (need) return z.some(Boolean) ? { z, c: fn(z) } : null;
-        if (!sure) { const to5 = f => z.map(v => f(v / PLUS.step) * PLUS.step || 0), r = to5(Math.round); z = worse(add(from, r)) <= worse(add(from, z)) + 0.05 ? r : to5(Math.trunc); }
+        if (!sure) { const to5 = f => z.map(v => f(v / PLUS.step) * PLUS.step || 0), r = to5(Math.round); z = fn(r) < Infinity && worse(add(from, r)) <= worse(add(from, z)) + 0.05 ? r : to5(Math.trunc); }
         if (!z.some(Boolean)) return null;
         // zysk od „teraz” (ref), a nie od stanu po podpowiedzi dla siodła: liczy się to, co widać; rzadsze chwyty liczą się w rachunku, a nie tutaj
         const y = add(from, z), gain = F.filter(f => f.t.lead).map(({ t, mid, near }) => { const mm = t.id === 'kops', d = (u, seen) => Math.abs(value(t, u, seen) - mid), by = d(ref, true) - d(y, true);
@@ -139,7 +141,8 @@
     }
     const pen = y => seatPen(y) + barPen(y), lockT = terms.find(t => t.free && t.left(value(t, x)) > 0.15);
     return { move: x, hint: hint.some(Boolean) ? hint : null, gains, penaltyNow: pen(zero), penalty: pen(x), cost: (y, part) => part === 'bar' ? barCost(y) : seatCost(y), // cost — koszt ruchu siodła albo kierownicy, do porównania dwóch przebiegów (mirror.js)
-      out: terms.filter(t => t.left(value(t, x)) > 0.15), atLimit: x.map((v, j) => Math.abs(v) >= PLAN.lim[j]), armsLock: lockT ? { value: value(lockT, x), range: [lockT.lo, lockT.hi] } : null };
+      out: terms.filter(t => t.left(value(t, x)) > 0.15), atLimit: x.map((v, j) => Math.abs(v) >= PLAN.lim[j]), armsLock: lockT ? { value: value(lockT, x), range: [lockT.lo, lockT.hi] } : null,
+      atReach: !!(o.reach != null && x[2] > 0 && x[2] > o.reach - 1.5) }; // kierownica stanęła na zapasie rąk
   }
   // ── słowa: jeden opis ruchu dla strony, GIF-a z filmu i wydruków, zawsze w milimetrach ──
   // m: { su, sb, bf, bu }; wheels — rower z kołami: w nawiasie, czym się to ustawia

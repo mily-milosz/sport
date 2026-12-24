@@ -8,19 +8,19 @@ Normy i wagi ustalił właściciel (audyt 23.12.2026; przegląd badań 24.12.202
 
 | | tułów | biodro u góry | bark do nadgarstka | łokieć | kolano nad pedałem |
 |---|---|---|---|---|---|
-| szosa endurance | 40–50° | od 45° | 80–90° | 140–160° | −40…0 mm |
-| szosa wyścig | 30–45° | od 45° | 80–90° | 140–160° | −40…0 mm |
+| szosa endurance | 40–50° | od 45° | 80–90° | 140–170° | −40…0 mm |
+| szosa wyścig | 30–45° | od 45° | 80–90° | 140–170° | −40…0 mm |
 | tri (lemondka) | 15–25° | od 35° | — | 90–100° | — |
-| MTB endurance | 50–65° | od 45° | — | 140–160° | −40…0 mm |
-| MTB wyścig | 45–65° | od 45° | — | 140–160° | −40…0 mm |
+| MTB endurance | 50–65° | od 45° | — | 140–170° | −40…0 mm |
+| MTB wyścig | 45–65° | od 45° | — | 140–170° | −40…0 mm |
 
 W innych chwytach tułów / biodro: na kierownicy +4° / +4°, dolny chwyt −9° / −8° (zmierzone u 18 kolarzy), aero na klamkach −8° / −8° (umownie).
 
 **Skąd to wiadomo.** Kolano na dole: zalecenie kliniczne z 1994 r. dla nogi w bezruchu (25–35°) plus zmierzone 8 ± 5° różnicy. Środek (38°) zgadza się z próbami tlenu i wygody, granic nikt nie
 sprawdził. Siodło za wysoko kosztuje tlen (pięć zgodnych prób), za nisko raczej wygodę i przód kolana. Reszta to praktyka fitterów. Granicy 115° i zakresu kolana nad pedałem nie potwierdza żadne badanie.
 
-**Wagi kątów:** kolano na dole 3, biodro u góry 2, tułów 1,5, bark do nadgarstka 1, praca kostki 0,5 (świadek, nie rusza
-roweru), kolano u góry, kolano nad pedałem, łokieć i bark do łokcia 0. **Wagi chwytów** (jak często się w nich jeździ, nie jak długo na filmie): klamki 5, dolny chwyt 3, na kierownicy 2, aero na klamkach 1.
+**Wagi kątów:** kolano na dole 3, biodro u góry 2, tułów 1,5, bark do nadgarstka 1, kolano u góry, kolano nad pedałem, praca
+kostki, łokieć i bark do łokcia 0 (tylko do wglądu). **Wagi chwytów** (jak często się w nich jeździ, nie jak długo na filmie): klamki 5, dolny chwyt 3, na kierownicy 2, aero na klamkach 1.
 
 ## Jak liczy się ruch (`simulate.js`; ten sam rachunek co na stronie)
 
@@ -36,7 +36,8 @@ Model 2D z długości ciała i okręgu korby z filmu, osobny dla każdego chwytu
 
 **Łokieć poza normą:** tułów i bark do nadgarstka liczą się przy łokciu na najbliższej granicy normy (na wydruku obie liczby). Ugięcie rąk to wybór zawodnika.
 
-**Prawie prosty łokieć** (5° przed górną granicą normy, na szosie od 155°): kierownica nie idzie do przodu, a siodło do tyłu — prostowałyby się tylko ręce. Rada to „ugnij łokcie”. Gdy bark
+**Prawie prosty łokieć** (5° przed górną granicą normy, na szosie i w MTB od 165°): kierownica nie idzie do przodu — prostowałyby się tylko ręce. Przy ugiętych łokciach idzie do przodu najwyżej o zapas
+rąk do tego kąta (od 155° ok. 9 mm), bo zmianę zasięgu przejmują głównie bark i łokieć, a nie tułów. Rada to „ugnij łokcie”. Gdy bark
 do nadgarstka jest przy tym pod normą, nie rusza roweru, bo sama kierownica w dół zmienia go o ok. 1° na 50 mm.
 
 **10 mm siodła** zmienia kolano na dole w jeździe średnio o 2,8° (cztery badania, 75 osób), na postoju o 4–5°: w jeździe część przejmują stopa i miednica. Kąt „po zmianie” liczy się z tą poprawką (65% geometrii), a
