@@ -199,8 +199,8 @@ const positions = segs.map((s, k) => {
   const rel = (fx, fy) => c && P.length ? { x: Math.round(FM.median(P.map(fx)) * mmPx), y: Math.round(FM.median(P.map(fy)) * mmPx) } : null, R = all[k];
   return {
     kind: s.kind, name: segName(k), style: onBase(s) ? 'kierownica bazowa — bez normy' : R.style.name, n: s.n, cadence: s.cadence, noise: s.noise, spans: s.spans,
-    kneeAt: s.stat.kneeAt || 'wyprost', kneeMinExt: s.stat.kneeMinExt != null ? +s.stat.kneeMinExt.toFixed(1) : null, // kolano „na dole”: przy korbie w dół (6:00) albo — bez okręgu korby — największy wyprost
-    // db: martwa strefa kąta (dokładność pomiaru) — z niej biorą ją wszystkie skrypty, paski i wykrzykniki
+    kneeAt: s.stat.kneeAt || 'wyprost', kneeMinExt: s.stat.kneeMinExt != null ? +s.stat.kneeMinExt.toFixed(1) : null, // kolano „na dole”: przy korbie w dół (6:00) albo — bez okręgu korby i w krótkim chwycie — największy wyprost + 3°
+    // db: martwa strefa kąta (próg decyzji) — z niej biorą ją wszystkie skrypty, paski i wykrzykniki
     m: Object.fromEntries(R.metrics.filter(x => x.value != null).map(x => onBase(s) && !/^knee[BT]|^foot|^ankle/.test(x.id) ? Object.assign({}, x, { range: null, zone: null, dzone: null, norm: null, status: 'info', note: 'kierownica bazowa: bez normy' }) : x).map(x => [x.id, { v: x.value, unit: x.unit || '', status: x.zone ? { ok: 'ok', edge: 'warn', out: 'bad' }[x.zone] : x.status, zone: x.zone || null, range: x.range || null, w: x.w || null, db: x.db || null, sd: x.avg ? x.avg.sd : null, n: x.avg ? x.avg.n : null, soft: !!x.soft, note: x.note || null, norm: x.norm ? { v: x.norm.value, elbow: x.norm.elbow, zone: x.dzone } : null }])),
     hands: rel(p => (p.wrist.x - c.cx) * Fc, p => c.cy - p.wrist.y), hip: rel(p => (c.cx - p.hip.x) * Fc, p => c.cy - p.hip.y),
     ankleCircle: ankleCircleOf(s),

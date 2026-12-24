@@ -5,7 +5,7 @@
 // Zasady właściciela:
 //  · siodło ustawia noga: wysokość — kolano na dole; przód–tył siodła od 24.12.2026 zostaje, bo kolano nad pedałem ma wagę 0 (reguła bez badań);
 //    kierownicę ustawiają tułów, biodro i bark do nadgarstka — po kolei, siodło pierwsze;
-//  · czy ruszać, mówi norma z martwą strefą: wyjście poza normę o dokładność pomiaru nie jest powodem ani do ruchu, ani do jego wstrzymania;
+//  · czy ruszać, mówi norma z martwą strefą: wyjście poza normę w martwej strefie nie jest powodem ani do ruchu, ani do jego wstrzymania;
 //  · ile ruszać — ku środkowi normy: część, którą trzeba ruszyć, idzie tam od razu, a dla tej, która może zostać, jest nieobowiązkowa podpowiedź;
 //  · ruch poniżej 5 mm to „zostaw”; prawie proste ręce nie oddalają dłoni od biodra; łokieć, bark do łokcia, kolano u góry i kolano nad pedałem nie ruszają niczego.
 (function (root, factory) {

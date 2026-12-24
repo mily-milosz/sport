@@ -1,11 +1,11 @@
 // Ironroad · Bike fit — podwójne sprawdzenie w lustrze (czyste funkcje, bez DOM; działa też w Node). Wspólne dla strony (zdjęcia i złożona
 // z nich animacja) i dla analizy filmu (lustro.js w skillu bikefit-film): te same tolerancje i to samo porównanie dwóch przebiegów.
-// Rower i zawodnik w odbiciu są ci sami, więc kąty i decyzja muszą wyjść takie same; różnica ponad powtarzalność pomiaru to błąd.
+// Rower i zawodnik w odbiciu są ci sami, więc kąty i decyzja muszą wyjść takie same; różnica ponad tolerancję (TOL) to błąd.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./plan.js'), require('./geom.js')); else root.FITM = factory(root.FITPLAN, root.FIT);
 })(typeof self !== 'undefined' ? self : this, function (P, F) {
   'use strict';
-  // deg, mm — powtarzalność pomiaru, move — najmniejszy ruch, jaki zalecam, anim — kąt kolana w złożonym obrocie.
+  // deg, mm — o tyle najwyżej może się różnić to samo nagranie i jego odbicie (między dniami kolano różni się o 2–3°), move — najmniejszy ruch, jaki zalecam, anim — kąt kolana w złożonym obrocie.
   // look: dwa spojrzenia modelu pozy na jedno zdjęcie (wprost i w lustrze; do wyniku idzie średnia). Na 46 dobrych zdjęciach i klatkach
   // różniły się najwyżej o 7,5° w kolanie, 6° w biodrze, 2° w tułowiu i 5° w barku; dalej model myli staw — błąd średniej 9–20°.
   const TOL = { deg: 2, mm: 10, move: P.PLAN.min, anim: 4, look: { kneeBottom: 8, kneeTop: 8, hipTop: 8, torso: 4, shoulderWrist: 8 } };

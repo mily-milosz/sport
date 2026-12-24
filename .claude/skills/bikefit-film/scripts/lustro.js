@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Podwójne sprawdzenie filmu — za każdym razem (ustalenie właściciela, 22.12.2026). Rower i zawodnik na filmie odbitym w lustrze są ci sami, więc
-// kąty i decyzja muszą wyjść takie same. Różnica ponad powtarzalność pomiaru znaczy, że któryś przebieg się pomylił, a decyzji jeszcze nie ma.
+// kąty i decyzja muszą wyjść takie same. Różnica ponad tolerancję (mirror.js, TOL) znaczy, że któryś przebieg się pomylił, a decyzji jeszcze nie ma.
 // Każdą klatkę modele pozy i tak oglądają wprost i w odbiciu (do wyniku idzie średnia), a tutaj cała reszta liczy się od nowa na odbitym filmie:
 // but, suport, tarcza, ręka i noga z drugiego modelu, obroty, chwyty i ile przestawić.
 //
@@ -25,7 +25,7 @@ const run = (cmd, a) => { const r = spawnSync(cmd, a, { encoding: 'utf8', maxBuf
 fs.rmSync(path.join(dir, 'lustro.json'), { force: true }); if (!points) { fs.rmSync(out, { recursive: true, force: true }); console.error('Liczę film odbity w lustrze (tyle samo czasu co pierwszy przebieg)…'); }
 run(process.execPath, [path.join(__dirname, 'analyze.js'), film, '--out', out, '--klatki', 'off', ...(points ? ['--landmarks', points] : []), ...args]);
 const B = SM.load(out, 'result.json'), KA = SM.load(dir, 'keyframes.json'), KB = SM.load(out, 'keyframes.json'), C = compare(A, B);
-// Samo kolano nad pedałem inne na filmie i w odbiciu (suport z tarczy trafił gdzie indziej) nie unieważnia kąta kolana, tułowia ani rąk. Wypada tylko ono, czyli ocena siodła przód–tył —
+// Samo kolano nad pedałem inne na filmie i w odbiciu (suport z tarczy trafił gdzie indziej) nie unieważnia kąta kolana, tułowia ani rąk. Wypada tylko ono (i tak jest do wglądu) —
 // na filmie obcej osoby 82 i 56 mm wstrzymywało całą decyzję, choć kąty zgadzały się do 0,1°, a kolano na dole miało 62°.
 if (!C.ok && C.bad.length && C.bad.length === C.problems.length && C.bad.every(q => q.id === 'kops')) { Object.assign(C, { ok: true, kopsOff: C.problems.join('; '), problems: [], bad: [] }); for (const q of [A, B]) q.quality.kopsOff = true; }
 let S = null, noDecision = null;
@@ -45,7 +45,7 @@ if (!C.ok && fs.existsSync(film)) run('python3', [path.join(__dirname, 'pose.py'
 const col = t => String(t).padStart(24), T = ['PODWÓJNE SPRAWDZENIE — film / jego odbicie lustrzane (różnica)', '  ' + ''.padEnd(22) + C.rows.map(r => col(r.name.slice(0, 22))).join('')];
 for (const id of MAIN.concat('kops', INFO)) if (C.rows.some(r => r.m[id])) T.push('  ' + (F.low(id) + (id === 'kops' ? ' mm' : '')).padEnd(22) + C.rows.map(r => { const x = r.m[id], d = id === 'kops' ? 0 : 1; return col(x ? `${N(x.a, d)} / ${N(x.b, d)} (${sg(x.d)})` : '—'); }).join(''));
 T.push('', `Największa różnica kątów z wagą: ${C.deg ? `${N(C.deg.d)}° (${C.deg.name}, ${C.deg.at})` : '—'}${C.mm ? `; kolano nad pedałem ${N(C.mm.d, 0)} mm` : ''}. Zgodne, gdy do ${TOL.deg}° i ${TOL.mm} mm.`);
-if (C.kopsOff) T.push(`Nie zgadza się tylko ${C.kopsOff}: suport albo oś pedału trafiły w jednym przebiegu gdzie indziej. Siodła przód–tył dlatego nie oceniam, reszta jest zgodna. Do sprawdzenia: suport.png w obu katalogach.`);
+if (C.kopsOff) T.push(`Nie zgadza się tylko ${C.kopsOff}: suport albo oś pedału trafiły w jednym przebiegu gdzie indziej. Kolana nad pedałem dlatego nie podawaj, decyzji to nie zmienia: reszta jest zgodna. Do sprawdzenia: suport.png w obu katalogach.`);
 if (C.grips) T.push(`Kolano na dole w chwytach: ${N(C.grips.lo.v)}° (${C.grips.lo.name}) – ${N(C.grips.hi.v)}° (${C.grips.hi.name}), rozrzut ${N(C.grips.spread)}°. Siodło jest jedno, więc noga powinna być wszędzie zgięta tak samo (dobrze do 3°)${C.grips.ok ? '.' : ' — TU SIĘ NIE ZGADZA: w którymś chwycie biodro albo kolano leży źle (albo zawodnik przesunął się na siodle). Obejrzyj klatki …-dol.png.'}`);
 if (C.moves && C.moves.film !== C.moves.odbicie) T.push(`Rachunek: film — ${C.moves.film}; odbicie — ${C.moves.odbicie}.`);
 T.push(C.ok ? 'WYNIK: ZGODNE — po obejrzeniu klatek można podać decyzję.' : `WYNIK: NIE ZGADZA SIĘ — ${C.problems.join('; ')}.\nDecyzji nie ma. Porównaj te same klatki w ${path.join(dir, 'klatki')}/ i ${path.join(out, 'klatki')}/: w którym przebiegu punkt, okrąg korby albo chwyt jest nie tam (co dalej: references/pomiar.md).`);

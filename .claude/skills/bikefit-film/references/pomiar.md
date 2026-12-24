@@ -20,7 +20,7 @@ ok. 2 cm (biodro, bark). Ten sam film w Full HD i w małej kopii z komunikatora 
 | kamera stała lekko skośnie albo za wysoko (spłaszczenie 0,90–0,96) | skos 15–25°: kolano na dole i tułów mylą się do 4–7° | skrypt sam rusza tylko to, co wychodzi dalej; podaj dokładność z wydruku i poproś o następny film prosto z boku |
 | kamera stała skośnie (spłaszczenie poza 0,90–1,10) | kąty złe o 7° i więcej, milimetry o 15–20%, kolano nad pedałem bez wartości | podaj najwyżej kierunek; przy skosie ponad 30° skrypt nie podaje nic — potrzebny nowy film |
 | kamera przechylona (piony w tle krzywe) | tułów przekłamany o tyle samo, kolano nad pedałem o 11 mm na każdy stopień; tor stopy i lustro tego nie pokażą | sprawdź pion na klatce (futryna, szafa, róg ściany), wyrównaj film poleceniem z wydruku i policz od nowa |
-| stopa rozmyta (rozrzut ponad 0,10) | za ciemno albo okno w tle | wysokość siodła oceniaj tylko, gdy wszystkie chwyty wypadają po tej samej stronie normy; bez rad o przodzie–tyle |
+| stopa rozmyta (rozrzut ponad 0,10) | za ciemno albo okno w tle | wysokość siodła oceniaj tylko, gdy wszystkie chwyty wypadają po tej samej stronie normy |
 | stopa nie z buta śledzonego szablonem | but zlewa się z tłem | obejrzyj stopę na klatkach; gdy leży obok buta — `punkty.md` |
 | bez drugiego modelu albo mniejsza wersja | nie pobrał się | łokieć i kolano mogą być 2–4 cm obok; po 20 minutach skrypt próbuje pobrać go znowu — policz jeszcze raz albo powiedz to w odpowiedzi |
 | film urywa się | plik wgrał się nie do końca | poproś o oryginał; decyzja z tego, co jest, tylko gdy obrotów jest co najmniej 10 |

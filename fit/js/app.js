@@ -1226,8 +1226,8 @@
       put($('todo'), R.todo.map(t => `<li>${esc(t)}</li>`).join(''));
       const fo = (R.focus || []).filter(f => !f.soft), edge = R.metrics.filter(m => m.zone === 'edge' && !m.est);
       const fmtO = f => `${String(Math.round(f.over * 10) / 10).replace('.', ',')}${f.id === 'kops' ? ' mm' : '°'}`;
-      const foH = fo.length ? `<b>Priorytety</b> <small>(waga × przekroczenie ponad dokładność pomiaru)</small><ol>${fo.map(f => `<li><span>${esc(f.label)}</span> <em>${fmtO(f)} ponad · ×${String(f.w).replace('.', ',')}</em></li>`).join('')}</ol>`
-        : edge.length ? `<b>Priorytety</b> <small>— nic poza dokładnością pomiaru; tuż za granicą: ${edge.map(m => esc(low(m.id))).join(', ')}</small>` : '';
+      const foH = fo.length ? `<b>Priorytety</b> <small>(waga × przekroczenie ponad martwą strefę)</small><ol>${fo.map(f => `<li><span>${esc(f.label)}</span> <em>${fmtO(f)} ponad · ×${String(f.w).replace('.', ',')}</em></li>`).join('')}</ol>`
+        : edge.length ? `<b>Priorytety</b> <small>— nic poza martwą strefą; tuż za granicą normy: ${edge.map(m => esc(low(m.id))).join(', ')}</small>` : '';
       put($('focus'), foH); $('focus').hidden = !foH; $('recs-d').hidden = wait || !!V.bad || !(foH || recs.length || R.todo.length || R.allOk);
       // pomiary
       const by = {}; R.metrics.forEach(m => { by[m.id] = m; });
@@ -1776,7 +1776,7 @@
   };
   num('crank', 'crank', 'Korba', 140, 185, 'mm'); num('inseam', 'inseam', 'Przekrok', 60, 105, 'cm', true); num('fride', 'footRide', 'Stopa w jeździe', -10, 35, '°', true);
   // przełączenie „w bezruchu” / „z jazdy” zmienia, czy biodro jest wspólne — punkty, dopasowanie buta i siodło liczę od nowa
-  $('dyn').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; cfg.dynamic = b.dataset.v === '1'; cfg.dynSet = dynHand = true; dynWas = null; setDyn(); recalc(); });
+  $('dyn').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; cfg.dynamic = b.dataset.v === '1'; dynHand = true; dynWas = null; setDyn(); recalc(); });
 
   // ── przyciski ──
   for (const id of ['files', 'files2']) $(id).addEventListener('click', warm);
@@ -1821,7 +1821,7 @@
       const q = S.chk && S.chk.bad && S.chk.bad.find(z => z.i === +i && z.at === id && z.pa && z.pb), p = q ? { x: (q.pa.x + q.pb.x) / 2, y: (q.pa.y + q.pb.y) / 2 } : cur().pts[id]; if (p) closeUp(p); relayout(); refresh(); stage.scrollIntoView({ block: 'nearest' }); return; }
     const b = e.target.closest('button[data-set]'); if (!b) return;
     const set = JSON.parse(b.dataset.set); Object.assign(cfg, set);
-    if ('dynamic' in set) { cfg.dynSet = dynHand = true; dynWas = null; setDyn(); recalc(); toast(cfg.dynamic ? 'Ustawione: z jazdy' : 'Ustawione: w bezruchu'); return; }
+    if ('dynamic' in set) { dynHand = true; dynWas = null; setDyn(); recalc(); toast(cfg.dynamic ? 'Ustawione: z jazdy' : 'Ustawione: w bezruchu'); return; }
     if ('style' in set) { cfg.sub = set.style === 'race' ? 'race' : (set.style === 'tt' || set.style === 'clip') ? 'tri' : 'endurance'; if (cfg.cat === 'mtb' && cfg.sub === 'tri') cfg.cat = 'road'; }
     bikeChanged(); toast(`Ustawione: ${bikeName()}`);
   });

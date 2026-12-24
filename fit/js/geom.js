@@ -428,7 +428,7 @@
     const lo = r[0] == null ? -Infinity : r[0], hi = r[1] == null ? Infinity : r[1], db = tol != null ? tol : unit === 'mm' ? DEADBAND.mm : DEADBAND.deg;
     return Math.max(0, lo - val - db, val - hi - db);
   };
-  // strefa z martwą strefą: ok — w zakresie, edge — za granicą o mniej niż powtarzalność pomiaru, out — dalej
+  // strefa z martwą strefą: ok — w zakresie, edge — za granicą, ale w martwej strefie, out — dalej
   const zoneOf = (val, r, unit, tol) => { val = Math.round(val); const lo = r[0] == null ? -Infinity : r[0], hi = r[1] == null ? Infinity : r[1]; return val >= lo && val <= hi ? 'ok' : excess(val, r, unit, tol) > 0 ? 'out' : 'edge'; };
   // Suport z osi pedału zaznaczonych na kilku zdjęciach (albo klatkach) z tego samego miejsca: oś pedału leży na końcu korby,
   // więc wszystkie leżą na jednym okręgu wokół suportu. Okrąg przez każdą trójkę punktów, wynik — mediana. Pewniejsze niż środek
@@ -534,7 +534,7 @@
       if (WEIGHTS[id] != null) {
         m.w = WEIGHTS[id];
         m.db = (unit === 'mm' ? DEADBAND.mm : cfg.dynamic === false && id === 'kneeBottom' ? (m.ride ? DEADBAND.ride : DEADBAND.still) : isDyn && !film && LEG_ANG.includes(id) ? DEADBAND.frame : DEADBAND.deg) * (m.est ? 2 : 1); // szacunek z innego położenia korby jest dwa razy mniej pewny
-        // strefa z martwą strefą (do kolorów): ok — w zakresie, edge — za granicą o mniej niż powtarzalność pomiaru, out — dalej
+        // strefa z martwą strefą (do kolorów): ok — w zakresie, edge — za granicą, ale w martwej strefie, out — dalej
         if (r && val != null) m.dzone = m.zone = zoneOf(val, r, unit, m.db); // dzone — strefa do decyzji (tułów, bark do nadgarstka, biodro: przy łokciu w normie)
       }
       // ± przy liczbie: z filmu rozrzut między obrotami, ze zdjęcia typowy błąd przy punktach co do centymetra (podwójny dla szacunku)

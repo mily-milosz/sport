@@ -154,7 +154,7 @@ domyślnej (norma kolana różni się o 8°); zdjęcia o rozmiarze klatki wideo 
 
 - **Siodło ustawia noga, kierownicę tułów, biodro i bark do nadgarstka.** Najpierw siodło, potem kierownica przy już przestawionym siodle. Dlatego siodło wychodzi tak samo w każdym stylu.
 - **Czy ruszać — norma z martwą strefą** (2°, noga na pojedynczych klatkach z jazdy 3°, kolano na dole na zdjęciu w bezruchu 5°, szacunek dwa razy tyle). 2° to próg decyzji, a nie powtarzalność pomiaru: 2–4° poza
-  normą film każe potwierdzić drugim filmem. Wyjście o dokładność pomiaru nie jest powodem ani do ruchu, ani do
+  normą film każe potwierdzić drugim filmem. Wyjście w martwej strefie nie jest powodem ani do ruchu, ani do
   jego wstrzymania.
 - **Ile ruszać — ku środkowi normy.** Siodło do środka normy kolana, kierownica do samej normy i dalej ku środkowi, razem najwyżej 20 mm w poziomie i 30 mm w pionie. Granice modelu: 40 / 30 / 80 / 80 mm.
 - **„Można lepiej”** — nieobowiązkowa podpowiedź co 5 mm, gdy nic nie trzeba ruszać: poprawia kąt o co najmniej 2°, nie wyprowadza żadnego z normy i wychodzi też w lustrze.
