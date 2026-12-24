@@ -104,9 +104,10 @@
     // najpierw sama wysokość; przód–tył dochodzi, gdy kolano nad pedałem jest poza normą i martwą strefą — teraz albo po zmianie wysokości
     const seatFit = fore => fitPart(zero, [1, 0], seatCost, seatPen, fore ? [] : [1]);
     let x = seatIn ? [force[0] || 0, force[1] || 0, 0, 0] : seatFit(foreOut(zero)); if (!seatIn && !foreOut(zero) && foreOut(x)) x = seatFit(true);
-    if (barIn) x = [x[0], x[1], force[2] || 0, force[3] || 0];
-    else if (!(lock[2] && lock[3]) && barPen(x) > 0.15) {
-      let y = fitPart(x, [2, 3], barCost, barPen); if ((y[2] || y[3]) && barPen(y) < barPen(x) - 0.3) y = descend(y, barEdge, [0, 1, 2, 3].filter(j => j < 2 || !y[j])); else y = x;
+    const barWant = !(lock[2] && lock[3]) && barPen(x) > 0.15, barFit = x => { const y = fitPart(x, [2, 3], barCost, barPen); return (y[2] || y[3]) && barPen(y) < barPen(x) - 0.3 ? descend(y, barEdge, [0, 1, 2, 3].filter(j => j < 2 || !y[j])) : x; };
+    if (barIn) { atReach = o.reach != null && barWant && tooFar(barFit(x)); x = [x[0], x[1], force[2] || 0, force[3] || 0]; } // ruch wspólny filmu (zdjęć) i odbicia: powód „ręce nie mają zapasu” zostaje
+    else if (barWant) {
+      let y = barFit(x);
       // zapas rąk: ucinam sam ruch do przodu i nie oddaję go wysokością — liczone od nowa „53 mm w dół i 55 do przodu” zamieniało się w „80 w dół i 13 do przodu”
       if (tooFar(y)) { atReach = true; const z = put(y, 2, o.reach >= PLAN.min ? Math.floor(o.reach) : 0); y = barPen(z) < barPen(x) - 0.3 ? z : x; }
       x = y;

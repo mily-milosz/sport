@@ -31,6 +31,13 @@ t('ruch narzucony z zewnątrz zostaje dokładnie taki, a podpowiedź potwierdzon
   assert.deepStrictEqual(solve([knee(34), torso(45)], { confirmed: [-5, 0, 0, 0] }).hint, [-5, 0, 0, 0]); assert.strictEqual(solve([knee(34), torso(45)], { confirmed: [0, 0, 0, 0] }).hint, null);
 });
 
+t('zapas rąk: kierownica do przodu najwyżej tyle, zapas poniżej 5 mm to „nie do przodu”, a powód zostaje także przy ruchu ustalonym w lustrze (24.12)', () => {
+  const sw = { id: 'shoulderWrist', leg: false, lead: true, lo: 80, hi: 90, v0: 72, db: 2, w: 1 }, val = (q, x) => q.id === 'shoulderWrist' ? q.v0 + 0.14 * x[2] : value(q, x), run = (reach, o) => P.solve(Object.assign({ terms: [knee(38), torso(45), sw], value: val, lock: [false, true, false, false], hold: false, reach }, o));
+  const free = run(null); assert(free.move[2] > 40 && !free.atReach, JSON.stringify(free.move));
+  for (const [reach, bf] of [[20.7, 20], [9.4, 9], [5, 5], [4.9, 0], [0, 0]]) { const r = run(reach); assert.strictEqual(r.move[2], bf, JSON.stringify([reach, r.move])); assert(r.atReach, String(reach)); assert(!r.hint || r.move[2] + r.hint[2] <= reach); }
+  const forced = run(9.4, { force: [0, 0, 8, 0] }); assert.deepStrictEqual(forced.move, [0, 0, 8, 0]); assert(forced.atReach, 'powód nie znika, gdy ruch jest wspólny dla filmu i odbicia'); assert(!run(90, { force: [0, 0, 8, 0] }).atReach);
+});
+
 // ── film ── wynik analyze.js złożony z kolarza o znanych wymiarach (mm; suport w środku, x do przodu, y w górę), widzianego z lewej albo z prawej
 function film(o = {}) {
   const crank = 172.5, k = 0.4, cx = 500, cy = 600, f = o.left ? -1 : 1, L = Object.assign({ thigh: 420, shank: 430, torso: 480, arm: 300, fore: 270, kneeBottom: 38, elbow: 150 }, o), off = { x: -70, y: 100 }, st = F.STYLES[o.style || 'endurance'], rad = Math.PI / 180;

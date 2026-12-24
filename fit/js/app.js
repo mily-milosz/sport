@@ -1569,7 +1569,7 @@
       q: id => by[id] ? { range: by[id].range, unit: by[id].unit, db: by[id].db } : null, value: id => by[id] ? by[id].value : null, after: id => E && E[id] != null ? E[id] : null,
       level: (id, v) => { const m = by[id]; if (!m) return 'info'; const z = Math.abs(v - m.value) < 0.5 ? stOf(m) : ZONE[F.zoneOf(v, m.range, m.unit, m.db)]; return m.soft && z !== 'ok' ? 'info' : z; },
       tip: id => { const m = by[id], seat = id.startsWith('knee') || id === 'kops', q = V.find(z => z.label === (seat ? 'Siodło' : BAR())); if (id !== 'elbow' && (!PL || (seat ? L.height : L.bar))) return [`${q ? q.text : 'Brak pomiaru'}.`, ''];
-        return FITR.tip({ id, v: m.value, range: m.range, unit: m.unit, saddle: words('saddle'), bar: words('bar'), arms: !!PL && !!PL.armsLock, pads: cfg.sub === 'tri', wheels: onWheels(), known: !!PL && PL.after[id] != null, after: PL && moved(PL) && PL.after[id] != null ? PL.after[id] : null, plus: plusFor(id), foot: PL && PL.foot ? PL.foot.now : null }); } };
+        return FITR.tip({ id, v: m.value, range: m.range, unit: m.unit, saddle: words('saddle'), bar: words('bar'), arms: !!PL && !!PL.armsLock, reach: !!PL && PL.reach != null, pads: cfg.sub === 'tri', wheels: onWheels(), known: !!PL && PL.after[id] != null, after: PL && moved(PL) && PL.after[id] != null ? PL.after[id] : null, plus: plusFor(id), foot: PL && PL.foot ? PL.foot.now : null }); } };
   }
   // Scenę (miejsca kafelków, przyciemnione zdjęcia) składam raz, a potem 30 razy na sekundę tylko linie i kafelki — i tylko wtedy, gdy animację
   // widać na ekranie; na czas gestu, przeciągania punktu i szukania sylwetki staje. Pod liniami leży to zdjęcie, którego korba jest najbliżej.

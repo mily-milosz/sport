@@ -96,7 +96,7 @@ function decide(R, KF, o = {}) {
   return {
     verdict: [Object.assign({ key: 'saddle', label: 'Siodło', text: words('saddle') || 'zostaw', mm: move.su, back: move.sb }, plus('saddle') ? { plus: plus('saddle') } : {}),
       Object.assign({ key: 'bar', label: bar, text: tri && !aero ? 'bez oceny — na filmie nie ma pozycji na lemondce' : (words('bar') || 'zostaw') + FP.elbows(P, wheels), dx: move.bf, dy: move.bu }, plus('bar') ? { plus: plus('bar') } : {})],
-    move, given: !!o.given, common: !!o.common, wheels, pads, noAero: tri && !aero, elbowTip, armsLock: S.armsLock, reach: S.atReach ? r1(lead.reserve) : null, atLimit: S.atLimit, border, lead: lead.name,
+    move, given: !!o.given, common: !!o.common, wheels, pads, noAero: tri && !aero, elbowTip, armsLock: S.armsLock, reach: S.atReach && !o.given ? r1(lead.reserve) : null, atLimit: S.atLimit, border, lead: lead.name,
     mean: { now: mean(zero), after: mean(x), end: end ? mean(end) : null, geo: Object.fromEntries(terms.filter(t => t.leg).map(t => [t.id, r1(value(t, x, true))])) }, // noga: średnia z chwytów — z niej decyzja o siodle
     now: at(zero), after: at(x), end: end ? at(end) : null, // kąty w każdym chwycie: teraz, po decyzji, po decyzji i podpowiedzi — tak, jak byłoby je widać na filmie
     norm: Object.fromEntries(mods.filter(m => m.norm != null).map(m => { const a = m.state(zero, true), b = m.state(x, true), q = s => Object.fromEntries(['torso', 'shoulderWrist'].filter(id => m.M[id]).map(id => [id, r1(m.M[id].v + s[id] - m.base[id])])); return [m.name, { elbow: m.norm, now: q(a), after: q(b) }]; })), // łokieć poza normą: wartości do decyzji

@@ -161,7 +161,7 @@ for (const s of SEG) {
   s.value = id => shown(s, id); s.level = (id, v) => lvl(v, s.m[id], id); const nm = RES.positions[s.pi].name;
   s.after_ = id => s.after || s.pi !== lead ? null : of(END, nm, id);
   s.tip = id => { const q = s.m[id], g = !changed && SIM.hint && [].concat(SIM.hint.saddle, SIM.hint.bar).find(x => x.id === id);
-    return FR_.tip({ id, v: shown(s, id), range: q.range, unit: q.unit, saddle: sTxt, bar: bTxt, known: true, arms: !!SIM.armsLock, wheels: SIM.wheels, rare: s.pi !== lead, apart: APART(RES.positions[s.pi]), final: !!s.after, mean: of(s.after ? SIM.mean.after : SIM.mean.now, null, id), pads: SIM.pads,
+    return FR_.tip({ id, v: shown(s, id), range: q.range, unit: q.unit, saddle: sTxt, bar: bTxt, known: true, arms: !!SIM.armsLock, reach: SIM.reach != null, wheels: SIM.wheels, rare: s.pi !== lead, apart: APART(RES.positions[s.pi]), final: !!s.after, mean: of(s.after ? SIM.mean.after : SIM.mean.now, null, id), pads: SIM.pads,
       plus: g ? { text: g.id.startsWith('knee') ? 'siodło ' + sPlus : BAR.toLowerCase() + ' ' + bPlus, after: of(SIM.end, nm, id) } : null, after: changed ? of(SIM.after, nm, id) : null }); };
   s.bike = Object.assign({}, bikePts); if (s.after) { s.bikeNow = bikePts; for (const [ids, d] of [[['saddleBack', 'saddleNose'], dH], [['stemBase', 'bar'], dW]]) for (const id of ids) if (s.bike[id]) s.bike[id] = V.add(s.bike[id], d); } // po zmianach: siodło i kierownica w nowym miejscu
 }
@@ -241,8 +241,9 @@ function recommendations() {
   const to = g('torso'), sw = g('shoulderWrist'), nd = SIM.norm[LP.name], NM = { hipTop: 'biodro', torso: 'tułów', shoulderWrist: 'bark do nadgarstka' }, dec = (p, id, k) => { const n = SIM.norm[p.name]; return n && n[k][id] != null ? n[k][id] : of(SIM[k], p.name, id); };
   if (bTxt) {
     const o = []; for (const id of ['hipTop', 'torso', 'shoulderWrist']) { const w = []; for (const p of RES.positions) { const q = p.m[id], a = dec(p, id, 'after'), b0 = dec(p, id, 'now'); if (q && q.range && a != null && b0 != null && F.excess(a, q.range, '°', 0) < F.excess(b0, q.range, '°', 0) && Math.round(a) !== Math.round(b0)) w.push(`${WHERE[p.kind]} ${deg(b0)} → ${deg(a)}`); } if (w.length) o.push(`${NM[id]} ${and(w)}`); }
-    out.push({ lead: BAR, lv: 'warn', t: bTxt + '.' + (o.length ? ' ' + cap(o.slice(0, 2).join('; ')) + '.' : '') });
+    out.push({ lead: BAR, lv: 'warn', t: bTxt + '.' + (o.length ? ' ' + cap(o.slice(0, 2).join('; ')) + '.' : '') + (SIM.reach != null ? ' Dalej do przodu nie, bo łokcie byłyby prawie proste.' : '') });
   } else if (SIM.armsLock && sw) out.push({ lead: BAR, lv: 'ok', t: `zostaje. Bark do nadgarstka ${sw.txt} jest pod normą ${rg(sw.inf.range)}, ale przy prostych rękach kierownica prawie go nie zmienia.` });
+  else if (SIM.reach != null && sw && sw.st !== 'ok') out.push({ lead: BAR, lv: 'ok', t: `zostaje. Bark do nadgarstka ${sw.txt} jest pod normą ${rg(sw.inf.range)}, ale ręce mają tylko ok. ${F.N(SIM.reach)} mm zapasu, zanim łokcie będą prawie proste.` });
   else if (to) out.push({ lead: BAR, lv: 'ok', t: `zostaje. Tułów ${to.txt}${sw ? ` i bark do nadgarstka ${sw.txt}` : ''} ${[to, sw].filter(Boolean).every(a => a.st === 'ok') ? 'w normie' : 'blisko normy'}${nd && nd.now.torso != null ? ` (przy łokciu ${deg(nd.elbow)}: ${[nd.now.torso, nd.now.shoulderWrist].filter(v => v != null).map(deg).join(' i ')})` : ''}.${bPlus ? ` Można lepiej: ${bPlus}, ${gains('bar')}.` : ''}` });
   if (SIM.noAero) out.push({ lead: BAR, lv: 'info', t: 'bez oceny, bo na filmie nie ma pozycji na lemondce. Dla kierownicy bazowej nie ma normy.' });
   const el = g('elbow'); if (el && el.st === 'bad' && !SIM.elbowTip) out.push({ lead: 'Łokcie', lv: 'info', t: `${el.txt} przy normie ${rg(el.inf.range)}. To Twój sposób trzymania rąk, nie powód do ruszania kierownicy.` });

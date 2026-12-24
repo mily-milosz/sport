@@ -35,7 +35,7 @@
   }
 
   // Rekomendacja przy czerwonym kącie: [co zrobić, dlaczego]. q: { id, v, range, unit, saddle, bar — ruchy słowami albo '', after — kąt po
-  // zmianach albo null, plus — nieobowiązkowa podpowiedź, która ten kąt poprawia: { text, after } albo null, known — czy kąty po zmianach są
+  // zmianach albo null, reach — kierownica stanęła na zapasie rąk (dalej łokcie byłyby prawie proste), plus — nieobowiązkowa podpowiedź, która ten kąt poprawia: { text, after } albo null, known — czy kąty po zmianach są
   // policzone, arms — bark do nadgarstka pod normą przy prawie prostych rękach (kierownicy dla niego nie ruszam, armsLock), pads — tri: kierownica to
   // podłokietniki, wheels — rower z kołami, rare — rzadszy chwyt, apart — lemondka obok zwykłej kierownicy (własne podłokietniki), mean — kolano średnio z chwytów, foot — kolano na dole przy typowym ułożeniu stopy,
   // gdy na zdjęciu stopa jest poza nim, final — obraz „po zmianach” }
@@ -45,6 +45,9 @@
     if (id === 'elbow') return high && !q.pads ? ['Ugnij łokcie.', q.arms || q.wheels ? 'Rozluźnij barki, będzie lżej na dłoniach.' : 'Jeśli się nie da, kierownica 10 mm do tyłu.'] : [q.bar ? 'To nie wina roweru.' : stays, 'To sposób trzymania rąk, nie błąd.'];
     // kolano po zmianie bywa dalej poza normą, bo zapowiedź jest ostrożna (plan.js: RESP) albo siodło doszło do granicy modelu — a nie dlatego, że przeszkadza ważniejszy kąt: ważniejszego nie ma
     if (q.final && leg) return q.mean != null && F.zoneOf(Math.round(q.mean), range, '°') !== 'out' ? ['Tak zostaje.', `Średnio z chwytów ${F.N(q.mean)}°, a siodło jest jedno.`] : ['Tyle na jeden raz.', 'Resztę pokaże następny film.'];
+    // ten kąt poprawiłaby kierownica dalej z przodu, ale ręce nie mają zapasu (plan.js: reach) — to jest powód, a nie „ważniejsze kąty”
+    const off = x => F.excess(Math.round(x), range, q.unit, 0);
+    if (q.reach && !q.rare && !q.apart && (id === 'shoulderWrist' && !high || id === 'torso' && high) && (q.final || !(q.after != null && off(q.after) < off(v) - 0.5))) return [q.final ? 'Tyle da się zrobić.' : q.bar ? 'Zmiana tego nie poprawi.' : stays, 'Dalej do przodu łokcie byłyby prawie proste.'];
     if (q.final) return ['Tyle da się zrobić.', 'Dalszy ruch zepsułby ważniejsze kąty.'];
     if (id === 'shoulderWrist' && q.arms && !high) return q.bar ? ['Zmiana tego nie poprawi.', 'Przy prostych rękach kierownica prawie nie zmienia tego kąta.'] : ['Kierownica zostaje.', 'Przy prostych rękach prawie nie zmienia tego kąta.'];
     const mv = [q.saddle && `siodło ${q.saddle}`, q.bar && !leg && id !== 'kops' && `${bar} ${q.bar}`].filter(Boolean).join(', '), ex = x => F.excess(Math.round(x), range, q.unit, 0), better = q.after != null && ex(q.after) < ex(v) - 0.5; // liczy się to, co widać na kafelkach: „114° → 114°” to nie poprawa
