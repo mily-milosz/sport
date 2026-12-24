@@ -239,8 +239,10 @@ decyzję. Instrukcja jest w `SKILL.md`, szczegóły w `references/`.
 - `simulate.js <katalog> --saddle-h … --saddle-x … --bar-h … --bar-x …` — kąty dla innego ustawienia niż z rachunku.
 - `wynik.js <film> <katalog>` — wynik dla użytkownika: zapętlony GIF w wyglądzie strony, po pięć obrotów na chwyt.
 - `editor.py <film> <katalog>` — strona do poprawienia punktów na czterech klatkach; `analyze.js … --calib` liczy z nich cały film od nowa.
+- `naklejki.py <film> <katalog>` — kalibracja z trzema kolorowymi naklejkami (krętarz, kolano, kostka): o ile kolano na dole z narzędzia różni się u tej osoby od kolana z naklejek. Niepewny pomiar nie podaje liczby.
+  `history.js calib <katalog>` zapisuje różnicę w profilu, a `analyze.js` i `simulate.js` dodają ją do kolana na dole przy ocenie siodła; obok stoi sam odczyt.
 - `foto.py <zdjęcia…> --postoj|--jazda --out <katalog>` — zdjęcia: otwiera stronę `/fit/` w niewidocznej przeglądarce i zapisuje raport, liczby i obrazy.
-- `history.js table|add|log|where|new` — historia w jednym pliku na osobę (`new` i `--history` dla innej osoby niż właściciel). Plik właściciela to `bikefit-historia.json`: tu w `fit/history/`, w rozmowie na claude.ai w plikach projektu.
+- `history.js table|add|log|calib|where|new` — historia w jednym pliku na osobę (`new` i `--history` dla innej osoby niż właściciel). Plik właściciela to `bikefit-historia.json`: tu w `fit/history/`, w rozmowie na claude.ai w plikach projektu.
 - `pack.py [katalog]` — buduje paczkę `bikefit-film.skill` do wgrania na claude.ai: dokłada silnik strony, kroje i historię. Po zmianie silnika albo skilla zbuduj ją od nowa.
 
 Nagrania, klatki i punkty ciała nigdy nie trafiają do repozytorium.

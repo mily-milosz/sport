@@ -19,7 +19,7 @@ const [film, dir] = pos.map(p => path.resolve(p)), out = path.join(dir, 'lustro'
 if (!points && !fs.existsSync(film)) die('Nie ma pliku: ' + film); if (!fs.existsSync(path.join(dir, 'result.json'))) die(`Brak result.json w ${dir} — najpierw analyze.js`);
 const A = SM.load(dir, 'result.json'); if (A.quality && A.quality.calib) die('Ten katalog jest po kalibracji punktami — podwójne sprawdzenie robi się na katalogu sprzed kalibracji.');
 // ten sam sposób liczenia co pierwszy przebieg; ręczny suport odbija się razem z obrazem, a opcje modeli są już w gotowych punktach
-const s = A.settings || {}, args = ['--style', s.style, '--crank', String(s.crank)].concat(s.clipon ? ['--clipon'] : [], s.grip ? ['--grip', s.grip] : []);
+const s = A.settings || {}, args = ['--style', s.style, '--crank', String(s.crank)].concat(s.clipon ? ['--clipon'] : [], s.grip ? ['--grip', s.grip] : [], ['--naklejki', String(s.naklejki || 0)]); // poprawka z naklejek ta sama co w pierwszym przebiegu: odbicie nie wie, czyja to historia
 for (const [k, v] of Object.entries(s.args || {})) if (k === 'bb' || !points) args.push('--' + k, k === 'bb' && /,/.test(v) ? [SM.load(dir, 'ruch.json').w - parseFloat(v), v.split(',')[1]].join(',') : String(v));
 const run = (cmd, a) => { const r = spawnSync(cmd, a, { encoding: 'utf8', maxBuffer: 1 << 28, env: Object.assign({}, process.env, { BIKEFIT_LUSTRO: '1' }) }); if (r.status !== 0) { console.error(((r.stderr || '') + (r.stdout || '')).trim().split('\n').slice(-8).join('\n') || String(r.error)); process.exit(1); } };
 fs.rmSync(path.join(dir, 'lustro.json'), { force: true }); if (!points) { fs.rmSync(out, { recursive: true, force: true }); console.error('Liczę film odbity w lustrze (tyle samo czasu co pierwszy przebieg)…'); }
