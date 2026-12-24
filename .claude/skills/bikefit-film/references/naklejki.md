@@ -1,8 +1,11 @@
-# Trzy naklejki: ile dodać do kolana na dole u tej osoby
+# Trzy naklejki: sprawdzian punktu biodra (nieobowiązkowy)
 
-**Po co.** Norma 33–43° pochodzi najpewniej z pomiarów, w których biodro to krętarz, czyli twardy guzek z boku biodra. Narzędzie szuka środka stawu, więc ta sama noga wychodzi u niego prostsza: na tym samym nagraniu
-średnio o 4–7°, u pojedynczych osób od 0,6 do 13° (31 kolarzy, Galindo-Martínez i in. 2024). To połowa szerokości normy. Kropki mierzą tę różnicę raz na osobę, a potem skrypty dodają ją same. Najwięcej daje to u nowej
-osoby i przy kolanie do 4° od granicy normy.
+**Po co.** Narzędzie szuka środka stawu biodrowego, a pod spodenkami go nie widać. Krętarz, czyli twardy guzek z boku biodra, da się za to wyczuć palcem. Od krętarza ta sama noga wychodzi zwykle o 0–6° bardziej zgięta, średnio o 3°
+(13 nagranych kolarzy: 2,6 ± 2,2°; w laboratorium u 31 osób 4–7°, Galindo-Martínez i in. 2024). Kropki pokazują tę różnicę u jednej osoby. Gdy jest zwyczajna, biodro stoi dobrze.
+
+**Wyniku nigdzie się nie dodaje.** Norma 30–40° jest już przeliczona z krętarza na środek stawu. Dodanie różnicy do odczytu policzyłoby ją drugi raz i podniosło siodło bez powodu.
+
+Rób to tylko wtedy, gdy biodro na klatkach `…-dol.png` budzi wątpliwość. Do zwykłego filmu naklejki nie są potrzebne.
 
 ## Gdzie nakleić
 
@@ -26,18 +29,21 @@ Film jak zwykle (`pomiar.md`, „Jak nagrać”), ale w jednym chwycie, co najmn
 1. `node SK/scripts/analyze.js <film> --out <katalog>` — potrzebne „pomiar pewny” i „WYNIK: ZGODNE”.
 2. `python3 SK/scripts/naklejki.py <film> <katalog>` — kilka sekund. Kolor rozpoznaje sam; gdy się pomyli: `--kolor zielony|żółty|pomarańczowy|różowy`.
 3. **Obejrzyj `<katalog>/naklejki-kontrola.png`:** w każdym białym kółku ma być naklejka. Czerwony krzyżyk to punkt narzędzia.
-4. `node SK/scripts/history.js calib <katalog>` (inna osoba: z `--history`), a potem policz film jeszcze raz z `--landmarks`. Plik historii zapisz tak samo jak po `add` (`SKILL.md`,
-   „Historia”). Drugi pomiar zastępuje pierwszy; żeby poprawkę usunąć, skasuj `calib` w profilu.
 
 ## Co znaczy wynik
 
-**„Różnica +3,5°: biodro +2,5°, kolano z kostką +1,0°”** — tyle kolano na dole jest bardziej zgięte od naklejek niż w odczycie. Po zapisie z normą porównuje się odczyt + poprawka, wszędzie ta sama liczba: „kolano na dole
-38,8° + 3,5° z naklejek = 42,3°”. Milimetry i wpływ 10 mm siodła liczą się z odczytu. W historii filmów też zostaje sam odczyt, żeby filmy dało się porównać.
+**„Różnica +3,5°: biodro +2,5°, kolano z kostką +1,0°”** — tyle kolano na dole jest bardziej zgięte od naklejek niż w odczycie.
+
+| różnica | co robisz |
+|---|---|
+| 0–6° | nic: biodro stoi dobrze, liczy się zwykły odczyt i norma 30–40° |
+| ponad 6° | obejrzyj biodro na klatkach `…-dol.png`. Gdy punkt narzędzia leży wyraźnie przed stawem, popraw go (`punkty.md`). Gdy leży dobrze, zostaw: krętarz bywa daleko z tyłu |
+| ujemna | nietypowa. Kropka na biodrze leży pewnie przed krętarzem: przyklej ją jeszcze raz |
 
 **Dokładność: ok. ±2°.** Samo liczenie myli się o mniej niż 0,5°, resztę robi przyklejanie: kropka na biodrze albo kostce 1 cm obok to do 1,4°, na kolanie 2,5°. Dlatego gdy kolano z kostką robią ponad 2° różnicy, najpierw
-sprawdź kropkę na kolanie. Najpewniej: odklej, przyklej i nagraj drugi raz; wyniki powinny się zgodzić do 2°. Wynik ujemny jest nietypowy — kropka na biodrze leży pewnie przed krętarzem.
+sprawdź kropkę na kolanie. Najpewniej: odklej, przyklej i nagraj drugi raz; wyniki powinny się zgodzić do 2°.
 
-**„WYNIK NIEPEWNY”** — liczby nie ma i `calib` jej nie zapisze. Powód stoi na wydruku:
+**„WYNIK NIEPEWNY”** — liczby nie ma. Powód stoi na wydruku:
 
 | powód | co zrobić |
 |---|---|
@@ -45,8 +51,5 @@ sprawdź kropkę na kolanie. Najpewniej: odklej, przyklej i nagraj drugi raz; wy
 | dwie podobne plamki, różna wielkość | na stroju albo rowerze jest coś w tym kolorze: zmień kolor kropek albo to zakryj |
 | plamka daleko od stawu, większość różnicy z kolana albo kostki, ponad 10° | kropka przyklejona nie tam: przyklej jeszcze raz według listy wyżej |
 | kamera skośnie, brak zgodnego lustra, za mało obrotów | nagraj film od nowa |
-
-**Czego nie dotyczy:** kolana u góry, biodra u góry, zdjęć, filmu policzonego bez drugiego modelu pozy oraz biodra i kolana poprawionych ręcznie w edytorze (wtedy skrypt sam jej nie dodaje). Po zmianie siodła, butów albo stroju
-nie trzeba jej powtarzać; trzeba, gdy zmieni się sposób, w jaki narzędzie szuka biodra (`limbs.py`).
 
 Stan na 24.12.2026: sprawdzone na 13 nagraniach z dorysowanymi kropkami, na prawdziwych naklejkach jeszcze nie. Pierwszy wynik obejrzyj szczególnie dokładnie.

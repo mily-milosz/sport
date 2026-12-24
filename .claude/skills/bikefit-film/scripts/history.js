@@ -7,8 +7,6 @@
 //                                     [--note "uwagi do nagrania"] [--date RRRR-MM-DD] [--id film-06] [--out PLIK]
 //                                               --id filmu, który już jest: nowe liczby, a data, zmiany, odczucia i uwagi zostają (chyba że podasz nowe)
 //   node history.js log --text "co zmieniono / co było czuć" [--date RRRR-MM-DD] [--out PLIK]
-//   node history.js calib <katalog>             poprawka kolana na dole z naklejek (<katalog>/naklejki.json z naklejki.py) — do profilu; dalej dodają ją analyze.js i simulate.js.
-//                                               Stare wpisy zostają bez zmian, a nowy pomiar zastępuje poprzednią poprawkę
 //   node history.js where                       który plik historii jest używany
 //   node history.js new <plik> --who "skrót" [--crank MM] [--style endurance|race|tri|xc|mtb] [--note "rower"]
 //                                               osobna historia innej osoby; dalej podawaj ten plik przez --history tutaj i w analyze.js
@@ -50,9 +48,7 @@ function write(file, data) {
 const canWrite = f => { try { fs.accessSync(f, fs.constants.W_OK); return true; } catch (e) { return false; } };
 // own — plik wskazany przez --history: zapis wraca do niego. Do 23.12 na claude.ai wpis innej osoby lądował w outputs/bikefit-historia.json i udawał historię właściciela
 const target = (src, out, own) => out ? path.resolve(out) : own ? (canWrite(src) ? src : path.join(fs.existsSync(OUTDIR) ? OUTDIR : '.', path.basename(src))) : src === REPO || (!src && fs.existsSync(path.dirname(REPO))) ? REPO : fs.existsSync(OUTDIR) ? path.join(OUTDIR, NAME) : src && src !== SEED ? src : path.resolve(NAME);
-// Poprawka z naklejek w profilu: { knee — stopnie do kolana na dole, sd, n, film, data }. Większa niż CALIB_MAX to pomyłka, a nie różnica między krętarzem a środkiem stawu
-const CALIB_MAX = 10, calibOf = p => { const c = p && p.calib; return c && Number.isFinite(c.knee) && Math.abs(c.knee) <= CALIB_MAX ? c : null; };
-module.exports = { NAME, BB_SRC, locate, read, write, calibOf };
+module.exports = { NAME, BB_SRC, locate, read, write };
 if (require.main !== module) return;
 
 const F = require(path.join([path.join(SKILL, 'engine'), path.resolve(SKILL, '../../../fit/js')].find(d => fs.existsSync(path.join(d, 'geom.js'))), 'geom.js'));
@@ -68,8 +64,7 @@ if (cmd === 'new') {
   write(f, { profile: Object.assign({ who: opt.who }, opt.note ? { rower: opt.note } : {}, mm ? { crank: mm } : {}, opt.style ? { style: STYLE[opt.style] } : {}), log: [], films: [] });
   console.log(`Nowa historia (${opt.who}): ${f}\nPodawaj ją wszędzie: --history "${f}"`); process.exit(0);
 }
-const H = read(opt.history), all = H.data.films, sg = x => (x < 0 ? '−' : '+') + F.N(Math.abs(x), 1);
-const otherBike = r => { const p = H.data.profile || {}; if (p.crank && r.settings && r.settings.crank && Math.abs(p.crank - r.settings.crank) > 0.4) console.log(`Uwaga: film policzony z korbą ${F.N(r.settings.crank, 1)} mm, a profil w tej historii ma ${F.N(p.crank, 1)} mm — czy to na pewno ta osoba i ten rower?`); };
+const H = read(opt.history), all = H.data.films;
 
 if (cmd === 'where') {
   console.log(H.file ? `${H.file} (${H.data.profile.who ? `osoba: ${H.data.profile.who}, ` : ''}${all.length} filmów)` : 'Brak pliku historii — powstanie przy pierwszym „add”.');
@@ -84,8 +79,7 @@ if (cmd === 'where') {
     engine: r.engine, source: r.source, settings: r.settings, quality: r.quality,
     positions: r.positions.map(p => ({
       kind: p.kind, name: p.name, n: p.n, cadence: r1(p.cadence), noise: r1(p.noise), hands: p.hands, hip: p.hip,
-      m: Object.fromEntries(KEEP.filter(k => p.m[k]).map(k => [k, Object.assign({ v: r1(p.m[k].raw != null ? p.m[k].raw : p.m[k].v) }, // odczyt bez poprawki z naklejek, żeby filmy dało się porównać; poprawka jest w settings
-        p.m[k].sd != null ? { sd: r1(p.m[k].sd) } : {}, p.m[k].range && p.m[k].status !== 'ok' ? { status: p.m[k].status } : {})])),
+      m: Object.fromEntries(KEEP.filter(k => p.m[k]).map(k => [k, Object.assign({ v: r1(p.m[k].v) }, p.m[k].sd != null ? { sd: r1(p.m[k].sd) } : {}, p.m[k].range && p.m[k].status !== 'ok' ? { status: p.m[k].status } : {})])),
     })),
     verdict: r.verdict.map(v => Object.assign({ label: v.label, text: v.text }, v.plus ? { plus: v.plus } : {})), // decyzja po sprawdzeniu w lustrze; plus — nieobowiązkowa podpowiedź
   };
@@ -94,16 +88,8 @@ if (cmd === 'where') {
   const to = target(H.file, opt.out, own); write(to, H.data);
   console.log(`Zapisane: ${id} (${e.date}, ${e.positions.length} pozycje) → ${to}`);
   if (i >= 0) { const left = ['date', 'changes', 'feel', 'note'].filter(k => opt[k] == null && was[k]); if (left.length) console.log(`Ten film już był: liczby i decyzja są nowe, bez zmian zostają: ${left.join(', ')}.`); }
-  otherBike(r);
+  { const p = H.data.profile || {}; if (p.crank && r.settings && r.settings.crank && Math.abs(p.crank - r.settings.crank) > 0.4) console.log(`Uwaga: film policzony z korbą ${F.N(r.settings.crank, 1)} mm, a profil w tej historii ma ${F.N(p.crank, 1)} mm — czy to na pewno ta osoba i ten rower?`); }
   if (!(r.quality && (r.quality.mirrorCheck || r.quality.calib))) console.log('Uwaga: ten film nie ma podwójnego sprawdzenia w lustrze — zrób je (lustro.js) i dopisz film jeszcze raz z tym samym --id.');
-} else if (cmd === 'calib') {
-  const f = pos[0] && path.join(pos[0], 'naklejki.json'); if (!f) die('Podaj katalog, w którym naklejki.py zapisało naklejki.json');
-  if (!fs.existsSync(f)) die(`Nie ma ${f} — najpierw: python3 ${path.join(__dirname, 'naklejki.py')} <film> "${pos[0]}"`);
-  const q = JSON.parse(fs.readFileSync(f, 'utf8')); if (!q.ok) die(`Pomiar z naklejek jest niepewny, więc go nie zapisuję:\n  - ${(q.why || []).join('\n  - ')}`);
-  const c = { knee: q.diff, sd: q.sd, n: q.n, film: q.film, data: q.date }, was = H.data.profile.calib; if (!calibOf({ calib: c })) die(`Poprawka ${q.diff}° jest poza zakresem ±${CALIB_MAX}° — sprawdź, czy kropki leżą na krętarzu, szparze kolana i kostce.`);
-  H.data.profile = Object.assign({}, H.data.profile, { calib: c }); const to = target(H.file, opt.out, own); write(to, H.data);
-  console.log(`Zapisane w profilu: do kolana na dole dodaję ${sg(c.knee)}° (±${F.N(c.sd, 1)}° między obrotami, ${c.n} obrotów, ${c.film}, ${c.data})${was ? `; zastępuje ${sg(was.knee)}° z ${was.data}` : ''} → ${to}\nTeraz policz film jeszcze raz (analyze.js … --landmarks <katalog>/landmarks.json) — decyzja weźmie już poprawkę.`);
-  try { otherBike(JSON.parse(fs.readFileSync(path.join(pos[0], 'result.json'), 'utf8'))); } catch (e) {}
 } else if (cmd === 'log') {
   if (!opt.text) die('Podaj --text "…"');
   H.data.log.push({ date: opt.date || today(), text: opt.text });
@@ -115,11 +101,9 @@ if (cmd === 'where') {
   // Oceny („!”) liczę od nowa według dzisiejszych norm silnika i jego martwej strefy — zapisane statusy pochodzą z dnia analizy
   const prof = H.data.profile || {}, rngOf = (f, q) => { const st = (f.settings && f.settings.style) || prof.style || 'endurance', S = F.STYLES[st]; if (st === 'tt' && q.kind !== 'clip') { const r = F.rangesFor({ style: 'tt', dynamic: true }); return { kneeBottom: r.kneeBottom, kneeTop: r.kneeTop }; } return F.rangesFor(q.kind === 'clip' ? { style: 'tt', dynamic: true } : q.kind === 'flat' ? { style: st, dynamic: true } : { style: S && S.bar ? st : 'endurance', grip: q.kind, dynamic: true }); };
   const SOFT = { ankleRange: 1, kops: 1, foot: 1, kneeTop: 1 }; // tylko do wglądu — bez wykrzyknika
-  const cal = calibOf(prof), fix = (id, f) => cal && id === 'kneeBottom' && f.quality && f.quality.limbs && f.quality.limbs.legs ? cal.knee : 0; // poprawka jest do biodra z toru kolana; starsze filmy miały je z modelu pozy
-  const cell = s => String(s).padStart(9), N = (m, id, f, q) => { if (!m) return '—'; const r = rngOf(f, q)[id]; return Math.round(m.v) + (!SOFT[id] && r && F.excess(m.v + fix(id, f), r, '°') > 0 ? '!' : ''); };
+  const cell = s => String(s).padStart(9), N = (m, id, f, q) => { if (!m) return '—'; const r = rngOf(f, q)[id]; return Math.round(m.v) + (!SOFT[id] && r && F.excess(m.v, r, '°') > 0 ? '!' : ''); };
   const head = ' '.repeat(26) + all.map(f => cell(f.id.replace('film-', 'f') + (skew(f) ? '*' : ''))).join('');
-  const out = [`Historia: ${H.file}`, `Profil: ${prof.who ? prof.who + '; ' : ''}${prof.rower || '—'}; korba ${prof.crank || '—'} mm; styl ${prof.style || '—'}${prof.styleNote ? ' (' + prof.styleNote + ')' : ''}`,
-    ...(cal ? [`Naklejki: do kolana na dole dodaję ${sg(cal.knee)}° (±${F.N(cal.sd, 1)}° między obrotami, ${cal.n} obrotów, ${cal.film}, ${cal.data}). W tabeli jest sam odczyt, a „!” liczę po poprawce.`] : []), '',
+  const out = [`Historia: ${H.file}`, `Profil: ${prof.who ? prof.who + '; ' : ''}${prof.rower || '—'}; korba ${prof.crank || '—'} mm; styl ${prof.style || '—'}${prof.styleNote ? ' (' + prof.styleNote + ')' : ''}`, '',
     `Porównanie filmów (* = kamera skośnie albo brak okręgu korby: kąty mniej pewne, milimetry niewiarygodne; ! = poza dzisiejszą normą o więcej niż ${F.DEADBAND.deg}°)`,
     'Kolano nad pedałem i milimetry względem suportu porównuj tylko między filmami z tym samym źródłem suportu (wiersz „suport z”).',
     'Stopa na dole: filmy policzone przed 24.12.2026 mają ją z największego wyprostu, nowsze z 6:00 (o ok. 5° więcej) — to nie zmiana w jeździe.', ''];
@@ -151,4 +135,4 @@ if (cmd === 'where') {
   }
   if (H.data.log.length) { out.push('', 'DZIENNIK (zmiany na rowerze i odczucia poza filmami)'); for (const l of H.data.log) out.push(`  ${l.date}: ${l.text}`); }
   console.log(out.join('\n'));
-} else die('Użycie: node history.js table | add <result.json> [--changes "…"] [--feel "…"] [--note "…"] [--date …] [--id …] [--out PLIK] | log --text "…" | calib <katalog> | where | new <plik> --who "skrót"');
+} else die('Użycie: node history.js table | add <result.json> [--changes "…"] [--feel "…"] [--note "…"] [--date …] [--id …] [--out PLIK] | log --text "…" | where | new <plik> --who "skrót"');

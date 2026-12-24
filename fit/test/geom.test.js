@@ -67,12 +67,12 @@ t('z jednego zdjęcia: kolano w dolnym i górnym położeniu oszacowane z innego
 
 t('siodło: za nisko → w górę, za wysoko → w dół, o tyle, żeby kolano wróciło do zakresu', () => {
   const at = h => side({ saddleH: h, crankDeg: 180 }, { style: 'endurance' }), kb = h => met(at(h), 'kneeBottom');
-  const up = mv(at(660)), dn = mv(at(712)); assert(up.su >= 5 && up.su <= 40 && dn.su <= -5, JSON.stringify([up, dn]));
-  for (const [h, m] of [[660, up], [712, dn]]) assert.strictEqual(kb(h + m.su).status, 'ok', `po przestawieniu z ${h} o ${m.su} mm: ${kb(h + m.su).text}`);
+  const up = mv(at(667)), dn = mv(at(719)); assert(up.su >= 5 && up.su <= 40 && dn.su <= -5, JSON.stringify([up, dn]));
+  for (const [h, m] of [[667, up], [719, dn]]) assert.strictEqual(kb(h + m.su).status, 'ok', `po przestawieniu z ${h} o ${m.su} mm: ${kb(h + m.su).text}`);
   // zdjęcie z jazdy: zakres o 8° wyżej (Bini, Hume 2016)
   const st = side({ saddleH: 690 }, { style: 'endurance' }), dy = side({ saddleH: 690 }, { style: 'endurance', dynamic: true });
   assert.strictEqual(met(dy, 'kneeBottom').range[0], met(st, 'kneeBottom').range[0] + 8);
-  assert.deepStrictEqual(met(st, 'kneeBottom').range, [25, 35]); assert.strictEqual(met(st, 'kneeBottom').ev, 'b'); assert.strictEqual(met(st, 'torso').ev, 'p');
+  assert.deepStrictEqual(met(st, 'kneeBottom').range, [22, 32]); assert.strictEqual(met(st, 'kneeBottom').ev, 'b'); assert.strictEqual(met(st, 'torso').ev, 'p');
 });
 
 t('kierownica: za nisko → w górę, bark do nadgarstka za duży → do tyłu, wszystko w zakresie → zostaje', () => {
@@ -266,15 +266,15 @@ t('punkty z modelu pozy: strona ciała zgodna z kierunkiem jazdy', () => {
 
 t('stopa i siodło: kąt kolana czytany razem z ułożeniem stopy', () => {
   const run = o => side(Object.assign({ crankDeg: 180 }, o), { style: 'race' });
-  let r = run({ saddleH: 700 }); assert(met(r, 'foot').status === 'ok' && !r.plan.foot, 'typowa stopa: nic nie przeliczam');
+  let r = run({ saddleH: 707 }); assert(met(r, 'foot').status === 'ok' && !r.plan.foot, 'typowa stopa: nic nie przeliczam');
   // kolano w zakresie, ale palce mocno w dół: przy typowej stopie byłoby prostsze — siodło najwyżej w dół
-  r = run({ saddleH: 702, foot: 14 }); assert(met(r, 'kneeBottom').status === 'ok' && met(r, 'foot').value > 36 && r.plan.foot && r.plan.foot.now < r.plan.now.kneeBottom - 2 && mv(r).su <= 0, JSON.stringify([mv(r), r.plan.foot]));
+  r = run({ saddleH: 709, foot: 14 }); assert(met(r, 'kneeBottom').status === 'ok' && met(r, 'foot').value > 36 && r.plan.foot && r.plan.foot.now < r.plan.now.kneeBottom - 2 && mv(r).su <= 0, JSON.stringify([mv(r), r.plan.foot]));
   // kolano w zakresie, ale pięta opada: przy typowej stopie byłoby bardziej zgięte — siodło najwyżej w górę
-  r = run({ saddleH: 643, foot: -30 }); assert(met(r, 'kneeBottom').status === 'ok' && r.plan.foot && r.plan.foot.now > r.plan.now.kneeBottom + 2 && mv(r).su >= 0, JSON.stringify([mv(r), r.plan.foot]));
+  r = run({ saddleH: 650, foot: -30 }); assert(met(r, 'kneeBottom').status === 'ok' && r.plan.foot && r.plan.foot.now > r.plan.now.kneeBottom + 2 && mv(r).su >= 0, JSON.stringify([mv(r), r.plan.foot]));
   // kolano poza zakresem tylko przez stopę: siodła nie ruszać i bez podpowiedzi
-  r = run({ saddleH: 660, foot: -30 }); assert(met(r, 'kneeBottom').status !== 'ok' && !mv(r).su && !(r.plan.better && r.plan.better.saddle), JSON.stringify([met(r, 'kneeBottom').value, mv(r), r.plan.foot]));
+  r = run({ saddleH: 667, foot: -30 }); assert(met(r, 'kneeBottom').status !== 'ok' && !mv(r).su && !(r.plan.better && r.plan.better.saddle), JSON.stringify([met(r, 'kneeBottom').value, mv(r), r.plan.foot]));
   // za wysokie siodło i do tego sięganie palcami: w dół, i to mocniej, niż mówi samo kolano
-  r = run({ saddleH: 718, foot: 14 }); assert(mv(r).su < -5 && r.plan.foot.now < r.plan.now.kneeBottom, JSON.stringify(mv(r)));
+  r = run({ saddleH: 725, foot: 14 }); assert(mv(r).su < -5 && r.plan.foot.now < r.plan.now.kneeBottom, JSON.stringify(mv(r)));
   // przeliczenie kolana: palce w dół zginają, pięta w dół prostuje
   const M = F.sideMetrics(F.demo({ saddleH: 700 }).pts, {});
   assert(M.kneeIfFoot(10) > 3 && M.kneeIfFoot(-10) < -3 && Math.abs(M.kneeIfFoot(0)) < 1e-6, 'kierunek poprawki: ' + M.kneeIfFoot(10));
@@ -374,20 +374,20 @@ t('suport z osi pedału na kilku zdjęciach: okrąg przez punkty, mediana z tró
 
 t('bezruch czy jazda: bez wyboru silnik pyta i nie radzi o wysokości siodła, gdy odpowiedź od tego zależy', () => {
   const run = (o, cfg) => F.analyze([{ kind: 'side', pts: F.demo(Object.assign({ crankDeg: 180 }, o)).pts, phase: 'bottom' }], Object.assign({ style: 'endurance' }, cfg));
-  // kolano ok. 27°: w bezruchu dobrze, z jazdy za proste — bez wyboru nie ma rady
-  let h = 690; for (let x = 660; x <= 730; x += 2) { const k = met(run({ saddleH: x }, { dynamic: false }), 'kneeBottom').value; if (Math.abs(k - 26) < Math.abs(met(run({ saddleH: h }, { dynamic: false }), 'kneeBottom').value - 26)) h = x; }
+  // kolano ok. 23°: w bezruchu dobrze, z jazdy za proste — bez wyboru nie ma rady
+  let h = 697; for (let x = 660; x <= 730; x += 2) { const k = met(run({ saddleH: x }, { dynamic: false }), 'kneeBottom').value; if (Math.abs(k - 23) < Math.abs(met(run({ saddleH: h }, { dynamic: false }), 'kneeBottom').value - 23)) h = x; }
   const u = run({ saddleH: h }), md = rec(u, 'mode'), kb = met(u, 'kneeBottom');
-  assert.deepStrictEqual(kb.range, [25, 43], 'bez wyboru: oba zakresy naraz');
+  assert.deepStrictEqual(kb.range, [22, 40], 'bez wyboru: oba zakresy naraz');
   assert(md && md.split && md.actions.length === 2 && /W bezruchu|bezruchu/.test(md.actions[0].label) && md.actions[1].set.dynamic === true, JSON.stringify(md));
   assert(/siodło dobrze/.test(md.text) && /siodło za wysoko/.test(md.text), md.text);
   assert(u.plan.locked.height && u.plan.locked.bar && u.plan.locked.why === 'mode' && Object.values(mv(u)).every(v => !v) && !u.plan.better, 'bez milimetrów przed wyborem');
   assert(!rec(run({ saddleH: h }, { dynamic: false }), 'mode') && !mv(run({ saddleH: h }, { dynamic: false })).su);
   assert(mv(run({ saddleH: h }, { dynamic: true })).su < 0);
   // kolano bardzo zgięte: siodło za nisko w obu trybach, ale o ile — zależy od trybu, więc bez wyboru nie ma milimetrów ani ruchu
-  const lo = run({ saddleH: 655 }); assert(rec(lo, 'mode').split && lo.plan.locked.height && !mv(lo).su);
+  const lo = run({ saddleH: 662 }); assert(rec(lo, 'mode').split && lo.plan.locked.height && !mv(lo).su);
   // klatka z filmu (średnie z obrotów) to zawsze jazda — bez pytania
   const sd = { mean: 0, sd: 1, n: 12 }, film = F.analyze([{ kind: 'side', pts: F.demo({ crankDeg: 180 }).pts, phase: 'bottom', avg: { kneeFlex: sd } }], { style: 'endurance' });
-  assert(!rec(film, 'mode') && met(film, 'kneeBottom').range[0] === 33);
+  assert(!rec(film, 'mode') && met(film, 'kneeBottom').range[0] === 30);
 });
 
 t('pięta i palce z modelu pozy przeniesione na podeszwę: tak samo dla jazdy w lewo i w prawo', () => {
@@ -558,7 +558,7 @@ t('łokieć 163° i 167° na tym samym rowerze dają tę samą wysokość kierow
 t('estymacja: mniej ruchów, ale nie większe; mały ruch zostaje, gdy wyrównuje duży (23.12)', () => {
   const plan = (o, cfg) => F.analyze([176, 4, 88].map(d => ({ kind: 'side', pts: F.demo(Object.assign({ crankDeg: d }, o)).pts, phase: 'auto' })), Object.assign({ style: 'endurance' }, cfg)).plan;
   // było: siodło 26 mm w górę i kierownica 76 mm w górę — zamiast kierownicy 5 mm bliżej, przy tych samych kątach w normie
-  const a = plan({ saddleH: 640, saddleX: -20, torso: 42, foot: -14 }, { dynamic: true });
+  const a = plan({ saddleH: 647, saddleX: -20, torso: 42, foot: -14 }, { dynamic: true });
   assert(Math.abs(a.move.bu) + Math.abs(a.move.bf) <= 12 && a.penalty < 0.3, JSON.stringify([a.move, a.penalty]));
   // siodło daleko z tyłu i kolano 60 mm za osią pedału: przód–tył zostaje, bo tej reguły nie potwierdzają badania (24.12)
   const b = plan({ saddleH: 705, saddleX: -50, torso: 44, foot: -6 }, { dynamic: false }); assert(b.move.sb === 0 && b.locked.fore, JSON.stringify(b.move));
@@ -588,13 +588,13 @@ t('wybrane tri, a zdjęcie z klamek (prawie proste ręce): pytam o rower, zamias
   assert(!rec(side({ torso: 45, arm: 300 }, { style: 'race' }), 'style'), 'na szosie proste ręce to nie jest zły rodzaj roweru');
 });
 
-t('normy (audyt 23.12): noga i łokieć mają te same normy na każdym rowerze, od stylu zależy tułów', () => {
+t('normy (audyt 23.12, kolano od środka stawu 24.12): noga i łokieć mają te same normy na każdym rowerze, od stylu zależy tułów', () => {
   const S = F.STYLES, all = ['race', 'endurance', 'tt', 'xc', 'mtb'], road = all.filter(k => k !== 'tt');
-  for (const k of all) { assert.deepStrictEqual(S[k].knee, [25, 35], k); assert.deepStrictEqual(S[k].kneeTop, [null, 115], k); assert(S[k].hipMax == null, k); }
+  for (const k of all) { assert.deepStrictEqual(S[k].knee, [22, 32], k); assert.deepStrictEqual(S[k].kneeTop, [null, 115], k); assert(S[k].hipMax == null, k); }
   for (const k of road) { assert.deepStrictEqual(S[k].elbow, [140, 170], k); assert.deepStrictEqual(S[k].kops, [-40, 0], k); assert.strictEqual(S[k].hipMin, 45, k); }
   assert(S.tt.hipMin === 35 && S.tt.kops === null); assert.deepStrictEqual(all.map(k => S[k].torso), [[30, 45], [40, 50], [15, 25], [45, 65], [50, 65]]);
   // kolano nad pedałem nie rusza siodła, choćby było daleko poza dawnym zakresem
-  const run = x => F.analyze([176, 4, 90].map(d => ({ kind: 'side', pts: F.demo({ crankDeg: d, saddleH: 684, saddleX: x, torso: 45, stem: 60 }).pts, phase: 'auto' })), { style: 'endurance', dynamic: false });
+  const run = x => F.analyze([176, 4, 90].map(d => ({ kind: 'side', pts: F.demo({ crankDeg: d, saddleH: 691, saddleX: x, torso: 45, stem: 60 }).pts, phase: 'auto' })), { style: 'endurance', dynamic: false });
   let b = 0; for (let x = 40; x <= 100; x += 5) { const r = run(x), k = met(r, 'kops').value; if (k < -61) b++; assert(r.plan.move.sb === 0, `${k} ${JSON.stringify(r.plan.move)}`); }
   assert(b > 1, String(b));
 });
@@ -602,7 +602,7 @@ t('normy (audyt 23.12): noga i łokieć mają te same normy na każdym rowerze, 
 t('podpowiedź „można lepiej”: ruch ku środkowi normy, gdy nic nie trzeba ruszać (23.12)', () => {
   const run = (o, cfg) => F.analyze([176, 4, 88].map(d => ({ kind: 'side', pts: F.demo(Object.assign({ crankDeg: d, arm: 330, forearm: 290 }, o)).pts, phase: 'auto' })), Object.assign({ style: 'endurance', dynamic: true }, cfg));
   let hints = 0, quiet = 0, bar = 0, need = 0;
-  for (const style of ['endurance', 'race', 'mtb']) for (const dynamic of [true, false]) for (let h = 655; h <= 712; h += 3) for (const torso of [36, 41, 46, 52]) for (const stem of [60, 110]) {
+  for (const style of ['endurance', 'race', 'mtb']) for (const dynamic of [true, false]) for (let h = 662; h <= 719; h += 3) for (const torso of [36, 41, 46, 52]) for (const stem of [60, 110]) {
     const r = run({ saddleH: h, torso, stem }, { style, dynamic }), p = r.plan, b = p.better, tag = JSON.stringify({ style, dynamic, h, torso, stem, move: p.move, b }), rg = id => met(r, id).range, mid = id => (rg(id)[0] + rg(id)[1]) / 2, kb = p.now.kneeBottom, d = Math.abs(kb - mid('kneeBottom'));
     if (p.move.su) { need++; assert(Math.abs(p.geo.kneeBottom - mid('kneeBottom')) <= 1.6, 'ruch konieczny prowadzi do środka ' + tag); }
     if (!b) { quiet++; if (dynamic && !p.move.su && !p.move.sb && p.now.kneeTop < 112) assert(d <= 3.6, 'daleko od środka, a podpowiedzi nie ma ' + tag); continue; }
@@ -615,7 +615,7 @@ t('podpowiedź „można lepiej”: ruch ku środkowi normy, gdy nic nie trzeba 
   }
   assert(hints > 100 && quiet > 40 && bar > 10 && need > 20, JSON.stringify({ hints, quiet, bar, need }));
   // siodło w podpowiedzi też nie zależy od stylu; hint — ruch potwierdzony w obu przebiegach (lustro): zero znaczy brak podpowiedzi
-  const o = { saddleH: 688, torso: 44, stem: 60 }, e = run(o).plan, q = run(o, { style: 'race' }).plan; assert(e.better && e.better.move.su < 0 && e.better.move.su === q.better.move.su, JSON.stringify([e.better, q.better]));
+  const o = { saddleH: 695, torso: 44, stem: 60 }, e = run(o).plan, q = run(o, { style: 'race' }).plan; assert(e.better && e.better.move.su < 0 && e.better.move.su === q.better.move.su, JSON.stringify([e.better, q.better]));
   assert.strictEqual(run(o, { force: [0, 0, 0, 0], hint: [0, 0, 0, 0] }).plan.better, null); assert.strictEqual(run(o, { force: [0, 0, 0, 0], hint: [-5, 0, 0, 0] }).plan.better.move.su, -5);
 });
 
@@ -635,7 +635,7 @@ t('stopa w jeździe: każde zdjęcie przeliczane osobno, a stopa poza −2…28�
     const A = run([ph({ foot: a }), ph({ foot: b })], 12), B = run([ph({ foot: a }, -1), ph({ foot: b }, -1)], 12); near(met(A, 'kneeBottom').value, truth(12), 2, 'dwie różne stopy ' + a + ' i ' + b);
     near(met(A, 'kneeBottom').value, met(B, 'kneeBottom').value, 1e-6, 'odbicie'); assert.deepStrictEqual(A.plan.move, B.plan.move); assert(!A.recs.some(r => r.id === 'twice'));
   }
-  const st = { saddleH: 640, foot: -20 }, heel = run([ph(st)], -8), k = met(heel, 'kneeBottom'); assert(k.ride && k.range[0] === 33 && heel.plan.foot === null, JSON.stringify(heel.plan.foot)); // norma jazdy i kolano takie, jakie jest
+  const st = { saddleH: 640, foot: -20 }, heel = run([ph(st)], -8), k = met(heel, 'kneeBottom'); assert(k.ride && k.range[0] === 30 && heel.plan.foot === null, JSON.stringify(heel.plan.foot)); // norma jazdy i kolano takie, jakie jest
   const film = F.analyze([Object.assign(ph({ saddleH: 640, foot: -20 - 8 - foot(st) }), { avg: { kneeFlex: { mean: 0, sd: 1, n: 12 } } })], { style: 'endurance', dynamic: true }); near(k.value, met(film, 'kneeBottom').value, 2, 'to samo kolano co na filmie'); near(heel.plan.move.su, film.plan.move.su, 5, 'to samo siodło co z filmu');
 });
 t('pytanie „w bezruchu czy z jazdy” mówi to samo co werdykt po wyborze, także przy nietypowej stopie i wpisanej stopie z jazdy (24.12)', () => {
@@ -647,8 +647,8 @@ t('pytanie „w bezruchu czy z jazdy” mówi to samo co werdykt po wyborze, tak
   assert(n > 100 && asked > 40, JSON.stringify({ n, asked }));
 });
 t('stopa w jeździe przy za wysokim siodle: noga nie sięga, czyli jest prosta — nigdy „zostaw”, im wyżej siodło, tym bardziej w dół (24.12)', () => {
-  for (const footRide of [14, 10, 7, 3]) { let last = 0; for (let h = 676; h <= 724; h += 4) {
-    const r = F.analyze([{ kind: 'side', pts: F.demo({ crankDeg: 180, saddleH: h, torso: 45, stem: 70 }).pts, phase: 'auto' }], { style: 'endurance', dynamic: false, footRide }), k = met(r, 'kneeBottom'), su = mv(r).su; assert(k.ride && k.range[0] === 33, JSON.stringify([footRide, h, k.value])); assert(su <= last, JSON.stringify([footRide, h, k.value, su, last])); last = su; }
+  for (const footRide of [14, 10, 7, 3]) { let last = 0; for (let h = 683; h <= 731; h += 4) {
+    const r = F.analyze([{ kind: 'side', pts: F.demo({ crankDeg: 180, saddleH: h, torso: 45, stem: 70 }).pts, phase: 'auto' }], { style: 'endurance', dynamic: false, footRide }), k = met(r, 'kneeBottom'), su = mv(r).su; assert(k.ride && k.range[0] === 30, JSON.stringify([footRide, h, k.value])); assert(su <= last, JSON.stringify([footRide, h, k.value, su, last])); last = su; }
     assert(last <= -39, String(last)); }
 });
 // 24.12.2026: to samo ujęcie zrobione dwa razy — wynik nie zależy od kolejności wczytania, a duża różnica kolana jest zgłoszona

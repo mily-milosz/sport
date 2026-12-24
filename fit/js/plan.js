@@ -45,7 +45,7 @@
       const raw = v => Math.max(lo != null ? lo - v : 0, hi != null ? v - hi : 0, 0);
       t.out0 = raw(Math.round(v0)) > db; // dziś poza normą i martwą strefą — z liczby, którą widać
       // Martwa strefa po obu stronach normy; kolano na dole i u góry tylko po tej, po której już wyszło — inaczej film 5 dostawał 28 mm w górę i
-      // kolano 31° (norma od 33°) „za darmo”, byle poprawić kolano u góry (22.12)
+      // kolano 2° poniżej normy „za darmo”, byle poprawić kolano u góry (22.12)
       const dLo = wide || v0 < lo ? db : 0, dHi = wide || v0 > hi ? db : 0, high = v => hi != null ? Math.max(0, v - hi - dHi) : 0;
       t.left = v => Math.max(lo != null ? lo - v - dLo : 0, high(v), 0);
       // Bark do nadgarstka pod normą przy prawie prostych rękach nie rusza roweru: otwiera się, gdy dłonie oddalają się od biodra, a tego przy
@@ -61,7 +61,7 @@
     const kp = terms.find(t => t.id === 'kops'), holdBack = hold && !(kp && kp.out0 && kp.hi != null && kp.v0 > kp.hi); // siodło do tyłu też prostuje ręce — chyba że kolano jest za daleko przed osią pedału
     const seatCost = x => PLAN.reg * (Math.abs(x[0]) + Math.abs(x[1])) + sum(legs, seatOf(x), (t, v) => t.seat(v)), seatPen = x => sum(legs, seatOf(x), (t, v) => t.out(v));
     // Przód–tył siodła rusza tylko kolano nad pedałem: kolano na dole zmienia się od niego o 0,6° na 10 mm, a u góry o 0,3°. Do 23.12 rachunek szukał tam milimetrów bez
-    // końca — osobie do ok. 165 cm z kolanem na dole dokładnie 38° wychodziło „siodło 30 mm do tyłu”, żeby kolano u góry zmieniło się o 0,8° (sztuczne sylwetki 145–205 cm)
+    // końca — osobie do ok. 165 cm z kolanem na dole dokładnie w środku normy wychodziło „siodło 30 mm do tyłu”, żeby kolano u góry zmieniło się o 0,8° (sztuczne sylwetki 145–205 cm)
     const foreOut = x => !!kp && (kp.out0 || kp.out(value(kp, seatOf(x))) > 0);
     // ts — kąty, które ustalają ten ruch: zwykle wszystkie tak samo, a po ucięciu na zapasie rąk (niżej) bark do nadgarstka tylko pilnuje, żeby nie było gorzej
     const barPen = (x, ts = arms) => sum(ts, x, (t, v) => t.out(v)), barReg = x => PLAN.reg * (Math.abs(x[2]) + Math.abs(x[3])) / 2;

@@ -4,7 +4,7 @@ Normy i wagi ustalił właściciel (audyt 23.12.2026; przegląd badań 24.12.202
 
 ## Normy — w ruchu, na klamkach (MTB: na kierownicy)
 
-**Noga ma jedną normę na każdym rowerze:** kolano na dole 33–43° (zdjęcie w bezruchu: 25–35°), kolano u góry do 115° (tylko do wglądu), praca kostki do 30°.
+**Noga ma jedną normę na każdym rowerze:** kolano na dole 30–40° (zdjęcie w bezruchu: 22–32°), kolano u góry do 115° (tylko do wglądu), praca kostki do 30°.
 
 | | tułów | biodro u góry | bark do nadgarstka | łokieć | kolano nad pedałem |
 |---|---|---|---|---|---|
@@ -16,8 +16,12 @@ Normy i wagi ustalił właściciel (audyt 23.12.2026; przegląd badań 24.12.202
 
 W innych chwytach tułów / biodro: na kierownicy +4° / +4°, dolny chwyt −9° / −8° (zmierzone u 18 kolarzy), aero na klamkach −8° / −8° (umownie).
 
-**Skąd to wiadomo.** Kolano na dole: zalecenie kliniczne z 1994 r. dla nogi w bezruchu (25–35°) plus 8° różnicy (średnio 5–8°, u ludzi 3–13°). Środek (38°) zgadza się z próbami tlenu i wygody, granic nikt nie
-sprawdził. Siodło wyraźnie za wysoko kosztuje tlen (pięć zgodnych prób; 3 cm to ok. 2%, przy 1,5 cm różnicy nie było), za nisko raczej wygodę i przód kolana. Reszta to praktyka fitterów. Granicy 115° i zakresu kolana nad pedałem nie potwierdza żadne badanie.
+**Kolano liczy się od środka stawu biodrowego, a nie od krętarza** (kości z boku biodra). Udo obraca się wokół stawu, a narzędzie właśnie tego punktu szuka. Od niego ta sama noga jest prostsza średnio o 3°
+(u 13 nagranych kolarzy 2,6 ± 2,2°, w laboratorium 4–7°), dlatego norma z badań, 33–43° od krętarza, to tutaj 30–40°. Siodło jest to samo, inna jest tylko liczba. Kto przykłada wynik do książki albo do pomiaru
+fittera z markerem na krętarzu, dodaje 3° do liczby z narzędzia. Do normy niczego się nie dodaje.
+
+**Skąd to wiadomo.** Kolano na dole: zalecenie kliniczne z 1994 r. dla nogi w bezruchu (25–35° od krętarza) plus 8° różnicy (średnio 5–8°, u ludzi 3–13°), minus 3° za punkt biodra. Środek (35°) zgadza się z próbami tlenu i
+wygody, granic nikt nie sprawdził. Siodło wyraźnie za wysoko kosztuje tlen (pięć zgodnych prób; 3 cm to ok. 2%, przy 1,5 cm różnicy nie było), za nisko raczej wygodę i przód kolana. Reszta to praktyka fitterów. Granicy 115° i zakresu kolana nad pedałem nie potwierdza żadne badanie.
 
 **Wagi kątów:** kolano na dole 3, biodro u góry 2, tułów 1,5, bark do nadgarstka 1, kolano u góry, kolano nad pedałem, praca
 kostki, łokieć i bark do łokcia 0 (tylko do wglądu). **Wagi chwytów** (jak często się w nich jeździ, nie jak długo na filmie): klamki 5, dolny chwyt 3, na kierownicy 2, aero na klamkach 1.
@@ -47,7 +51,7 @@ milimetry nie: większy ruch częściej przestrzela, niż mniejszy nie wystarcza
 
 **Granica modelu** (siodło 40 mm w pionie i 30 mm w poziomie, kierownica 80 mm): to „ile się da”, nie dokładna liczba. Obejrzyj klatki jeszcze raz i powiedz to wprost.
 
-**Stopa na dole poza typowym ułożeniem** (−2…28°): pięta niżej o 1° prostuje kolano o ok. 0,6° w jeździe (kolano 38°) i o 0,7–1° na postoju (25–33°). Na zdjęciu w bezruchu wysokość siodła liczy się wtedy przy stopie na brzegu tego zakresu. Na filmie nie: tam stopa to
+**Stopa na dole poza typowym ułożeniem** (−2…28°): pięta niżej o 1° prostuje kolano o ok. 0,6° w jeździe (kolano 35°) i o 0,9–1,3° na postoju (22–30°). Na zdjęciu w bezruchu wysokość siodła liczy się wtedy przy stopie na brzegu tego zakresu. Na filmie nie: tam stopa to
 sposób pedałowania, a norma dotyczy kolana takiego, jakie jest.
 
 Prognoza nogi jest pewniejsza niż tułowia i rąk: model zakłada, że zawodnik siedzi i trzyma ręce tak samo jak na filmie.
