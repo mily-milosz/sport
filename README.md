@@ -181,8 +181,8 @@ W ruchu, z rękami na klamkach (MTB: na kierownicy). Leżą w jednym miejscu: `S
 |---|---|---|---|---|
 | kolano na dole (od środka stawu biodrowego) | 30–40° (w bezruchu 22–32°) | tak samo | tak samo | 3 |
 | kolano u góry | do 115° | tak samo | tak samo | 0 (tylko do wglądu) |
-| tułów | 45–55° / 35–50° | 50–60° / 45–65° | 15–25° | 2 (tri 1,5) |
-| biodro u góry | 63–73° / 53–68° | 68–78° / 63–83° | 41–51° | 1 (tri 1,5) |
+| tułów | 45–55° / 35–50° | 50–60° / 45–55° | 15–25° | 2 (tri 1,5) |
+| biodro u góry | 63–73° / 53–68° | 68–78° / 63–73° | 41–51° | 1 (tri 1,5) |
 | bark do nadgarstka | 80–90° | — | — | 1 |
 | kolano nad pedałem | −40…0 mm | −40…0 mm | — | 0 (tylko do wglądu) |
 | praca kostki (film) | do 30° | — | — | 0 (tylko do wglądu) |
@@ -201,7 +201,7 @@ wysuniętym do przodu ok. 26°. Dlatego oba kąty razem ważą tyle co kolano: t
 | kark na szosie: zużyta część zakresu | 71% | 62% | 53% | 44% | 35% |
 
 - *Endurance i MTB:* cel 50° i 55°. MTB wyżej, bo podjazd zabiera miejsce w biodrze, a 5° tułowia to w wietrze ok. 1 W przy 18 km/h (szosa, 30 km/h: 3–5 W). Zgadza się z próbą wygody (Priego Quesada i in. 2017: z 35, 45 i 55° wygrał najbardziej
-  wyprostowany) i z zakresami, po których 160 osób na MTB miało mniej bólu (Scoz i in. 2021, bez grupy kontrolnej). Wytrenowani szosowcy wybierają niżej, 41,7 ± 5,8° (Jongerius i in. 2022). *Wyścig* 35–50° to decyzja właściciela.
+  wyprostowany) i z zakresami, po których 160 osób na MTB miało mniej bólu (Scoz i in. 2021, bez grupy kontrolnej). Wytrenowani szosowcy wybierają niżej, 41,7 ± 5,8° (Jongerius i in. 2022). *Wyścig:* szosa 35–50° i MTB 45–55° to decyzje właściciela, nie rachunek (MTB 5° niżej niż endurance; przedtem 45–65°, czyli wyżej niż ono).
 - *Tri:* 20 000 wirtualnych amatorów na 90 km, 34 ± 3 km/h. Moc przy tułowiu 24, 16, 8 i 0° z doktoratu Fintelman (2015), opór 0,5–1,4% na stopień (Fintelman 2015; Heil i in. 2019; Ghasemi i in. 2022). Z 25 na 20° ok. 70 s szybciej (u 8 na 10 osób
   15–125 s), z 20 na 15° ok. 60 s (−5…125 s); zysk kasuje 17–20 minut dłuższego siedzenia prosto. Kark mężczyzny zużywa przy 25, 20, 15 i 10° ok. 70, 80, 90 i 100% zakresu. Biodro ciaśniejsze o 5° to ok. 2% mocy (Too 1991, sprint), czyli ok. 75 s.
   Stąd równe wagi i to, że przy siodle jak na szosie rachunek kończy ok. 25°, a przy wysuniętym do przodu ok. 20°. Trzech obcych kolarzy nagranych w pozycji czasowej ma tułów 15, 19

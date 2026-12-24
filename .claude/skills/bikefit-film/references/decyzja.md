@@ -12,7 +12,7 @@ Normy i wagi ustalił właściciel (audyt 23.12.2026; przegląd badań oraz nowy
 | szosa wyścig | 35–50° | 53–68° | 80–90° | 140–170° | −40…0 mm |
 | tri (lemondka) | 15–25° | 41–51° | — | 90–100° | — |
 | MTB endurance | 50–60° | 68–78° | — | 140–170° | −40…0 mm |
-| MTB wyścig | 45–65° | 63–83° | — | 140–170° | −40…0 mm |
+| MTB wyścig | 45–55° | 63–73° | — | 140–170° | −40…0 mm |
 
 W innych chwytach tułów / biodro: na kierownicy +4° / +4°, dolny chwyt −9° / −8° (zmierzone u 18 kolarzy), aero na klamkach −22° / −21° (zmierzone na dwóch filmach właściciela).
 
@@ -27,7 +27,7 @@ fittera z markerem na krętarzu, dodaje 3° do liczby z narzędzia. Do normy nic
 wygody, granic nikt nie sprawdził. Siodło wyraźnie za wysoko kosztuje tlen (pięć zgodnych prób; 3 cm to ok. 2%, przy 1,5 cm różnicy nie było), za nisko raczej wygodę i przód kolana. Granicy 115° i zakresu kolana nad pedałem nie potwierdza żadne badanie.
 
 **Tułów i biodro (24.12.2026) są z obliczeń**, a nie z badań: jedna próba wygody (35, 45 i 55°: wygrał najbardziej wyprostowany) i model 24 000 osób. Przy tułowiu 50° 87% mężczyzn ma w biodrze miejsce, żeby pochylić miednicę zamiast zginać dół pleców
-(przy 40° 58%), a kark zużywa połowę zakresu zamiast 71%. Dokładność ±5°. Wytrenowani szosowcy sami siadają niżej, ok. 42°, więc endurance to zakres pod wygodę. Wyścig 35–50° to liczba właściciela.
+(przy 40° 58%), a kark zużywa połowę zakresu zamiast 71%. Dokładność ±5°. Wytrenowani szosowcy sami siadają niżej, ok. 42°, więc endurance to zakres pod wygodę. Zakresy wyścigowe (szosa 35–50°, MTB 45–55°) to decyzje właściciela, nie rachunek.
 **Tri** waży wiatr, moc i wygodę (90 km, ok. 34 km/h): tułów 20° zamiast 25° daje ok. 70 s (u 8 na 10 osób 15–125 s), 15° zamiast 20° ok. 60 s, ale już nie każdemu, a kasuje to 17–20 minut dłuższego siedzenia prosto. Przy siodle jak na szosie (lemondka na szosówce) wychodzi z tego tułów ok. 25°,
 przy siodle wysuniętym do przodu ok. 20°. Zakres barku, łokcia i chwytów to praktyka fitterów.
 
