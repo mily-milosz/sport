@@ -7,7 +7,7 @@
 // Znaki: plus = w górę / do przodu, minus = w dół / do tyłu, 0 = zostaw; pominięte = 0. --bike road|mtb: rower z kołami, w nawiasie podaję, czym to ustawić.
 //
 // Model, osobny dla każdego chwytu: długości odcinków ciała z filmu, pedał na okręgu korby, kostka sztywno przy pedale, kolano i łokieć z kinematyki
-// dwóch odcinków. Tułów obraca się wokół biodra za dłońmi, a łokieć zostaje ugięty jak teraz (to wybór zawodnika). Do decyzji tułów i bark do nadgarstka
+// dwóch odcinków. Tułów obraca się wokół biodra za dłońmi, a łokieć zostaje ugięty jak teraz (to wybór zawodnika). Do decyzji tułów, biodro i bark do nadgarstka
 // liczę przy łokciu w normie, a kolano na dole takie, jak na filmie. Kolano na dole i u góry to średnia z chwytów (siodło jest jedno), kolano nad
 // pedałem tylko z klamek; tułów, biodro i bark do nadgarstka — każdy chwyt ze swoją normą i wagą.
 // Lemondka ma własne podłokietniki, więc nie rusza kierownicy; na filmie samej pozycji na lemondce „kierownica” to podłokietniki. Rower czasowy (tri): siodło i
@@ -75,7 +75,7 @@ function decide(R, KF, o = {}) {
   const terms = [], put = (m, id, now, pw) => { const q = m.M[id], mm = id === 'kops'; if (!q || q.v == null || !q.range || (mm && !F.WEIGHTS[id])) return; // kolano nad pedałem z wagą 0: siodła przód–tył nie ruszam
    
     // martwa strefa ważona chwytem: w rzadszym kąt musi wyjść dalej za normę, żeby coś ruszać (aero na klamkach dopiero 10°, dolny chwyt 3,3°)
-    const db = (mm ? F.DEADBAND.mm : F.DEADBAND.deg + cam) / Math.max(0.2, pw); terms.push({ id, m, now, leg: LEG.includes(id), lead: m === lead, lo: q.range[0], hi: q.range[1], db, w: F.WEIGHTS[id] * pw * (mm ? 0.2 : 1), pm: F.DEADBAND.deg + cam, pull: !mm, slack: mm || pw < 1 ? db : 0 }); }; // kolano nad pedałem z filmu ma dokładność 2–3 cm, więc do środka normy nie ciągnie
+    const db = (mm ? F.DEADBAND.mm : F.DEADBAND.deg + cam) / Math.max(0.2, pw); terms.push({ id, m, now, leg: LEG.includes(id), lead: m === lead, lo: q.range[0], hi: q.range[1], side: q.range[2] || 0, db, w: (q.w != null ? q.w : F.WEIGHTS[id]) * pw * (mm ? 0.2 : 1), pm: F.DEADBAND.deg + cam, pull: !mm, slack: mm || pw < 1 ? db : 0 }); }; // kolano nad pedałem z filmu ma dokładność 2–3 cm, więc do środka normy nie ciągnie
   for (const id of ['kneeBottom', 'kneeTop']) { let s = 0, w = 0; for (const p of R.positions.filter(rates)) if (p.m[id] && p.m[id].v != null) { s += p.m[id].v * W(p); w += W(p); } if (w) put(lead, id, s / w, 1); }
   if (sure && !tri && cam < 1 && !tilted && !Q.kopsOff && MAIN.includes(lead.kind)) put(lead, 'kops', lead.M.kops && lead.M.kops.v, 1);
   if (!tri || aero) for (const m of main) if (pads || m.kind !== 'clip') for (const id of ARM) put(m, id, m.M[id] && m.M[id].v, W(m));
@@ -99,7 +99,7 @@ function decide(R, KF, o = {}) {
     move, given: !!o.given, common: !!o.common, wheels, pads, noAero: tri && !aero, elbowTip, armsLock: S.armsLock, reach: S.atReach && !o.given ? r1(lead.reserve) : null, atLimit: S.atLimit, border, lead: lead.name,
     mean: { now: mean(zero), after: mean(x), end: end ? mean(end) : null, geo: Object.fromEntries(terms.filter(t => t.leg).map(t => [t.id, r1(value(t, x, true))])) }, // noga: średnia z chwytów — z niej decyzja o siodle
     now: at(zero), after: at(x), end: end ? at(end) : null, // kąty w każdym chwycie: teraz, po decyzji, po decyzji i podpowiedzi — tak, jak byłoby je widać na filmie
-    norm: Object.fromEntries(mods.filter(m => m.norm != null).map(m => { const a = m.state(zero, true), b = m.state(x, true), q = s => Object.fromEntries(['torso', 'shoulderWrist'].filter(id => m.M[id]).map(id => [id, r1(m.M[id].v + s[id] - m.base[id])])); return [m.name, { elbow: m.norm, now: q(a), after: q(b) }]; })), // łokieć poza normą: wartości do decyzji
+    norm: Object.fromEntries(mods.filter(m => m.norm != null).map(m => { const a = m.state(zero, true), b = m.state(x, true), q = s => Object.fromEntries(['torso', 'hipTop', 'shoulderWrist'].filter(id => m.M[id]).map(id => [id, r1(m.M[id].v + s[id] - m.base[id])])); return [m.name, { elbow: m.norm, now: q(a), after: q(b) }]; })), // łokieć poza normą: wartości do decyzji
     camera: cam || tilted ? { yaw: Math.round(F.camYaw(Q.crank)), deg: r1(F.DEADBAND.deg + cam), roll: tilted ? lv.roll : null } : null, level: lv && lv.sure ? 'ok' : null, // przód–tył bez sprawdzonego poziomu: uwaga w raporcie
     hint: S.hint ? { move: mv(S.hint), saddle: gains('saddle'), bar: gains('bar') } : null,
     out: S.out.map(t => ({ id: t.id, position: t.leg ? null : t.m.name, value: r1(rsp(t.id, value(t, zero), value(t, x))), range: [t.lo, t.hi] })), // ta sama zapowiedź co w „po zmianie” (RESP), nie sama geometria
@@ -119,6 +119,7 @@ function report(R, S) {
   if (S.border) T.push(`  NA GRANICY: kolano na dole jest tylko ${F.N(S.border.over, 1)}° poza normą, a u tej samej osoby między dniami różni się o 2–3°. Zanim ktoś ruszy siodło, poproś o drugi film; ruch ma sens, gdy średnia z dwóch nadal wystaje ponad 2°. Powiedz to w odpowiedzi.`);
   if (S.move.su && !S.given) T.push('  Siodło jest policzone na środek normy, a w jeździe kolano oddaje średnio ok. 65% tego, co wychodzi z geometrii (10 mm to ok. 3°; resztę przejmują stopa i miednica), więc kąt „po zmianie” może nie dojść do środka. To nie powód, żeby dodawać milimetry.');
   if (S.out.length) T.push('  Zostaje poza normą: ' + S.out.map(q => `${NAME[q.id]}${q.position ? ` (${q.position})` : ''} ${num(q.value, q.id)} [${range(q.range)}]`).join('; ') + '.' + (S.out.some(q => q.id === 'kneeTop') ? ' Kolano u góry jest tylko do wglądu: siodło prawie go nie zmienia (ok. 1,5° na 10 mm).' : ''));
+  for (const p of R.positions || []) { const q = p.m.torso; if (q && q.range && q.range[2] < 0 && Math.round(q.v) < q.range[0]) T.push(`  ${p.name}: tułów ${F.N(q.v)}° to nisko (norma ${range(q.range)}°). Podłokietniki zostają, o ile biodro się mieści, ale poproś o próbę: dwa razy 10 minut z tym samym tętnem, raz tak, raz z podłokietnikami 50 mm wyżej. Nisko ma sens przy stracie mocy poniżej 3%, swobodnym oddechu i bez bólu karku.`); }
   if (S.camera && S.camera.deg > 3) T.push(`  Tor stopy jest spłaszczony: kamera stała skośnie (ok. ${F.N(S.camera.yaw)}°) albo stopę widać niedokładnie. Kąty mają dokładność ±${F.N(S.camera.deg)}° zamiast ±2°, więc ruszam tylko to, co wychodzi dalej. Powiedz to w odpowiedzi.`);
   if (S.camera && S.camera.roll != null) T.push(`  Kamera była przechylona o ok. ${F.N(Math.abs(S.camera.roll), 1)}°: tułów jest przekłamany o tyle samo, więc kierownicę podaj dopiero z wyrównanego filmu (polecenie w UWAGACH). Kolana nad pedałem nie liczę.`);
   if (S.atLimit.some(Boolean)) T.push(`  Uwaga: rachunek doszedł do granicy modelu (${FP.PLAN.lim.join(' / ')} mm) — to „ile się da”, a nie dokładna liczba. Obejrzyj klatki, zanim to podasz.`);

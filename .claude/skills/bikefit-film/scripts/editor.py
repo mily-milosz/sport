@@ -198,7 +198,7 @@ function angles(Q,f){
 const ROWS={dol:[['kneeBottom','Kolano na dole (zgięcie)','knee']],gora:[['kneeTop','Kolano u góry (zgięcie)','knee'],['hipTop','Biodro u góry','hip']],przod:[['kops','Kolano względem osi pedału','kops']],tyl:[]};
 const COMMON=[['torso','Tułów','torso'],['shoulderWrist','Bark do nadgarstka','shoulderWrist'],['shoulder','Bark do łokcia','shoulder'],['elbow','Łokieć','elbow']];
 // ocena według liczby, która stoi na ekranie, z martwą strefą kąta z result.json — jak na stronie i w GIF-ie
-function status(v,nm){const r=nm&&nm.range;if(!r||v==null||isNaN(v))return'';v=Math.round(v);const lo=r[0]??-1e9,hi=r[1]??1e9,db=nm.db??2;return v>=lo&&v<=hi?'ok':(v>=lo-db&&v<=hi+db?'warn':'bad');}
+function status(v,nm){const r=nm&&nm.range;if(!r||v==null||isNaN(v))return'';v=Math.round(v);const lo=r[0]??-1e9,hi=r[2]>0?1e9:r[1]??1e9,db=nm.db??2;return v>=lo&&v<=hi?'ok':((v>=lo-db||r[2]<0)&&v<=hi+db?'warn':'bad');} // r[2]: strona, po której kąt nie rusza roweru (geom.js: UP, DOWN)
 function corrected(f){const a=angles(P[f.key],f),a0=angles(MODEL[f.key],f),o={};
   for(const[nk,,k]of[...ROWS[f.key],...COMMON]){const nm=D.norm[nk];if(a[k]==null||isNaN(a[k]))continue;
     o[nk]={v:a[k],v0:a0[k],d:a[k]-a0[k],avg:nm&&nk!=='kops'?nm.avg+(a[k]-a0[k]):null,nm};}
@@ -234,8 +234,8 @@ function draw(){
   gauges(C);out();
 }
 const fmt=(v,mm)=>v==null||isNaN(v)?'—':(mm?(v>0?'+':v<0?'−':'')+Math.abs(Math.round(v))+' mm':Math.round(v)+'°');
-function bar(v,nm,mm){const[l0,h0]=nm.range,lo=l0??h0-25,hi=h0??l0+25,db=nm.db??2,tol=Math.max(db*1.5,0.3*(hi-lo)),a=Math.min(lo-2*tol,v-3),b=Math.max(hi+2*tol,v+3),X=t=>(t-a)/(b-a)*100,R='#b5473f',Y='#b58a12',G='#22955f';
-  const z=[...(l0==null?[[a,lo,G]]:[[a,lo-db,R],[lo-db,lo,Y]]),[lo,hi,G],...(h0==null?[[hi,b,G]]:[[hi,hi+db,Y],[hi+db,b,R]])];
+function bar(v,nm,mm){const[l0,h0,side]=nm.range,lo=l0??h0-25,hi=h0??l0+25,db=nm.db??2,tol=Math.max(db*1.5,0.3*(hi-lo)),a=Math.min(lo-2*tol,v-3),b=Math.max(hi+2*tol,v+3),X=t=>(t-a)/(b-a)*100,R='#b5473f',Y='#b58a12',G='#22955f';
+  const z=[...(l0==null?[[a,lo,G]]:side<0?[[a,lo,Y]]:[[a,lo-db,R],[lo-db,lo,Y]]),[lo,hi,G],...(h0==null||side>0?[[hi,b,G]]:[[hi,hi+db,Y],[hi+db,b,R]])];
   return`<div class="gb">${z.map(([p,q,c])=>`<i style="width:${Math.max(0,X(q)-X(p))}%;background:${c}"></i>`).join('')}<b style="left:${X(v)}%"></b></div><div class="gr">norma ${l0==null?'do '+fmt(hi,mm):h0==null?'od '+fmt(lo,mm):`${fmt(lo,mm)} … ${fmt(hi,mm)}`}</div>`;}
 function gauges(C){
   const f=F(),rows=[...ROWS[cur],...COMMON];

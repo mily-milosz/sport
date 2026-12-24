@@ -201,7 +201,7 @@ const positions = segs.map((s, k) => {
     kind: s.kind, name: segName(k), style: onBase(s) ? 'kierownica bazowa — bez normy' : R.style.name, n: s.n, cadence: s.cadence, noise: s.noise, spans: s.spans,
     kneeAt: s.stat.kneeAt || 'wyprost', kneeMinExt: s.stat.kneeMinExt != null ? +s.stat.kneeMinExt.toFixed(1) : null, // kolano „na dole”: przy korbie w dół (6:00) albo — bez okręgu korby i w krótkim chwycie — największy wyprost + 3°
     // db: martwa strefa kąta (próg decyzji) — z niej biorą ją wszystkie skrypty, paski i wykrzykniki
-    m: Object.fromEntries(R.metrics.filter(x => x.value != null).map(x => onBase(s) && !/^knee[BT]|^foot|^ankle/.test(x.id) ? Object.assign({}, x, { range: null, zone: null, dzone: null, norm: null, status: 'info', note: 'kierownica bazowa: bez normy' }) : x).map(x => [x.id, { v: x.value, unit: x.unit || '', status: x.zone ? { ok: 'ok', edge: 'warn', out: 'bad' }[x.zone] : x.status, zone: x.zone || null, range: x.range || null, w: x.w || null, db: x.db || null, sd: x.avg ? x.avg.sd : null, n: x.avg ? x.avg.n : null, soft: !!x.soft, note: x.note || null, norm: x.norm ? { v: x.norm.value, elbow: x.norm.elbow, zone: x.dzone } : null }])),
+    m: Object.fromEntries(R.metrics.filter(x => x.value != null).map(x => onBase(s) && !/^knee[BT]|^foot|^ankle/.test(x.id) ? Object.assign({}, x, { range: null, zone: null, dzone: null, norm: null, status: 'info', note: 'kierownica bazowa: bez normy' }) : x).map(x => [x.id, { v: x.value, unit: x.unit || '', status: x.zone ? { ok: 'ok', edge: 'warn', out: 'bad' }[x.zone] : x.status, zone: x.zone || null, range: x.range || null, w: x.w || null, ev: x.ev || null, db: x.db || null, sd: x.avg ? x.avg.sd : null, n: x.avg ? x.avg.n : null, soft: !!x.soft, note: x.note || null, norm: x.norm ? { v: x.norm.value, elbow: x.norm.elbow, zone: x.dzone } : null }])),
     hands: rel(p => (p.wrist.x - c.cx) * Fc, p => c.cy - p.wrist.y), hip: rel(p => (c.cx - p.hip.x) * Fc, p => c.cy - p.hip.y),
     ankleCircle: ankleCircleOf(s),
     // długości odcinków ciała (mediany z klatek pozycji, mm) — do modelu ruchów siodła i kierownicy (simulate.js)
@@ -273,7 +273,8 @@ const col = s => String(s).padStart(18);
 T.push('  ' + 'pozycja'.padEnd(25) + positions.map(p => col(p.name.slice(0, 17))).join(''));
 T.push('  ' + 'obroty / kadencja'.padEnd(25) + positions.map(p => col(`${p.n} / ${N(p.cadence)}`)).join(''));
 const flag = x => !x.range ? '' : x.zone ? { ok: '', edge: ' ~', out: ' !' }[x.zone] : x.status !== 'ok' ? ' ~' : '';
-for (const id of ROWS) if (positions.some(p => p.m[id])) T.push('  ' + (F.low(id) + (F.WEIGHTS[id] ? ` ×${N(F.WEIGHTS[id], F.WEIGHTS[id] % 1 ? 1 : 0)}` : '') + (id === 'kops' ? ' mm' : '')).padEnd(25) + positions.map(p => { const x = p.m[id]; return col(x ? `${N(x.v)}${x.sd != null ? '±' + N(x.sd) : ''}${flag(x)}` : '—'); }).join(''));
+const wOf = id => [...new Set(positions.map(p => p.m[id] && p.m[id].range && p.m[id].w).filter(Boolean))].map(w => N(w, w % 1 ? 1 : 0)).join(' i '); // na lemondce tułów i biodro ważą inaczej niż na kierownicy
+for (const id of ROWS) if (positions.some(p => p.m[id])) T.push('  ' + (F.low(id) + (wOf(id) ? ` ×${wOf(id)}` : '') + (id === 'kops' ? ' mm' : '')).padEnd(25) + positions.map(p => { const x = p.m[id]; return col(x ? `${N(x.v)}${x.sd != null ? '±' + N(x.sd) : ''}${flag(x)}` : '—'); }).join(''));
 T.push('  ' + 'dłoń przed/nad suportem'.padEnd(25) + positions.map(p => col(p.hands ? `${p.hands.x} / ${p.hands.y}` : '—')).join(''));
 T.push('  ' + 'biodro za/nad suportem'.padEnd(25) + positions.map(p => col(p.hip ? `${p.hip.x} / ${p.hip.y}` : '—')).join(''));
 T.push('', `Klatki kontrolne (obejrzyj je przed oceną): ${shotsDir}/`, '');

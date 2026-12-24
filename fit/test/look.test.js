@@ -35,6 +35,7 @@ t('paleta: stałe kolory dokładnie, obraz blisko oryginału', () => {
   let e = 0; for (let i = 0; i < 40000; i += 7) { const c = pal[map(px[4 * i], px[4 * i + 1], px[4 * i + 2])]; e = Math.max(e, Math.abs(c[0] - px[4 * i]), Math.abs(c[1] - px[4 * i + 1])); } assert(e < 16, `odchyłka ${e}`);
 });
 t('pasek normy: norma w środku skali, brakująca granica o 25° dalej', () => {
+  assert.deepStrictEqual([[63, 73, 1], [15, 25, -1], [30, 40]].map(range => L.scale({ range, unit: '°' }).side), [1, -1, 0], 'strona, po której kąt nie rusza roweru');
   const a = L.scale({ range: [30, 40], unit: '°' }); assert.deepStrictEqual([a.lo, a.hi, a.A, a.B], [30, 40, 25, 45]); const b = L.scale({ range: [null, 112], unit: '°' }); assert.deepStrictEqual([b.lo0, b.lo, b.hi], [null, 87, 112]); assert.strictEqual(L.scale({ range: [-40, 0], unit: 'mm' }).tol, 20);
 });
 console.log(`\n${n} testów OK`);

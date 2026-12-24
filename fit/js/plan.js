@@ -29,7 +29,7 @@
   const zero = [0, 0, 0, 0], span = q => q.reduce((t, v) => t + Math.abs(v), 0), put = (q, j, v) => q.map((w, i) => i === j ? v : w), add = (a, b) => a.map((v, j) => v + b[j]);
 
   // Ruch: [siodło w górę, siodło do tyłu, kierownica do przodu, kierownica w górę] w mm. o:
-  //  terms — kąty do decyzji: { id, leg (rusza siodło), lo, hi (norma; null — bez granicy), v0 (teraz), db (martwa strefa), w (waga z chwytem i jednostką),
+  //  terms — kąty do decyzji: { id, leg (rusza siodło), lo, hi (norma; null — bez granicy), side (1 — powyżej hi, −1 — poniżej lo: ta strona nie rusza roweru, a podpowiedź ciągnie tylko z drugiej; geom.js: UP, DOWN), v0 (teraz), db (martwa strefa), w (waga z chwytem i jednostką),
   //          lead (z głównego chwytu — z niego są „teraz → po”), pm (niepewność), pull (czy ciągnie ku środkowi), slack (ile poza normą wolno zostać przy podpowiedzi) }
   //  value(t, x, seen) — kąt po ruchu x: do decyzji (łokieć i stopa w normie) albo — seen — taki, jaki widać
   //  lock — [wysokość, przód–tył, kierownica w poziomie, w pionie] zablokowane; hold — prawie proste ręce; reach — ile mm kierownica może iść do przodu,
@@ -41,7 +41,7 @@
   function solve(o) {
     const { terms, value, lock, hold, force, confirmed, noHint = {} } = o, tooFar = x => o.reach != null && x[2] > 0 && x[2] > o.reach; let atReach = false;
     for (const t of terms) {
-      const { lo, hi, v0, db } = t, wd = lo != null && hi != null ? hi - lo : 25, knee = t.id === 'kneeBottom', wide = !knee && t.id !== 'kneeTop';
+      const { v0, db } = t, lo = t.side < 0 ? null : t.lo, hi = t.side > 0 ? null : t.hi, wd = t.lo != null && t.hi != null ? t.hi - t.lo : 25, knee = t.id === 'kneeBottom', wide = !knee && t.id !== 'kneeTop';
       const raw = v => Math.max(lo != null ? lo - v : 0, hi != null ? v - hi : 0, 0);
       t.out0 = raw(Math.round(v0)) > db; // dziś poza normą i martwą strefą — z liczby, którą widać
       // Martwa strefa po obu stronach normy; kolano na dole i u góry tylko po tej, po której już wyszło — inaczej film 5 dostawał 28 mm w górę i
@@ -51,6 +51,7 @@
       // Bark do nadgarstka pod normą przy prawie prostych rękach nie rusza roweru: otwiera się, gdy dłonie oddalają się od biodra, a tego przy
       // prostych rękach nie robię; sama kierownica w dół to ok. 1° na 50 mm i tułów 5° niżej (zdjęcia z 21.12)
       t.free = t.id === 'shoulderWrist' && !!t.lead && hold && lo != null && lo - v0 > db;
+      t.far = v => { v = Math.round(v); return (t.free ? hi != null ? v - hi : 0 : raw(v)) > db; }; // poza martwą strefą według liczby, którą widać na pasku
       t.out = t.free ? high : t.left; t.raw = t.free ? v => hi != null ? Math.max(0, v - hi) : 0 : raw;
       const mg = (knee ? PLAN.margin.kneeBottom : PLAN.margin.other) * wd, inner = v => Math.max(lo != null ? lo + mg - v : 0, hi != null ? v - hi + mg : 0, 0);
       // O wysokości siodła rozstrzyga kolano na dole: gdy siodło rusza dla innego kąta, kolano na dole nie wchodzi w brzeg normy głębiej, niż jest teraz
@@ -105,7 +106,7 @@
     // najpierw sama wysokość; przód–tył dochodzi, gdy kolano nad pedałem jest poza normą i martwą strefą — teraz albo po zmianie wysokości
     const seatFit = fore => fitPart(zero, [1, 0], seatCost, seatPen, fore ? [] : [1]);
     let x = seatIn ? [force[0] || 0, force[1] || 0, 0, 0] : seatFit(foreOut(zero)); if (!seatIn && !foreOut(zero) && foreOut(x)) x = seatFit(true);
-    const barWant = !(lock[2] && lock[3]) && barPen(x) > 0.15, barFit = x => { const y = fitPart(x, [2, 3], barCost, barPen); return (y[2] || y[3]) && barPen(y) < barPen(x) - 0.3 ? descend(y, barEdge, [0, 1, 2, 3].filter(j => j < 2 || !y[j])) : x; };
+    const barWant = !(lock[2] && lock[3]) && barPen(x) > 0.15 && arms.some(t => t.far(value(t, x))), barFit = x => { const y = fitPart(x, [2, 3], barCost, barPen); return (y[2] || y[3]) && barPen(y) < barPen(x) - 0.3 ? descend(y, barEdge, [0, 1, 2, 3].filter(j => j < 2 || !y[j])) : x; };
     if (barIn) { atReach = o.reach != null && barWant && tooFar(barFit(x)); x = [x[0], x[1], force[2] || 0, force[3] || 0]; } // ruch wspólny filmu (zdjęć) i odbicia: powód „ręce nie mają zapasu” zostaje
     else if (barWant) {
       let y = barFit(x);
@@ -120,7 +121,7 @@
     }
 
     // ── ku środkowi normy ── z — ruch ponad werdykt. Żaden kąt tej części roweru nie może przez niego wyjść z normy ani odejść od niej dalej.
-    const far = terms.filter(t => t.lo != null && t.hi != null && !t.free && t.pull !== false).map(t => ({ t, mid: (t.lo + t.hi) / 2, half: (t.hi - t.lo) / 2 }))
+    const far = terms.filter(t => t.lo != null && t.hi != null && !t.free && t.pull !== false).map(t => { const mid = (t.lo + t.hi) / 2; return { t, mid, half: (t.hi - t.lo) / 2, d: v => t.side > 0 ? Math.min(0, v - mid) : t.side < 0 ? Math.max(0, v - mid) : v - mid }; }) // d — odległość od środka; po stronie, która nie szkodzi, zero
       .filter(f => f.t.id !== 'kops' || Math.abs(f.t.v0 - f.mid) >= f.half + PLUS.kops).map(f => Object.assign(f, { w: f.t.w / f.half, near: Math.max(PLUS.gain, f.t.id === 'kops' ? 0 : f.t.pm || 0) })); // near — bliżej środka niż dokładność pomiaru: nie ma czego poprawiać
     // from — skąd zaczynam (rower po werdykcie i po podpowiedzi dla siodła), ref — kąty „teraz” do pokazania, need — tę część i tak trzeba ruszyć
     const plus = (axes, from, ref, need, sure) => {
@@ -128,7 +129,7 @@
       const lim0 = mine.map(t => Math.max(t.raw(value(t, from)), t.slack || 0)), worse = y => mine.reduce((q, t, i) => q + t.w * Math.max(0, t.raw(value(t, y)) - lim0[i]), 0);
       const cap = PLUS.cap.map((c, j) => !axes.includes(j) || (need && !from[j]) || (j === 1 && !F.some(f => f.t.id === 'kops')) ? 0 : Math.max(0, Math.min(need && j > 1 ? c - Math.abs(from[j]) : c, PLAN.lim[j] - Math.abs(from[j]))));
       // ręce liczę i tak, jak je trzymasz, i przy łokciu w normie: ruch ma poprawiać jedno i drugie
-      const fn = z => { if (need && z.some((v, j) => v * from[j] < 0)) return Infinity; const y = add(from, z); if (z[2] > 0 && tooFar(y)) return Infinity; return F.reduce((q, f) => q + f.w * ((value(f.t, y) - f.mid) ** 2 + (value(f.t, y, !seat) - f.mid) ** 2) / 2, 0) + PLUS.reg * span(z) + 20 * worse(y); };
+      const fn = z => { if (need && z.some((v, j) => v * from[j] < 0)) return Infinity; const y = add(from, z); if (z[2] > 0 && tooFar(y)) return Infinity; return F.reduce((q, f) => q + f.w * (f.d(value(f.t, y)) ** 2 + f.d(value(f.t, y, !seat)) ** 2) / 2, 0) + PLUS.reg * span(z) + 20 * worse(y); };
       const run = on => { // on — osie, które mogą się ruszyć
         const off = [0, 1, 2, 3].filter(j => !cap[j] || !on.includes(j)); let z = sure || search(zero, axes, fn, off, cap);
         if (!sure) for (const j of on) if (z[j]) { const y = descend(put(z, j, 0), fn, off.concat(j), cap); if (fn(y) <= fn(z) + PLAN.little) z = y; } // bez ruchów, które prawie nic nie dają
@@ -136,7 +137,7 @@
         if (!sure) { const to5 = f => z.map(v => f(v / PLUS.step) * PLUS.step || 0), r = to5(Math.round); z = fn(r) < Infinity && worse(add(from, r)) <= worse(add(from, z)) + 0.05 ? r : to5(Math.trunc); }
         if (!z.some(Boolean)) return null;
         // zysk od „teraz” (ref), a nie od stanu po podpowiedzi dla siodła: liczy się to, co widać; rzadsze chwyty liczą się w rachunku, a nie tutaj
-        const y = add(from, z), gain = F.filter(f => f.t.lead).map(({ t, mid, near }) => { const mm = t.id === 'kops', d = (u, seen) => Math.abs(value(t, u, seen) - mid), by = d(ref, true) - d(y, true);
+        const y = add(from, z), gain = F.filter(f => f.t.lead).map(({ t, mid, near, d: off }) => { const mm = t.id === 'kops', d = (u, seen) => Math.abs(off(value(t, u, seen))), by = d(ref, true) - d(y, true);
           return { id: t.id, mid, now: value(t, ref, true), after: value(t, y, true), by, ok: d(ref, true) >= near && by >= (mm ? PLUS.gainMm : PLUS.gain) && d(ref) >= d(y), spoils: by < (mm ? -5 : -1) && d(y, true) > near }; });
         return fn(zero) - fn(z) >= PLUS.score && gain.some(g => g.ok) && !gain.some(g => g.spoils) ? { z, c: fn(z), gain: gain.filter(g => g.by >= (g.id === 'kops' ? 5 : 1)) } : null;
       };

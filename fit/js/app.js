@@ -752,7 +752,7 @@
 
   // ── przykład: narysowana sylwetka z punktami (żeby zobaczyć stronę bez własnego zdjęcia) ──
   function addDemo(o) {
-    const d = F.demo(o || { torso: 44, stem: 80, spacers: 30, arm: 320, saddleH: 662 }), c = document.createElement('canvas'); /* kierownica w normie, siodło trochę za nisko */ c.width = d.w; c.height = d.h;
+    const d = F.demo(o || { torso: 51, stem: 80, spacers: 80, arm: 320, saddleH: 662 }), c = document.createElement('canvas'); /* kierownica w normie, siodło trochę za nisko */ c.width = d.w; c.height = d.h;
     const x = c.getContext('2d'), P = d.pts, s = d.wheelPx / 339, [rear, front] = d.wheels;
     const g = x.createLinearGradient(0, 0, 0, d.h); g.addColorStop(0, '#dfe5ec'); g.addColorStop(1, '#c3ccd6');
     x.fillStyle = g; x.fillRect(0, 0, d.w, d.h);
@@ -1106,7 +1106,7 @@
     if (nearly && (P.move.bf || P.move.bu)) det.push(`„~” przy milimetrach: suport i oś pedału nie są sprawdzone, więc skala jest z ${cfg.inseam ? 'przekroku' : 'typowej długości nogi (85 cm). U osoby niskiej albo wysokiej myli się o 10–15% — pomaga wpisany przekrok'}.`);
     if (P.armsLock) det.push(`Bark do nadgarstka ${F.N(P.armsLock.value)}° zostaje pod normą ${rngT(P.armsLock.range)}: ręce są prawie proste, więc dalej kierownicy nie przesuwam, a niżej prawie nie zmienia tego kąta, tylko pochyla tułów.`);
     if (P.reach != null) det.push(`Dalej do przodu kierownicy nie przesuwam: ręce mają ok. ${F.N(P.reach)} mm zapasu, zanim łokcie będą prawie proste.`);
-    if (P.norm) det.push(`Łokieć jest poza normą, więc kierownicę liczę tak, jakby miał ${F.N(P.norm.elbow)}° (najbliższa granica normy): ${ang(P.norm.now, ['torso', 'shoulderWrist'])}. Ugięcie rąk to Twój wybór, nie ustawienie roweru.`);
+    if (P.norm) det.push(`Łokieć jest poza normą, więc kierownicę liczę tak, jakby miał ${F.N(P.norm.elbow)}° (najbliższa granica normy): ${ang(P.norm.now, ['torso', 'hipTop', 'shoulderWrist'])}. Ugięcie rąk to Twój wybór, nie ustawienie roweru.`);
     if (P.foot && Math.abs(P.foot.now - P.now.kneeBottom) >= 1) det.push(`Stopa na dole ma ${F.N(P.foot.value)}° (${P.foot.value < 0 ? 'pięta niżej niż palce' : 'palce mocno w dół'}), a to ${P.foot.value < 0 ? 'prostuje' : 'zgina'} kolano. Wysokość siodła liczę więc przy typowym ułożeniu stopy (${F.N(P.foot.to)}°): kolano na dole ${F.N(P.foot.now)}° zamiast ${F.N(P.now.kneeBottom)}°.`);
     if (P.elbowTip) det.push(`Łokieć ${F.N(P.after.elbow)}° jest prawie prosty (norma ${rngT(R.style.elbow)}). Rozluźnij barki i lekko ugnij łokcie${onWheels() || P.armsLock ? '.' : '; jeśli nie da się tak jechać, przesuń kierownicę 10 mm do tyłu.'}`);
     if (moved(P)) { const ids = Object.keys(P.after).filter(k => Math.round(P.now[k]) !== Math.round(P.after[k])); if (ids.length) det.push(`Po zmianach${P.norm ? ' (łokcie jak teraz)' : ''}: ${ids.map(k => `${low(k)} ${F.N(P.now[k])} → ${F.N(P.after[k])}${un(k)}`).join(', ')}.`); }
@@ -1226,7 +1226,7 @@
       put($('recs'), recs.map(r => `<li class="${r.level}"><small>${esc(r.group)}</small><strong>${esc(r.title)}</strong><p>${esc(r.text)}</p>${btns(r.actions)}</li>`).join('') ||
         (R.allOk ? `<li class="ok"><strong>Pozycja mieści się w normach dla ${esc(R.style.short)}</strong><p>Kąty w normie nie wykluczają bólu. Gdy coś boli, cofnij ostatni wzrost treningu; gdy nie mija albo drętwieje do następnego dnia, idź do fizjoterapeuty lub lekarza.</p></li>` : ''));
       put($('todo'), R.todo.map(t => `<li>${esc(t)}</li>`).join(''));
-      const fo = (R.focus || []).filter(f => !f.soft), edge = R.metrics.filter(m => m.zone === 'edge' && !m.est);
+      const fo = (R.focus || []).filter(f => !f.soft), edge = R.metrics.filter(m => m.zone === 'edge' && !m.est && !(m.range[2] < 0 && m.value < m.range[0])); // nisko w tri ma własną uwagę
       const fmtO = f => `${String(Math.round(f.over * 10) / 10).replace('.', ',')}${f.id === 'kops' ? ' mm' : '°'}`;
       const foH = fo.length ? `<b>Priorytety</b> <small>(waga × przekroczenie ponad martwą strefę)</small><ol>${fo.map(f => `<li><span>${esc(f.label)}</span> <em>${fmtO(f)} ponad · ×${String(f.w).replace('.', ',')}</em></li>`).join('')}</ol>`
         : edge.length ? `<b>Priorytety</b> <small>— nic poza martwą strefą; tuż za granicą normy: ${edge.map(m => esc(low(m.id))).join(', ')}</small>` : '';
@@ -1238,8 +1238,8 @@
       const groups = []; let shown = 0, okN = 0;
       const sfx = m => m.unit === '°' || m.unit === '%' ? m.unit : ' ' + m.unit;
       const gauge = (m, aft) => { // wartość poza skalą stoi przy brzegu
-        const { lo0, hi0, lo, hi, tol, A, B } = LOOK.scale(m), X = t => +((clamp(t, A, B) - A) / (B - A) * 100).toFixed(2), z = [];
-        if (lo0 != null) z.push([A, lo - tol, 'bad'], [lo - tol, lo, 'warn']); z.push([lo, hi, 'ok']); if (hi0 != null) z.push([hi, hi + tol, 'warn'], [hi + tol, B, 'bad']);
+        const { lo0, hi0, lo, hi, tol, A, B, side } = LOOK.scale(m), X = t => +((clamp(t, A, B) - A) / (B - A) * 100).toFixed(2), z = [];
+        if (side < 0) z.push([A, lo, 'warn']); else if (lo0 != null) z.push([A, lo - tol, 'bad'], [lo - tol, lo, 'warn']); z.push([lo, side > 0 ? B : hi, 'ok']); if (hi0 != null && side <= 0) z.push([hi, hi + tol, 'warn'], [hi + tol, B, 'bad']);
         const lim = t => `<span style="left:${X(t)}%">${esc(F.N(t, m.unit === '×' || m.id === 'tilt' ? 1 : 0) + (m.unit === '°' || m.unit === '%' ? m.unit : ''))}</span>`;
         return `<div class="gb" role="img" aria-label="norma ${esc(m.target || '')}">${z.map(([p, q, c]) => `<i class="${c}" style="left:${X(p)}%;width:${(X(q) - X(p)).toFixed(2)}%"></i>`).join('')}` +
           `${lo0 != null ? `<u style="left:${X(lo)}%"></u>` : ''}${hi0 != null ? `<u style="left:${X(hi)}%"></u>` : ''}${aft != null && Math.abs(X(aft) - X(m.value)) > 0.4 ? `<s style="left:${X(aft)}%"></s>` : ''}<b style="left:${X(m.value)}%"></b></div>` +
@@ -1258,7 +1258,7 @@
           const db2 = doubtOf(m.id); if (db2) { shown++; cells.push(`<div class="g info"${src(m)}><div class="gn" title="${esc(m.how)}">${esc(m.label)}</div><div class="gv">${esc(F.N(db2.a))} / ${esc(F.N(db2.b) + sfx(m))}</div>${gauge(m, null)}<div class="gs">niepewne — popraw punkt</div></div>`); continue; }
           shown++; if (stOf(m) === 'ok') okN++;
           const pe = R.plan && sure() ? endOf(R.plan)[m.id] : null, pa = pe != null && Math.abs(pe - m.value) >= 0.5 ? pe : null;
-          const tag = m.ev ? `<em class="${m.ev}" title="${m.ev === 'b' ? 'Zakres przeliczony z zalecenia klinicznego; środek zgodny z próbami, granic nikt nie sprawdził' : 'Umowne widełki fitterów — bez potwierdzenia w badaniach'}">${m.ev === 'b' ? 'badania' : 'praktyka'}</em>` : '';
+          const tag = m.ev ? `<em class="${m.ev === 'b' ? 'b' : 'p'}" title="${F.EV_SAY[m.ev][1]}">${F.EV_SAY[m.ev][0]}</em>` : '';
           const sub = [how(m), m.pm ? `±${F.N(m.pm)}${m.unit === 'mm' ? ' mm' : m.unit === '°' ? '°' : ''}` : '', m.norm ? `przy łokciu ${F.N(m.norm.elbow)}°: ${F.N(m.norm.value)}°` : '', m.note || ''].filter(Boolean).map(esc).join(' · ');
           if (m.range && (m.range[0] != null || m.range[1] != null)) {
             const foot = [sub, m.w ? `<span title="Waga kąta: jak mocne są dowody i co grozi, gdy jest zły">waga ×${String(m.w).replace('.', ',')}</span>` : '', tag].filter(Boolean).join(' · ');

@@ -1,6 +1,6 @@
 # Decyzja: normy, wagi i jak liczy się ruch
 
-Normy i wagi ustalił właściciel (audyt 23.12.2026; przegląd badań 24.12.2026). Są w silniku (`geom.js`: `STYLES`, `WEIGHTS`), a na wydruku stoją przy każdym kącie; tu tylko do czytania.
+Normy i wagi ustalił właściciel (audyt 23.12.2026; przegląd badań oraz nowy tułów i biodro 24.12.2026). Są w silniku (`geom.js`: `STYLES`, `WEIGHTS`), a na wydruku stoją przy każdym kącie; tu tylko do czytania.
 
 ## Normy — w ruchu, na klamkach (MTB: na kierownicy)
 
@@ -8,22 +8,30 @@ Normy i wagi ustalił właściciel (audyt 23.12.2026; przegląd badań 24.12.202
 
 | | tułów | biodro u góry | bark do nadgarstka | łokieć | kolano nad pedałem |
 |---|---|---|---|---|---|
-| szosa endurance | 40–50° | od 45° | 80–90° | 140–170° | −40…0 mm |
-| szosa wyścig | 30–45° | od 45° | 80–90° | 140–170° | −40…0 mm |
-| tri (lemondka) | 15–25° | od 35° | — | 90–100° | — |
-| MTB endurance | 50–65° | od 45° | — | 140–170° | −40…0 mm |
-| MTB wyścig | 45–65° | od 45° | — | 140–170° | −40…0 mm |
+| szosa endurance | 45–55° | 63–73° | 80–90° | 140–170° | −40…0 mm |
+| szosa wyścig | 35–50° | 53–68° | 80–90° | 140–170° | −40…0 mm |
+| tri (lemondka) | 15–25° | 41–51° | — | 90–100° | — |
+| MTB endurance | 50–60° | 68–78° | — | 140–170° | −40…0 mm |
+| MTB wyścig | 45–65° | 63–83° | — | 140–170° | −40…0 mm |
 
-W innych chwytach tułów / biodro: na kierownicy +4° / +4°, dolny chwyt −9° / −8° (zmierzone u 18 kolarzy), aero na klamkach −8° / −8° (umownie).
+W innych chwytach tułów / biodro: na kierownicy +4° / +4°, dolny chwyt −9° / −8° (zmierzone u 18 kolarzy), aero na klamkach −22° / −21° (zmierzone na dwóch filmach właściciela).
+
+**Ustawia się tułów, biodro wychodzi samo:** na szosie i w MTB to tułów + ok. 18° (o tyle udo opada u góry obrotu; u ludzi 14–22°), w tri z siodłem wysuniętym do przodu ok. +26°. **Biodro ponad normą jest dobre** i niczego nie rusza (na wydruku bez znaku).
+**Tri poniżej 15°** ma „~” i nie rusza podłokietników, dopóki biodro ma co najmniej 39°; wydruk każe wtedy poprosić o próbę.
 
 **Kolano liczy się od środka stawu biodrowego, a nie od krętarza** (kości z boku biodra). Udo obraca się wokół stawu, a narzędzie właśnie tego punktu szuka. Od niego ta sama noga jest prostsza średnio o 3°
 (u 13 nagranych kolarzy 2,6 ± 2,2°, w laboratorium 4–7°), dlatego norma z badań, 33–43° od krętarza, to tutaj 30–40°. Siodło jest to samo, inna jest tylko liczba. Kto przykłada wynik do książki albo do pomiaru
 fittera z markerem na krętarzu, dodaje 3° do liczby z narzędzia. Do normy niczego się nie dodaje.
 
 **Skąd to wiadomo.** Kolano na dole: zalecenie kliniczne z 1994 r. dla nogi w bezruchu (25–35° od krętarza) plus 8° różnicy (średnio 5–8°, u ludzi 3–13°), minus 3° za punkt biodra. Środek (35°) zgadza się z próbami tlenu i
-wygody, granic nikt nie sprawdził. Siodło wyraźnie za wysoko kosztuje tlen (pięć zgodnych prób; 3 cm to ok. 2%, przy 1,5 cm różnicy nie było), za nisko raczej wygodę i przód kolana. Reszta to praktyka fitterów. Granicy 115° i zakresu kolana nad pedałem nie potwierdza żadne badanie.
+wygody, granic nikt nie sprawdził. Siodło wyraźnie za wysoko kosztuje tlen (pięć zgodnych prób; 3 cm to ok. 2%, przy 1,5 cm różnicy nie było), za nisko raczej wygodę i przód kolana. Granicy 115° i zakresu kolana nad pedałem nie potwierdza żadne badanie.
 
-**Wagi kątów:** kolano na dole 3, biodro u góry 2, tułów 1,5, bark do nadgarstka 1, kolano u góry, kolano nad pedałem, praca
+**Tułów i biodro (24.12.2026) są z obliczeń**, a nie z badań: jedna próba wygody (35, 45 i 55°: wygrał najbardziej wyprostowany) i model 24 000 osób. Przy tułowiu 50° 87% mężczyzn ma w biodrze miejsce, żeby pochylić miednicę zamiast zginać dół pleców
+(przy 40° 58%), a kark zużywa połowę zakresu zamiast 71%. Dokładność ±5°. Wytrenowani szosowcy sami siadają niżej, ok. 42°, więc endurance to zakres pod wygodę. Wyścig 35–50° to liczba właściciela.
+**Tri** waży wiatr, moc i wygodę (90 km, ok. 34 km/h): tułów 20° zamiast 25° daje ok. 70 s, 15° zamiast 20° ok. 60 s, a kasuje to 17–20 minut dłuższego siedzenia prosto. Przy siodle jak na szosie (lemondka na szosówce) wychodzi z tego tułów ok. 25°,
+przy siodle wysuniętym do przodu ok. 20°. Zakres barku, łokcia i chwytów to praktyka fitterów.
+
+**Wagi kątów:** kolano na dole 3, tułów 2, biodro u góry 1 (tułów i biodro to ta sama kierownica, razem tyle co kolano; na lemondce po 1,5), bark do nadgarstka 1, kolano u góry, kolano nad pedałem, praca
 kostki, łokieć i bark do łokcia 0 (tylko do wglądu). **Wagi chwytów** (jak często się w nich jeździ, nie jak długo na filmie): klamki 5, dolny chwyt 3, na kierownicy 2, aero na klamkach 1.
 
 ## Jak liczy się ruch (`simulate.js`; ten sam rachunek co na stronie)
@@ -38,7 +46,7 @@ Model 2D z długości ciała i okręgu korby z filmu, osobny dla każdego chwytu
    kąt o co najmniej 2°, nie wyprowadzić z normy żadnego kąta tej samej części i wyjść też w odbiciu. Podpowiedź dla siodła pilnuje tylko nogi.
 5. Ruch poniżej 5 mm to „zostaw”. Drugi ruch, który prawie nic nie daje, odpada.
 
-**Łokieć poza normą:** tułów i bark do nadgarstka liczą się przy łokciu na najbliższej granicy normy (na wydruku obie liczby). Ugięcie rąk to wybór zawodnika.
+**Łokieć poza normą:** tułów, biodro i bark do nadgarstka liczą się przy łokciu na najbliższej granicy normy (na wydruku obie liczby). Ugięcie rąk to wybór zawodnika.
 
 **Prawie prosty łokieć** (5° przed górną granicą normy, na szosie i w MTB od 165°): kierownica nie idzie do przodu — prostowałyby się tylko ręce. Przy ugiętych łokciach idzie do przodu najwyżej o zapas
 rąk do tego kąta (od 155° ok. 9 mm), bo zmianę zasięgu przejmują głównie bark i łokieć, a nie tułów. Rada to „ugnij łokcie”. Gdy bark
@@ -55,6 +63,15 @@ milimetry nie: większy ruch częściej przestrzela, niż mniejszy nie wystarcza
 sposób pedałowania, a norma dotyczy kolana takiego, jakie jest.
 
 Prognoza nogi jest pewniejsza niż tułowia i rąk: model zakłada, że zawodnik siedzi i trzyma ręce tak samo jak na filmie.
+
+## Dół pleców (nieobowiązkowy pomiar telefonem)
+
+Ten sam tułów da się zrobić pochyloną miednicą albo zgiętymi plecami, a z filmu tego nie widać. Gdy boli krzyż albo ktoś pyta o wygodę, poproś o dwa odczyty poziomicy z telefonu: kolarz siedzi nieruchomo, ręce na klamkach, telefon raz ok. 3 cm nad
+linią dołeczków nad pośladkami, raz na końcu żeber. **Różnica do 15° jest w porządku.** To propozycja, nie norma z badań: 121 kolarzy miało średnio 12° bez bólu i 17° z bólem (Rodseth 2014), a dwa inne badania związku nie znalazły.
+Na samej kości krzyżowej, niżej, wychodzi ok. 10° więcej i ta granica nie pasuje.
+
+Ponad 15°: najpierw niech kolarz spróbuje pochylić samą miednicę przy tych samych rękach i zmierzy jeszcze raz. Wyższa kierownica pomaga mało (10° tułowia prostuje dół pleców o 2–6°), ale robi miejsce w biodrze: gdy biodro u góry jest
+w dolnej połowie normy, celuj z kierownicą w górną. Liczby dopisz przez `--note`. Przy bólu obowiązuje `objawy.md`.
 
 ## Przypadki szczególne
 
