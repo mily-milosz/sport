@@ -17,7 +17,8 @@ Najlepiej 3–4 zdjęcia z boku z jednego miejsca (statyw): korba na dole, z prz
 Jak dokładnie: punkty średnio 7–9 mm od stawów (biodro 12 mm; oceniały agenty AI, nie ludzie), kąty z tej samej klatki co film do 2–3°. Bardzo ciemne zdjęcie z szumem daje błąd do 3°,
 a gdy punkty się rozjeżdżają, podwójne sprawdzenie wstrzymuje wynik.
 
-Z jazdy kolano nad pedałem jest tylko do wglądu, bo biodro z jednej klatki przesuwa je o 1–2 cm. Siodło przód–tył oceń z filmu albo ze zdjęć w bezruchu.
+Zdjęcia w bezruchu mówią o kolanie w jeździe tylko w przybliżeniu (różnica u jednych 3°, u innych 13°), więc siodło rusza dopiero kolano ponad 5° poza normą. Powiedz to w odpowiedzi i poproś o film z jazdy.
+Gdy z filmu znasz stopę na dole, wpisz ją na stronie w polu „Stopa w jeździe”: kolano przeliczy się na jazdę. Kolano nad pedałem jest tylko do wglądu, siodło przód–tył zostaje.
 
-Prawie prosta noga jest bardzo czuła na stopę: pięta niżej o 5° prostuje kolano o 6–11°. Gdy stopa na dole jest poza typowym ułożeniem (−2…28°), strona liczy wysokość
+Prawie prosta noga jest bardzo czuła na stopę: pięta niżej o 5° prostuje kolano o 6–11°. Gdy stopa na dole na zdjęciu w bezruchu jest poza typowym ułożeniem (−2…28°), strona liczy wysokość
 siodła przy stopie na jego brzegu i pisze to w szczegółach. Powiedz wtedy, że najpewniejsze jest zdjęcie ze stopą jak w czasie jazdy albo film.

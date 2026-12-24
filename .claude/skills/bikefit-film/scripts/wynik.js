@@ -139,7 +139,7 @@ for (const pi of PI) {
 if (!SEG.length) die('Żadna pozycja nie ma pełnego obrotu z całą sylwetką — obrazka nie da się złożyć.');
 const LS = SEG.find(s => s.pi === lead) || SEG[0];
 // ocena według liczby, która stoi na kafelku (65,3° pokazane jako „65°” przy normie 55–65° jest w normie), z martwą strefą kąta z result.json
-const lvl = (v, q, id) => { const z = F.zoneOf(v, q.range, q.unit, q.db); return z === 'ok' ? 'ok' : q.soft && id !== 'kops' ? 'info' : z === 'edge' ? 'warn' : 'bad'; };
+const lvl = (v, q, id) => { const z = F.zoneOf(v, q.range, q.unit, q.db); return z === 'ok' ? 'ok' : q.soft ? 'info' : z === 'edge' ? 'warn' : 'bad'; };
 
 // po zmianach: model na zdjęciu z filmu
 const seat = (() => { const h = LS.B(180).hip, v = { x: h.x - C.cx, y: h.y - C.cy }; return V.mul(v, 1 / V.len(v)); })(), dH = { x: (seat.x * move.su - fc * move.sb) / mmpx, y: seat.y * move.su / mmpx }, dW = { x: fc * move.bf / mmpx, y: -move.bu / mmpx };
@@ -218,7 +218,7 @@ const nPos = RES.positions.filter(p => p.m.kneeBottom).length, pl = n => n === 1
 const ANG = PAN.map(([id, name]) => {
   // noga pracuje w każdym chwycie tak samo, a siodło jest jedno: do decyzji średnia z chwytów z wagą chwytu
   const q = LM_[id]; if (!q || q.v == null || !q.range) return null; const leg = id === 'kneeBottom' || id === 'kneeTop' ? of(SIM.mean.now, null, id) : null, v = leg != null ? leg : q.v, a = leg != null ? of(MEND, null, id) : of(END, LP.name, id), st = lvl(v, q, id);
-  const w = q.w ? `waga ×${String(q.w).replace('.', ',')}` : '', note = id === 'elbow' ? 'sposób trzymania rąk' : id === 'shoulder' || id === 'kneeTop' ? 'tylko do wglądu' : leg != null && nPos > 1 ? `${w} · z ${nPos} ${pl(nPos)}` : id === 'kops' && q.sd ? `±${F.N(q.sd)} mm · ${w}` : id === 'ankleRange' ? w : `${w} · ${F.EV[id] === 'b' ? 'badania' : 'praktyka'}`;
+  const w = q.w ? `waga ×${String(q.w).replace('.', ',')}` : '', note = id === 'elbow' ? 'sposób trzymania rąk' : id === 'shoulder' || id === 'kneeTop' || id === 'kops' ? 'tylko do wglądu' : leg != null && nPos > 1 ? `${w} · z ${nPos} ${pl(nPos)}` : id === 'ankleRange' ? w : `${w} · ${F.EV[id] === 'b' ? 'badania' : 'praktyka'}`;
   return { id, name, v, inf: { range: q.range, value: v, unit: q.unit, db: q.db, after: chg(a, v) ? a : null }, st, note, txt: F.N(v) + (q.unit === 'mm' ? ' mm' : '°') };
 }).filter(Boolean).sort((a, b) => ['bad', 'warn', 'info', 'ok'].indexOf(a.st) - ['bad', 'warn', 'info', 'ok'].indexOf(b.st));
 function gauge(c, g, x, w, y) { // pasek z normą: gruba kreska — teraz, cienka przerywana — po zmianach (jak .gb w css/fit.css)
@@ -233,7 +233,7 @@ const WHERE = { hoods: 'na klamkach', flat: 'na kierownicy', drops: 'w dolnym ch
 function recommendations() {
   const out = [], g = id => ANG.find(a => a.id === id), deg = v => F.N(v) + '°', cap =t => t[0].toUpperCase() + t.slice(1), and = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' i ' + a[a.length - 1];
   const ch = a => a.inf.after == null ? a.txt : a.inf.unit === 'mm' ? `${F.N(a.v)} → ${F.N(a.inf.after)} mm` : `${a.txt} → ${F.N(a.inf.after)}°`, kb = g('kneeBottom'), kt = g('kneeTop'), ko = g('kops');
-  if (kb) out.push({ lead: 'Siodło', lv: sTxt ? 'warn' : 'ok', t: sTxt ? `${sTxt}. Kolano na dole ${ch(kb)} (norma ${rg(kb.inf.range)})${kt && kt.inf.after != null ? `, u góry ${ch(kt)}` : ''}${ko && ko.inf.after != null && move.sb ? `, nad pedałem ${ch(ko)}` : ''}.`
+  if (kb) out.push({ lead: 'Siodło', lv: sTxt ? 'warn' : 'ok', t: sTxt ? `${sTxt}. Kolano na dole ${ch(kb)} (norma ${rg(kb.inf.range)})${kt && kt.inf.after != null ? `, u góry ${ch(kt)}` : ''}${ko && ko.inf.after != null && move.sb ? `, nad pedałem ${ch(ko)}` : ''}.${SIM.border ? ' To tuż za normą: najpierw potwierdź drugim filmem.' : ''}`
     : `zostaje. Kolano na dole ${kb.txt} ${kb.st === 'ok' ? `w normie ${rg(kb.inf.range)}` : `przy normie ${rg(kb.inf.range)}`}${kt ? `, u góry ${kt.txt} (${rg(kt.inf.range)})` : ''}.${sPlus ? ` Można lepiej: ${sPlus}, ${gains('saddle')}.` : ''}` });
   // kierownica: kąty rąk do decyzji liczone przy łokciu w normie (SIM.norm), a gdy jest w normie — takie, jak na filmie
   const to = g('torso'), sw = g('shoulderWrist'), nd = SIM.norm[LP.name], NM = { hipTop: 'biodro', torso: 'tułów', shoulderWrist: 'bark do nadgarstka' }, dec = (p, id, k) => { const n = SIM.norm[p.name]; return n && n[k][id] != null ? n[k][id] : of(SIM[k], p.name, id); };

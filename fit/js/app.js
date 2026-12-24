@@ -752,7 +752,7 @@
 
   // ── przykład: narysowana sylwetka z punktami (żeby zobaczyć stronę bez własnego zdjęcia) ──
   function addDemo(o) {
-    const d = F.demo(o || { torso: 44, stem: 80, spacers: 40, arm: 320 }), c = document.createElement('canvas'); /* kierownica w normie, siodło trochę za nisko */ c.width = d.w; c.height = d.h;
+    const d = F.demo(o || { torso: 44, stem: 80, spacers: 30, arm: 320, saddleH: 662 }), c = document.createElement('canvas'); /* kierownica w normie, siodło trochę za nisko */ c.width = d.w; c.height = d.h;
     const x = c.getContext('2d'), P = d.pts, s = d.wheelPx / 339, [rear, front] = d.wheels;
     const g = x.createLinearGradient(0, 0, 0, d.h); g.addColorStop(0, '#dfe5ec'); g.addColorStop(1, '#c3ccd6');
     x.fillStyle = g; x.fillRect(0, 0, d.w, d.h);
@@ -1110,7 +1110,10 @@
     if (P.elbowTip) det.push(`Łokieć ${F.N(P.after.elbow)}° jest prawie prosty (norma ${rngT(R.style.elbow)}). Rozluźnij barki i lekko ugnij łokcie${onWheels() || P.armsLock ? '.' : '; jeśli nie da się tak jechać, przesuń kierownicę 10 mm do tyłu.'}`);
     if (moved(P)) { const ids = Object.keys(P.after).filter(k => Math.round(P.now[k]) !== Math.round(P.after[k])); if (ids.length) det.push(`Po zmianach${P.norm ? ' (łokcie jak teraz)' : ''}: ${ids.map(k => `${low(k)} ${F.N(P.now[k])} → ${F.N(P.after[k])}${un(k)}`).join(', ')}.`); }
     if (P.out.length) det.push(`Zostaje poza normą${P.norm ? ` (przy łokciu ${F.N(P.norm.elbow)}°)` : ''}: ${P.out.map(k => `${low(k)} ${F.N(out(k))}${un(k)}`).join(', ')}.`);
-    if (L.fore && !L.height && R.style.kops && !style) { const k = R.metrics.find(q => q.id === 'kops' && q.value != null); det.push(k && k.view ? 'Siodło przód–tył zostaje: z jazdy kolano nad pedałem jest tylko do wglądu, bo biodro z jednej klatki przesuwa je o 1–2 cm.' : k && k.approx ? 'Siodło przód–tył zostaje: najpierw sprawdź suport i oś pedału.' : 'Siodło przód–tył zostaje: do tego potrzebne zdjęcie z korbą poziomo z przodu (3:00).'); }
+    // zdjęcie w bezruchu: o kolanie w jeździe mówi tylko w przybliżeniu (geom.js, DEADBAND.still)
+    const kb1 = cfg.dynamic === false && !L.height && R.metrics.find(q => q.id === 'kneeBottom' && q.value != null);
+    if (kb1) det.push(kb1.ride ? `Kolano na dole jest przeliczone na jazdę: na zdjęciu ${F.N(kb1.ride.photo)}° przy stopie ${F.N(kb1.ride.foot)}°, a w jeździe stopa ma ${F.N(kb1.ride.to)}°.` : 'Zdjęcie w bezruchu mówi o kolanie w jeździe tylko w przybliżeniu (różnica u jednych to 3°, u innych 13°), więc siodło ruszam dopiero ponad 5° poza normą. Pewniejsza jest klatka z jazdy albo wpisana „Stopa w jeździe”.');
+    if (!L.height && R.style.kops && !style) det.push('Siodło przód–tył zostaje. Kolano nad pedałem jest tylko do wglądu: przesunięcie siodła prawie nie zmienia docisku rzepki, a żadne badanie nie wskazuje najlepszego położenia.');
     if (moved(P)) det.push('Przestaw wszystko naraz, zrób nowe zdjęcia i dokoryguj mniejszymi krokami.');
     return { rows, det };
   }
@@ -1491,8 +1494,8 @@
     const W = C.W; syncMirror(W); C.bad = []; C.doubt = {}; C.note = null;
     const here = x => analyzeNow(null, x), there = x => inWorld(W, () => analyzeNow(null, x)), R = S.res, RW = inWorld(W, () => { pedBB(); syncScale(); return analyzeNow(); });
     const val = id => R.metrics.find(q => q.id === id && q.value != null), D = FITM.compare(asFilm(R), asFilm(RW), cfg.dynamic === true ? Object.fromEntries(F.LEG_ANG.map(id => [id, F.DEADBAND.frame])) : null); // klatki z jazdy: noga z dokładnością do 3°
-    for (const q of D.bad) { // kolano nad pedałem z klatek z jazdy i w pozycji tri jest tylko do wglądu — nie wstrzymuje wyniku
-      const m = val(q.id), i = m && m.src != null ? m.src : S.cur, z = farPoint(S.photos[i], W.photos[i], q.id); if (q.id === 'kops' && (cfg.dynamic || !m || !m.range || m.est)) continue;
+    for (const q of D.bad) { // kolano nad pedałem jest tylko do wglądu — nie wstrzymuje wyniku
+      const m = val(q.id), i = m && m.src != null ? m.src : S.cur, z = farPoint(S.photos[i], W.photos[i], q.id); if (q.id === 'kops') continue;
       C.bad.push(Object.assign({ why: 'mirror', id: q.id, a: q.a, b: q.b, i }, z ? { at: z.k, pa: z.pa, pb: z.pb } : null));
     }
     const L = lookCheck(); C.top = L.top; for (const q of L) if (!C.bad.some(z => z.id === q.id)) C.bad.push(q);

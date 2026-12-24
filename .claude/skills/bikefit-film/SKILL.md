@@ -70,14 +70,16 @@ kadrze, dużo światła, po 10 obrotów w każdym chwycie”. Gdy wywróci się 
 ## Zasady
 
 - **Tylko siodło i kierownica, tylko w milimetrach.** Nigdy długość korby ani bloki, żadnych kresek ani liter ze sztycy.
-- **Siodło ustawia noga** (wysokość — kolano na dole, przód–tył — kolano nad pedałem), **kierownicę tułów, biodro i bark do nadgarstka.** Jeden rower, jedna decyzja — bez
-  osobnych rad dla chwytów.
-- **Czy ruszać, mówi norma z martwą strefą, a ile — środek normy.** Do 2° poza normą (kolano nad pedałem 20 mm) to dokładność pomiaru, nie powód do ruchu.
-  Poniżej 5 mm — „zostaw”. Powtarzalność między filmami to 2–3°; mniejsza różnica nie jest zmianą.
+- **Wysokość siodła ustawia kolano na dole, kierownicę tułów, biodro i bark do nadgarstka.** Siodło przód–tył zostaje: kolano nad pedałem to zwyczaj, a przesuwanie siodła prawie
+  nie zmienia docisku rzepki. Rusz je tylko z powodu odczuć (np. zsuwanie się na ręce). Jeden rower, jedna decyzja — bez osobnych rad dla chwytów.
+- **Czy ruszać, mówi norma z martwą strefą, a ile — środek normy.** Do 2° poza normą siodło zostaje; 2–4° to granica: podaj ruch, ale poproś, żeby najpierw potwierdzić go drugim
+  filmem (wydruk: „NA GRANICY”). Poniżej 5 mm — „zostaw”.
+- **Porównanie filmów:** ten sam człowiek ma między dniami kolano inne o 2–3°. Pewna jest dopiero zmiana o 6–8° (w jednej sesji, bez ruszania kamery, ok. 5°); o mniejszej napisz „w granicach
+  błędu”, a nie „poprawa”. 10 mm siodła zmienia kolano w jeździe średnio o 3°, więc jedna para filmów zwykle tego nie rozstrzygnie — liczą się też odczucia.
 - **Łokieć to sposób trzymania rąk** i nie rusza kierownicy. Gdy jest poza normą, podaj tułów i bark do nadgarstka jak na wydruku: z filmu i przy łokciu w
   normie. Prawie prosty łokieć: rada brzmi „ugnij łokcie”; „albo 10 mm do tyłu” dodaj tylko, gdy jest na wydruku.
-- **Kolano u góry jest tylko do wglądu:** siodło prawie go nie zmienia, a u niższych osób bywa ponad 115° zawsze. **Kolano nad pedałem** z filmu ma dokładność 2–3 cm i nie wybacza
-  przechyłu aparatu (11 mm na stopień).
+- **Kolano u góry jest tylko do wglądu:** siodło prawie go nie zmienia, a u niższych osób bywa ponad 115° zawsze. **Kolano nad pedałem** też
+  (dokładność 2–3 cm, 11 mm na każdy stopień przechyłu aparatu).
 - **Pomiar nie zależy od prognoz.** Inny sposób liczenia albo poprawka punktu tylko z powodu widocznego na klatce, nigdy dlatego, że liczba nie pasuje. Gdy pewny
   pomiar przeczy prognozie albo poprzedniej radzie, wygrywa pomiar.
 - **Odczucia ważą więcej niż zakresy.** Ból, ucisk na dłonie, drętwienie, zsuwanie się z siodła to dane. Gdy liczby mówią „dobrze”, a użytkownik czuje „źle”,
@@ -90,7 +92,6 @@ Po polsku, krótko, bez tabel (chyba że użytkownik poprosi). Mów „kierownic
 ```
 **Wynik**
 - Siodło — wysokość: <mm albo „zostaw”> — <jedno zdanie dlaczego>
-- Siodło — przód–tył: <…>
 - Kierownica: <…>
 - Można lepiej (nie trzeba): <ruch> — <kąt teraz → po, środek normy>
 

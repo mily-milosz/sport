@@ -3,10 +3,11 @@
 // jednym miejscu rozjeżdżały się z drugim.
 //
 // Zasady właściciela:
-//  · siodło ustawia noga: wysokość — kolano na dole, przód–tył — kolano nad pedałem; kierownicę tułów, biodro i bark do nadgarstka — po kolei, siodło pierwsze;
+//  · siodło ustawia noga: wysokość — kolano na dole; przód–tył siodła od 24.12.2026 zostaje, bo kolano nad pedałem ma wagę 0 (reguła bez badań);
+//    kierownicę ustawiają tułów, biodro i bark do nadgarstka — po kolei, siodło pierwsze;
 //  · czy ruszać, mówi norma z martwą strefą: wyjście poza normę o dokładność pomiaru nie jest powodem ani do ruchu, ani do jego wstrzymania;
 //  · ile ruszać — ku środkowi normy: część, którą trzeba ruszyć, idzie tam od razu, a dla tej, która może zostać, jest nieobowiązkowa podpowiedź;
-//  · ruch poniżej 5 mm to „zostaw”; prawie proste ręce nie oddalają dłoni od biodra; łokieć, bark do łokcia i kolano u góry nie ruszają niczego.
+//  · ruch poniżej 5 mm to „zostaw”; prawie proste ręce nie oddalają dłoni od biodra; łokieć, bark do łokcia, kolano u góry i kolano nad pedałem nie ruszają niczego.
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api; else root.FITPLAN = api;
@@ -20,6 +21,9 @@
   // tyle ponad werdykt, kierownica razem z nim), step — podpowiedź co 5 mm, gain — poprawa mniejsza niż dokładność pomiaru się nie liczy (° i mm dla
   // kolana nad pedałem), score — najmniejszy zysk ważony, kops — kolano nad pedałem ciągnie dopiero 10 mm poza normą
   const PLUS = { reg: 0.05, cap: [20, 10, 20, 30], step: 5, gain: 2, gainMm: 8, score: 1.5, kops: 10 };
+  // Ile z tego, co wychodzi z geometrii, naprawdę zmienia się w jeździe po ruchu siodła: 10 mm to średnio 2,8° kolana na dole (cztery badania, 75 osób: 2,3–3,3°), a z rachunku 4–5°.
+  // Resztę przejmują kostka i miednica. Tylko do zapowiedzi kąta „po zmianie” — milimetrów nie powiększam, bo większy ruch częściej przestrzela niż mniejszy nie wystarcza.
+  const RESP = { kneeBottom: 0.65, kneeTop: 0.8 };
   const DIRS = [[1, 0, 0, 0], [-1, 0, 0, 0], [0, 1, 0, 0], [0, -1, 0, 0], [0, 0, 1, 0], [0, 0, -1, 0], [0, 0, 0, 1], [0, 0, 0, -1],
     [1, 1, 0, 0], [1, -1, 0, 0], [-1, 1, 0, 0], [-1, -1, 0, 0], [0, 0, 1, 1], [0, 0, 1, -1], [0, 0, -1, 1], [0, 0, -1, -1]];
   const zero = [0, 0, 0, 0], span = q => q.reduce((t, v) => t + Math.abs(v), 0), put = (q, j, v) => q.map((w, i) => i === j ? v : w), add = (a, b) => a.map((v, j) => v + b[j]);
@@ -145,5 +149,5 @@
   // Łokieć prawie prosty: dopisek do kierownicy. „Albo 10 mm do tyłu” tylko tam, gdzie to ma sens — nie przy barku do nadgarstka pod normą
   // (kierownica bliżej zamknęłaby go jeszcze bardziej) i nie na rowerze z kołami, gdzie to wymiana mostka
   const elbows = (P, wheels) => !P.elbowTip ? '' : say('bar', P.move) ? '; łokcie lekko ugnij' : wheels || P.armsLock ? ' — ugnij łokcie' : ' — ugnij łokcie albo 10 mm do tyłu';
-  return { PLAN, PLUS, solve, say, elbows };
+  return { PLAN, PLUS, RESP, solve, say, elbows };
 });

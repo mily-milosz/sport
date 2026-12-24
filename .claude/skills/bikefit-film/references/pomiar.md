@@ -40,7 +40,7 @@ przebieg się pomylił.
 3. Gdy się nie da, powiedz wprost, które liczby są niepewne. Decyzji i GIF-a wtedy nie ma. `--mimo-lustra` w `wynik.js` jest tylko na sytuację, gdy przyczyna jest
    znana i opisana w odpowiedzi.
 
-Gdy nie zgadza się tylko kolano nad pedałem, decyzja jest, ale bez siodła przód–tył; `--bb X,Y` je przywraca. Gdy zgadzają się kąty, a ruchy wychodzą inne, rachunek stoi na granicy opłacalności: skrypt sam bierze to, co potwierdzają oba przebiegi („DECYZJA WSPÓLNA”).
+Gdy nie zgadza się tylko kolano nad pedałem, decyzja jest taka sama (to kąt do wglądu); `--bb X,Y` poprawia suport. Gdy zgadzają się kąty, a ruchy wychodzą inne, rachunek stoi na granicy opłacalności: skrypt sam bierze to, co potwierdzają oba przebiegi („DECYZJA WSPÓLNA”).
 
 **Kolano na dole różne w chwytach** o więcej niż 3°: w którymś chwycie biodro albo kolano leży źle, albo zawodnik przesunął się na siodle. Obejrzyj klatki `…-dol.png`,
 zanim podasz wysokość siodła.

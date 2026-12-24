@@ -3,6 +3,7 @@
 // Używa tego tylko analiza filmu w skillu bikefit-film (Node); strona liczy zdjęcia i tego pliku nie wczytuje.
 module.exports = (function () {
   'use strict';
+  const EXT6 = 3; // o tyle stopni kolano przy 6:00 jest bardziej zgięte niż w najdalszym wyproście (Millour i in. 2019: 3°; model nogi na 6026 osobach: 3,5°, od 2 do 5,6)
   const DEG = 180 / Math.PI;
   const SIDE = { r: { shoulder: 12, elbow: 14, wrist: 16, hip: 24, knee: 26, ankle: 28, heel: 30, toe: 32 }, l: { shoulder: 11, elbow: 13, wrist: 15, hip: 23, knee: 25, ankle: 27, heel: 29, toe: 31 } };
   const KINDS = { hoods: 'Klamki', flat: 'Kierownica', tops: 'Na kierownicy', drops: 'Dolny chwyt', aero: 'Aero na klamkach', clip: 'Lemondka' };
@@ -307,8 +308,8 @@ module.exports = (function () {
         if (wa) set('ankleRange', wa.max - wa.min);
         noise = wk.noise; // typowy błąd kąta kolana na jednej klatce — miara jakości nagrania
         // Kolano „na dole” to kolano przy korbie pionowo w dół (6:00), tak jak na stronie ze zdjęć — nie największy wyprost w obrocie,
-        // który wypada 10–15° wcześniej i jest o 1–2° prostszy. Położenie korby biorę z osi pedału względem suportu z dopasowanego okręgu;
-        // gdy okręgu nie ma albo wynik odbiega od największego wyprostu za bardzo, zostaje największy wyprost (st.kneeAt mówi, co wzięto).
+        // który wypada wcześniej i jest o ok. 3° prostszy (EXT6). Położenie korby biorę z osi pedału względem suportu z dopasowanego okręgu;
+        // gdy okręgu nie ma albo wynik odbiega od największego wyprostu za bardzo, biorę największy wyprost i dodaję EXT6 (st.kneeAt mówi, co wzięto).
         // Za bardzo: przy niepewnym okręgu ponad 6°, przy pewnym (oś pedału z buta, rozrzut do 0,05) ponad 15°. Na filmie 5 różnica wynosi
         // 5,9°, a w jego odbiciu 6,1° — stały próg 6° dawał tam kolano na klamkach 41,8° i 35,6° (22.12).
         const ck0 = res.crank, far6 = ck0 && ck0.ok && ck0.rms != null && ck0.rms <= 0.05 ? 15 : 6;
@@ -323,6 +324,7 @@ module.exports = (function () {
           const wc = wave(pc, S.knee), k6 = wc ? wc.at(0.5) : NaN;
           if (k6 === k6 && k6 >= wk.min - 1 && k6 - wk.min <= far6) { set('kneeBottom', k6); st.kneeAt = '6:00'; st.kneeMinExt = wk.min; pcAll = pc; }
         }
+        if (!st.kneeAt) { set('kneeBottom', wk.min + EXT6); st.kneeAt = 'wyprost + ' + EXT6 + '°'; st.kneeMinExt = wk.min; } // norma jest dla 6:00
       }
       // klatki reprezentatywne: obrót, w którym kolano na dole (u góry) jest najbliżej średniej
       const near = (key, mu) => m.reduce((b, c) => Math.abs(c[key] - mu) < Math.abs(b[key] - mu) ? c : b, m[0]);

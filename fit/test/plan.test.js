@@ -52,7 +52,7 @@ t('film: noga w środku normy — „zostaw”, a kolarz jadący w lewo dostaje 
   const [R, K] = film(), S = SM.decide(R, K), [R2, K2] = film({ left: true }), S2 = SM.decide(R2, K2); assert.deepStrictEqual(list(S)[0], [0, 0, 0, 0]); assert.strictEqual(S.verdict[0].text, 'zostaw'); assert.deepStrictEqual(list(S), list(S2));
 });
 t('film: siodło za nisko idzie w górę do środka normy kolana, kierownica zostaje', () => {
-  const [R, K] = film({ kneeBottom: 52 }), S = SM.decide(R, K); assert(S.move.su > 20 && !S.move.bf && !S.move.bu, JSON.stringify(S.move)); assert(Math.abs(S.mean.after.kneeBottom - 38) < 2.5, JSON.stringify(S.mean)); assert(/^\d+ mm w górę/.test(S.verdict[0].text));
+  const [R, K] = film({ kneeBottom: 52 }), S = SM.decide(R, K); assert(S.move.su > 20 && !S.move.bf && !S.move.bu, JSON.stringify(S.move)); assert(Math.abs(S.mean.geo.kneeBottom - 38) < 2.5, JSON.stringify(S.mean)); assert(Math.abs(S.mean.after.kneeBottom - (52 + P.RESP.kneeBottom * (S.mean.geo.kneeBottom - 52))) < 0.2, 'zapowiedź: część zmiany z geometrii ' + JSON.stringify(S.mean)); assert(/^\d+ mm w górę/.test(S.verdict[0].text));
 });
 // Osoby od ok. 150 do 195 cm na korbie 172,5 mm (udo, podudzie, tułów, ramię, przedramię w mm): kolano u góry ma u niższych do 124° i nie może ruszać siodła
 const PEOPLE = [[363, 365, 428, 258, 236], [387, 389, 456, 275, 251], [411, 413, 485, 292, 267], [424, 425, 499, 301, 275], [460, 462, 541, 327, 298], [472, 474, 556, 335, 306]].map(([thigh, shank, torso, arm, fore]) => ({ thigh, shank, torso, arm, fore }));
@@ -60,9 +60,17 @@ t('film: kolano na dole w normie — siodło zostaje u osoby każdego wzrostu, c
   let high = 0; for (const p of PEOPLE) for (const kneeBottom of [34, 38, 42]) { const [R, K] = film(Object.assign({ kneeBottom }, p)), S = SM.decide(R, K); if (R.positions[0].m.kneeTop.v > 117.5) high++; assert.deepStrictEqual([S.move.su, S.move.sb], [0, 0], JSON.stringify([p, kneeBottom, R.positions[0].m.kneeTop.v, S.move])); }
   assert(high >= 4, String(high));
 });
-t('film: siodło za nisko — u osoby każdego wzrostu sama wysokość, do środka normy; przód–tył rusza tylko kolano nad pedałem', () => {
-  for (const p of PEOPLE) { const [R, K] = film(Object.assign({ kneeBottom: 48 }, p)), S = SM.decide(R, K); assert(S.move.su > 10 && !S.move.sb && Math.abs(S.mean.after.kneeBottom - 38) <= 1.6, JSON.stringify([p, S.move, S.mean.after])); }
-  const [R, K] = film(); R.positions[0].m.kops.v = 45; const S = SM.decide(R, K); assert(S.move.sb >= 25 && Math.abs(S.mean.after.kneeBottom - 38) < 2.5, JSON.stringify([S.move, S.mean.after])); // kolano 45 mm przed osią: siodło do tyłu, a kolano na dole dalej w środku normy
+t('film: siodło za nisko — u osoby każdego wzrostu sama wysokość, do środka normy; kolano nad pedałem jest tylko do wglądu i siodła nie rusza (24.12)', () => {
+  for (const p of PEOPLE) { const [R, K] = film(Object.assign({ kneeBottom: 48 }, p)), S = SM.decide(R, K); assert(S.move.su > 10 && !S.move.sb && Math.abs(S.mean.geo.kneeBottom - 38) <= 1.6, JSON.stringify([p, S.move, S.mean.geo])); }
+  for (const v of [-120, 45, 90]) { const [R, K] = film(); R.positions[0].m.kops.v = v; const S = SM.decide(R, K); assert.deepStrictEqual(list(S)[0], [0, 0, 0, 0], JSON.stringify([v, S.move])); }
+});
+t('film: 2–4° poza normą to granica — ruch jest, ale najpierw drugi film; dalej już bez zastrzeżenia (24.12)', () => {
+  for (const [kneeBottom, edge] of [[46, true], [30, true], [49, false], [26, false], [44, false]]) { const [R, K] = film({ kneeBottom }), S = SM.decide(R, K), txt = SM.report(R, S); assert.strictEqual(!!S.border, edge, JSON.stringify([kneeBottom, S.move, S.border])); assert.strictEqual(/NA GRANICY/.test(txt), edge, txt); }
+  { const [R, K] = film({ kneeBottom: 38 }), S = SM.decide(R, K); assert(Math.abs(S.per10['siodło 10 mm w górę'].kneeBottom + 2.9) < 0.4, JSON.stringify(S.per10)); }
+  { const [R, K] = film({ kneeBottom: 52 }); assert(/65%/.test(SM.report(R, SM.decide(R, K)))); }
+});
+t('film: opuszczona pięta to sposób pedałowania — kolano w normie nie rusza siodła (24.12)', () => {
+  for (const v of [-12, 34]) { const [R, K] = film({ kneeBottom: 40 }); for (const p of R.positions) p.m.foot = { v, range: [-2, 28] }; const S = SM.decide(R, K); assert.strictEqual(S.move.su, 0, JSON.stringify([v, S.move])); }
 });
 t('film: kolano na brzegu normy — siodło zostaje, a podpowiedź prowadzi do środka', () => {
   const [R, K] = film({ kneeBottom: 34 }), S = SM.decide(R, K); assert.deepStrictEqual(list(S)[0], [0, 0, 0, 0]); assert(S.hint && S.hint.move.su < 0 && S.verdict[0].plus, JSON.stringify(S.hint)); assert(S.mean.end.kneeBottom > 36.5);
@@ -81,12 +89,10 @@ t('rower czasowy: decyduje lemondka, a kierownica bazowa nic nie rusza; podłoki
   S = run([base, clip(38)]); assert(S.move.bu < -20 && !S.move.bf && !S.move.sb && !S.move.su, JSON.stringify(S.move)); assert.strictEqual(S.after.hoods.torso, S.now.hoods.torso, 'podłokietniki nie ruszają kierownicy bazowej');
   S = run([base]); assert.deepStrictEqual(list(S)[0], [0, 0, 0, 0]); assert(/bez oceny/.test(S.verdict[1].text), S.verdict[1].text);
 });
-t('kamera: skos poszerza martwą strefę, za duży wstrzymuje decyzję, a przechył i skos wyłączają kolano nad pedałem', () => {
+t('kamera: skos poszerza martwą strefę, a za duży wstrzymuje decyzję', () => {
   const sl = (ratio, rms = 0.01, axes) => F.camSlack({ ratio, rms, axes }); assert.strictEqual(sl(1), 0); assert.strictEqual(sl(0.985), 0); assert(sl(0.96) > 1 && sl(0.96) < 1.2 && Math.abs(sl(1 / 0.9) - sl(0.9)) < 1e-9); assert(sl(0.99, 0.01, 0.91) > 3 && !sl(0.99, 0.05, null), 'skos z pochyleniem widać tylko po osiach elipsy'); assert.strictEqual(F.camSlack(null), 0);
-  const run = (q, o) => { const [R, K] = film(Object.assign({ kneeBottom: 47 }, o)); Object.assign(R.quality, { crank: Object.assign({ rms: 0.02 }, q.crank) }, q.level ? { level: q.level } : {}); if (q.kops) R.positions[0].m.kops.v = q.kops; return SM.decide(R, K); };
+  const run = (q, o) => { const [R, K] = film(Object.assign({ kneeBottom: 47 }, o)); Object.assign(R.quality, { crank: Object.assign({ rms: 0.02 }, q.crank) }, q.level ? { level: q.level } : {}); return SM.decide(R, K); };
   assert(run({ crank: { ratio: 1 } }).move.su > 10); assert.strictEqual(run({ crank: { ratio: 0.93 } }).move.su, 0, '47° przy dokładności ±5° to jeszcze nie powód'); assert(run({ crank: { ratio: 0.93 } }, { kneeBottom: 55 }).move.su > 20);
   assert.throws(() => run({ crank: { ratio: 0.8 } }), /skośnie/); assert.throws(() => run({ crank: { ratio: 1.25 } }), /skośnie/);
-  const o = { kneeBottom: 38 }; assert(run({ crank: { ratio: 1 }, kops: 45, level: { roll: 0.3, sure: true } }, o).move.sb >= 25); assert.strictEqual(run({ crank: { ratio: 1 }, kops: 45, level: { roll: -3, sure: true } }, o).move.sb, 0); assert.strictEqual(run({ crank: { ratio: 0.95 }, kops: 45 }, o).move.sb, 0);
-  const [R, K] = film(); R.positions[0].m.kops.v = 45; R.quality.kopsOff = true; assert.strictEqual(SM.decide(R, K).move.sb, 0, 'kolano nad pedałem niezgodne w odbiciu nie rusza siodła');
 });
 console.log(`\n${n} testów OK`);
