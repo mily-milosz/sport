@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Kalibracja z trzema naklejkami: o ile kolano na dole z narzędzia różni się u tej osoby od kolana mierzonego od krętarza.
+"""Sprawdzian z trzema naklejkami: o ile kolano na dole z narzędzia różni się u tej osoby od kolana mierzonego od krętarza.
 
   naklejki.py <film> <katalog z analyze.js> [--kolor zielony|pomarańczowy|różowy|żółty|biały|auto]
 
-Norma 33–43° pochodzi najpewniej z pomiarów z biodrem na krętarzu, a narzędzie szuka środka stawu (limbs.py) i ta sama noga wychodzi u niego prostsza: w pracy na 31 osobach
-średnio o 4–7°, u pojedynczych od 0,6 do 13°. Trzy kropki (krętarz, szpara stawu kolanowego, kostka boczna — gdzie nakleić: references/naklejki.md) mierzą tę różnicę wprost.
+Badania mierzyły od krętarza (kolano 33–43°), a narzędzie szuka środka stawu (limbs.py) i ta sama noga wychodzi u niego prostsza. Norma 30–40° jest na to przeliczona: średnio o 3° (geom.js: TROCH).
+Trzy kropki (krętarz, szpara stawu kolanowego, kostka boczna — gdzie nakleić: references/naklejki.md) mierzą tę różnicę u jednej osoby. To sprawdzian punktu biodra: wyniku nigdzie się nie dodaje.
 
 Przybliżone stawy i położenie korby na każdej klatce są w ruch.json (punkty z landmarks.json po poprawkach analizy). W ich pobliżu szukam okrągłych plamek w kolorze naklejki, a z nich
 biorę tę, która przez cały film wraca w to samo miejsce ciała. Zgięcie kolana z kropek i z narzędzia uśredniam na tych samych klatkach funkcją silnika (motion.js: wave) i czytam przy 6:00.
 
-Wynik: <katalog>/naklejki.json i naklejki-kontrola.png. Kod wyjścia 3: pomiar niepewny — powód jest na wydruku, a liczby nie ma. Zapis do historii: history.js calib <katalog>.
+Wynik: <katalog>/naklejki.json i naklejki-kontrola.png. Kod wyjścia 3: pomiar niepewny — powód jest na wydruku, a liczby nie ma.
 """
 import datetime, json, math, os, subprocess, sys
 from pose import _seek, need, open_video
@@ -24,7 +24,8 @@ PX = 0.7       # px na mm: środek kropki i tak wychodzi do 1 mm, a mały wycine
 # Najsłabsza plamka, najmniejszy udział klatek z kropką i ile razy mogą się różnić wielkością trzy kropki z jednego arkusza: (kolory, biały). Na 15 filmach bez naklejek kolorowa plamka wracała w to samo miejsce ciała najwyżej na 51% klatek, a biała na ponad 90% (paski na spodenkach)
 WEAK, SEEN, ALIKE = (6, 20), (0.7, 0.85), (2.0, 1.35)
 REVS, NOISE, SPLIT = 10, 4.0, 3.0  # najmniej obrotów; największy błąd kąta na jednej klatce (jak w analyze.js) i różnica między chwytami (stopnie)
-LEG, RANGE = 5.0, 10.0             # ile różnicy mogą robić kolano i kostka (narzędzie myli się tam najwyżej o 1,5 cm) i ile cała poprawka (tyle samo pilnuje history.js)
+LEG, RANGE = 5.0, 10.0             # ile różnicy mogą robić kolano i kostka (narzędzie myli się tam najwyżej o 1,5 cm) i ile cała różnica
+NORM, USUAL = 3, (0, 6)            # o ile norma jest przeliczona z krętarza na środek stawu (geom.js: TROCH) i ile ta różnica ma u większości ludzi (13 nagranych kolarzy: 2,6 ± 2,2°)
 
 
 def cut(img, x, y, r, k):
@@ -272,13 +273,13 @@ def main(film, out, kolor):
     # ── czy wierzyć: każdy powód wystarcza, żeby nie podać liczby ──
     why = []
     if qual.get("calib"):
-        why.append("ten katalog jest po poprawieniu punktów w edytorze, a kalibracja ma sens tylko wobec punktów, które narzędzie stawia samo")
+        why.append("ten katalog jest po poprawieniu punktów w edytorze, a sprawdzian dotyczy punktów, które narzędzie stawia samo")
     if not (qual.get("mirrorCheck") or {}).get("ok"):
         why.append("film nie ma zgodnego podwójnego sprawdzenia w lustrze, więc odczyt narzędzia jest niepewny")
     if not (qual.get("limbs") or {}).get("legs"):
         why.append("biodro na tym filmie jest z pierwszego modelu pozy, a nie z toru kolana — zwykle narzędzie stawia je gdzie indziej")
     if cam > 1 or not 0.9 <= qual["crank"]["ratio"] <= 1.1 or qual["crank"]["rms"] > 0.1:  # to samo co brak „pomiar pewny” na wydruku analyze.js
-        why.append(f"kamera stała skośnie (ok. {N(yaw, 0)}°) albo stopa jest rozmyta — do kalibracji potrzebny jest film prosto z boku")
+        why.append(f"kamera stała skośnie (ok. {N(yaw, 0)}°) albo stopa jest rozmyta — potrzebny jest film prosto z boku")
     if auto and not any(seen.values()):
         why.append("nie znalazłem kropek w żadnym kolorze (" + ", ".join(k for k, h in KOLORY.items() if h is not None) + "); białe trzeba podać samemu: --kolor biały")
     elif min(seen.values()) < enough:
@@ -300,7 +301,7 @@ def main(film, out, kolor):
             why.append(f"przy pedale na dole wszystkie trzy kropki naraz widać tylko na {N(100 * low, 0)}% klatek (potrzeba {N(100 * enough, 0)}%)")
         else:
             diff, rest = mean(lambda r: r["knee"] - r["tool"]), mean(lambda r: r["knee"] - r["only"])
-            whole = mean(lambda r: (lambda x: x.get("raw", x["v"]))(Q["positions"][r["g"]]["m"]["kneeBottom"]) - r["tool"])
+            whole = mean(lambda r: Q["positions"][r["g"]]["m"]["kneeBottom"]["v"] - r["tool"])
             if max(r["noise"] for r in rows) > NOISE:
                 why.append("kropki skaczą: kąt z klatki na klatkę różni się o ponad " + N(NOISE, 0) + "°")
             if max(r["knee"] - r["tool"] for r in rows) - min(r["knee"] - r["tool"] for r in rows) > SPLIT:
@@ -324,9 +325,13 @@ def main(film, out, kolor):
         sg = lambda x: ("+" if x > 0 else "") + N(x) + "°"
         print(f"KOLANO NA DOLE: z naklejek {N(tool + d)}°, z narzędzia {N(tool)}° (te same klatki). Różnica {sg(d)}: biodro {sg(d - rest)}, kolano z kostką {sg(rest)}. Między obrotami ±{N(sd)}°, {n} obrotów.")
         print(f"Biodro narzędzia względem naklejki: {abs(fwd)} mm do {'przodu' if fwd >= 0 else 'tyłu'}, {abs(up)} mm {'wyżej' if up >= 0 else 'niżej'}.")
-        if d < -1:
-            print("Zwykle jest odwrotnie: od krętarza kolano wychodzi bardziej zgięte. Sprawdź, czy kropka na biodrze leży na krętarzu.")
-        print(f"Obejrzyj {look}: białe kółka mają leżeć na naklejkach. Potem: node {os.path.join(HERE, 'history.js')} calib \"{out}\"")
+        if USUAL[0] - 0.5 <= d <= USUAL[1] + 0.5:
+            print(f"OCENA: zwyczajna różnica ({USUAL[0]}–{USUAL[1]}°), punkt biodra jest w porządku. Nic nie dodawaj: norma 30–40° jest już przeliczona z krętarza na środek stawu (o {NORM}°).")
+        elif d < 0:
+            print("OCENA: zwykle jest odwrotnie, od krętarza kolano wychodzi bardziej zgięte. Sprawdź, czy kropka na biodrze leży na krętarzu. Do odczytu nic nie dodawaj.")
+        else:
+            print(f"OCENA: różnica jest większa niż zwykle ({USUAL[0]}–{USUAL[1]}°). Obejrzyj biodro na klatkach …-dol.png: gdy punkt narzędzia leży wyraźnie przed stawem, popraw go (references/punkty.md). Do odczytu nic nie dodawaj.")
+        print(f"Obejrzyj {look}: białe kółka mają leżeć na naklejkach.")
     json.dump(res, open(os.path.join(out, "naklejki.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     return 3 if why else 0
 

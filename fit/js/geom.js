@@ -26,8 +26,9 @@
 
   // ── style jazdy: zakresy, do których porównuję pozycję ──
   // Co stoi za liczbami (EV niżej: 'b' = badania, 'p' = praktyka fitterów, bez potwierdzenia w badaniach):
-  // knee     zgięcie kolana w dolnym położeniu, zdjęcie w bezruchu: 25–35° (Holmes, Pruitt, Whalen 1994; przegląd Bini, Hume, Croft 2011
-  //          zaleca 25–30°). W ruchu kolano jest zgięte średnio o 5–8° bardziej (u ludzi 3–13°); 33–43° dla klatki z jazdy to 25–35° plus 8° (Millour i in. 2019)
+  // knee     zgięcie kolana w dolnym położeniu, liczone od środka stawu biodrowego, zdjęcie w bezruchu. Badania mierzyły od krętarza (kość z boku biodra): 25–35° w bezruchu
+  //          (Holmes, Pruitt, Whalen 1994; przegląd Bini, Hume, Croft 2011 zaleca 25–30°). W ruchu kolano jest zgięte średnio o 5–8° bardziej (u ludzi 3–13°), stąd 33–43° z jazdy:
+  //          25–35° plus 8° (Millour i in. 2019). Strona i film liczą od środka stawu, a od niego ta sama noga jest prostsza, więc norma to 22–32° i 30–40° (niżej: TROCH).
   //          30–40° u Ferrer-Roki i in. 2012 to założenie dla najdalszego wyprostu, czyli to samo siodło. Ten sam na każdym rowerze (niżej).
   // elbow    kąt bark–łokieć–nadgarstek (180° = wyprost). U 50 wytrenowanych kolarzy w swobodnie wybranej pozycji zgięcie 19 ± 8°
   //          (Holliday, Swart 2021), czyli ok. 153–169°; zalecenie praktyków to 20–30° zgięcia na klamkach.
@@ -40,10 +41,10 @@
   // Normy ustala właściciel. 22.12.2026: zestawienie 22 źródeł (literatura, fitterzy, aplikacje, przeliczone na konwencje strony):
   // https://claude.ai/artifact/JfhkGXSQ4VQpy4fSuxt9fU. 23.12.2026: audyt, czy normy nie przeczą sobie nawzajem (model 8000 typowych sylwetek i korb
   // 167,5–175 mm oraz ten silnik na losowych ustawieniach) — właściciel zatwierdził jedne normy nogi i łokcia dla wszystkich rowerów:
-  //   kolano na dole 33–43° w ruchu (w STYLES w bezruchu, czyli o DYNAMIC mniej): Holmes, Ferrer-Roca, Swart i Holliday, Velogic, Motionysis, Physiosports.
+  //   kolano na dole 33–43° w ruchu od krętarza (w STYLES od środka stawu i w bezruchu, czyli o TROCH i DYNAMIC mniej): Holmes, Ferrer-Roca, Swart i Holliday, Velogic, Motionysis, Physiosports.
   //     Było osobno tri 32–45°, MTB 30–40° i 32–42°, a wyścig 33–40°. W badaniu 36 kolarzy szosowych i 19 czasowych (Jongerius i in. 2022) kolano na dole
   //     i u góry nie różniło się istotnie. To czasowcy, nie triathloniści (ci w mniejszej próbie siedzieli nieco niżej, Bini i in. 2014), więc jedna norma dla tri to decyzja praktyczna; MTB: fitterzy trzymają kąt z szosy.
-  //   kolano u góry do 115° (Motionysis). Było do 112°, a w MTB 107–113°: przy kolanie na dole w środku normy (38°) typowa osoba ma u góry 113–114°, więc
+  //   kolano u góry do 115° (Motionysis). Było do 112°, a w MTB 107–113°: przy kolanie na dole 38° typowa osoba ma u góry 113–114°, więc
   //     obie normy naraz mogło spełnić ok. 60% sylwetek (przy 115° ok. 74%, a u osób 150–160 cm 42%: model na wymiarach 6026 osób, 24.12). Sama ta granica dawała „siodło 17 mm w górę” dla filmów 4 i 5.
   //   biodro u góry: tylko dolna granica 45° (tri 35°). Biodro u góry to tułów + opadanie uda, ok. 17–20° (u 18 szosowców 20 ± 3°, od 15 do 30°: Skovereng i in. 2020; na lemondce w modelach 25–29°), więc zakres 55–65° liczył tułów drugi raz,
   //     a w wyścigu ponad połowa normy tułowia była przez niego nieosiągalna. Górnej granicy pilnuje tułów.
@@ -60,7 +61,11 @@
   // Tułów i bark do nadgarstka do decyzji liczę przy łokciu w normie (armAt): ugięcie rąk to wybór zawodnika, nie rower.
   // drop     siodło wyżej niż kierownica o tyle mm · tilt pochylenie siodła (− = nos w dół)
   // hands    rozstaw nadgarstków / rozstaw barków na zdjęciu z przodu — umowny
-  const LEG = { knee: [25, 35], kneeTop: [null, 115] }; // jedne normy nogi dla każdego roweru
+  // TROCH — o tyle stopni kolano na dole wychodzi prostsze od środka stawu biodrowego niż od krętarza. Sam punkt biodra, reszta nogi ta sama: strona kontra biodro zaznaczone ręcznie
+  // u 13 nagranych kolarzy 2,6 ± 2,2°, w laboratorium u 31 osób 4–7° (Galindo-Martínez i in. 2024). Decyzja właściciela z 24.12.2026: norma od stawu, bo między osiami uda i podudzia
+  // zgina się kolano, a krętarz leży u każdego trochę inaczej. Pozostałych kątów to nie dotyczy: tułów, biodro i bark mają w literaturze definicję od środka stawu (Holliday, Swart 2021),
+  // a u góry obrotu wybór punktu nic nie zmienia (te same osoby: 0,7 ± 2,4°)
+  const TROCH = 3, LEG = { knee: [25 - TROCH, 35 - TROCH], kneeTop: [null, 115] }; // jedne normy nogi dla każdego roweru
   const BASE = Object.assign({ elbow: [140, 170], hipMin: 45, kops: [-40, 0], tilt: [-3, 0.5] }, LEG), ROAD = Object.assign({}, BASE, { shoulder: [65, 90], shoulderWrist: [80, 90], ankle: [null, 30], hands: [0.9, 1.3], bar: true }), MTB = Object.assign({}, BASE, { shoulder: [60, 90], drop: [0, 60], hands: [1.6, 2.3] });
   const STYLES = {
     race: Object.assign({}, ROAD, { name: 'Szosa — wyścigowa', short: 'szosy wyścigowej', torso: [30, 45], drop: [50, 110] }),
@@ -134,7 +139,7 @@
   const NAME = { kneeBottom: 'Kolano na dole', kneeTop: 'Kolano u góry', hipTop: 'Biodro u góry', torso: 'Tułów', shoulderWrist: 'Bark do nadgarstka', shoulder: 'Bark do łokcia', elbow: 'Łokieć', kops: 'Kolano nad pedałem',
     foot: 'Stopa na dole', footTop: 'Stopa u góry', kneeBack: 'Kolano z tyłu', ankleRange: 'Praca kostki', axle: 'Oś pedału od pięty', saddleH: 'Wysokość siodła', setback: 'Nos za suportem', tilt: 'Pochylenie siodła', drop: 'Siodło nad kierownicą', cockpit: 'Nos → kierownica', stem: 'Mostek',
     lKnee: 'Kolano lewe', rKnee: 'Kolano prawe', pelvis: 'Przechył miednicy', shoulders: 'Przechył barków', hands: 'Rozstaw rąk do barków' };
-  const HOW = { kneeBottom: 'zgięcie kolana przy korbie pionowo w dół (6:00)', kneeTop: 'zgięcie kolana przy pedale u góry', hipTop: 'kąt bark–biodro–kolano przy pedale u góry', torso: 'linia biodro–bark względem poziomu', shoulderWrist: 'kąt biodro–bark–nadgarstek', shoulder: 'kąt biodro–bark–łokieć', elbow: 'kąt bark–łokieć–nadgarstek',
+  const HOW = { kneeBottom: 'zgięcie kolana przy korbie pionowo w dół (6:00), od środka stawu biodrowego; od krętarza jest ok. 3° więcej', kneeTop: 'zgięcie kolana przy pedale u góry', hipTop: 'kąt bark–biodro–kolano przy pedale u góry', torso: 'linia biodro–bark względem poziomu', shoulderWrist: 'kąt biodro–bark–nadgarstek', shoulder: 'kąt biodro–bark–łokieć', elbow: 'kąt bark–łokieć–nadgarstek',
     kops: 'środek kolana względem osi pedału przy korbie poziomo z przodu (3:00); plus — przed osią', foot: 'linia pięta–palce względem poziomu, pedał na dole; plus — palce niżej', footTop: 'linia pięta–palce względem poziomu, pedał u góry; plus — palce niżej', kneeBack: 'zgięcie kolana przy pedale z tyłu', ankleRange: 'o ile stopni kostka rusza się w obrocie', axle: 'w % długości buta',
     saddleH: 'suport → środek siodła', setback: 'o ile nos siodła jest za suportem', tilt: 'minus — nos w dół', cockpit: 'nos siodła → środek kierownicy', lKnee: 'odchylenie od linii biodro–stopa', rKnee: 'odchylenie od linii biodro–stopa', hands: 'odległość nadgarstków do odległości barków' };
   const low = id => { const n = NAME[id] || id; return n[0].toLowerCase() + n.slice(1); };
@@ -144,7 +149,7 @@
     { id: 'shoulder', g: 'body', name: 'Bark', hint: 'środek stawu barkowego' },
     { id: 'elbow', g: 'body', name: 'Łokieć', hint: 'oś zgięcia łokcia' },
     { id: 'wrist', g: 'body', name: 'Nadgarstek', hint: 'środek nadgarstka' },
-    { id: 'hip', g: 'body', name: 'Biodro', hint: 'krętarz większy — twarda kość z boku biodra (punkt automatyczny leży trochę bardziej z przodu)' },
+    { id: 'hip', g: 'body', name: 'Biodro', hint: 'środek stawu biodrowego — ok. 1–2 cm przed krętarzem (twardą kością z boku biodra), w stronę kierownicy' },
     { id: 'knee', g: 'body', name: 'Kolano', hint: 'oś stawu, z boku kolana' },
     { id: 'ankle', g: 'body', name: 'Kostka', hint: 'kostka boczna' },
     { id: 'heel', g: 'body', name: 'Pięta', hint: 'tył buta przy podeszwie' },
@@ -257,11 +262,11 @@
     if (has('heel', 'toe')) v.foot = -ang(sub(Q.toe, Q.heel)); // + = palce niżej niż pięta
     // kostka: kąt między podudziem a stopą (90° — stopa prostopadle do goleni, więcej — palce w dół)
     if (has('knee', 'ankle', 'heel', 'toe')) v.ankle = angle(Q.knee, Q.ankle, add(Q.ankle, sub(Q.toe, Q.heel)));
-    // O ile zmieniłoby się zgięcie kolana, gdyby stopa obróciła się wokół swojego przodu o d stopni (+ = palce bardziej w dół):
+    // O ile zmieniłoby się zgięcie kolana, gdyby stopa obróciła się wokół osi pedału o d stopni (+ = palce bardziej w dół); bez osi pedału — wokół przodu podeszwy:
     // uniesiona pięta przybliża kostkę do biodra i zgina kolano, opuszczona — prostuje. Kąt kolana czytam więc razem ze stopą
     // (Millour i in. 2020: u zawodowców kąt kolana przy wybranej wysokości siodła zależy od ułożenia stopy).
     if (has('hip', 'knee', 'ankle', 'heel', 'toe')) {
-      const ball = add(Q.heel, mul(sub(Q.toe, Q.heel), 0.7)), k0 = v.kneeFlex;
+      const ball = Q.pedal && !P.pedal.guess && !P.pedal.typ ? Q.pedal : add(Q.heel, mul(sub(Q.toe, Q.heel), 0.7)), k0 = v.kneeFlex; // ta sama oś co w legAt, więc pytanie o tryb i werdykt mają jedno kolano
       // Noga, która nie sięga pedału, jest prosta (0°), a nie „nie wiadomo”: do 24.12 przy siodle o 4 mm wyższym wpisana stopa przestawała się liczyć i zamiast „40 mm w dół” wychodziło „zostaw”.
       M.kneeIfFoot = d => { const r = leg(Q.hip, add(ball, rot(sub(Q.ankle, ball), -d)), M.L1, M.L2); return (r.over ? 0 : r.flex) - k0; };
     }
@@ -523,7 +528,7 @@
     const sides = per.map((m, i) => ({ m, i })).filter(e => e.m.kind === 'side' && !e.m.odd), fronts = per.map((m, i) => ({ m, i })).filter(e => e.m.kind === 'front');
     const film = per.some(m => m && m.avg);
     // Zdjęcie w bezruchu czy klatka z jazdy? W ruchu kolano na dole jest zgięte o ok. 8° bardziej. Dopóki tego nie wiadomo (dynamic == null),
-    // oceniam według obu zakresów naraz (25–43°) i proszę o wybór — po cichu przyjęty zły tryb przestawia werdykt o 8°.
+    // oceniam według obu zakresów naraz (22–40°) i proszę o wybór — po cichu przyjęty zły tryb przestawia werdykt o 8°.
     const dynU = cfg.dynamic == null && !film, isDyn = cfg.dynamic == null ? film : !!cfg.dynamic; // film bez ustawienia to zawsze jazda
     const metrics = [], recs = [], dyn = isDyn ? DYNAMIC : 0;
     per.forEach((m, i) => { if (m.odd) recs.push({ id: 'pose', level: 'warn', group: 'Pomiar', src: i, title: `Zdjęcie ${i + 1}: punkty nie układają się w sylwetkę kolarza`,

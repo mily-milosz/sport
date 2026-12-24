@@ -41,7 +41,7 @@ podajesz jedną decyzję dla siodła i kierownicy. Użytkownik chce krótkiej de
    - piony w tle (futryna, szafa, róg ściany) są pionowe;
    - linie są na kolarzu, a nie na drugiej osobie w kadrze.
 5. **Decyzja** to część DECYZJA z wydruku: siodło i kierownica w milimetrach, całość naraz, bez etapów. „Można lepiej (nie trzeba)” podaj zawsze, gdy jest, i
-   wyraźnie jako nieobowiązkowe: „zostaw; można lepiej: 5 mm w dół, kolano na dole 35 → 36°, środek normy to 38°”. Gdy tego wiersza nie ma, nie wymyślaj własnej
+   wyraźnie jako nieobowiązkowe: „zostaw; można lepiej: 5 mm w dół, kolano na dole 32 → 33°, środek normy to 35°”. Gdy tego wiersza nie ma, nie wymyślaj własnej
    podpowiedzi. Gdy Twoja decyzja jest inna (odczucia z jazdy, rower już przestawiony), policz ją: `node SK/scripts/simulate.js <katalog> --saddle-h MM
    --saddle-x MM --bar-h MM --bar-x MM` (plus = w górę / do przodu, minus = w dół / do tyłu, 0 = zostaw) — z tego zapisu korzysta GIF.
 6. **Dopiero teraz historia:** `node SK/scripts/history.js table` — co się zmieniło od ostatniego filmu i czy prognoza się sprawdziła. Kątów już nie zmieniasz; gdy
@@ -66,8 +66,9 @@ kadrze, dużo światła, po 10 obrotów w każdym chwycie”. Gdy wywróci się 
 - **Zapytaj raz**, w jednej wiadomości: jaki rower (szosa, czasowy, MTB), na szosie pozycja wygodna (`endurance`) czy sportowa (`race`), jaka korba (liczba wybita na ramieniu),
   co boli albo przeszkadza. Styl rusza tylko kierownicę, ale mocno: te same kąty dają w `race` „zostaw”, a w `endurance` „80 mm w górę”. Korby nikt nie zna? Licz z 172,5: 5 mm
   pomyłki zmienia milimetry o 3%, a kątów wcale.
-- **Punkty sprawdzano na jednym kolarzu.** U nowej osoby najlepiej nagrać film z trzema kolorowymi naklejkami (krętarz, bok kolana, kostka) i raz zrobić
-  kalibrację: `references/naklejki.md`. Bez niej i z kolanem tuż przy granicy normy powiedz, że wynik potwierdzi drugi film.
+- **Punkty sprawdzano głównie na jednym kolarzu.** U nowej osoby szczególnie uważnie obejrzyj biodro na klatkach `…-dol.png`: ma leżeć w środku stawu, ok. 1–2 cm przed
+  krętarzem (kością z boku biodra). Normy kolana są na to przeliczone, więc niczego do nich nie dodawaj. Gdy kolano jest tuż przy granicy normy, powiedz, że wynik potwierdzi
+  drugi film. Masz wątpliwość co do biodra — nieobowiązkowy sprawdzian z naklejkami: `references/naklejki.md`.
 
 ## Zasady
 

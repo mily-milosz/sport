@@ -60,12 +60,12 @@ t('film: chwyty porównuję po czasie, nie po kolejności; chwyt tylko w jednym 
   assert(/Dolny chwyt.*tylko na filmie/.test(M.compare(a, b).problems.join())); assert(/Dolny chwyt.*tylko w odbiciu/.test(M.compare(b, a).problems.join()));
 });
 
-const Q = { kneeBottom: [33, 43], kneeTop: [null, 112], hipTop: [55, 65], torso: [40, 50], shoulderWrist: [80, 90], elbow: [140, 160] };
+const Q = { kneeBottom: [30, 40], kneeTop: [null, 112], hipTop: [55, 65], torso: [40, 50], shoulderWrist: [80, 90], elbow: [140, 160] };
 const seg = v => ({ q: id => Q[id] && v[id] != null ? { range: Q[id], unit: '°' } : null, value: id => v[id] != null ? v[id] : null, level: (id, x) => ({ ok: 'ok', edge: 'warn', out: 'bad' })[F.zoneOf(x, Q[id], '°')] });
 t('zatrzymania: najpierw czerwone po kolei od najważniejszego, potem żółte razem z tego samego miejsca obrotu; w normie żadnego', () => {
-  const s = R.stops(seg({ kneeBottom: 32, kneeTop: 105, hipTop: 75, torso: 54, shoulderWrist: 79, elbow: 123 })).map(q => q.level + ' ' + q.at + ' ' + q.ids.join('+'));
+  const s = R.stops(seg({ kneeBottom: 29, kneeTop: 105, hipTop: 75, torso: 54, shoulderWrist: 79, elbow: 123 })).map(q => q.level + ' ' + q.at + ' ' + q.ids.join('+'));
   assert.deepStrictEqual(s, ['bad top hipTop', 'bad bottom torso', 'bad bottom elbow', 'warn bottom kneeBottom+shoulderWrist']);
-  assert.deepStrictEqual(R.stops(seg({ kneeBottom: 38, kneeTop: 105, hipTop: 60, torso: 45, shoulderWrist: 85, elbow: 150 })), []); assert.deepStrictEqual(R.STOP, { warn: 3, bad: 7 });
+  assert.deepStrictEqual(R.stops(seg({ kneeBottom: 35, kneeTop: 105, hipTop: 60, torso: 45, shoulderWrist: 85, elbow: 150 })), []); assert.deepStrictEqual(R.STOP, { warn: 3, bad: 7 });
 });
 t('rada przy czerwonym kącie: ruch tylko wtedy, gdy widać poprawę; łokieć nigdy nie rusza roweru', () => {
   const q = o => R.tip(Object.assign({ v: 114.3, range: [null, 112], unit: '°', saddle: '30 mm do tyłu', bar: '', known: true, id: 'kneeTop' }, o));
@@ -77,8 +77,8 @@ t('rada przy czerwonym kącie: ruch tylko wtedy, gdy widać poprawę; łokieć n
 
 t('rada na obrazie „po zmianach” i przy zapasie rąk podaje prawdziwy powód (24.12)', () => {
   const q = o => R.tip(Object.assign({ unit: '°', saddle: '', bar: '80 mm w górę', known: true }, o)), sw = { id: 'shoulderWrist', v: 73, range: [80, 90], after: 72 };
-  assert.deepStrictEqual(q({ id: 'kneeBottom', v: 57, range: [33, 43], mean: 57, final: true }), ['Tyle na jeden raz.', 'Resztę pokaże następny film.']); // zapowiedź jest ostrożna, ważniejszego kąta nie ma
-  assert.strictEqual(q({ id: 'kneeBottom', v: 46, range: [33, 43], mean: 41, final: true })[0], 'Tak zostaje.');
+  assert.deepStrictEqual(q({ id: 'kneeBottom', v: 54, range: [30, 40], mean: 54, final: true }), ['Tyle na jeden raz.', 'Resztę pokaże następny film.']); // zapowiedź jest ostrożna, ważniejszego kąta nie ma
+  assert.strictEqual(q({ id: 'kneeBottom', v: 43, range: [30, 40], mean: 38, final: true })[0], 'Tak zostaje.');
   { const to = { id: 'torso', v: 68, range: [50, 65], final: true }; assert.strictEqual(q(Object.assign({ limit: true }, to))[1], 'Resztę pokaże następny film.'); assert.strictEqual(q(to)[1], 'Dalszy ruch zepsułby ważniejsze kąty.'); } // kierownica na granicy modelu
   assert.deepStrictEqual(q(Object.assign({ reach: true }, sw)), ['Zmiana tego nie poprawi.', 'Dalej do przodu łokcie byłyby prawie proste.']);
   assert.deepStrictEqual(q(Object.assign({ reach: true, final: true }, sw)), ['Tyle da się zrobić.', 'Dalej do przodu łokcie byłyby prawie proste.']);

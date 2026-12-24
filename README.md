@@ -166,7 +166,7 @@ domyślnej (norma kolana różni się o 8°); zdjęcia o rozmiarze klatki wideo 
 - **Łokieć i bark do łokcia nie ruszają roweru** (waga 0): ugięcie rąk to wybór kolarza. Gdy łokieć jest poza normą, tułów i bark do nadgarstka liczą się tak, jakby był na jej granicy. Prawie proste
   ręce (szosa i MTB: od 165°) blokują kierownicę do przodu — rada to „ugnij łokcie”. Kierownica idzie do przodu najwyżej o zapas rąk do tego kąta (od 155° ok. 9 mm): zmianę zasięgu przejmują w jeździe głównie
   bark i łokieć (Brand i in. 2020), a nie tułów, jak zakłada model.
-- Zdjęcie w bezruchu ze stopą na dole poza typowym ułożeniem (−2…28°): wysokość siodła liczy się przy stopie na brzegu tego zakresu, bo na postoju pięta niżej o 1° prostuje kolano o 0,7–1° (przy kolanie 25–33°). W jeździe nie: tam stopa to sposób
+- Zdjęcie w bezruchu ze stopą na dole poza typowym ułożeniem (−2…28°): wysokość siodła liczy się przy stopie na brzegu tego zakresu, bo na postoju pięta niżej o 1° prostuje kolano o 0,9–1,3° (przy kolanie 22–30°). W jeździe nie: tam stopa to sposób
   pedałowania i liczy się kolano takie, jakie jest.
 - Kolano szacowane z innego położenia korby zakłada, że stopa obraca się w jeździe o ±22° (trzy pomiary: Park, Caldwell 2021; Plaza-Bravo i in. 2022; Carpes i in. 2009); do 24.12.2026 było ±9°. Na 20 publicznych filmach typowy błąd szacunku spadł z 3,3 do 2,2°.
 - Stopa na dole z filmu jest z tej samej chwili co kolano (6:00). Do 24.12.2026 była z największego wyprostu, czyli o ok. 5° mniejsza.
@@ -177,7 +177,7 @@ W ruchu, z rękami na klamkach (MTB: na kierownicy). Leżą w jednym miejscu: `S
 
 | | szosa endurance / wyścig | MTB endurance / wyścig | tri | waga |
 |---|---|---|---|---|
-| kolano na dole | 33–43° (w bezruchu 25–35°) | tak samo | tak samo | 3 |
+| kolano na dole (od środka stawu biodrowego) | 30–40° (w bezruchu 22–32°) | tak samo | tak samo | 3 |
 | kolano u góry | do 115° | tak samo | tak samo | 0 (tylko do wglądu) |
 | biodro u góry | od 45° | od 45° | od 35° | 2 |
 | tułów | 40–50° / 30–45° | 50–65° / 45–65° | 15–25° | 1,5 |
@@ -193,9 +193,11 @@ kierownicy 2, aero 1.
 istotnej różnicy w kolanie nie było. „Kolano u góry do 112°” kłóciło się z kolanem na dole (obie normy naraz mogło spełnić ok. 60% sylwetek, teraz ok. 74%, a u osób 150–160 cm 42%), „biodro 55–65°” liczyło tułów dwa razy, a kolano nad
 pedałem ruszało siodło dopiero ponad 20 mm poza normą (dziś wcale).
 
-**Skąd zakresy.** Najlepiej zbadane jest kolano na dole, ale i ta norma to przeliczone zalecenie kliniczne: 25–35° w bezruchu (Holmes, Pruitt, Whalen 1994) plus 8° różnicy (Millour i in. 2019; Bini, Hume 2016: 8 ± 5°). Środek (38°) zgadza
-się z próbami zużycia tlenu i wygody, a granic nikt nie sprawdził: siodło wyraźnie za wysoko (ok. 3 cm) kosztuje ok. 2% tlenu, za nisko raczej wygodę i przód kolana. Kąt przy 6:00 jest o ok. 3° większy niż w najdalszym wyproście, stąd „30–40°”
-w części prac.
+**Skąd zakresy.** Najlepiej zbadane jest kolano na dole, ale i ta norma to przeliczone zalecenie kliniczne: 25–35° w bezruchu (Holmes, Pruitt, Whalen 1994) plus 8° różnicy (Millour i in. 2019; Bini, Hume 2016: 8 ± 5°).
+Tak wychodzi 33–43° **od krętarza**, bo od niego mierzyły badania. Strona i film szukają **środka stawu biodrowego**, wokół którego obraca się udo, a od niego ta sama noga jest prostsza, więc norma to **30–40°**
+(stała `TROCH` = 3° w `geom.js`). Skąd 3°: sam punkt biodra zmienia kolano u 13 nagranych kolarzy o 2,6 ± 2,2°, w laboratorium u 31 osób o 4–7° (Galindo-Martínez i in. 2024).
+Środek (35°, w pracach 38°) zgadza się z próbami zużycia tlenu i wygody, a granic nikt nie sprawdził: siodło wyraźnie za wysoko (ok. 3 cm) kosztuje ok. 2% tlenu, za nisko raczej wygodę i przód kolana.
+W części prac też stoi „30–40°”, ale to inna miara: od krętarza i w najdalszym wyproście, gdzie kąt jest o ok. 3° mniejszy niż przy 6:00.
 Reszta to widełki fitterów; przeglądy literatury nie znajdują dla nich ustalonych zaleceń, a reguła „kolano nad osią pedału” nie ma podstaw biomechanicznych. Kąt kolana zależy od ułożenia stopy (Millour i in.
 2020). Przesunięcie bloku nie zmienia mocy, a węższy rozstaw jest trochę sprawniejszy (małe, zgodne badania); słabe są dowody na kliny i na wpływ na ból (Van Sickle, Hull 2007; Paton 2009; Husband i in. 2024) — stąd brak zaleceń. Strona oznacza każdy zakres jako *badania* albo *praktyka*.
 
@@ -239,10 +241,10 @@ decyzję. Instrukcja jest w `SKILL.md`, szczegóły w `references/`.
 - `simulate.js <katalog> --saddle-h … --saddle-x … --bar-h … --bar-x …` — kąty dla innego ustawienia niż z rachunku.
 - `wynik.js <film> <katalog>` — wynik dla użytkownika: zapętlony GIF w wyglądzie strony, po pięć obrotów na chwyt.
 - `editor.py <film> <katalog>` — strona do poprawienia punktów na czterech klatkach; `analyze.js … --calib` liczy z nich cały film od nowa.
-- `naklejki.py <film> <katalog>` — kalibracja z trzema kolorowymi naklejkami (krętarz, kolano, kostka): o ile kolano na dole z narzędzia różni się u tej osoby od kolana z naklejek. Niepewny pomiar nie podaje liczby.
-  `history.js calib <katalog>` zapisuje różnicę w profilu, a `analyze.js` i `simulate.js` dodają ją do kolana na dole przy ocenie siodła; obok stoi sam odczyt.
+- `naklejki.py <film> <katalog>` — nieobowiązkowy sprawdzian punktu biodra z trzema kolorowymi naklejkami (krętarz, kolano, kostka): o ile kolano od krętarza różni się u tej osoby od kolana z narzędzia. Zwykle o 0–6°. Tej różnicy
+  nigdzie się nie dodaje, bo norma jest już przeliczona. Niepewny pomiar nie podaje liczby.
 - `foto.py <zdjęcia…> --postoj|--jazda --out <katalog>` — zdjęcia: otwiera stronę `/fit/` w niewidocznej przeglądarce i zapisuje raport, liczby i obrazy.
-- `history.js table|add|log|calib|where|new` — historia w jednym pliku na osobę (`new` i `--history` dla innej osoby niż właściciel). Plik właściciela to `bikefit-historia.json`: tu w `fit/history/`, w rozmowie na claude.ai w plikach projektu.
+- `history.js table|add|log|where|new` — historia w jednym pliku na osobę (`new` i `--history` dla innej osoby niż właściciel). Plik właściciela to `bikefit-historia.json`: tu w `fit/history/`, w rozmowie na claude.ai w plikach projektu.
 - `pack.py [katalog]` — buduje paczkę `bikefit-film.skill` do wgrania na claude.ai: dokłada silnik strony, kroje i historię. Po zmianie silnika albo skilla zbuduj ją od nowa.
 
 Nagrania, klatki i punkty ciała nigdy nie trafiają do repozytorium.

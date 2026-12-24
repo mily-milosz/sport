@@ -1,4 +1,4 @@
-// node fit/test/naklejki.test.js — poprawka kolana na dole z trzech naklejek: zapis w historii, użycie w decyzji i pomiar na narysowanym filmie (naklejki.py; bez opencv ta część się pomija)
+// node fit/test/naklejki.test.js — sprawdzian z trzema naklejkami: nie zmienia oceny, a różnicę kolana od krętarza i od środka stawu mierzy na narysowanym filmie (naklejki.py; bez opencv ta część się pomija)
 'use strict';
 const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path'), { spawnSync } = require('child_process');
 const at = (...a) => a.map(p => path.resolve(__dirname, p)).find(p => fs.existsSync(p)), SK = at('../../.claude/skills/bikefit-film/scripts', '../scripts'), ENG = at('../js', '../engine'), F = require(path.join(ENG, 'geom.js')), M = require(path.join(ENG, 'motion.js'));
@@ -17,25 +17,13 @@ save('punkty/landmarks.json', landmarks(false, true)); save('punkty/lustro/landm
 save('osoba.json', { profile: { who: 'T.', crank: 172.5, style: 'endurance' }, log: [], films: [{ id: 'film-01', date: '2026-01-01', source: {}, settings: { style: 'endurance' }, quality: {}, positions: [], verdict: [] }] });
 const analyze = (out, ...a) => js('analyze.js', 'sztuczny.mp4', '--out', out, '--landmarks', 'punkty/landmarks.json', '--klatki', 'off', '--history', 'osoba.json', ...a), knee = out => load(out + '/result.json').positions[0].m.kneeBottom, before = analyze('a'), RAW = knee('a').v;
 
-t('bez poprawki wynik nie wie nic o naklejkach', () => { assert.strictEqual(before.code, 0, before.txt); assert(!/naklej/.test(before.txt)); assert.strictEqual(knee('a').raw, undefined); assert.strictEqual(load('a/result.json').settings.naklejki, undefined); assert.strictEqual(load('a/symulacja.json').dots, undefined); near(RAW, 180 - F.angle(...['hip', 'knee', 'ankle'].map(j => pose(180)[j])), 1, 'kolano przy 6:00'); });
-t('do historii trafia tylko pewny pomiar z rozsądną liczbą, a reszta pliku zostaje', () => {
-  const calib = q => { save('a/naklejki.json', q); return js('history.js', 'calib', 'a', '--history', 'osoba.json'); }, was = load('osoba.json'), good = { ok: true, diff: 3.3, sd: 0.8, n: 31, film: 'sztuczny.mp4', date: '2026-12-24' };
-  let r = calib({ ok: false, why: ['kropkę na kolanie widać tylko na 40% klatek'] }); assert(r.code === 2 && /niepewny/.test(r.txt) && /na kolanie/.test(r.txt), r.txt);
-  for (const diff of [12, -10.1, null]) assert.strictEqual(calib(Object.assign({}, good, { diff })).code, 2, String(diff)); assert.deepStrictEqual(load('osoba.json'), was);
-  r = calib(good); assert.strictEqual(r.code, 0, r.txt); assert.deepStrictEqual(load('osoba.json').profile, Object.assign({}, was.profile, { calib: { knee: 3.3, sd: 0.8, n: 31, film: 'sztuczny.mp4', data: '2026-12-24' } })); assert.deepStrictEqual(load('osoba.json').films, was.films);
-  assert(/do kolana na dole dodaję \+3,3°.*31 obrotów/.test(js('history.js', 'table', '--history', 'osoba.json').txt));
-});
-t('poprawka idzie do decyzji, do odbicia w lustrze i na wydruk, a odczyt zostaje obok', () => {
-  const r = analyze('b'), k = knee('b'), S = load('b/symulacja.json'), C = load('b/lustro.json'); assert.strictEqual(r.code, 0, r.txt); near(k.v, RAW + 3.3, 1e-9); assert.strictEqual(k.raw, RAW);
-  const m = r.txt.match(/kolano na dole (\d+,\d)° \+ 3,3° z naklejek = (\d+,\d)°/), v = m && m.slice(1).map(x => parseFloat(x.replace(',', '.'))); assert(m, r.txt); near(v[0], RAW, 0.051); near(v[1], v[0] + 3.3, 1e-6);
-  assert(C.ok && Math.abs(C.rows[0].m.kneeBottom.a - k.v) < 0.06 && Math.abs(C.rows[0].m.kneeBottom.b - k.v) < 1, JSON.stringify(C.rows[0].m.kneeBottom)); near(S.mean.now.kneeBottom, k.v, 0.06);
-  const up = q => q.move.su + (q.hint ? q.hint.move.su : 0), S0 = load('a/symulacja.json'); assert(up(S) >= up(S0) + 5, `bardziej zgięte kolano to siodło wyżej: ${up(S0)} → ${up(S)} mm`); near(S.per10['siodło 10 mm w górę'].kneeBottom, S0.per10['siodło 10 mm w górę'].kneeBottom, 1e-9, 'model nogi jest z odczytu');
-  assert(js('simulate.js', 'b').txt.includes(m[0])); assert.strictEqual(js('history.js', 'add', 'b/result.json', '--history', 'osoba.json').code, 0); const f = load('osoba.json').films[1]; near(f.positions[0].m.kneeBottom.v, RAW, 0.051, 'w historii zostaje odczyt'); assert.strictEqual(f.settings.naklejki, 3.3);
-});
-t('poprawkę da się wyłączyć; nie dotyczy biodra z pierwszego modelu pozy, a zepsuta w pliku zatrzymuje analizę', () => {
-  const same = o => { const q = load(o + '/result.json'); return JSON.stringify([q.positions, q.verdict, q.settings]); }; analyze('c', '--naklejki', '0'); assert.strictEqual(same('c'), same('a'));
-  const r = js('analyze.js', 'sztuczny.mp4', '--out', 'e', '--landmarks', 'bez/landmarks.json', '--klatki', 'off', '--lustro', 'off', '--history', 'osoba.json'); assert(/poprawki nie dodaję/.test(r.txt), r.txt); assert.strictEqual(knee('e').raw, undefined);
-  const q = load('osoba.json'); q.profile.calib.knee = 33; save('zla.json', q); const z = js('analyze.js', 'sztuczny.mp4', '--out', 'f', '--landmarks', 'punkty/landmarks.json', '--klatki', 'off', '--history', 'zla.json'); assert(z.code === 2 && /profile\.calib/.test(z.txt), z.txt);
+t('norma jest już od środka stawu: naklejki niczego nie dodają do odczytu ani do decyzji, a dawnego zapisu poprawki nie ma (24.12)', () => {
+  assert.strictEqual(before.code, 0, before.txt); assert(!/naklej/.test(before.txt)); near(RAW, 180 - F.angle(...['hip', 'knee', 'ankle'].map(j => pose(180)[j])), 1, 'kolano przy 6:00'); assert.deepStrictEqual(knee('a').range, [30, 40]);
+  const same = o => { const q = load(o + '/result.json'), S = load(o + '/symulacja.json'); return JSON.stringify([q.positions, q.verdict, q.settings, S.move, S.mean]); }, q = load('osoba.json');
+  // wynik sprawdzianu w katalogu i stara poprawka w profilu nie zmieniają ani kąta, ani milimetrów
+  save('a/naklejki.json', { ok: true, diff: 3.3, sd: 0.8, n: 31, film: 'sztuczny.mp4', date: '2026-12-24' }); q.profile.calib = { knee: 3.3 }; save('stara.json', q);
+  const r = js('analyze.js', 'sztuczny.mp4', '--out', 'b', '--landmarks', 'punkty/landmarks.json', '--klatki', 'off', '--history', 'stara.json'); assert.strictEqual(r.code, 0, r.txt); assert.strictEqual(same('b'), same('a'));
+  assert.strictEqual(js('history.js', 'calib', 'a', '--history', 'osoba.json').code, 2); assert.deepStrictEqual(load('osoba.json').profile, { who: 'T.', crank: 172.5, style: 'endurance' });
 });
 
 // ── pomiar: film z nogą w spodenkach i z kropkami 16 mm ──
@@ -59,14 +47,13 @@ function film(o = {}) {
 }
 if (has) {
   t('naklejki.py odzyskuje zadane przesunięcie (sama rozpoznaje kolor) i mówi, o ile biodro leży obok', () => {
-    const a = film(); assert.strictEqual(a.code, 0, a.txt); assert.strictEqual(a.J.color, 'zielony'); near(a.J.diff, a.want, 0.5, 'biodro 15 mm do tyłu'); near(a.J.tool, RAW, 0.3); near(a.J.hip.fwd, 15, 2); near(a.J.hip.up, 0, 2); assert(a.J.n >= 12 && a.J.sd < 1.5 && fs.statSync(path.join(d, 'a/naklejki-kontrola.png')).size > 5e4, a.txt);
-    const b = film({ off: { hip: [-30, 8], knee: [3, -10] } }); near(b.J.diff, b.want, 0.5, 'biodro 30 mm do tyłu, kolano niżej'); assert(b.J.diff > a.J.diff + 1);
+    const a = film(); assert.strictEqual(a.code, 0, a.txt); assert.strictEqual(a.J.color, 'zielony'); near(a.J.diff, a.want, 0.5, 'biodro 15 mm do tyłu'); near(a.J.tool, RAW, 0.3); near(a.J.hip.fwd, 15, 2); near(a.J.hip.up, 0, 2); assert(a.J.n >= 12 && a.J.sd < 1.5 && fs.statSync(path.join(d, 'a/naklejki-kontrola.png')).size > 5e4, a.txt); assert(/OCENA: zwyczajna różnica.*Nic nie dodawaj/.test(a.txt), a.txt);
+    const b = film({ off: { hip: [-30, 8], knee: [3, -10] } }); near(b.J.diff, b.want, 0.5, 'biodro 30 mm do tyłu, kolano niżej'); assert(b.J.diff > a.J.diff + 1); const c = film({ off: { hip: [15, 0] } }); near(c.J.diff, c.want, 0.5, 'biodro 15 mm do przodu'); assert(c.J.diff < -0.6 && /OCENA: zwykle jest odwrotnie/.test(c.txt), c.txt);
   });
   t('nie wiem zamiast liczby: brak kropek, dwie z trzech, dwie podobne, spodenki w tym samym kolorze, kropka na złym miejscu', () => {
     const none = (o, re) => { const r = film(o); assert(r.code === 3 && !r.J.ok && r.J.diff === undefined && r.J.knee === undefined && re.test(r.J.why.join('; ')), JSON.stringify(r.J)); assert(/liczby nie podaję/.test(r.txt)); };
     none({ skip: 1, color: 'zielony' }, /kropkę na kolanie widać tylko na 0%/); none({ more: true, color: 'zielony' }, /na biodrze są dwie podobne/); none({ shorts: [60, 205, 70], color: 'zielony' }, /na biodrze widać tylko/);
     none({ off: { hip: [0, 95] }, color: 'zielony' }, /na biodrze leży \d+ mm od stawu/); none({ off: { knee: [30, 0] }, color: 'zielony' }, /kropka na kolanie albo na kostce/); none({ color: 'rozowy' }, /na biodrze widać tylko na 0%/);
-    assert.strictEqual(js('history.js', 'calib', 'a', '--history', 'osoba.json').code, 2, 'niepewnego nie da się zapisać');
   });
 }
 fs.rmSync(d, { recursive: true, force: true });
