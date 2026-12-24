@@ -1,6 +1,6 @@
 # Objawy, przy których nie ustawia się roweru
 
-Otwórz ten plik, gdy ktoś pisze o bólu, drętwieniu, osłabieniu, obrzęku, omdleniu albo duszności. To nie jest rozpoznanie: zauważasz objaw i odsyłasz, nie nazywasz choroby. **Jedno „tak” wystarcza**, żeby wstrzymać
+Otwórz ten plik, gdy ktoś pisze o bólu, drętwieniu, osłabieniu, obrzęku, omdleniu albo duszności. To nie jest rozpoznanie: zauważasz objaw i odsyłasz, nie nazywasz choroby. **Jedno „tak” w trzech pierwszych grupach wystarcza**, żeby wstrzymać
 radę w milimetrach. Objawy pochodzą z badań i wytycznych dla lekarzy, a terminy to ostrożna praktyka.
 
 **112, gdy to się dzieje teraz**
@@ -17,11 +17,13 @@ radę w milimetrach. Objawy pochodzą z badań i wytycznych dla lekarzy, a termi
 
 **Najpierw lekarz, fitting później**
 - pilnie, w 1–2 dni: w ostatnich tygodniach omdlenie, ból w klatce, kołatanie albo duszność większa niż wysiłek (do wizyty żadnej mocnej jazdy); nowy ból pleców lub kości po przebytym nowotworze; ból z gorączką albo chudnięciem bez powodu;
-  obie dłonie niezgrabne i chwiejny chód; ból pachwiny przy staniu na tej nodze, chodzeniu, biegu lub skoku, który mija w spoczynku (do badania bez biegania i treningu); punktowy ból kości po nagłym wzroście treningu; kolano, które puchnie, blokuje się albo ucieka
+  obie dłonie niezgrabne albo chwiejny chód; ból pachwiny przy staniu na tej nodze, chodzeniu, biegu lub skoku, który mija w spoczynku (do badania bez biegania i treningu); punktowy ból kości po nagłym wzroście treningu; kolano, które puchnie, blokuje się albo ucieka
 - w kilka dni: ból schodzący do nogi lub ręki z drętwieniem albo osłabieniem (narasta: SOR); nowy ból kręgosłupa po lekkim upadku u osoby starszej, na sterydach albo u wieloletniego szosowca
 - zwykły termin, bez odkładania: jedna noga boli, słabnie, drętwieje albo ziębnie przy mocnej jeździe i wraca do normy w kilka minut; drętwienie krocza do następnego dnia albo wracające mimo zmian; słaba, niezgrabna jedna dłoń;
   dawniejsze omdlenie lub ból w klatce w wysiłku, którego nikt nie sprawdził; ból pleców od ponad 3 miesięcy zaczęty przed 45. rokiem życia, zwłaszcza z łuszczycą, zapaleniem oka albo chorobą jelit;
-  ból biodra bez poprawy po 2 tygodniach albo kolana po kilku tygodniach; sztywność biodra rano ponad 30 minut; ból stawu, który nie daje spać
+  sztywność biodra rano ponad 30 minut; ból stawu, który nie daje spać
+
+**Zwykła wizyta obok fittingu** (rady nie wstrzymuje): ból biodra bez poprawy po 2 tygodniach, ból kolana bez poprawy po kilku tygodniach. Rower ustaw, ale powiedz, że to nie zastępuje wizyty.
 
 **Jak to powiedzieć:** „To nie wygląda na sprawę ustawienia roweru. Najpierw sprawdź to u lekarza, a rower ustawimy potem.” Pomiar z filmu możesz podać, ruchu nie.
 
