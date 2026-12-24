@@ -639,6 +639,11 @@ t('pytanie „w bezruchu czy z jazdy” mówi to samo co werdykt po wyborze, tak
   }
   assert(n > 100 && asked > 40, JSON.stringify({ n, asked }));
 });
+t('stopa w jeździe przy za wysokim siodle: noga nie sięga, czyli jest prosta — nigdy „zostaw”, im wyżej siodło, tym bardziej w dół (24.12)', () => {
+  for (const footRide of [14, 10, 7, 3]) { let last = 0; for (let h = 676; h <= 724; h += 4) {
+    const r = F.analyze([{ kind: 'side', pts: F.demo({ crankDeg: 180, saddleH: h, torso: 45, stem: 70 }).pts, phase: 'auto' }], { style: 'endurance', dynamic: false, footRide }), k = met(r, 'kneeBottom'), su = mv(r).su; assert(k.ride && k.range[0] === 33, JSON.stringify([footRide, h, k.value])); assert(su <= last, JSON.stringify([footRide, h, k.value, su, last])); last = su; }
+    assert(last <= -39, String(last)); }
+});
 // 24.12.2026: to samo ujęcie zrobione dwa razy — wynik nie zależy od kolejności wczytania, a duża różnica kolana jest zgłoszona
 t('dwa zdjęcia z pedałem na dole: mediana, ta sama w każdej kolejności, ostrzeżenie przy różnicy ponad 4°', () => {
   const ph = o => ({ kind: 'side', pts: F.demo(Object.assign({ torso: 44, stem: 80, spacers: 40, arm: 320 }, o)).pts, phase: 'auto' });

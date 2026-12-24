@@ -17,8 +17,8 @@ radę w milimetrach. Objawy pochodzą z badań i wytycznych dla lekarzy, a termi
 
 **Najpierw lekarz, fitting później**
 - pilnie, w 1–2 dni: w ostatnich tygodniach omdlenie, ból w klatce, kołatanie albo duszność większa niż wysiłek (do wizyty żadnej mocnej jazdy); nowy ból pleców lub kości po przebytym nowotworze; ból z gorączką albo chudnięciem bez powodu;
-  obie dłonie niezgrabne i chwiejny chód; ból pachwiny przy każdym kroku, który mija w spoczynku (do badania bez biegania)
-- w kilka dni: ból schodzący do nogi lub ręki z drętwieniem albo osłabieniem (narasta: SOR); kolano, które puchnie, blokuje się albo ucieka; nowy ból kręgosłupa po lekkim upadku u osoby starszej, na sterydach albo u wieloletniego szosowca
+  obie dłonie niezgrabne i chwiejny chód; ból pachwiny przy każdym kroku, który mija w spoczynku (do badania bez biegania); kolano, które puchnie, blokuje się albo ucieka
+- w kilka dni: ból schodzący do nogi lub ręki z drętwieniem albo osłabieniem (narasta: SOR); nowy ból kręgosłupa po lekkim upadku u osoby starszej, na sterydach albo u wieloletniego szosowca
 - zwykły termin, bez odkładania: jedna noga boli, słabnie, drętwieje albo ziębnie przy mocnej jeździe i wraca do normy w kilka minut; drętwienie krocza do następnego dnia albo wracające mimo zmian; słaba, niezgrabna jedna dłoń;
   dawniejsze omdlenie lub ból w klatce w wysiłku, którego nikt nie sprawdził; ból pleców od ponad 3 miesięcy zaczęty przed 45. rokiem życia, zwłaszcza z łuszczycą, zapaleniem oka albo chorobą jelit
 

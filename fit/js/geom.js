@@ -262,7 +262,8 @@
     // (Millour i in. 2020: u zawodowców kąt kolana przy wybranej wysokości siodła zależy od ułożenia stopy).
     if (has('hip', 'knee', 'ankle', 'heel', 'toe')) {
       const ball = add(Q.heel, mul(sub(Q.toe, Q.heel), 0.7)), k0 = v.kneeFlex;
-      M.kneeIfFoot = d => { const r = leg(Q.hip, add(ball, rot(sub(Q.ankle, ball), -d)), M.L1, M.L2); return r.over ? null : r.flex - k0; };
+      // Noga, która nie sięga pedału, jest prosta (0°), a nie „nie wiadomo”: do 24.12 przy siodle o 4 mm wyższym wpisana stopa przestawała się liczyć i zamiast „40 mm w dół” wychodziło „zostaw”.
+      M.kneeIfFoot = d => { const r = leg(Q.hip, add(ball, rot(sub(Q.ankle, ball), -d)), M.L1, M.L2); return (r.over ? 0 : r.flex) - k0; };
     }
 
     if (has('bb', 'pedal')) v.crankDeg = wrap(Math.atan2(Q.pedal.x, Q.pedal.y) * DEG);
@@ -573,7 +574,7 @@
       // stopy różnica znika (Holliday i in. 2017). Gdy wiadomo, jak stopa stoi na dole w jeździe (cfg.footRide, z filmu), liczę kolano dla takiej stopy
       // i oceniam normą jazdy. Bez tej liczby zostaje stała poprawka o DYNAMIC stopni, choć u jednych wynosi ona 3°, a u innych 13° (Bini i Hume 2016).
       // Każde zdjęcie ma swoją stopę, więc przeliczam je osobno, a dopiero potem biorę medianę.
-      const toRide = x => { const f = x.M.v.foot, d = cfg.dynamic === false && cfg.footRide != null && f != null && x.M.kneeIfFoot ? x.M.kneeIfFoot(cfg.footRide - f) : null; return d == null ? x : Object.assign({}, x, { val: x.val + d, ride: { photo: x.val, foot: f, to: cfg.footRide } }); };
+      const toRide = x => { const f = x.M.v.foot, d = cfg.dynamic === false && cfg.footRide != null && f != null && x.M.kneeIfFoot ? x.M.kneeIfFoot(cfg.footRide - f) : null; return d == null ? x : Object.assign({}, x, { val: Math.max(0, x.val + d), ride: { photo: x.val, foot: f, to: cfg.footRide } }); };
       let kb = from('bottom', 'kneeFlex', 'kneeBottom', toRide);
       const kbFail = !!kb.est && (kb.val < 12 || kb.val > 60); // przeliczenie wyszło poza to, co noga potrafi — nie pokazuję takiej liczby
       if (kbFail) kb = { val: null };
@@ -857,7 +858,8 @@
       const b6 = legM.legAt(180, H, rideFix), f3 = legM.legAt(90, H); let near = null; const tops = [];
       for (let d = 300; d <= 400; d += 2) { const r = legM.legAt(d, H); tops.push(r.knee); if (!near || r.reach < near.reach) near = r; }
       const n6 = footFix ? legM.legAt(180, H, rideFix + footFix) : b6;
-      const o = { H, kneeBottom: b6.over ? null : b6.flex, kneeBottomN: n6.over ? null : n6.flex, kneeTop: near.flex, kops: (f3.knee.x - f3.pedal.x) * k, tops };
+      const o = { H, kneeBottom: b6.over ? (kb && kb.ride ? 0 : null) : b6.flex, kneeBottomN: n6.over ? (kb && kb.ride ? 0 : null) : n6.flex, // stopa z jazdy przy za wysokim siodle: noga prosta
+        kneeTop: near.flex, kops: (f3.knee.x - f3.pedal.x) * k, tops };
       legs.set(key, o); return o;
     };
     const t0 = armM ? armM.v.torso : (by.torso ? by.torso.value : 45);
@@ -890,8 +892,10 @@
     const lock = [!!seatWhy, !!seatWhy || said('style') || !terms.some(t => t.id === 'kops'), !arm, !arm];
     let at = null, mN = null, mS = null; // model liczę raz na ruch, dla wszystkich kątów naraz
     const value = (t, x, seen) => { if (at !== x) { at = x; mN = mS = null; } const q = seen ? mS || (mS = model(x)) : mN || (mN = model(x, true)); return t.m.value + (q[t.id] - base[t.id]); };
+    // stopa z jazdy, przy której noga nie sięga pedału nawet po opuszczeniu siodła do granicy: wszędzie 0°, więc rachunek nie widzi poprawy i mówiłby „zostaw”
+    const down = [-FP.PLAN.lim[0], 0, 0, 0], prosta = !!(kb && kb.ride) && !lock[0] && base.kneeBottom === 0 && model(down, true).kneeBottom === 0;
     // force, hint — ruch i podpowiedź ustalone przez podwójne sprawdzenie w lustrze (to, co potwierdzają oba przebiegi)
-    const R = FP.solve({ terms, value, lock, hold, reach, force: cfg.force ? cfg.force.map((v, j) => lock[j] ? 0 : v) : null, confirmed: cfg.hint || null, noHint: { saddle: !!footFix || (cfg.dynamic === false && !(kb && kb.ride)) } }), x = R.move, both = R.hint && x.map((v, j) => v + R.hint[j]); // bez podpowiedzi z kolana przeliczonego na typowe ułożenie stopy
+    const R = FP.solve({ terms, value, lock, hold, reach, force: cfg.force ? cfg.force.map((v, j) => lock[j] ? 0 : v) : prosta ? [down[0], 0, null, null] : null, confirmed: cfg.hint || null, noHint: { saddle: !!footFix || (cfg.dynamic === false && !(kb && kb.ride)) } }), x = R.move, both = R.hint && x.map((v, j) => v + R.hint[j]); // bez podpowiedzi z kolana przeliczonego na typowe ułożenie stopy
     // now / after — z łokciem jak teraz (to zobaczysz na zdjęciu po zmianie); norm — wartości do decyzji przy łokciu w normie
     const mod = model(x), modN = model(x, true), now = {}, after = {}, nowN = {}, afterN = {};
     // Zapowiedź „po zmianie”: w jeździe kolano zmienia się tylko o część tego, co wychodzi z geometrii (FP.RESP); w bezruchu o całość. Milimetrów to nie zmienia.
