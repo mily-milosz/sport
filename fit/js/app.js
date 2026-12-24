@@ -1112,8 +1112,8 @@
     if (moved(P)) { const ids = Object.keys(P.after).filter(k => Math.round(P.now[k]) !== Math.round(P.after[k])); if (ids.length) det.push(`Po zmianach${P.norm ? ' (łokcie jak teraz)' : ''}: ${ids.map(k => `${low(k)} ${F.N(P.now[k])} → ${F.N(P.after[k])}${un(k)}`).join(', ')}.`); }
     if (P.out.length) det.push(`Zostaje poza normą${P.norm ? ` (przy łokciu ${F.N(P.norm.elbow)}°)` : ''}: ${P.out.map(k => `${low(k)} ${F.N(out(k))}${un(k)}`).join(', ')}.`);
     // zdjęcie w bezruchu: o kolanie w jeździe mówi tylko w przybliżeniu (geom.js, DEADBAND.still)
-    const kb1 = cfg.dynamic === false && !L.height && R.metrics.find(q => q.id === 'kneeBottom' && q.value != null);
-    if (kb1) det.push(kb1.ride ? `Kolano na dole jest przeliczone na jazdę: na zdjęciu ${F.N(kb1.ride.photo)}° przy stopie ${F.N(kb1.ride.foot)}°, a w jeździe stopa ma ${F.N(kb1.ride.to)}°.` : 'Zdjęcie w bezruchu mówi o kolanie w jeździe tylko w przybliżeniu (różnica u jednych to 3°, u innych 13°), więc siodło ruszam dopiero ponad 5° poza normą. Pewniejsza jest klatka z jazdy albo wpisana „Stopa w jeździe”.');
+    const kb1 = (example() || cfg.dynamic === false) && !L.height && R.metrics.find(q => q.id === 'kneeBottom' && q.value != null);
+    if (kb1) det.push(kb1.ride ? `Kolano na dole jest przeliczone na jazdę: na zdjęciu ${F.N(kb1.ride.photo)}° przy stopie ${F.N(kb1.ride.foot)}°, a w jeździe stopa ma ${F.N(kb1.ride.to)}°.` : `Zdjęcie w bezruchu mówi o kolanie w jeździe tylko w przybliżeniu (różnica u jednych to 3°, u innych 13°), więc siodło ruszam dopiero ponad ${F.N(kb1.db)}° poza normą. ${cfg.dynamic === false && cfg.footRide != null ? `Wpisanej stopy w jeździe (${F.N(cfg.footRide)}°) nie użyłem: do tego potrzebne jest zdjęcie z pedałem na dole, na którym widać piętę i palce.` : 'Pewniejsza jest klatka z jazdy albo wpisana „Stopa w jeździe”.'}`);
     if (!L.height && R.style.kops && !style) det.push('Siodło przód–tył zostaje. Kolano nad pedałem jest tylko do wglądu: przesunięcie siodła prawie nie zmienia docisku rzepki, a żadne badanie nie wskazuje najlepszego położenia.');
     if (moved(P)) det.push('Przestaw wszystko naraz, zrób nowe zdjęcia i dokoryguj mniejszymi krokami.');
     return { rows, det };
@@ -1148,7 +1148,7 @@
     return o;
   }
   // dla kogo i dla jakiego roweru są te liczby — korba, przekrok i rodzaj roweru zostają z poprzedniej wizyty, więc stoją przy werdykcie
-  const countedFor = () => [bikeName().replace(' — ', ', '), S.photos.length && S.photos.every(o => o.demo) ? 'w bezruchu' : cfg.dynamic == null ? '' : cfg.dynamic ? 'z jazdy' : 'w bezruchu', `korba ${F.N(cfg.crank, cfg.crank % 1 ? 1 : 0)} mm`, cfg.inseam ? `przekrok ${F.N(cfg.inseam, cfg.inseam % 1 ? 1 : 0)} cm` : '', cfg.dynamic === false && cfg.footRide != null ? `stopa w jeździe ${F.N(cfg.footRide)}°` : ''].filter(Boolean).join(' · ');
+  const countedFor = () => [bikeName().replace(' — ', ', '), example() ? 'w bezruchu' : cfg.dynamic == null ? '' : cfg.dynamic ? 'z jazdy' : 'w bezruchu', `korba ${F.N(cfg.crank, cfg.crank % 1 ? 1 : 0)} mm`, cfg.inseam ? `przekrok ${F.N(cfg.inseam, cfg.inseam % 1 ? 1 : 0)} cm` : '', S.res && S.res.metrics.some(m => m.ride) ? `stopa w jeździe ${F.N(cfg.footRide)}°` : ''].filter(Boolean).join(' · '); // stopa — tylko gdy naprawdę weszła do rachunku
   const agreeTxt = C => `${F.N(Math.max(0.1, C.deg), 1)}°${C.mm ? ` i ${F.N(C.mm)} mm` : ''}`;
   // Co pokazać: postęp, prośbę o poprawkę albo werdykt. wait — jeszcze liczę, bad — bez wyniku (panel i raport tak samo)
   function verdict(R) {
@@ -1329,6 +1329,9 @@
     cancelAnimationFrame(liveRaf); liveRaf = 0; clearTimeout(panelT); panelT = 0;
     compute(); relayout(); renderPanel(); draw(); animSetup();
   }
+  // Sam przykład to rysunek w bezruchu, cokolwiek jest wybrane. „Stopa w jeździe” z poprzedniej wizyty liczy się w nim dopiero po wyborze „W bezruchu” — wcześniej pole jest ukryte,
+  // a do 24.12.2026 zapamiętane −8° dawało przykładowi „siodło 40 mm w dół” bez słowa, skąd to
+  const example = () => S.photos.length > 0 && S.photos.every(o => o.demo), exampleCfg = () => example() ? { dynamic: false, footRide: cfg.dynamic === false ? cfg.footRide : null } : null;
   // pomiary i werdykt ze zdjęć bieżącego świata (zdjęcia albo ich odbicia); pt — skąd brać punkty (lookCheck podstawia jedno ze spojrzeń modelu)
   function analyzeNow(pt, extra) {
     // z dopasowanego buta: prawdziwy obrót stopy w całym obrocie (z 3–4 zdjęć) — przeliczenie kolana u góry i na dole bez typowej stopy
@@ -1341,7 +1344,7 @@
     // sesji, a biodro z drugiej
     const act = activeCam(), multi = sideCams().length > 1;
     return F.analyze(S.photos.map(p => { const fr = FR[camOf(p)];
-      return { kind: multi && p.kind === 'side' && camOf(p) !== act ? 'skip' : p.kind, pts: pt ? pt(p) : ptsOf(p), phase: p.phase, footRot: fr && fr.sh.photos.includes(p) ? fr.fn : null }; }), Object.assign({}, cfg, S.photos.length && S.photos.every(o => o.demo) ? { dynamic: false } : null, extra)); // sam przykład: rysunek w bezruchu
+      return { kind: multi && p.kind === 'side' && camOf(p) !== act ? 'skip' : p.kind, pts: pt ? pt(p) : ptsOf(p), phase: p.phase, footRot: fr && fr.sh.photos.includes(p) ? fr.fn : null }; }), Object.assign({}, cfg, exampleCfg(), extra));
   }
   function compute(light) { // light — w trakcie przeciągania punktu: bez podwójnego sprawdzenia
     const t0 = performance.now();
