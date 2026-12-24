@@ -40,7 +40,7 @@ Model 2D z długości ciała i okręgu korby z filmu, osobny dla każdego chwytu
 
 1. **Najpierw siodło** — sama wysokość, z kolana na dole (średnio ze wszystkich chwytów). Dlatego wychodzi takie samo w każdym stylu. Przód–tył zostaje.
 2. **Potem kierownica** — tylko z tułowia, biodra i barku do nadgarstka, każdy chwyt ze swoją normą i wagą.
-3. **Czy ruszać:** gdy kąt jest poza normą i martwą strefą (2°; w rzadszych chwytach odpowiednio więcej). To próg decyzji, nie dokładność: 2–4° poza normą potwierdź drugim filmem. **Ile:** siodło od razu na środek normy kolana,
+3. **Czy ruszać:** gdy kąt jest poza normą i martwą strefą (2°; w rzadszych chwytach odpowiednio więcej). To próg decyzji, nie dokładność: 2–4° poza normą potwierdź drugim filmem, siodło i kierownicę tak samo (wydruk: „NA GRANICY”). Na zdjęciach kierownica przy 2–4° stoi. **Ile:** siodło od razu na środek normy kolana,
    kierownica do samej normy i dalej ku środkowi, razem do 30 mm w pionie i 20 mm w poziomie.
 4. **„Można lepiej”:** gdy tej części roweru nie trzeba ruszać — ruch co 5 mm ku środkowi normy, najwyżej 20 mm siodło, 30 mm kierownica w pionie i 20 mm w poziomie. Musi poprawić
    kąt o co najmniej 2°, nie wyprowadzić z normy żadnego kąta tej samej części i wyjść też w odbiciu. Podpowiedź dla siodła pilnuje tylko nogi.

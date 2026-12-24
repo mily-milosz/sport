@@ -353,7 +353,7 @@ t('ręce (22.12): bark do nadgarstka 80–90° na szosie, kierownica liczona prz
   // Mocno ugięte łokcie (108°): na zdjęciu tułów 42° (poniżej 45–55) i bark do nadgarstka 94° (ponad 80–90), ale przy łokciu 140°
   // oba w normie — kierownica zostaje, jest tylko rada o trzymaniu rąk (z wartościami przy łokciu 140°)
   const r = side({ torso: 42, stem: 80, spacers: 130 }, { style: 'endurance' }), to = met(r, 'torso'), sw = met(r, 'shoulderWrist'), el = met(r, 'elbow');
-  assert(el.value < 120 && to.zone === 'out' && sw.zone === 'out', `${el.value} ${to.zone} ${sw.zone}`);
+  assert(el.value < 120 && to.zone === 'edge' && sw.zone === 'edge' && !r.plan.near, `${el.value} ${to.zone} ${sw.zone}`);
   assert(to.norm.elbow === 140 && to.dzone === 'ok' && sw.dzone === 'ok' && met(r, 'shoulder').norm, JSON.stringify([to.norm, sw.norm]));
   const ar = rec(r, 'arms'); assert(ar && /mocno ugięte/.test(ar.title) && /\(140°\): tułów \d+°, bark do nadgarstka \d+°/.test(ar.text), ar && ar.text);
   assert(r.plan && r.plan.norm && r.plan.norm.elbow === 140 && r.plan.move.bf === 0 && r.plan.move.bu === 0 && !r.plan.out.includes('torso'), JSON.stringify(r.plan && r.plan.move));
@@ -361,7 +361,7 @@ t('ręce (22.12): bark do nadgarstka 80–90° na szosie, kierownica liczona prz
   const ok = side({}, { style: 'endurance' }); assert(!met(ok, 'torso').norm && (!ok.plan || !ok.plan.norm), 'łokieć w normie: bez przeliczenia');
   // bark do nadgarstka za duży przy łokciu w normie → kierownica bliżej (do tyłu)
   // (tułów w normie — sam wysięg: „bliżej”, bez ruchu w pionie)
-  const far = side({ torso: 44, stem: 120, spacers: 80 }, { style: 'endurance' });
+  const far = side({ torso: 44, stem: 150, spacers: 80 }, { style: 'endurance' });
   assert(mv(far).bf < -10 && Math.abs(mv(far).bu) < 5, 'bliżej: ' + JSON.stringify(mv(far)));
   // lemondka: bark do nadgarstka tylko do wglądu, łokieć bez przeliczania
   const tt = side({ torso: 20 }, { style: 'tt' }); assert(!met(tt, 'shoulderWrist').range && !met(tt, 'torso').norm);
@@ -427,10 +427,10 @@ t('jedna martwa strefa: kolor, ruch i priorytety zmieniają się w tym samym mie
   }
   assert(seen.edge >= 3 && seen.out >= 10, JSON.stringify(seen));
   // pojedyncza klatka z jazdy: noga ma 3° martwej strefy, film 2°; zdjęcie w bezruchu 5° (samo słabo mówi o jeździe), a przeliczone na stopę z filmu 3°
-  { const r = at(640, 180, 'bottom'); assert(met(r, 'kneeBottom').db === 3 && met(r, 'torso').db === 2);
+  { const r = at(640, 180, 'bottom'); assert(met(r, 'kneeBottom').db === 3 && met(r, 'torso').db === 4 && met(r, 'torso').db0 === 2);
     const s = F.analyze([{ kind: 'side', pts: F.demo({ crankDeg: 180 }).pts, phase: 'bottom' }], { style: 'endurance', dynamic: false }); assert(met(s, 'kneeBottom').db === 5 && met(s, 'kneeTop').db === 2);
     const c = F.analyze([{ kind: 'side', pts: F.demo({ crankDeg: 180 }).pts, phase: 'bottom' }], { style: 'endurance', dynamic: false, footRide: 7 }); assert(met(c, 'kneeBottom').db === 3);
-    const f = F.analyze([{ kind: 'side', pts: F.demo({ crankDeg: 180 }).pts, phase: 'bottom', avg: { kneeFlex: { mean: 0, sd: 1, n: 12 } } }], { style: 'endurance' }); assert(met(f, 'kneeBottom').db === 2); }
+    const f = F.analyze([{ kind: 'side', pts: F.demo({ crankDeg: 180 }).pts, phase: 'bottom', avg: { kneeFlex: { mean: 0, sd: 1, n: 12 } } }], { style: 'endurance' }); assert(met(f, 'kneeBottom').db === 2 && met(f, 'torso').db === 2); }
   // szacunek z 40° obok (140°): do 6° za granicą bez rady (2 × 3°), dalej rada
   for (let h = 630; h <= 720; h += 2) {
     const r = at(h, 140, 'auto'), kb = met(r, 'kneeBottom'); if (kb.value == null) continue;
@@ -479,6 +479,36 @@ t('stopa poza typowym zakresem: wysokość siodła liczona przy typowym ułożen
   assert.strictEqual(run({ saddleH: 660, foot: -10 }).plan.foot, null); // stopa w typowym zakresie — nic nie przeliczam
   // w jeździe (24.12) stopa to sposób pedałowania: liczy się kolano takie, jakie jest, więc kolano w normie nie rusza siodła przy żadnej stopie
   for (const foot of [-32, 14]) { const q = run({ saddleH: 660, foot }, true); assert.strictEqual(q.plan.foot, null); if (met(q, 'kneeBottom').zone === 'ok') assert(!q.plan.move.su, JSON.stringify([foot, met(q, 'kneeBottom').value, q.plan.move])); }
+});
+
+t('kierownica na zdjęciach: do 2° poza normą „zostaw”, 2–4° to granica (stoi, a near mówi, co wyjdzie, gdy film to potwierdzi), dalej rusza; film rusza od 2° (24.12, decyzja właściciela)', () => {
+  const pts = torso => F.demo({ torso, stem: 90, spacers: 160, saddleH: 690 }).pts, at = (torso, cfg) => side({ torso, stem: 90, spacers: 160, saddleH: 690 }, Object.assign({ style: 'race' }, cfg)), bar = r => [r.plan.move.bf, r.plan.move.bu];
+  for (const v of [50, 51, 52, 52.4]) { const r = at(v); assert.deepStrictEqual(bar(r), [0, 0]); assert.strictEqual(r.plan.near, null, String(v)); }
+  for (const v of [52.6, 53, 54, 54.4]) {
+    const r = at(v), n = r.plan.near; assert.deepStrictEqual(bar(r), [0, 0], String(v)); assert(n && n.move.bu < -25 && !n.move.bf && !n.move.su, JSON.stringify(n)); assert.strictEqual(met(r, 'torso').zone, 'edge'); assert(!r.focus.some(f => f.id === 'torso'));
+    assert.deepStrictEqual(n.out.map(o => [o.id, Math.round(o.value), o.range]), [['torso', Math.round(v), [35, 50]]]); near(n.after.torso, 50, 1, 'po ruchu'); assert.strictEqual(r.plan.after.torso, r.plan.now.torso, 'odłożony ruch nie wchodzi do kątów po zmianie');
+    assert(!r.plan.better, 'na granicy bez drugiej podpowiedzi w milimetrach');
+  }
+  for (const v of [54.6, 56]) { const r = at(v); assert(r.plan.move.bu < -40 && !r.plan.near, JSON.stringify([v, r.plan.move])); assert.strictEqual(met(r, 'torso').zone, 'out'); }
+  // z filmu (średnia z obrotów) próg zostaje 2°: tam o drugi film prosi simulate.js
+  const film = v => F.analyze([{ kind: 'side', pts: pts(v), phase: 'bottom', avg: { torso: { mean: 0, sd: 1, n: 12 } } }], { style: 'race', dynamic: true }).plan; assert(film(53).move.bu < -25 && !film(53).near);
+  // ruch wstrzymany przez odbicie w lustrze też jest granicą, a nie „zostaw”: jeden przebieg 54,4°, drugi 54,6°
+  const held = at(54.6, { force: [0, 0, 0, 0] }); assert.deepStrictEqual(bar(held), [0, 0]); assert(held.plan.near && held.plan.near.move.bu < -40);
+  // prawie proste ręce i bark do nadgarstka 75°, czyli 5° pod normą: ten kąt przy prostych rękach kierownicy nie rusza, więc nie może też zasłonić granicy tułowia
+  const str = (torso, style) => side({ torso, stem: 10, spacers: 100, saddleH: 690, arm: 275 }, { style: style || 'race' }), o = str(53);
+  assert(met(o, 'elbow').value > 170 && met(o, 'shoulderWrist').zone === 'out' && o.plan.armsLock && o.plan.elbowTip); assert.deepStrictEqual(bar(o), [0, 0]); assert(o.plan.near && o.plan.near.move.bu < -25 && o.plan.near.out.map(q => q.id).join() === 'torso', JSON.stringify(o.plan.near));
+  assert.strictEqual(str(52).plan.near, null, '52°: „zostaw”'); assert.deepStrictEqual(bar(str(52)), [0, 0]); assert(str(56).plan.move.bu < -40 && !str(56).plan.near, '56°: ruch'); assert.strictEqual(str(53, 'endurance').plan.near, null);
+  // przy ugiętych łokciach bark do nadgarstka 5° pod normą to już nie granica: ruch zostaje cały, razem z tułowiem 53°
+  const bent = side({ torso: 52.5, stem: -10, spacers: 90, saddleH: 690 }, { style: 'race' }); assert(met(bent, 'elbow').value < 165 && met(bent, 'shoulderWrist').value < 75 && !bent.plan.near && bent.plan.move.bu < -25, JSON.stringify(bent.plan.move));
+  // prosta kierownica w endurance: ten sam kolarz jest w normie, więc cisza
+  assert.strictEqual(at(53, { style: 'endurance' }).plan.near, null);
+});
+
+t('siodło nad kierownicą po ruchu: kierownica w dół i siodło w górę zwiększają liczbę (24.12: „~5 mm, 31 mm w dół” wyglądało na wyjście poza −20)', () => {
+  const o = { torso: 56, stem: 90, spacers: 160, saddleH: 690 }, r = side(o, { style: 'race' }), d = met(r, 'drop'), P = r.plan; assert(d.range && d.value != null && P.move.bu < 0);
+  near(P.now.drop, d.value, 1e-9, 'teraz'); near(P.after.drop, d.value - P.move.bu + P.move.su * Math.sin(73.5 * Math.PI / 180), 2, 'po ruchu'); assert(P.after.drop > P.now.drop + 30);
+  const n = side(Object.assign({}, o, { torso: 53 }), { style: 'race' }).plan; near(n.after.drop, n.now.drop, 1e-9, 'na granicy nic się nie rusza'); near(n.near.after.drop, n.now.drop - n.near.move.bu, 1e-9, 'a po potwierdzeniu — tak');
+  const up = side({ saddleH: 640 }, { style: 'endurance' }).plan; assert(up.move.su > 5 && up.after.drop > up.now.drop + 0.8 * up.move.su - up.move.bu, JSON.stringify([up.move, up.now.drop, up.after.drop]));
 });
 
 t('estymacja łączna ze zdjęć: siodło i kierownica naraz, krok po kroku na modelu, kąty po zmianach w zakresach', () => {
@@ -553,9 +583,11 @@ t('kierownica do przodu: najwyżej o zapas rąk, a gdy na nim staje, mówią to 
 t('łokieć 163° i 167° na tym samym rowerze dają tę samą wysokość kierownicy: zapas rąk nie zostawia tułowia poza normą (24.12)', () => {
   const plan = (o, el) => { let lo = 230, hi = 440; const at = arm => [178, 2, 90].map(d => ({ kind: 'side', pts: F.demo(Object.assign({ crankDeg: d, arm, ride: true }, o)).pts, phase: 'auto' }));
     for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (F.sideMetrics(at(m)[0].pts, {}).v.elbow > el) lo = m; else hi = m; } return F.analyze(at(lo), { style: 'endurance', dynamic: true }).plan; };
-  for (const [o, dir] of [[{ torso: 60, spacers: 80, stem: -30 }, -1], [{ torso: 50, spacers: 30, stem: -70 }, 0], [{ torso: 42, spacers: -40, stem: -60 }, 1]]) {
+  for (const [o, dir] of [[{ torso: 60, spacers: 80, stem: -30 }, -1], [{ torso: 50, spacers: 30, stem: -70 }, 0], [{ torso: 39, spacers: -40, stem: -60 }, 1]]) {
     const a = plan(o, 163), b = plan(o, 167), tag = JSON.stringify([o, a.move, b.move]); assert(a.reach != null && !!b.armsLock, tag); near(a.move.bu, b.move.bu, 3, tag); assert.strictEqual(Math.abs(a.move.bu) < 5 ? 0 : Math.sign(a.move.bu), dir, tag);
   }
+  // tułów 42°, czyli 3° poza normą, i bark do nadgarstka 5–6° pod nią: przy obu łokciach „na granicy” z tym samym ruchem, a nie raz milimetry, raz film
+  const e = [163, 167].map(el => plan({ torso: 42, spacers: -40, stem: -60 }, el)); for (const p of e) assert(!p.move.bu && !p.move.bf && p.near && p.near.move.bu > 20, JSON.stringify([p.move, p.near])); near(e[0].near.move.bu, e[1].near.move.bu, 3, 'ten sam odłożony ruch');
 });
 
 t('estymacja: mniej ruchów, ale nie większe; mały ruch zostaje, gdy wyrównuje duży (23.12)', () => {

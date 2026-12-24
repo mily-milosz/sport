@@ -1004,7 +1004,7 @@
     if (pick && !hot && S.lines && M && S.res && !held()) {
       const m = S.res.metrics.find(q => q.id === pick && q.value != null && q.src === idx), E = m && EXTRA[pick], g = E && E(P, M, m.value);
       if (g) {
-        const color = m.range ? COL[tone(m)] || '#fff' : '#fff', inf = m.range ? { range: m.range, value: m.value, unit: m.unit, db: m.db, after: null } : null, text = (m.est || m.approx ? '~' : '') + m.text.split(' · ')[0], base = notes.length;
+        const color = m.range ? COL[tone(m)] || '#fff' : '#fff', aft = S.res.plan && sure() ? endOf(S.res.plan)[m.id] : null, inf = m.range ? { range: m.range, value: m.value, unit: m.unit, db: m.db, after: aft != null && Math.abs(aft - m.value) >= 0.5 ? aft : null } : null, text = (m.est || m.approx ? '~' : '') + m.text.split(' · ')[0], base = notes.length;
         bold(true);
         if (g.arc) { const [v, a, b] = g.arc, r = LOOK.arcR(u, 46, 0.5, [v, a], [v, b]), w = wedge(v, a, b, r, color), h = w.a1 + w.d / 2, U = q => ({ x: q.x / u, y: q.y / u }); if (id0(pick)) line(v, a, ref, 0.9, [3, 3]);
           note({ x: v.x + Math.cos(h) * r * u, y: v.y + Math.sin(h) * r * u }, NAME[pick], text, color, inf, { v: U(v), a1: w.a1, d: w.d, r, arms: [[U(a), id0(pick)], [U(b), false]] }, pick); }
@@ -1077,7 +1077,7 @@
   // ── werdykt ──
   // Jedno źródło: R.plan z silnika (plan.js), ten sam rachunek co dla filmu. Na wierzchu „Siodło” i „Kierownica” w milimetrach, zastrzeżenia — w
   // „Szczegółach”. Do 23.12.2026 obok liczył się drugi werdykt, z pojedynczych wzorów, i potrafił przeczyć pierwszemu.
-  const mmTxt = v => (v > 0 ? '+' : '') + F.N(v) + ' mm', un = id => id === 'kops' ? ' mm' : '°', rngT = r => `${F.N(r[0])}–${F.N(r[1])}°`;
+  const mmTxt = v => (v > 0 ? '+' : '') + F.N(v) + ' mm', un = id => id === 'kops' || id === 'drop' ? ' mm' : '°', rngT = r => `${F.N(r[0])}–${F.N(r[1])}°`;
   const onWheels = () => !cfg.trainer && cfg.sub !== 'tri', say = (part, m) => FITPLAN.say(part, m, onWheels()); // na rowerze z kołami w nawiasie, czym to ustawić
   const moved = P => Object.values(P.move).some(Boolean);
   // kąty po werdykcie, a gdy nic nie trzeba zmieniać — po nieobowiązkowej podpowiedzi: cienka kreska na paskach normy (tak samo w GIF-ie z filmu)
@@ -1091,6 +1091,10 @@
     const P = R.plan, rows = [], det = [], rec = id => R.recs.find(q => q.id === id), mode = R.recs.find(q => q.id === 'mode' && q.split), style = rec('style'), bar = BAR(), L = P && P.locked, q0 = P && P.armFrom != null && S.photos[P.armFrom] && S.photos[P.armFrom].pts, b0 = q0 && q0.bb, nearly = !!(b0 && q0.pedal && (prop(b0) || (b0.cr > 5 ? b0.soft : prop(q0.pedal)))); // nearly — skala kierownicy z niesprawdzonej korby
     const row = (part, label, tail) => { const t = say(part, P.move), plus = plusOf(R, part); if (plus) det.push(`Można lepiej: ${label.toLowerCase()} ${plus.mv} — ${plus.gain}. ${plus.ok ? 'Teraz też jest w normie, więc nie musisz.' : 'Teraz jest na granicy normy.'}`); return { label, text: (t ? (part === 'bar' && nearly ? '~' : '') + t : 'Zostaw') + tail, level: t ? 'warn' : 'ok', change: !!t, plus }; };
     const none = (label, text, why) => ({ label, text, why, level: 'info' }), later = 'Policzę po wyborze';
+    // Kierownica na granicy normy (geom.js: near) — zamiast milimetrów prośba o film (decyzja właściciela, 24.12.2026); ile by wyszło, gdyby film pokazał to samo, stoi w „Szczegółach”
+    const edge = () => { const N = P.near, t = `${P.move.su ? 'po zmianie siodła ' : ''}${N.out.map(o => `${low(o.id)} ${F.N(o.value)}° przy normie ${rngT(o.range)}`).join(' i ')}`, ch = Object.keys(N.after).filter(k => Math.round(P.after[k]) !== Math.round(N.after[k])).map(k => `${low(k)} ${F.N(P.after[k])} → ${F.N(N.after[k])}${un(k)}`).join(', ');
+      det.push(`Gdy film pokaże to samo: ${bar.toLowerCase()} ${say('bar', N.move)}${ch ? ` (${ch})` : ''}.`);
+      return { label: bar, text: `Na granicy, sprawdź filmem${P.elbowTip ? ' z ugiętymi łokciami' : ''}`, level: 'warn', near: true, why: `${t[0].toUpperCase() + t.slice(1)}${P.norm ? ` (liczone przy łokciu ${F.N(P.norm.elbow)}°)` : ''}, a zdjęcie ma dokładność 2–3°.` }; };
     if (mode) rows.push({ label: 'Najpierw wybierz', text: 'Zdjęcie w bezruchu czy z jazdy?', level: 'info', actions: mode.actions });
     const blind = S.photos.findIndex(p => p.kind === 'side' && !p.demo && !p.busy && !p.lm && !Object.keys(p.pts).length); // model nie znalazł człowieka i nikt nie postawił punktów
     if (blind >= 0) rows.push({ label: 'Najpierw sprawdź', text: `Nie widzę osoby na zdjęciu ${blind + 1}`, level: 'info', why: 'Usuń je albo zaznacz punkty ręcznie.' });
@@ -1100,7 +1104,7 @@
     if (P && !L.bar && onWheels() && (Math.abs(P.move.bu) > 40 || Math.abs(P.move.bf) > 30) && !(chk && chk.id === 'big')) rows.push(none('Najpierw sprawdź', 'Duża zmiana kierownicy', `Sprawdź na zdjęciu bark, łokieć i nadgarstek, chwyt i rodzaj roweru (teraz: ${SUB_NAME[cfg.sub]}).`));
     if (sideGroups(null, o => camOf(o) === activeCam()).some(twoGrips)) rows.push(none('Najpierw sprawdź', 'Zdjęcia są w dwóch chwytach', 'Kierownicę oceniam na klamkomanetkach, więc usuń zdjęcia w innym chwycie.'));
     rows.push(P && !L.height ? row('saddle', 'Siodło', '') : mode ? none('Siodło', later) : L && L.why === 'legfit' ? none('Siodło', 'Najpierw sprawdź zdjęcia') : noSaddle(R));
-    rows.push(P && !L.bar ? row('bar', bar, FITPLAN.elbows(P, onWheels())) : mode || style ? none(bar, later) : none(bar, 'Brak pomiaru', 'Potrzebne bark, łokieć i nadgarstek, a do skali suport i oś pedału.'));
+    rows.push(P && !L.bar ? P.near ? edge() : row('bar', bar, FITPLAN.elbows(P, onWheels())) : mode || style ? none(bar, later) : none(bar, 'Brak pomiaru', 'Potrzebne bark, łokieć i nadgarstek, a do skali suport i oś pedału.'));
     if (!P) return { rows, det };
     const ang = (o, ids) => ids.filter(k => o[k] != null).map(k => `${low(k)} ${F.N(o[k])}${un(k)}`).join(', '), out = k => P.norm && P.norm.after[k] != null ? P.norm.after[k] : P.after[k];
     if (nearly && (P.move.bf || P.move.bu)) det.push(`„~” przy milimetrach: suport i oś pedału nie są sprawdzone, więc skala jest z ${cfg.inseam ? 'przekroku' : 'typowej długości nogi (85 cm). U osoby niskiej albo wysokiej myli się o 10–15% — pomaga wpisany przekrok'}.`);
@@ -1108,11 +1112,12 @@
     if (P.reach != null) det.push(`Dalej do przodu kierownicy nie przesuwam: ręce mają ok. ${F.N(P.reach)} mm zapasu, zanim łokcie będą prawie proste.`);
     if (P.norm) det.push(`Łokieć jest poza normą, więc kierownicę liczę tak, jakby miał ${F.N(P.norm.elbow)}° (najbliższa granica normy): ${ang(P.norm.now, ['torso', 'hipTop', 'shoulderWrist'])}. Ugięcie rąk to Twój wybór, nie ustawienie roweru.`);
     if (P.foot && Math.abs(P.foot.now - P.now.kneeBottom) >= 1) det.push(`Stopa na dole ma ${F.N(P.foot.value)}° (${P.foot.value < 0 ? 'pięta niżej niż palce' : 'palce mocno w dół'}), a to ${P.foot.value < 0 ? 'prostuje' : 'zgina'} kolano. Wysokość siodła liczę więc przy typowym ułożeniu stopy (${F.N(P.foot.to)}°): kolano na dole ${F.N(P.foot.now)}° zamiast ${F.N(P.now.kneeBottom)}°.`);
-    if (P.elbowTip) det.push(`Łokieć ${F.N(P.after.elbow)}° jest prawie prosty (norma ${rngT(R.style.elbow)}). Rozluźnij barki i lekko ugnij łokcie${onWheels() || P.armsLock ? '.' : '; jeśli nie da się tak jechać, przesuń kierownicę 10 mm do tyłu.'}`);
+    if (P.elbowTip) det.push(`Łokieć ${F.N(P.after.elbow)}° jest prawie prosty (norma ${rngT(R.style.elbow)}). Rozluźnij barki i lekko ugnij łokcie${onWheels() || P.armsLock || P.near ? '.' : '; jeśli nie da się tak jechać, przesuń kierownicę 10 mm do tyłu.'}`);
     if (moved(P)) { const ids = Object.keys(P.after).filter(k => Math.round(P.now[k]) !== Math.round(P.after[k])); if (ids.length) det.push(`Po zmianach${P.norm ? ' (łokcie jak teraz)' : ''}: ${ids.map(k => `${low(k)} ${F.N(P.now[k])} → ${F.N(P.after[k])}${un(k)}`).join(', ')}.`); }
     // jak na wydruku filmu: bez tego „kolano na dole 51 → 44°” przy normie do 40° wyglądało na za mały ruch (w jeździe zapowiedź zostaje poza normą w ponad połowie ruchów siodła)
     if (P.move.su && P.geo.kneeBottom != null && Math.abs(P.after.kneeBottom - P.geo.kneeBottom) >= 1) det.push(`Siodło liczę na środek normy, a w jeździe kolano na dole oddaje średnio ok. ${Math.round(100 * FITPLAN.RESP.kneeBottom)}% tego, co wychodzi z geometrii (10 mm to ok. 3°), więc po zmianie może nie dojść do środka. To nie powód, żeby dodawać milimetry.`);
-    if (P.out.length) det.push(`Zostaje poza normą${P.norm ? ` (przy łokciu ${F.N(P.norm.elbow)}°)` : ''}: ${P.out.map(k => `${low(k)} ${F.N(out(k))}${un(k)}`).join(', ')}.`);
+    const left = P.out.filter(k => !(P.near && P.near.out.some(o => o.id === k)));
+    if (left.length) det.push(`Zostaje poza normą${P.norm ? ` (przy łokciu ${F.N(P.norm.elbow)}°)` : ''}: ${left.map(k => `${low(k)} ${F.N(out(k))}${un(k)}`).join(', ')}.`);
     // zdjęcie w bezruchu: o kolanie w jeździe mówi tylko w przybliżeniu (geom.js, DEADBAND.still)
     const kb1 = (example() || cfg.dynamic === false) && !L.height && R.metrics.find(q => q.id === 'kneeBottom' && q.value != null);
     if (kb1) det.push(kb1.ride ? `Kolano na dole jest przeliczone na jazdę: na zdjęciu ${F.N(kb1.ride.photo)}° przy stopie ${F.N(kb1.ride.foot)}°, a w jeździe stopa ma ${F.N(kb1.ride.to)}°.` : `Zdjęcie w bezruchu mówi o kolanie w jeździe tylko w przybliżeniu (różnica u jednych to 3°, u innych 13°), więc siodło ruszam dopiero ponad ${F.N(kb1.db)}° poza normą. ${cfg.dynamic === false && cfg.footRide != null ? `Wpisanej stopy w jeździe (${F.N(cfg.footRide)}°) nie użyłem: do tego potrzebne jest zdjęcie z pedałem na dole, na którym widać piętę i palce.` : 'Pewniejsza jest klatka z jazdy albo wpisana „Stopa w jeździe”.'}`);
@@ -1219,7 +1224,7 @@
       const btns = a => a && a.length ? `<div class="bf-acts">${a.map(x => `<button type="button" class="bf-btn" data-set="${esc(JSON.stringify(x.set))}">${esc(x.label)}</button>`).join('')}</div>` : '';
       put($('verdict'), vd.map(x => `<li class="${x.level}"><b>${esc(x.label)}</b><strong>${esc(x.text)}</strong>${x.plus ? `<em>${esc(FITR.glue(`Można lepiej: ${x.plus.mv}, ${x.plus.short}`))}</em>` : ''}${x.why ? `<small>${esc(x.why)}</small>` : ''}${x.go ? `<div class="bf-acts"><button type="button" class="bf-btn" data-go="${x.go.join(':')}">${x.go[1] ? 'Pokaż ten punkt' : 'Pokaż to zdjęcie'}</button></div>` : ''}${btns(x.actions)}</li>`).join(''));
       put($('vd-det'), V.det.map(d => `<p>${esc(FITR.glue(d))}</p>`).join('')); $('vd-more').hidden = !V.det.length;
-      txt($('vd-sum'), wait ? '' : V.bad ? C.fail ? '' : 'po poprawce punktu' : chg ? 'całość naraz, potem korekty' : vd.some(x => x.plus) ? 'nie musisz nic zmieniać' : vd.every(x => x.level === 'ok') ? 'nic nie zmieniaj' : '');
+      txt($('vd-sum'), wait ? '' : V.bad ? C.fail ? '' : 'po poprawce punktu' : vd.some(x => x.near) ? chg ? 'teraz siodło, kierownica po filmie' : 'na razie nic nie zmieniaj' : chg ? 'całość naraz, potem korekty' : vd.some(x => x.plus) ? 'nie musisz nic zmieniać' : vd.every(x => x.level === 'ok') ? 'nic nie zmieniaj' : '');
       { const el = $('chk'), ok = !wait && !V.bad && C && C.deg != null; el.hidden = !ok; if (ok) txt(el, `✓ Zgodne z odbiciem do ${F.N(Math.max(0.1, C.deg, C.top ? C.top.d : 0), 1)}°, obejrzyj punkty`); } // C.deg — dwa przebiegi rachunku, z budowy niemal równe (0,0–0,7°); o pomiarze mówi różnica dwóch spojrzeń modelu (C.top, do 8°)
       { const el = $('vd-for'); el.hidden = wait || !vd.length; if (!el.hidden) txt(el, countedFor()); }
       const recs = R.recs.filter(r => !(r.id === 'mode' && r.split));
@@ -1264,7 +1269,7 @@
             const foot = [sub, m.w ? `<span title="Waga kąta: jak mocne są dowody i co grozi, gdy jest zły">waga ×${String(m.w).replace('.', ',')}</span>` : '', tag].filter(Boolean).join(' · ');
             cells.push(`<div class="g ${tone(m)}"${src(m)}><div class="gn" title="${esc(m.how)}">${esc(m.label)}</div>` +
               `<div class="gv">${m.est || m.approx ? '~' : ''}${esc(m.text)}${pa != null ? ` <span class="to">→ ${esc(F.N(pa) + sfx(m))}</span>` : ''}</div>` +
-              gauge(m, pa) + (foot ? `<div class="gs">${foot}</div>` : '') + `</div>`);
+              gauge(m, pa) + (m.say ? `<div class="gs say">${esc(m.say)}</div>` : '') + (foot ? `<div class="gs">${foot}</div>` : '') + `</div>`); // say — widać zawsze, także przy kącie w normie
           } else cells.push(`<div class="r"${src(m)}><span title="${esc(m.how)}">${esc(m.label)}${sub ? `<small>${sub}</small>` : ''}</span><b>${m.est || m.approx ? '~' : ''}${esc(m.text)}</b></div>`);
         }
       }
@@ -1571,7 +1576,7 @@
       q: id => by[id] ? { range: by[id].range, unit: by[id].unit, db: by[id].db } : null, value: id => by[id] ? by[id].value : null, after: id => E && E[id] != null ? E[id] : null,
       level: (id, v) => { const m = by[id]; if (!m) return 'info'; const z = Math.abs(v - m.value) < 0.5 ? stOf(m) : ZONE[F.zoneOf(v, m.range, m.unit, m.db)]; return m.soft && z !== 'ok' ? 'info' : z; },
       tip: id => { const m = by[id], seat = id.startsWith('knee') || id === 'kops', q = V.find(z => z.label === (seat ? 'Siodło' : BAR())); if (id !== 'elbow' && (!PL || (seat ? L.height : L.bar))) return [`${q ? q.text : 'Brak pomiaru'}.`, ''];
-        return FITR.tip({ id, v: m.value, range: m.range, unit: m.unit, saddle: words('saddle'), bar: words('bar'), arms: !!PL && !!PL.armsLock, reach: !!PL && PL.reach != null, pads: cfg.sub === 'tri', wheels: onWheels(), known: !!PL && PL.after[id] != null, after: PL && moved(PL) && PL.after[id] != null ? PL.after[id] : null, plus: plusFor(id), foot: PL && PL.foot ? PL.foot.now : null }); } };
+        return FITR.tip({ id, v: m.value, range: m.range, unit: m.unit, saddle: words('saddle'), bar: words('bar'), arms: !!PL && !!PL.armsLock, near: !!PL && !!PL.near, reach: !!PL && PL.reach != null, pads: cfg.sub === 'tri', wheels: onWheels(), known: !!PL && PL.after[id] != null, after: PL && moved(PL) && PL.after[id] != null ? PL.after[id] : null, plus: plusFor(id), foot: PL && PL.foot ? PL.foot.now : null }); } };
   }
   // Scenę (miejsca kafelków, przyciemnione zdjęcia) składam raz, a potem 30 razy na sekundę tylko linie i kafelki — i tylko wtedy, gdy animację
   // widać na ekranie; na czas gestu, przeciągania punktu i szukania sylwetki staje. Pod liniami leży to zdjęcie, którego korba jest najbliżej.

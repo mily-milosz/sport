@@ -134,7 +134,9 @@
   // mm: kolano nad pedałem — pomiar różni się między nagraniami o 2–3 cm, a reguła jest umowna, więc na czerwono dopiero ponad 20 mm poza normą (siodła nie rusza).
   // still: kolano na dole ze zdjęcia w bezruchu — sam typowy błąd to 4,2° (w jeździe 1,7°), a różnica do jazdy u jednych wynosi 3°, u innych 13° (Bini i Hume 2016), więc siodło rusza
   // dopiero kąt wyraźnie poza normą; ride: to samo zdjęcie przeliczone na stopę z filmu (błąd ok. ±3°).
-  const DEADBAND = { deg: 2, mm: 20, frame: 3, still: 5, ride: 3 };
+  // photo: tułów, biodro i bark do nadgarstka na zdjęciach (decyzja właściciela z 24.12.2026). Próg 2° dawał mu na tych samych zdjęciach „zostaw” przy tułowiu 52° i od razu „31 mm w dół” przy 53°, a w jeździe
+  // na filmie miał 49,6°. Kąt 2–4° poza normą to granica: kierownica stoi, a strona prosi o film (estimate: near). Na filmie próg zostaje 2°, a przy 2–4° skill prosi o drugi film (simulate.js).
+  const DEADBAND = { deg: 2, mm: 20, frame: 3, still: 5, ride: 3, photo: 4 }, BAR_ANG = ['hipTop', 'torso', 'shoulderWrist'];
   const CAM = { lo: 0.9, hi: 1.1, rms: 0.1 }; // tor stopy na filmie: dobry kształt okręgu (szerokość / wysokość) i rozrzut punktów — dalej kamera stoi skośnie albo but jest rozmyty
   // O ile więcej niż zwykle może się mylić kąt, gdy tor stopy jest spłaszczony (kamera skośnie, za wysoko albo za nisko): model kamery 3,5 m od roweru, 26 ustawień, trzy sylwetki.
   // Przy 0,96 (skos ok. 15°) kolano na dole i tułów mylą się do 4,5°, przy 0,90 (25°) do 7° — sama granica „dobre 0,90–1,10” przepuszczała to jako pomiar pewny.
@@ -549,7 +551,8 @@
       const m = Object.assign({ id, label: NAME[id], how: HOW[id] || '', value: val, unit, range: r, status: grade(val, r, tol), text: val == null ? '—' : N(val, unit === '×' ? 2 : 0) + (unit === '×' ? ' ×' : unit === '°' || unit === '%' ? unit : ' ' + unit), target: r ? rng(r, unit === '°' ? '°' : unit === '×' ? ' ×' : ' ' + unit, unit === '×' ? 1 : 0) : '', ev: r ? (st.ev && st.ev[id]) || EV[id] : undefined }, extra);
       if (WEIGHTS[id] != null) {
         m.w = weightOf(id, st);
-        m.db = (unit === 'mm' ? DEADBAND.mm : cfg.dynamic === false && id === 'kneeBottom' ? (m.ride ? DEADBAND.ride : DEADBAND.still) : isDyn && !film && LEG_ANG.includes(id) ? DEADBAND.frame : DEADBAND.deg) * (m.est ? 2 : 1); // szacunek z innego położenia korby jest dwa razy mniej pewny
+        m.db0 = (unit === 'mm' ? DEADBAND.mm : cfg.dynamic === false && id === 'kneeBottom' ? (m.ride ? DEADBAND.ride : DEADBAND.still) : isDyn && !film && LEG_ANG.includes(id) ? DEADBAND.frame : DEADBAND.deg) * (m.est ? 2 : 1); // szacunek z innego położenia korby jest dwa razy mniej pewny
+        m.db = !film && BAR_ANG.includes(id) ? Math.max(m.db0, DEADBAND.photo) : m.db0; // db0 — próg, od którego ruszałby film
         // strefa z martwą strefą (do kolorów): ok — w zakresie, edge — za granicą, ale w martwej strefie, out — dalej
         if (r && val != null) m.dzone = m.zone = zoneOf(val, r, unit, m.db); // dzone — strefa do decyzji (tułów, bark do nadgarstka, biodro: przy łokciu w normie)
       }
@@ -669,7 +672,7 @@
       put('saddleH', sH.val, 'mm', null, 0, Object.assign(ap(sH, 'saddle'), lemond ? { note: `wzór LeMonda (0,883 × przekrok): ${N(lemond)} mm; tylko na start, u wielu osób nie trafia` } : {}));
       put('setback', sb.val, 'mm', null, 0, Object.assign(ap(sb, 'saddle'), cfg.style === 'tt' ? { note: 'zawody UCI: nos co najmniej 50 mm za suportem (przy wyjątku ze względu na budowę ciała 0 mm); World Triathlon bez draftingu: najwyżej 50 mm przed i 150 mm za suportem' } : {}));
       const mTi = put('tilt', ti.val, '°', st.tilt, 2, Object.assign(tag(ti), { target: rng(st.tilt, '°', 1) }, ti.val == null ? {} : { text: N(ti.val, 1) + '°' }));
-      put('drop', dr.val, 'mm', st.drop, 25, Object.assign(ap(dr, 'saddle', 'bar'), { soft: true }));
+      put('drop', dr.val, 'mm', st.drop, 25, Object.assign(ap(dr, 'saddle', 'bar'), { soft: true, say: 'kierownica w dół = więcej' }));
       put('cockpit', ck.val, 'mm', null, 0, ap(ck, 'saddle', 'bar'));
       put('stem', sl.val, 'mm', null, 0, Object.assign(tag(sl), sl.val == null ? {} : { text: `${N(sl.val)} mm · ${N(sa.val)}° do poziomu` }));
       // ── zalecenia: jakość pomiaru ──
@@ -825,7 +828,7 @@
   // Tu powstaje model 2D z punktów zdjęć, a o ruchu decyduje plan.js (ten sam rachunek co dla filmu). Noga — z kinematyki dwóch odcinków przy
   // pedale obracanym wokół suportu (legAt), biodro przesuwa się z siodłem wzdłuż rury podsiodłowej i poziomo; ręce — tułów obraca się wokół biodra
   // za dłońmi, a łokieć ma stałe ugięcie (to wybór zawodnika): do decyzji z normy, do wartości „po zmianach” — jak teraz.
-  // Zwraca { move: {su, sb, bf, bu} mm, now, after, norm, better, out, atLimit, locked } albo null.
+  // Zwraca { move: {su, sb, bf, bu} mm, now, after, norm, better, near, out, atLimit, locked } albo null.
   const LEG_IDS = ['kneeBottom', 'kneeTop', 'kops'];
   function estimate(metrics, per, st, recs, cfg) {
     cfg = cfg || {};
@@ -901,7 +904,7 @@
       // przód–tył tylko z pomiaru przy 3:00 ze sprawdzoną osią pedału i nie z klatek z jazdy: tam biodro z jednej klatki przesuwa kolano przy 3:00 o
       // 1–2 cm (klatki z filmu 7: −63 mm z biodrem z klatki, −32 mm ze wspólnym, a z całego filmu −53 mm) — tylko do wglądu
       if (mmK && (m.est || m.approx || !st.kops || cfg.dynamic)) continue;
-      terms.push({ id, m, leg: LEG_IDS.includes(id), lead: true, lo: m.range[0], hi: m.range[1], side: m.range[2] || 0, v0: m.value + (baseN[id] - base[id]), db: m.db, w: m.w * (mmK ? 1 / MM_PER_DEG : 1), pm: m.pm || 0, slack: mmK ? m.db : 0 });
+      terms.push({ id, m, leg: LEG_IDS.includes(id), lead: true, lo: m.range[0], hi: m.range[1], side: m.range[2] || 0, v0: m.value + (baseN[id] - base[id]), db: m.db0, w: m.w * (mmK ? 1 / MM_PER_DEG : 1), pm: m.pm || 0, slack: mmK ? m.db0 : 0 });
     }
     if (!terms.length) return null;
     // Kiedy siodła nie ruszam, choć model umiałby coś policzyć (audyt 23.12): nie wiadomo, czy to bezruch, czy jazda (normy kolana różnią się o 8°);
@@ -915,21 +918,36 @@
     // stopa z jazdy, przy której noga nie sięga pedału nawet po opuszczeniu siodła do granicy: wszędzie 0°, więc rachunek nie widzi poprawy i mówiłby „zostaw”
     const down = [-FP.PLAN.lim[0], 0, 0, 0], prosta = !!(kb && kb.ride) && !lock[0] && base.kneeBottom === 0 && model(down, true).kneeBottom === 0;
     // force, hint — ruch i podpowiedź ustalone przez podwójne sprawdzenie w lustrze (to, co potwierdzają oba przebiegi)
-    const R = FP.solve({ terms, value, lock, hold, reach, force: cfg.force ? cfg.force.map((v, j) => lock[j] ? 0 : v) : prosta ? [down[0], 0, null, null] : null, confirmed: cfg.hint || null, noHint: { saddle: !!footFix || (cfg.dynamic === false && !(kb && kb.ride)) } }), x = R.move, both = R.hint && x.map((v, j) => v + R.hint[j]); // bez podpowiedzi z kolana przeliczonego na typowe ułożenie stopy
+    const noHint = { saddle: !!footFix || (cfg.dynamic === false && !(kb && kb.ride)) }, plan = (force, bar) => FP.solve({ terms, value, lock, hold, reach, force, confirmed: cfg.hint || null, noHint: Object.assign({ bar }, noHint) }); // bez podpowiedzi z kolana przeliczonego na typowe ułożenie stopy
+    let R = plan(cfg.force ? cfg.force.map((v, j) => lock[j] ? 0 : v) : prosta ? [down[0], 0, null, null] : null, false), near = null;
+    // near: kierownica na granicy normy. Ruch wyszedł, ale kąty, które poprawia, są najwyżej 4° poza normą (DEADBAND.photo), a prawie tyle myli się zdjęcie. Kierownica wtedy stoi, a ten ruch zapamiętuję, żeby strona
+    // mogła poprosić o film i powiedzieć, co by wyszło. Gdy ruch poprawia choć o 1° kąt, który jest dalej niż 4°, zostaje cały. Kąt dalej, którego i tak nie poprawia (bark do nadgarstka, gdy ręce są prawie proste), nic tu
+    // nie zmienia: inaczej łokieć 163° dawałby milimetry, a 167° na tym samym rowerze „na granicy”. Ruch wstrzymany przez odbicie w lustrze (force) to też granica: jeden przebieg jest na niej, drugi tuż za nią.
+    const stop = !!cfg.force && !lock[3] && !R.move[2] && !R.move[3], seatAt = [R.move[0], R.move[1], 0, 0], Y = stop ? plan([seatAt[0], seatAt[1], null, null], true) : cfg.force ? null : R;
+    if (Y && (Y.move[2] || Y.move[3]) && terms.some(t => !t.leg && t.m.db > t.m.db0)) {
+      const late = terms.filter(t => !t.leg && t.far(value(t, seatAt))), edge = late.filter(t => excess(value(t, seatAt), t.m.range, '°', 0) <= t.m.db); // far (plan.js) pomija bark do nadgarstka przy prostych rękach
+      if (stop || (edge.length && late.every(t => edge.includes(t) || t.raw(value(t, seatAt)) - t.raw(value(t, Y.move)) < 1))) {
+        near = { x: Y.move, out: (edge.length ? edge : late).map(t => ({ id: t.id, value: value(t, seatAt), range: [t.lo, t.hi] })) }; R = plan(seatAt, true); // na granicy bez drugiej podpowiedzi w milimetrach
+      }
+    }
+    const x = R.move, both = R.hint && x.map((v, j) => v + R.hint[j]);
     // now / after — z łokciem jak teraz (to zobaczysz na zdjęciu po zmianie); norm — wartości do decyzji przy łokciu w normie
     const mod = model(x), modN = model(x, true), now = {}, after = {}, nowN = {}, afterN = {};
     // Zapowiedź „po zmianie”: w jeździe kolano zmienia się tylko o część tego, co wychodzi z geometrii (FP.RESP); w bezruchu o całość. Milimetrów to nie zmienia.
     const still = cfg.dynamic === false && !(kb && kb.ride), resp = id => still ? 1 : FP.RESP[id] || 1;
     for (const t of terms) { now[t.id] = t.m.value; after[t.id] = t.m.value + resp(t.id) * (mod[t.id] - base[t.id]); nowN[t.id] = t.v0; afterN[t.id] = t.v0 + resp(t.id) * (t.m.value + (modN[t.id] - base[t.id]) - t.v0); }
     for (const id of ['kneeTop', 'shoulderWrist', 'shoulder', 'elbow']) if (!(id in now) && by[id] && mod[id] != null && base[id] != null) { now[id] = by[id].value; after[id] = by[id].value + resp(id) * (mod[id] - base[id]); }
+    // Siodło nad kierownicą po ruchu: rośnie, gdy kierownica idzie w dół. Bez tego „~5 mm” obok „31 mm w dół” właściciel odczytał jako −25, czyli poza normą (24.12.2026). W tri ruszają się podłokietniki, a nie kierownica.
+    const dropAt = q => by.drop.value + seat.y * q[0] - (st.aero ? 0 : q[3]); if (by.drop) { now.drop = by.drop.value; after.drop = dropAt(x); }
     // łokieć prawie prosty, a model go nie zmienia (ugięcie to wybór zawodnika): rada — ugnij łokcie albo kierownica 10 mm bliżej
     const elbowTip = !!(arm && !st.aero && after.elbow != null && after.elbow >= elbowFull(by.elbow && by.elbow.range) && x[2] > -5), mv = q => ({ su: q[0], sb: q[1], bf: q[2], bu: q[3] });
     // list — ruch i podpowiedź jako liczby (mirror.js); geo — kąty po ruchu z samej geometrii (bez FP.RESP); reach — zapas rąk (mm), na którym stanęła kierownica
-    return { elbowTip, armsLock: R.armsLock, reach: R.atReach ? reach : null, move: mv(x), list: [x, R.hint || zero], now, after, geo: Object.fromEntries(terms.map(t => [t.id, value(t, x, true)])),
+    return { elbowTip, armsLock: R.armsLock, reach: R.atReach ? reach : null, move: mv(x), list: [x, R.hint || zero], now, after,
+      near: near && (() => { const m = model(near.x), a = {}; for (const id of BAR_ANG) if (id in now && m[id] != null && base[id] != null) a[id] = now[id] + m[id] - base[id]; if (by.drop) a.drop = dropAt(near.x); return { move: mv([0, 0, near.x[2], near.x[3]]), out: near.out, after: a }; })(), geo: Object.fromEntries(terms.map(t => [t.id, value(t, x, true)])),
       penaltyNow: R.penaltyNow, penalty: R.penalty, terms: terms.map(t => t.id),
       norm: eNorm != null ? { elbow: eNorm, now: nowN, after: afterN } : null,
       foot: footFix && nowN.kneeBottom != null ? { value: footIs, to: footIs + footFix, now: nowN.kneeBottom, after: afterN.kneeBottom } : null, // kolano na dole przy typowym ułożeniu stopy
-      better: both ? (() => { const m = model(both), a = {}; for (const id of Object.keys(after)) if (m[id] != null && base[id] != null) a[id] = now[id] + resp(id) * (m[id] - base[id]);
+      better: both ? (() => { const m = model(both), a = {}; for (const id of Object.keys(after)) if (m[id] != null && base[id] != null) a[id] = now[id] + resp(id) * (m[id] - base[id]); if (by.drop) a.drop = dropAt(both);
         const g = q => q ? q.map(e => Object.assign({}, e, { after: e.now + resp(e.id) * (e.after - e.now) })) : null; return { move: mv(R.hint), saddle: g(R.gains.saddle), bar: g(R.gains.bar), after: a }; })() : null, // nieobowiązkowa podpowiedź: ruch ponad werdykt, co przybliża do środka normy i kąty po niej
       out: R.out.map(t => t.id), atLimit: R.atLimit, locked: { height: lock[0], fore: lock[1], bar: lock[3], why: seatWhy }, legFrom: legM ? per.indexOf(legM) : null, armFrom: armM ? per.indexOf(armM) : null, cost: R.cost };
   }
@@ -962,6 +980,6 @@
     return { w, h, pts, wheels: [px({ x: -404, y: 70 }), px({ x: 588, y: 70 })], wheelPx: R * o.scale, headPx: 62 * o.scale }; // koła są tylko do narysowania
   }
 
-  const FIT = { NAME, low, CAM, camSlack, camYaw, rangesFor, armAt, zoneOf, EV, EV_SAY, ELBOW_FULL, elbowFull, armReserve, WEIGHTS, weightOf, DEADBAND, LEG_ANG, excess, pedalCircle, POSE_ANKLE, POSE_SOLE, sole, STYLES, DEFAULTS, SIDE_PTS, FRONT_PTS, PHASES, fromPose, guessBike, saddleAt, pedalAt, legMm, sideMetrics, frontMetrics, analyze, demo, phaseOf, clock, angle, dist, median, N };
+  const FIT = { NAME, low, CAM, camSlack, camYaw, rangesFor, armAt, zoneOf, EV, EV_SAY, ELBOW_FULL, elbowFull, armReserve, WEIGHTS, weightOf, DEADBAND, LEG_ANG, BAR_ANG, excess, pedalCircle, POSE_ANKLE, POSE_SOLE, sole, STYLES, DEFAULTS, SIDE_PTS, FRONT_PTS, PHASES, fromPose, guessBike, saddleAt, pedalAt, legMm, sideMetrics, frontMetrics, analyze, demo, phaseOf, clock, angle, dist, median, N };
   if (typeof module !== 'undefined' && module.exports) module.exports = FIT; else root.FIT = FIT;
 })(typeof self !== 'undefined' ? self : this);

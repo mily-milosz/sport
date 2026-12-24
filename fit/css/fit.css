@@ -199,7 +199,7 @@ select.bf-in{appearance:auto}
 .bf-gg .g.bad{order:0;box-shadow:inset 0 -2px 0 var(--bad)}.bf-gg .g.warn{order:1;box-shadow:inset 0 -2px 0 var(--warn)}.bf-gg .g.info{order:2}.bf-gg .g.ok{order:3}
 .bf-gg .r{order:4;background:none;padding:2px 4px}
 .bf-gg .g:not(.ok) .gn{color:var(--fg)}.bf-gg .g:not(.ok) .gv{font-size:1.9rem;line-height:1.05}
-.bf-gg .g.ok .gv{font-size:1.35rem}.bf-gg .g.ok .gs{display:none}
+.bf-gg .g.ok .gv{font-size:1.35rem}.bf-gg .g.ok .gs:not(.say){display:none}
 @media (min-width:821px) and (min-height:501px){
   .bf-low{grid-template-columns:minmax(0,1fr);gap:8px;padding:8px 14px 12px}
   .bf-strip{padding:5px 12px}.bf-strip .bf-photo img{height:44px}
