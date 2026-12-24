@@ -546,15 +546,16 @@
     // (conv) — to ten sam rachunek co szacunek z innego zdjęcia, tylko na krótkim dystansie, gdzie myli się najwyżej o 1–2°.
     // To samo ujęcie zrobione dwa razy: każde zdjęcie przeliczam osobno, wynik to mediana, a pokazuję zdjęcie najbliższe jej. Do 24.12.2026 liczyło się pierwsze
     // wczytane i te same zdjęcia w innej kolejności dawały „siodło 23 mm w górę” albo „zostaw”. Na filmie (avg) klatka jest już średnią z obrotów.
-    const middle = L => { const vs = L.map(x => x.val), md = median(vs); return Object.assign({}, L.slice().sort((a, b) => Math.abs(a.val - md) - Math.abs(b.val - md) || a.val - b.val)[0], { val: md, all: vs }); };
-    const from = (phase, key, estKey) => {
-      const L = sides.filter(s => s.m.phase === phase && s.m.v[key] != null).map(e => {
+    const middle = L => { const vs = L.map(x => x.val), md = median(vs), far = x => Math.round(Math.abs(x.val - md) * 1e6); return Object.assign({}, L.slice().sort((a, b) => far(a) - far(b) || a.val - b.val)[0], { val: md, all: vs }); }; // far: z dwóch zdjęć oba są równie daleko od mediany — bez zaokrąglenia o wyborze decydował szum obliczeń i odbicie w lustrze brało drugie zdjęcie
+    const from = (phase, key, estKey, each) => { // each — poprawka liczona osobno na każdym zdjęciu, przed medianą
+      let L = sides.filter(s => s.m.phase === phase && s.m.v[key] != null).map(e => {
         if (estKey && !e.m.avg && e.m.est[estKey] != null && e.m.estAway && e.m.estAway[phase] > CONV_MIN) {
           const w = Math.min(1, (e.m.estAway[phase] - CONV_MIN) / (CONV_FULL - CONV_MIN)); // bez progu: przy ostrym progu 5° wynik skakał o 4° od różnicy 0,2° w kącie korby
           return { val: w * e.m.est[estKey] + (1 - w) * e.m.v[key], src: e.i, M: e.m, est: false, conv: true, away: e.m.estAway[phase] };
         }
         return { val: e.m.v[key], src: e.i, M: e.m, est: false, key };
       });
+      if (each) { L = L.map(each); if (L.some(x => x.ride)) L = L.filter(x => x.ride); }
       if (L.length) return L.length < 2 || L[0].M.avg ? L[0] : middle(L);
       const e = estKey && (sides.find(s => s.m.phase === 'front' && s.m.est[estKey] != null) || sides.find(s => s.m.est[estKey] != null));
       return e ? { val: e.m.est[estKey], src: e.i, M: e.m, est: true, away: e.m.estAway ? e.m.estAway[phase] : null } : { val: null };
@@ -568,14 +569,15 @@
 
     if (sides.length) {
       // ── noga ──
-      let kb = from('bottom', 'kneeFlex', 'kneeBottom');
-      const kbFail = !!kb.est && (kb.val < 12 || kb.val > 60); // przeliczenie wyszło poza to, co noga potrafi — nie pokazuję takiej liczby
-      if (kbFail) kb = { val: null };
       // Zdjęcie w bezruchu przeliczone na jazdę przez stopę (23.12): w bezruchu kolano jest prostsze głównie dlatego, że stopa stoi inaczej — po uwzględnieniu
       // stopy różnica znika (Holliday i in. 2017). Gdy wiadomo, jak stopa stoi na dole w jeździe (cfg.footRide, z filmu), liczę kolano dla takiej stopy
       // i oceniam normą jazdy. Bez tej liczby zostaje stała poprawka o DYNAMIC stopni, choć u jednych wynosi ona 3°, a u innych 13° (Bini i Hume 2016).
-      const footS = kb.M ? kb.M.v.foot : null, toRide = cfg.dynamic === false && cfg.footRide != null && kb.val != null && !kb.est && footS != null && kb.M.kneeIfFoot ? kb.M.kneeIfFoot(cfg.footRide - footS) : null;
-      const ride = toRide != null ? { photo: kb.val, foot: footS, to: cfg.footRide } : null; if (ride) kb = Object.assign({}, kb, { val: kb.val + toRide });
+      // Każde zdjęcie ma swoją stopę, więc przeliczam je osobno, a dopiero potem biorę medianę.
+      const toRide = x => { const f = x.M.v.foot, d = cfg.dynamic === false && cfg.footRide != null && f != null && x.M.kneeIfFoot ? x.M.kneeIfFoot(cfg.footRide - f) : null; return d == null ? x : Object.assign({}, x, { val: x.val + d, ride: { photo: x.val, foot: f, to: cfg.footRide } }); };
+      let kb = from('bottom', 'kneeFlex', 'kneeBottom', toRide);
+      const kbFail = !!kb.est && (kb.val < 12 || kb.val > 60); // przeliczenie wyszło poza to, co noga potrafi — nie pokazuję takiej liczby
+      if (kbFail) kb = { val: null };
+      const ride = kb.ride || null;
       const mKb = put('kneeBottom', kb.val, '°', ride ? [st.knee[0] + DYNAMIC, st.knee[1] + DYNAMIC] : kneeR, 4, Object.assign(tag(kb), ride ? { ride, note: `przeliczone na jazdę: na zdjęciu ${N(ride.photo)}° przy stopie ${N(ride.foot)}°, w jeździe stopa ma ${N(ride.to)}°` } : {}));
       if (kb.all && Math.max(...kb.all) - Math.min(...kb.all) > 2 * DEADBAND.deg) recs.push({ id: 'twice', level: 'warn', group: 'Pomiar', src: kb.src, title: `Zdjęcia z pedałem na dole dają różne kolano: ${N(Math.min(...kb.all))}° i ${N(Math.max(...kb.all))}°`,
         text: `Liczę ze środka (${N(kb.val)}°). Zostaw to zdjęcie, na którym korba stoi pionowo, a stopa jest ułożona jak w czasie jazdy; drugie usuń.` });
@@ -841,9 +843,10 @@
     // przy stopie na brzegu tego zakresu — tak samo jak uwaga „kąt kolana wynika z ułożenia stopy”. Do 23.12 rachunek tego nie wiedział: na zdjęciach z
     // postoju z piętą o 7° niżej niż palce kolano 13° (przy typowej stopie 25°, w normie) dawało „siodło 21 mm w dół” pod uwagą „wysokość zostaw”.
     // W jeździe (24.12) nie: tam stopa to sposób pedałowania, a norma dotyczy kolana takiego, jakie jest — kolano 42° przy stopie −10° dostawało „27 mm w górę”, choć jest w normie.
-    // rideFix — zdjęcie w bezruchu przeliczone na stopę z jazdy (analyze, ride): cała noga na dole liczy się wtedy z taką stopą
+    // rideFix — zdjęcie w bezruchu przeliczone na stopę z jazdy (analyze, ride): cała noga na dole liczy się wtedy z taką stopą — i jak w jeździe, bez przycinania do FOOT: ta stopa to
+    // sposób pedałowania. Przycięta dawała inne siodło niż film tej samej osoby (stopa −8°, kolano 10°: „liczę przy −2°, kolano 17°”)
     const rideFix = kb && kb.ride && per[kb.src] === legM ? kb.ride.to - kb.ride.foot : 0;
-    const ftM = by.foot, footIs = ftM ? ftM.value + rideFix : null, footFix = cfg.dynamic !== true && legM && kb && ftM && !kb.est && !ftM.est && per[kb.src] === legM && ftM.src === kb.src && legM.kneeIfFoot ? clamp(footIs, FOOT[0], FOOT[1]) - footIs : 0;
+    const ftM = by.foot, footIs = ftM ? ftM.value : null, footFix = cfg.dynamic !== true && legM && kb && !kb.ride && ftM && !kb.est && !ftM.est && per[kb.src] === legM && ftM.src === kb.src && legM.kneeIfFoot ? clamp(footIs, FOOT[0], FOOT[1]) - footIs : 0;
     const legs = new Map();
     const legAt = (su, sb) => {
       const key = su + ',' + sb; if (legs.has(key)) return legs.get(key);

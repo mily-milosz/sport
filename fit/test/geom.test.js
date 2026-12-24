@@ -620,6 +620,17 @@ t('kostka z modelu pozy przesunięta w dół goleni (kalibracja na zdjęciach)',
   assert(Math.abs(P.ankle.y - want) < 0.01 && Math.abs(P.ankle.x - 500) < 0.01 && P.knee.y === 600, JSON.stringify(P.ankle));
 });
 
+// 24.12.2026 (recenzja): zdjęcie w bezruchu przeliczone na stopę z jazdy
+t('stopa w jeździe: każde zdjęcie przeliczane osobno, a stopa poza −2…28° zostaje, jaka jest — jak na filmie', () => {
+  const ph = (o, facing = 1) => ({ kind: 'side', pts: F.demo(Object.assign({ crankDeg: 180, saddleH: 665, torso: 45, facing }, o)).pts, phase: 'auto' }), run = (L, footRide) => F.analyze(L, { style: 'endurance', dynamic: false, footRide });
+  const foot = o => F.sideMetrics(ph(o).pts, {}).v.foot, truth = v => F.sideMetrics(ph({ foot: v - foot({}) }).pts, {}).v.kneeFlex; // to samo ciało ze stopą jak w jeździe
+  for (const [a, b] of [[-32, -6], [-20, 0], [-10, 6]]) {
+    const A = run([ph({ foot: a }), ph({ foot: b })], 12), B = run([ph({ foot: a }, -1), ph({ foot: b }, -1)], 12); near(met(A, 'kneeBottom').value, truth(12), 2, 'dwie różne stopy ' + a + ' i ' + b);
+    near(met(A, 'kneeBottom').value, met(B, 'kneeBottom').value, 1e-6, 'odbicie'); assert.deepStrictEqual(A.plan.move, B.plan.move); assert(!A.recs.some(r => r.id === 'twice'));
+  }
+  const st = { saddleH: 640, foot: -20 }, heel = run([ph(st)], -8), k = met(heel, 'kneeBottom'); assert(k.ride && k.range[0] === 33 && heel.plan.foot === null, JSON.stringify(heel.plan.foot)); // norma jazdy i kolano takie, jakie jest
+  const film = F.analyze([Object.assign(ph({ saddleH: 640, foot: -20 - 8 - foot(st) }), { avg: { kneeFlex: { mean: 0, sd: 1, n: 12 } } })], { style: 'endurance', dynamic: true }); near(k.value, met(film, 'kneeBottom').value, 2, 'to samo kolano co na filmie'); near(heel.plan.move.su, film.plan.move.su, 5, 'to samo siodło co z filmu');
+});
 // 24.12.2026: to samo ujęcie zrobione dwa razy — wynik nie zależy od kolejności wczytania, a duża różnica kolana jest zgłoszona
 t('dwa zdjęcia z pedałem na dole: mediana, ta sama w każdej kolejności, ostrzeżenie przy różnicy ponad 4°', () => {
   const ph = o => ({ kind: 'side', pts: F.demo(Object.assign({ torso: 44, stem: 80, spacers: 40, arm: 320 }, o)).pts, phase: 'auto' });
