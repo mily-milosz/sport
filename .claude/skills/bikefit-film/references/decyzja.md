@@ -28,7 +28,7 @@ wygody, granic nikt nie sprawdził. Siodło wyraźnie za wysoko kosztuje tlen (p
 
 **Tułów i biodro (24.12.2026) są z obliczeń**, a nie z badań: jedna próba wygody (35, 45 i 55°: wygrał najbardziej wyprostowany) i model 24 000 osób. Przy tułowiu 50° 87% mężczyzn ma w biodrze miejsce, żeby pochylić miednicę zamiast zginać dół pleców
 (przy 40° 58%), a kark zużywa połowę zakresu zamiast 71%. Dokładność ±5°. Wytrenowani szosowcy sami siadają niżej, ok. 42°, więc endurance to zakres pod wygodę. Wyścig 35–50° to liczba właściciela.
-**Tri** waży wiatr, moc i wygodę (90 km, ok. 34 km/h): tułów 20° zamiast 25° daje ok. 70 s, 15° zamiast 20° ok. 60 s, a kasuje to 17–20 minut dłuższego siedzenia prosto. Przy siodle jak na szosie (lemondka na szosówce) wychodzi z tego tułów ok. 25°,
+**Tri** waży wiatr, moc i wygodę (90 km, ok. 34 km/h): tułów 20° zamiast 25° daje ok. 70 s (u 8 na 10 osób 15–125 s), 15° zamiast 20° ok. 60 s, ale już nie każdemu, a kasuje to 17–20 minut dłuższego siedzenia prosto. Przy siodle jak na szosie (lemondka na szosówce) wychodzi z tego tułów ok. 25°,
 przy siodle wysuniętym do przodu ok. 20°. Zakres barku, łokcia i chwytów to praktyka fitterów.
 
 **Wagi kątów:** kolano na dole 3, tułów 2, biodro u góry 1 (tułów i biodro to ta sama kierownica, razem tyle co kolano; na lemondce po 1,5), bark do nadgarstka 1, kolano u góry, kolano nad pedałem, praca
