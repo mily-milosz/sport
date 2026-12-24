@@ -59,15 +59,18 @@ t('rower w lewo, rzadkie klatki, jedna pozycja, film bez pedałowania', () => {
   const quick = synth.film([['hoods', 6, 72], ['move', 1, 72], ['tops', 5, 72], ['move', 1, 72], ['drops', 5, 72], ['move', 1.2, 72], ['clip', 5, 72]], { fps: 20, seed: 4 }), q = M.analyze(quick.frames, { w: quick.w, h: quick.h, clip: true });
   assert.deepStrictEqual(q.segs.map(x => x.kind), ['hoods', 'tops', 'drops', 'clip']); assert(q.segs.every(x => x.n >= 3 && x.n <= 8), JSON.stringify(q.segs.map(x => x.n)));
   for (const x of q.segs) near(x.stat.kneeBottom.mean, synth.truth().knee6, 4, 'kolano z kilku obrotów: ' + x.kind);
+  // długi film ma 10 klatek/s, więc krótki chwyt nie ma przebiegu uśrednionego (poniżej 40 klatek): kolano i stopa i tak są z 6:00, jak w pozostałych chwytach (24.12)
+  const slow = synth.film([['hoods', 20, 75], ['move', 1, 75], ['drops', 3.2, 75], ['move', 1, 75]], { fps: 10, noise: 2, seed: 3 }), d = M.analyze(slow.frames, { w: slow.w, h: slow.h }).segs.find(x => x.kind === 'drops');
+  assert(d && d.n <= 5 && d.stat.kneeAt === 'wyprost + 3°', JSON.stringify(d && [d.n, d.stat.kneeAt])); near(d.stat.kneeBottom.mean - d.stat.kneeMinExt, 3, 1e-9); near(d.stat.kneeBottom.mean, synth.truth().knee6, 2.5, 'krótki chwyt');
 });
 
 t('stopa i kostka z filmu: średnie z obrotów trafiają do pomiarów', () => {
   const film = synth.film([['hoods', 25, 80], ['move', 2, 80], ['drops', 22, 85]], { fps: 15, noise: 2, seed: 4 }), r = M.analyze(film.frames, { w: film.w, h: film.h });
   assert.deepStrictEqual(r.segs.map(s => s.kind), ['hoods', 'drops']);
   // prawda z tej samej sylwetki: pochylenie stopy na dole i u góry obrotu, zakres kąta kostki
-  const tr = (() => { let lo = 999, hi = 0, kmin = 999, kmax = 0, fb, ft; for (let d = 0; d < 360; d += 1) { const m = F.sideMetrics(F.demo({ crankDeg: d, saddleH: 700, torso: 42 }).pts, {}); lo = Math.min(lo, m.v.ankle); hi = Math.max(hi, m.v.ankle); if (m.v.kneeFlex < kmin) { kmin = m.v.kneeFlex; fb = m.v.foot; } if (m.v.kneeFlex > kmax) { kmax = m.v.kneeFlex; ft = m.v.foot; } } return { range: hi - lo, fb, ft }; })();
+  const tr = (() => { let lo = 999, hi = 0, kmin = 999, kmax = 0, fb, ft; for (let d = 0; d < 360; d += 1) { const m = F.sideMetrics(F.demo({ crankDeg: d, saddleH: 700, torso: 42 }).pts, {}); lo = Math.min(lo, m.v.ankle); hi = Math.max(hi, m.v.ankle); if (m.v.kneeFlex < kmin) kmin = m.v.kneeFlex; if (d === 180) fb = m.v.foot; if (m.v.kneeFlex > kmax) { kmax = m.v.kneeFlex; ft = m.v.foot; } } return { range: hi - lo, fb, ft }; })();
   const st = r.segs[0].stat;
-  near(st.footBottom.mean, tr.fb, 3, 'stopa na dole'); near(st.footTop.mean, tr.ft, 3, 'stopa u góry'); near(st.ankleRange.mean, tr.range, 6, 'praca kostki');
+  near(st.footBottom.mean, tr.fb, 3, 'stopa na dole przy 6:00, jak kolano'); near(st.footTop.mean, tr.ft, 3, 'stopa u góry'); near(st.ankleRange.mean, tr.range, 6, 'praca kostki');
   assert(st.footBottom.n >= 25 && st.footBottom.sd < 4);
   const rep = r.segs[0].rep, photos = ['bottom', 'top', 'front'].map(k => ({ kind: 'side', phase: rep[k].phase, adj: rep[k].adj, avg: rep[k].avg, more: rep[k].more, pts: Object.assign(M.bodyPts(film.frames[rep[k].i].lm, film.w, film.h, r.facing), synth.bike()) }));
   const R = F.analyze(photos, { style: 'race', dynamic: true }), met = id => R.metrics.find(m => m.id === id);

@@ -1,6 +1,6 @@
 ---
 name: bikefit-film
-description: Analiza filmu albo zdjęć z boku na rowerze lub trenażerze do bike fittingu — pomiar kątów modelami pozy, podwójne sprawdzenie w lustrze, porównanie z poprzednimi filmami i jedna decyzja, co zmienić w ustawieniu roweru (siodło wysokość i przód–tył, kierownica). Użyj zawsze, gdy użytkownik dołącza film, nagranie albo zdjęcia kolarza z boku (mp4, mov, webm, jpg), pisze o bike fittingu, pozycji na rowerze, ustawieniu siodła, kierownicy lub mostka, prosi „sprawdź pozycję", „nagrałem kolejny film", „co zmienić na rowerze", albo wraca po zmianie ustawień i pyta, czy pomogła — także gdy nie pada słowo „fitting". Również do samego wglądu w historię dotychczasowych filmów i zmian na rowerze.
+description: Analiza filmu albo zdjęć z boku na rowerze lub trenażerze do bike fittingu — pomiar kątów modelami pozy, podwójne sprawdzenie w lustrze, porównanie z poprzednimi filmami i jedna decyzja, co zmienić w ustawieniu roweru (wysokość siodła, kierownica). Użyj zawsze, gdy użytkownik dołącza film, nagranie albo zdjęcia kolarza z boku (mp4, mov, webm, jpg), pisze o bike fittingu, pozycji na rowerze, ustawieniu siodła, kierownicy lub mostka, prosi „sprawdź pozycję", „nagrałem kolejny film", „co zmienić na rowerze", albo wraca po zmianie ustawień i pyta, czy pomogła — także gdy nie pada słowo „fitting". Również do samego wglądu w historię dotychczasowych filmów i zmian na rowerze.
 ---
 
 # Bike fit z filmu i ze zdjęć
@@ -17,52 +17,73 @@ podajesz jedną decyzję dla siodła i kierownicy. Użytkownik chce krótkiej de
 |---|---|
 | `references/pomiar.md` | „UWAGI DO NAGRANIA” albo „NIE ZGADZA SIĘ” na wydruku, porównanie ze starym wpisem, pytanie, skąd są punkty albo jak lepiej nagrać |
 | `references/punkty.md` | punkt leży obok stawu i trzeba go poprawić ręcznie |
-| `references/decyzja.md` | pytanie „dlaczego tyle” albo o normy i wagi, decyzja inna niż z rachunku, lemondka, rower z kołami, ruch na granicy modelu |
+| `references/objawy.md` | ktoś mówi o bólu, drętwieniu, osłabieniu, obrzęku, omdleniu albo duszności — **zanim podasz ruch** |
+| `references/decyzja.md` | pytanie „dlaczego tyle” albo o normy i wagi, decyzja inna niż z rachunku, lemondka, rower czasowy, rower z kołami, ruch na granicy modelu |
 
 ## Film krok po kroku
 
-1. **Znajdź film.** Pliki z rozmowy leżą w `/mnt/user-data/uploads/` (claude.ai) albo `/root/.claude/uploads/<id sesji>/` (Claude Code). O to, co
-   zmieniono na rowerze i jak się jechało, zapytaj razem z wynikiem, nie przed nim. Historii jeszcze nie czytaj — korbę i styl skrypty biorą z niej same.
-2. **Policz film** — jedno polecenie, ok. cztery minuty na minutę nagrania w Full HD (uruchom w tle albo daj limit 10 minut):
+1. **Znajdź film i ustal, kto na nim jest.** Pliki z rozmowy leżą w `/mnt/user-data/uploads/` (claude.ai) albo `/root/.claude/uploads/<id sesji>/` (Claude Code).
+   Bez innej informacji to właściciel historii: korbę i styl skrypty biorą z niej same, a Ty jej jeszcze nie czytaj. Gdy to ktoś inny, zacznij od sekcji „Inna
+   osoba”. O zmiany na rowerze, odczucia i moc na filmie zapytaj razem z wynikiem, nie przed nim.
+2. **Policz film** — jedno polecenie (uruchom w tle albo daj limit 10 minut; 30 s filmu to ok. 3 minuty, 45–90 s ok. 5 minut):
    `node SK/scripts/analyze.js <film> --out <katalog>`
-   `--clipon`, gdy na rowerze jest lemondka; `--style endurance|race|tri|xc|mtb` i `--crank MM` tylko wtedy, gdy mają być inne niż w profilu.
-   Wydruk ma trzy części: pomiar, PODWÓJNE SPRAWDZENIE na filmie odbitym w lustrze i DECYZJĘ.
+   `--clipon`, gdy na rowerze szosowym jest lemondka; `--style endurance|race|tri|xc|mtb` (tri — rower czasowy) i `--crank MM` tylko wtedy, gdy mają być inne niż w
+   profilu. Styl, korbę albo chwyt poprawisz potem w kilka sekund, bez liczenia modeli: to samo polecenie z `--landmarks <katalog>/landmarks.json`.
+   Jazda w lewo, film pionowy i 60 kl./s nie wymagają niczego.
 3. **Czy wierzyć liczbom?** W porządku jest: „pomiar pewny”, brak „UWAG DO NAGRANIA”, „WYNIK: ZGODNE” i kolano na dole takie samo we wszystkich chwytach
    (do 3°, bo siodło jest jedno). Inaczej otwórz `references/pomiar.md`. Przy „NIE ZGADZA SIĘ” decyzji nie ma: nie wybieraj ładniejszego przebiegu,
    znajdź na klatkach punkt, który leży źle.
-4. **Obejrzyj klatki** z `<katalog>/klatki/`: `…-dol.png` i `…-przod.png` każdego chwytu oraz `suport.png`. Bark, łokieć, nadgarstek, biodro, kolano i kostka
-   mają leżeć na stawach, pięta i palce na bucie. Lustro nie pokaże błędu jednakowego po obu stronach, więc oglądasz je zawsze. Punkt obok stawu —
-   `references/punkty.md`. Kątów nie oceniaj „na oko”.
+4. **Obejrzyj klatki** z `<katalog>/klatki/`: `…-dol.png` i `…-przod.png` każdego chwytu oraz `suport.png`. Zawsze, bo lustro nie pokaże błędu jednakowego po obu
+   stronach. Kątów nie oceniaj „na oko”. Sprawdź cztery rzeczy:
+   - bark, łokieć, nadgarstek, biodro, kolano i kostka leżą na stawach, pięta i palce na bucie (punkt obok stawu — `references/punkty.md`);
+   - dłonie są tam, gdzie mówi nazwa chwytu — przy jednym chwycie na filmie „Klamki” to założenie: góra kierownicy `--grip tops`, dolny chwyt `--grip drops`;
+   - piony w tle (futryna, szafa, róg ściany) są pionowe;
+   - linie są na kolarzu, a nie na drugiej osobie w kadrze.
 5. **Decyzja** to część DECYZJA z wydruku: siodło i kierownica w milimetrach, całość naraz, bez etapów. „Można lepiej (nie trzeba)” podaj zawsze, gdy jest, i
-   wyraźnie jako nieobowiązkowe: „zostaw; można lepiej: 5 mm w dół, kolano na dole 35 → 38°, środek normy”. Gdy tego wiersza nie ma, nie wymyślaj własnej
+   wyraźnie jako nieobowiązkowe: „zostaw; można lepiej: 5 mm w dół, kolano na dole 35 → 36°, środek normy to 38°”. Gdy tego wiersza nie ma, nie wymyślaj własnej
    podpowiedzi. Gdy Twoja decyzja jest inna (odczucia z jazdy, rower już przestawiony), policz ją: `node SK/scripts/simulate.js <katalog> --saddle-h MM
    --saddle-x MM --bar-h MM --bar-x MM` (plus = w górę / do przodu, minus = w dół / do tyłu, 0 = zostaw) — z tego zapisu korzysta GIF.
-6. **Zapisz odczyt, potem otwórz historię.** Do `<katalog>/odczyt.md` wpisz kąty, ocenę nagrania i decyzję. Dopiero teraz `node SK/scripts/history.js table`: co
-   się zmieniło od ostatniego filmu i czy prognoza się sprawdziła. Kątów już nie zmieniasz; gdy historia albo odczucia zmieniają decyzję, powiedz to i podaj powód.
-   Ten film już był (ta sama data i kąty)? Sprawdź w dzienniku, czy rower stoi nadal tak samo; jeśli nie, napisz to w odpowiedzi i w GIF-ie.
+6. **Dopiero teraz historia:** `node SK/scripts/history.js table` — co się zmieniło od ostatniego filmu i czy prognoza się sprawdziła. Kątów już nie zmieniasz; gdy
+   historia albo odczucia zmieniają decyzję, powiedz to i podaj powód. Film już tam jest? Sprawdź w dzienniku, czy rower stoi nadal tak samo; jeśli nie,
+   napisz to w odpowiedzi i w GIF-ie. W dzienniku obowiązuje najnowszy wpis, starsze zasady bywają w nim odwołane.
 7. **Zrób GIF w formie strony — główny wynik** (ok. pół minuty, ok. 4 MB):
    `node SK/scripts/wynik.js <film> <katalog> [--note "Hasło: zdanie"]`
    Decyzję bierze z zapisu. Przez `--note` (można kilka razy) dopisz to, co wiesz tylko Ty: odczucia, inne obecne ustawienie, uwagę o nagraniu. Obejrzyj
    `<katalog>/wynik-klatki/`: kreski na ciele, kafelki poza sylwetką, werdykt i rekomendacje takie same jak w Twojej odpowiedzi.
-8. **Odpowiedz** i dołącz GIF pod czytelną nazwą, np. `Wynik filmu 2026-12-22.gif` (na claude.ai przez SendUserFile, w Claude Code ścieżka).
+8. **Odpowiedz** i dołącz GIF pod czytelną nazwą, np. `Wynik filmu 2026-12-22.gif` — narzędziem do wysyłania plików, jakie masz, a bez niego podaj ścieżkę
+   (na claude.ai plik ma leżeć w `/mnt/user-data/outputs/`).
 9. **Zapisz liczby:** `node SK/scripts/history.js add <katalog>/result.json --changes "…" --feel "…" --note "…"` i zrób z plikiem to, co mówi „Historia”.
 
-Gdy skrypt się wywróci, przeczytaj komunikat i usuń przyczynę. Gdy się nie da, powiedz, co blokuje.
+**Gdy film się nie nadaje** (za krótki, nie otwiera się, bez obrotów, kamera w ręku albo ponad 30° skośnie), skrypt mówi dlaczego i kończy. Nie zgaduj kątów z pojedynczych
+klatek. Powiedz jednym zdaniem, czego brakuje, i poproś: „telefon na statywie prosto z boku, poziomo, na wysokości bioder, 3–4 m od roweru; cały rower i jedna osoba w
+kadrze, dużo światła, po 10 obrotów w każdym chwycie”. Gdy wywróci się sam skrypt, usuń przyczynę z komunikatu; gdy się nie da, powiedz, co blokuje.
+
+## Inna osoba
+
+- **Osobna historia:** `node SK/scripts/history.js new <plik.json> --who "skrót" --crank MM --style …`, a potem `--history <plik.json>` w `analyze.js` i w każdym `history.js`.
+  Bez tego film policzy się korbą i stylem właściciela. Tego pliku nie wgrywaj w miejsce `bikefit-historia.json` ani do repozytorium; oddaj go użytkownikowi.
+- **Zapytaj raz**, w jednej wiadomości: jaki rower (szosa, czasowy, MTB), na szosie pozycja wygodna (`endurance`) czy sportowa (`race`), jaka korba (liczba wybita na ramieniu),
+  co boli albo przeszkadza. Styl rusza tylko kierownicę, ale mocno: te same kąty dają w `race` „zostaw”, a w `endurance` „80 mm w górę”. Korby nikt nie zna? Licz z 172,5: 5 mm
+  pomyłki zmienia milimetry o 3%, a kątów wcale.
+- **Punkty sprawdzano na jednym kolarzu.** U nowej osoby najlepiej nagrać film z małymi naklejkami na krętarzu, z boku kolana i na kostce: kropki mają leżeć na naklejkach.
+  Bez naklejek i z kolanem tuż przy granicy normy powiedz, że wynik potwierdzi drugi film.
 
 ## Zasady
 
-- **Tylko siodło i kierownica, tylko w milimetrach.** Nigdy długość korby ani bloki. Nie podawaj podziałki konkretnego roweru (liter, kresek na sztycy):
-  dla innego roweru nic nie znaczy.
-- **Siodło ustawia noga, kierownicę tułów, biodro i bark do nadgarstka.** Ruchu siodła nie tłumacz tułowiem ani stylem jazdy. Jeden rower, jedna decyzja — bez
-  osobnych rad dla chwytów.
-- **Czy ruszać, mówi norma z martwą strefą, a ile — środek normy.** Do 2° poza normą (kolano nad pedałem 20 mm) to dokładność pomiaru, nie powód do ruchu.
-  Poniżej 5 mm — „zostaw”. Powtarzalność między filmami to 2–3°; mniejsza różnica nie jest zmianą.
+- **Tylko siodło i kierownica, tylko w milimetrach.** Nigdy długość korby ani bloki, żadnych kresek ani liter ze sztycy.
+- **Wysokość siodła ustawia kolano na dole, kierownicę tułów, biodro i bark do nadgarstka.** Siodło przód–tył zostaje: kolano nad pedałem to zwyczaj, a przesuwanie siodła prawie
+  nie zmienia docisku rzepki. Rusz je tylko z powodu odczuć (np. zsuwanie się na ręce). Jeden rower, jedna decyzja — bez osobnych rad dla chwytów.
+- **Czy ruszać, mówi norma z martwą strefą, a ile — środek normy.** Do 2° poza normą siodło zostaje; 2–4° to granica: podaj ruch, ale poproś, żeby najpierw potwierdzić go drugim
+  filmem (wydruk: „NA GRANICY”). Poniżej 5 mm — „zostaw”.
+- **Porównanie filmów** ma sens przy podobnej mocy i kadencji (moc dopisz w `--note`). Ten sam człowiek ma między dniami kolano inne o 2–3°. Pewna jest dopiero zmiana o 6–8° (w jednej sesji, bez ruszania kamery, ok. 5°); o mniejszej napisz „w granicach
+  błędu”, a nie „poprawa”. 10 mm siodła zmienia kolano w jeździe średnio o 3°, więc jedna para filmów zwykle tego nie rozstrzygnie — liczą się też odczucia.
 - **Łokieć to sposób trzymania rąk** i nie rusza kierownicy. Gdy jest poza normą, podaj tułów i bark do nadgarstka jak na wydruku: z filmu i przy łokciu w
   normie. Prawie prosty łokieć: rada brzmi „ugnij łokcie”; „albo 10 mm do tyłu” dodaj tylko, gdy jest na wydruku.
-- **Kolano u góry** ponad normą przy dobrym kolanie na dole zostaje do obserwacji: siodłem go nie naprawisz. **Kolano nad pedałem** z filmu ma dokładność 2–3 cm.
-- **Pomiar nie zależy od prognoz.** Kąty bierzesz takie, jakie wyszły. Inny sposób liczenia albo poprawka punktu tylko z powodu widocznego na klatce, nigdy
-  dlatego, że liczba nie pasuje. Gdy pewny pomiar przeczy prognozie albo poprzedniej radzie, wygrywa pomiar.
-- **Odczucia ważą więcej niż zakresy.** Ból, ucisk na dłonie, drętwienie, zsuwanie się z siodła to dane. Gdy liczby mówią „dobrze”, a użytkownik czuje „źle”,
+- **Kolano u góry jest tylko do wglądu:** siodło prawie go nie zmienia, a u niższych osób często jest ponad 115° także przy dobrym siodle. **Kolano nad pedałem** też
+  (dokładność 2–3 cm, 11 mm na każdy stopień przechyłu aparatu).
+- **Pomiar nie zależy od prognoz.** Inny sposób liczenia albo poprawka punktu tylko z powodu widocznego na klatce, nigdy dlatego, że liczba nie pasuje. Gdy pewny
+  pomiar przeczy prognozie albo poprzedniej radzie, wygrywa pomiar.
+- **Zakres wyklucza błędy, a odczucie wybiera miejsce w zakresie.** Ból, ucisk na dłonie, drętwienie, zsuwanie się z siodła to dane. Gdy liczby mówią „dobrze”, a użytkownik czuje „źle”,
   szukaj przyczyny. Gdy się pomylisz, sprostuj wprost.
 
 ## Odpowiedź
@@ -72,26 +93,25 @@ Po polsku, krótko, bez tabel (chyba że użytkownik poprosi). Mów „kierownic
 ```
 **Wynik**
 - Siodło — wysokość: <mm albo „zostaw”> — <jedno zdanie dlaczego>
-- Siodło — przód–tył: <…>
 - Kierownica: <…>
 - Można lepiej (nie trzeba): <ruch> — <kąt teraz → po, środek normy>
 
-**Co się zmieniło od poprzedniego filmu** — 2–4 punkty z liczbami
+**Co się zmieniło od poprzedniego filmu** — 2–4 punkty z liczbami; pierwszy film tej osoby: pomiń
 **Prognoza a pomiar** — tylko gdy była prognoza: kąt, prognoza, pomiar, różnica
-**Nagranie** — jedno zdanie: czemu wolno wierzyć („film i jego odbicie zgodne do 0,3°”) i co poprawić następnym razem
+**Nagranie** — jedno zdanie: czemu wolno wierzyć („film i jego odbicie zgodne do 0,3°”), z jaką dokładnością, i co poprawić następnym razem
 ```
 
 GIF ma ten sam werdykt i te same milimetry co tekst; gdy zmienisz tekst, zrób go od nowa. Bez decyzji (nagranie do powtórki) GIF-a nie rób.
 
 ## Historia
 
-Jeden plik `bikefit-historia.json`: profil roweru, dziennik zmian i odczuć, liczby i decyzje z filmów. `history.js where` pokazuje, który jest używany.
+Jeden plik na osobę: profil roweru, dziennik zmian i odczuć, liczby i decyzje z filmów. Właściciel ma `bikefit-historia.json`; `history.js where` pokazuje, który jest używany.
 
 - `history.js log --text "…"` — wpis bez filmu (zmiana na rowerze, odczucie). Prognozę zapisz jako osobny wpis „PROGNOZA: …”. Ten sam film w lepszej
   jakości zastępuje stary: `history.js add … --id film-05`.
 - **claude.ai z projektem:** źródłem prawdy jest plik w projekcie (w kontenerze zwykle `/mnt/project/claude_bikefit-historia.json`). Po `add` zapisz nową wersję sam:
   przeczytaj plik wynikowy w całości (Read), potem Projects `project_write` z `path: claude/bikefit-historia.json` i `local_path`. Nie masz tego narzędzia —
-  daj plik użytkownikowi i poproś o podmianę; bez tego następna rozmowa nie zobaczy filmu.
+  daj plik użytkownikowi i poproś o podmianę; bez tego następna rozmowa nie zobaczy filmu. Dotyczy tylko właściciela, nigdy innej osoby.
 - **Repozytorium `sport`:** plik leży w `fit/history/` i jest publiczny: tylko liczby i rzeczowe notatki o rowerze. Pliku z projektu tam nie kopiuj, film i wpis
   dopisz osobno (`--history`).
 - Nigdy: nazwiska, nagrania, klatki, punkty ciała.
@@ -100,4 +120,5 @@ Jeden plik `bikefit-historia.json`: profil roweru, dziennik zmian i odczuć, lic
 
 - Nie rozpoznawaj osób na nagraniach; opisuj sylwetkę i ustawienie roweru.
 - Film, klatki i punkty ciała zostają w katalogu roboczym; GIF idzie tylko do użytkownika.
-- To nie jest porada medyczna: przy bólu, który nie mija po korekcie, odeślij do fizjoterapeuty albo fittera.
+- To nie jest porada medyczna: objawy z `references/objawy.md` wstrzymują radę, a przy bólu, który nie mija po korekcie, odeślij do fizjoterapeuty albo lekarza.
+- Nie obiecuj watów ani mniejszej liczby kontuzji: dla mocy zysku nie wykazano, a na mniej urazów nie ma dowodu. Uczciwa obietnica to wygoda, i to do sprawdzenia.

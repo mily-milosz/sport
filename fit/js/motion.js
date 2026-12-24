@@ -3,6 +3,7 @@
 // Używa tego tylko analiza filmu w skillu bikefit-film (Node); strona liczy zdjęcia i tego pliku nie wczytuje.
 module.exports = (function () {
   'use strict';
+  const EXT6 = 3; // o tyle stopni kolano przy 6:00 jest bardziej zgięte niż w najdalszym wyproście (Millour i in. 2019: 3°; model nogi na 6026 osobach: 3,5°, od 2 do 5,6)
   const DEG = 180 / Math.PI;
   const SIDE = { r: { shoulder: 12, elbow: 14, wrist: 16, hip: 24, knee: 26, ankle: 28, heel: 30, toe: 32 }, l: { shoulder: 11, elbow: 13, wrist: 15, hip: 23, knee: 25, ankle: 27, heel: 29, toe: 31 } };
   const KINDS = { hoods: 'Klamki', flat: 'Kierownica', tops: 'Na kierownicy', drops: 'Dolny chwyt', aero: 'Aero na klamkach', clip: 'Lemondka' };
@@ -219,8 +220,12 @@ module.exports = (function () {
     let ratio = 1;
     const e = lsq(pts.map(p => { const u = (p.x - fit.cx) / fit.r, v = (p.y - fit.cy) / fit.r; return [u * u, v * v, u, v]; }), pts.map(() => 1));
     if (e && e[0] > 0 && e[1] > 0) ratio = Math.sqrt(e[1] / e[0]);
+    // osie pełnej elipsy, pod dowolnym kątem: skos razem z pochyleniem kamery zostawia szerokość równą wysokości, a elipsa jest wtedy przekręcona.
+    // Tylko gdy punkty naprawdę leżą na elipsie (rozrzut do 0,025 promienia): przy rozmytej stopie osie to szum.
+    let axes = null; const E5 = pts.map(p => { const u = (p.x - fit.cx) / fit.r, v = (p.y - fit.cy) / fit.r; return [u * u, u * v, v * v, u, v]; }), el = lsq(E5, pts.map(() => 1)), away = el ? Math.sqrt(mean(E5.map(r => (r.reduce((a, x, j) => a + x * el[j], 0) - 1) ** 2))) / 2 : 1;
+    if (away <= 0.025) { const s = (el[0] + el[2]) / 2, d = Math.hypot((el[0] - el[2]) / 2, el[1] / 2); if (s > d) axes = Math.sqrt((s - d) / (s + d)); }
     const ok = rms <= 0.1 && ratio >= 0.9 && ratio <= 1.1 && fit.r >= 0.02 * Math.max(w, h);
-    return { cx: fit.cx, cy: fit.cy, r: fit.r, rms, ratio, n: raw.length, ok };
+    return { cx: fit.cx, cy: fit.cy, r: fit.r, rms, ratio, axes, n: raw.length, ok };
   }
 
   // ── pozycje: obroty o podobnym ułożeniu rąk i tułowia ──
@@ -303,8 +308,8 @@ module.exports = (function () {
         if (wa) set('ankleRange', wa.max - wa.min);
         noise = wk.noise; // typowy błąd kąta kolana na jednej klatce — miara jakości nagrania
         // Kolano „na dole” to kolano przy korbie pionowo w dół (6:00), tak jak na stronie ze zdjęć — nie największy wyprost w obrocie,
-        // który wypada 10–15° wcześniej i jest o 1–2° prostszy. Położenie korby biorę z osi pedału względem suportu z dopasowanego okręgu;
-        // gdy okręgu nie ma albo wynik odbiega od największego wyprostu za bardzo, zostaje największy wyprost (st.kneeAt mówi, co wzięto).
+        // który wypada wcześniej i jest o ok. 3° prostszy (EXT6). Położenie korby biorę z osi pedału względem suportu z dopasowanego okręgu;
+        // gdy okręgu nie ma albo wynik odbiega od największego wyprostu za bardzo, biorę największy wyprost i dodaję EXT6 (st.kneeAt mówi, co wzięto).
         // Za bardzo: przy niepewnym okręgu ponad 6°, przy pewnym (oś pedału z buta, rozrzut do 0,05) ponad 15°. Na filmie 5 różnica wynosi
         // 5,9°, a w jego odbiciu 6,1° — stały próg 6° dawał tam kolano na klamkach 41,8° i 35,6° (22.12).
         const ck0 = res.crank, far6 = ck0 && ck0.ok && ck0.rms != null && ck0.rms <= 0.05 ? 15 : 6;
@@ -317,9 +322,13 @@ module.exports = (function () {
             pc[i] = a;
           }
           const wc = wave(pc, S.knee), k6 = wc ? wc.at(0.5) : NaN;
-          if (k6 === k6 && k6 >= wk.min - 1 && k6 - wk.min <= far6) { set('kneeBottom', k6); st.kneeAt = '6:00'; st.kneeMinExt = wk.min; pcAll = pc; }
+          if (k6 === k6 && k6 >= wk.min - 1 && k6 - wk.min <= far6) { set('kneeBottom', k6); st.kneeAt = '6:00'; st.kneeMinExt = wk.min; pcAll = pc;
+            // stopa z tej samej chwili co kolano; do 24.12.2026 była z największego wyprostu, czyli o ok. 5° mniej (20 kolarzy: 4,8 ± 2,0°)
+            const wf6 = wave(pc, S.foot), f6 = wf6 ? wf6.at(0.5) : NaN; if (f6 === f6) set('footBottom', f6); }
         }
       }
+      // norma jest dla 6:00; tu też trafia krótki chwyt (poniżej 40 klatek nie ma przebiegu): bez tego miał kolano o ok. 3° prostsze niż pozostałe chwyty na tym samym siodle
+      if (!st.kneeAt && st.kneeBottom) { const min = st.kneeBottom.mean; set('kneeBottom', min + EXT6); st.kneeAt = 'wyprost + ' + EXT6 + '°'; st.kneeMinExt = min; if (st.footBottom) set('footBottom', st.footBottom.mean + 5); }
       // klatki reprezentatywne: obrót, w którym kolano na dole (u góry) jest najbliżej średniej
       const near = (key, mu) => m.reduce((b, c) => Math.abs(c[key] - mu) < Math.abs(b[key] - mu) ? c : b, m[0]);
       const cb = near('kneeMin', st.kneeBottom.mean), ct = near('kneeMax', st.kneeTop.mean);

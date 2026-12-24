@@ -17,10 +17,13 @@ ok. 2 cm (biodro, bark). Ten sam film w Full HD i w małej kopii z komunikatora 
 
 | na wydruku | co to znaczy | co zrobić |
 |---|---|---|
-| kamera stała skośnie (spłaszczenie poza 0,90–1,10) | milimetry złe o 15–20%, kolano nad pedałem bez wartości, kąty ucierpią mniej | podaj kierunek, nie dokładne milimetry; poproś o film z kamerą prostopadle do roweru |
-| stopa rozmyta (rozrzut ponad 0,10) | za ciemno albo okno w tle | wysokość siodła oceniaj tylko, gdy wszystkie chwyty wypadają po tej samej stronie normy; bez rad o przodzie–tyle |
+| kamera stała lekko skośnie albo za wysoko (spłaszczenie 0,90–0,96) | skos 15–25°: kolano na dole i tułów mylą się do 4–7° | skrypt sam rusza tylko to, co wychodzi dalej; podaj dokładność z wydruku i poproś o następny film prosto z boku |
+| kamera stała skośnie (spłaszczenie poza 0,90–1,10) | kąty złe o 7° i więcej, milimetry o 15–20%, kolano nad pedałem bez wartości | podaj najwyżej kierunek; przy skosie ponad 30° skrypt nie podaje nic — potrzebny nowy film |
+| kamera przechylona (piony w tle krzywe) | tułów przekłamany o tyle samo, kolano nad pedałem o 11 mm na każdy stopień; tor stopy i lustro tego nie pokażą | sprawdź pion na klatce (futryna, szafa, róg ściany), wyrównaj film poleceniem z wydruku i policz od nowa |
+| stopa rozmyta (rozrzut ponad 0,10) | za ciemno albo okno w tle | wysokość siodła oceniaj tylko, gdy wszystkie chwyty wypadają po tej samej stronie normy |
 | stopa nie z buta śledzonego szablonem | but zlewa się z tłem | obejrzyj stopę na klatkach; gdy leży obok buta — `punkty.md` |
-| bez drugiego modelu albo mniejsza wersja | nie pobrał się | łokieć i kolano mogą być 2–4 cm obok; policz jeszcze raz przy lepszej sieci albo powiedz to w odpowiedzi |
+| bez drugiego modelu albo mniejsza wersja | nie pobrał się | łokieć i kolano mogą być 2–4 cm obok; po 20 minutach skrypt próbuje pobrać go znowu — policz jeszcze raz albo powiedz to w odpowiedzi |
+| film urywa się | plik wgrał się nie do końca | poproś o oryginał; decyzja z tego, co jest, tylko gdy obrotów jest co najmniej 10 |
 | suport ze środka toru stopy | bywa kilka centymetrów za bardzo z tyłu | odczytaj środek suportu z klatki i policz z `--bb X,Y` (piksele klatek kontrolnych) |
 | mniej niż 4 obroty | za mało na średnią | nie opieraj decyzji na tym chwycie |
 
@@ -37,7 +40,7 @@ przebieg się pomylił.
 3. Gdy się nie da, powiedz wprost, które liczby są niepewne. Decyzji i GIF-a wtedy nie ma. `--mimo-lustra` w `wynik.js` jest tylko na sytuację, gdy przyczyna jest
    znana i opisana w odpowiedzi.
 
-Gdy zgadzają się kąty, a ruchy wychodzą inne, rachunek stoi na granicy opłacalności: skrypt sam bierze to, co potwierdzają oba przebiegi („DECYZJA WSPÓLNA”).
+Gdy nie zgadza się tylko kolano nad pedałem, decyzja jest taka sama (to kąt do wglądu); `--bb X,Y` poprawia suport. Gdy zgadzają się kąty, a ruchy wychodzą inne, rachunek stoi na granicy opłacalności: skrypt sam bierze to, co potwierdzają oba przebiegi („DECYZJA WSPÓLNA”).
 
 **Kolano na dole różne w chwytach** o więcej niż 3°: w którymś chwycie biodro albo kolano leży źle, albo zawodnik przesunął się na siodle. Obejrzyj klatki `…-dol.png`,
 zanim podasz wysokość siodła.
@@ -46,11 +49,12 @@ zanim podasz wysokość siodła.
 
 - Wpisy bez `limbs` w `quality` liczył starszy zestaw punktów: kolano na dole, biodro i tułów potrafią się przez to różnić o 3–5° przy tym samym rowerze. Powiedz to
   wprost, zamiast tłumaczyć różnicę zmianą ustawienia.
-- Kolano nad pedałem i milimetry względem suportu porównuj tylko między filmami z tym samym źródłem suportu (wiersz „suport z” w historii). Kąty porównuj zawsze.
+- Kolano nad pedałem i milimetry względem suportu porównuj tylko między filmami z tym samym źródłem suportu (wiersz „suport z” w historii). Kąty porównuj zawsze, z wyjątkiem stopy na dole:
+  w filmach policzonych przed 24.12.2026 jest o ok. 5° mniejsza (z największego wyprostu, nie z 6:00).
 - Kolano daleko za pedałem tylko na klamkach, z biodrem bardziej z tyłu niż w innych chwytach: zawodnik usiadł dalej na siodle.
-- Praca kostki ponad 30° i palce mocno w dół: stopa sięga po pedał, siodło bywa za wysoko.
+- Palce wyraźnie niżej niż przed podniesieniem siodła: stopa sięga po pedał i siodło może być za wysoko (wskazówka, bez progu).
 
 ## Jak nagrać
 
-Kamera na statywie, prostopadle do roweru, poziomo, na wysokości bioder, 3–4 m od roweru; w kadrze cały rower i zawodnik. Mocne światło na rower i buty, jasne tło za
-korbą. Full HD albo 4K, oryginał z telefonu, nie kopia z komunikatora. W każdym chwycie co najmniej 10 obrotów ze stałą kadencją, zmiany chwytu bez zatrzymywania.
+Kamera na statywie, prostopadle do roweru, poziomo, na wysokości bioder, 3–4 m od roweru; w kadrze cały rower, jedna osoba i coś pionowego w tle po obu stronach (futryna, szafa,
+rogi ścian) — po tym widać przechył. Mocne światło na rower i buty, jasne tło za korbą. Full HD albo 4K, w pionie albo w poziomie, oryginał z telefonu, nie kopia z komunikatora. W każdym chwycie co najmniej 10 obrotów ze stałą kadencją, zmiany chwytu bez zatrzymywania.

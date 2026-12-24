@@ -39,6 +39,8 @@ if (CHK && !CHK.ok && !opt['mimo-lustra']) die(`Film i jego odbicie lustrzane ni
 const RU = load('ruch.json', 'najpierw analyze.js'), KF = load('keyframes.json', 'najpierw analyze.js'), SIM = load('symulacja.json', 'najpierw simulate.js <katalog>'), LM = load('landmarks.json');
 if (!RU.crank) die('Brak okręgu korby w analizie — wynik potrzebuje suportu i osi pedału.');
 // czy to ten film: dwa nagrania o podobnych nazwach dostałyby cudze linie
+for (const t of ['ffprobe', 'ffmpeg']) { const r = spawnSync(t, ['-version']); if (r.error && r.error.code === 'ENOENT') die(`Nie ma programu ${t}, a bez niego nie wytnę klatek do GIF-a. Zainstaluj: apt-get install -y ffmpeg (macOS: brew install ffmpeg) i uruchom to polecenie jeszcze raz — pomiar i decyzja są już gotowe. Gdy się nie da, podaj decyzję słowami i pokaż klatki z ${path.join(dir, 'klatki')}/.`); }
+if (!fs.existsSync(film)) die('Nie ma pliku: ' + film);
 const PROBE = (() => { const r = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,avg_frame_rate:format=duration', '-of', 'json', film], { encoding: 'utf8' }); try { const j = JSON.parse(r.stdout), s = j.streams[0], [a, b] = s.avg_frame_rate.split('/').map(Number); return { w: s.width, h: s.height, fps: a / (b || 1), dur: +j.format.duration }; } catch (e) { return die('Nie umiem odczytać filmu: ' + film); } })();
 { const s = RES.source, turned = PROBE.w === s.h && PROBE.h === s.w; if (!turned && (PROBE.w !== s.w || PROBE.h !== s.h)) die(`To nie jest film z tej analizy: ma ${PROBE.w}×${PROBE.h}, a policzony był ${s.file} ${s.w}×${s.h}.`); if (s.dur && Math.abs(PROBE.dur - s.dur) > 1.5) console.error(`Uwaga: film trwa ${PROBE.dur.toFixed(1)} s, a policzony (${s.file}) ${s.dur} s — sprawdź, czy to to samo nagranie.`); }
 const W = num('width', 412), FAST = num('fast', 1.3), REVS = Math.max(1, Math.round(num('revs', 5)));
@@ -137,7 +139,9 @@ for (const pi of PI) {
 if (!SEG.length) die('Żadna pozycja nie ma pełnego obrotu z całą sylwetką — obrazka nie da się złożyć.');
 const LS = SEG.find(s => s.pi === lead) || SEG[0];
 // ocena według liczby, która stoi na kafelku (65,3° pokazane jako „65°” przy normie 55–65° jest w normie), z martwą strefą kąta z result.json
-const lvl = (v, q, id) => { const z = F.zoneOf(v, q.range, q.unit, q.db); return z === 'ok' ? 'ok' : q.soft && id !== 'kops' ? 'info' : z === 'edge' ? 'warn' : 'bad'; };
+// Skos kamery poszerza ją tak samo jak w decyzji (simulate.js: camera.deg): bez tego kolano 48° świeciło na czerwono i zatrzymywało film na 7 s, a werdykt mówił „zostaw”
+const dbOf = q => q.unit === '°' && SIM.camera ? Math.max(q.db, SIM.camera.deg) : q.db;
+const lvl = (v, q, id) => { const z = F.zoneOf(v, q.range, q.unit, dbOf(q)); return z === 'ok' ? 'ok' : q.soft ? 'info' : z === 'edge' ? 'warn' : 'bad'; };
 
 // po zmianach: model na zdjęciu z filmu
 const seat = (() => { const h = LS.B(180).hip, v = { x: h.x - C.cx, y: h.y - C.cy }; return V.mul(v, 1 / V.len(v)); })(), dH = { x: (seat.x * move.su - fc * move.sb) / mmpx, y: seat.y * move.su / mmpx }, dW = { x: fc * move.bf / mmpx, y: -move.bu / mmpx };
@@ -152,12 +156,14 @@ const bikePts = (KF.find(k => k.file.startsWith(`${lead + 1}-`)) || KF[0]).pts;
 
 // ── pozycje w postaci, którą rysuje ride.js (ta sama scena co animacja na stronie) ──
 for (const s of SEG) {
-  s.at = (d, f) => s.B(d, f && !s.after ? f.n : null); if (s.after) s.flex = (d, P) => P.flex;
-  s.q = id => { const q = s.m[id]; return q && q.v != null && q.range ? { range: q.range, unit: q.unit, db: q.db } : null; };
+  s.at = (d, f) => s.B(d, f && !s.after ? f.n : null);
+  // po zmianach: kąt kolana w ruchu przy 6:00 i u góry ten sam co na kafelku i w raporcie (zapowiedź, plan.js: RESP). Z samych linii (geometria) wychodziło w jednym GIF-ie „po zmianie 41°”, a w ruchu 38°
+  if (s.after) { const q = SIM.after[RES.positions[s.pi].name] || {}, cb = q.kneeBottom != null ? q.kneeBottom - s.B(180).flex : 0, ct = q.kneeTop != null ? q.kneeTop - s.B(s.dTop).flex : cb; s.flex = (d, P) => { const w = (1 - Math.cos(d * D2R)) / 2; return P.flex + w * cb + (1 - w) * ct; }; }
+  s.q = id => { const q = s.m[id]; return q && q.v != null && q.range ? { range: q.range, unit: q.unit, db: dbOf(q) } : null; };
   s.value = id => shown(s, id); s.level = (id, v) => lvl(v, s.m[id], id); const nm = RES.positions[s.pi].name;
   s.after_ = id => s.after || s.pi !== lead ? null : of(END, nm, id);
   s.tip = id => { const q = s.m[id], g = !changed && SIM.hint && [].concat(SIM.hint.saddle, SIM.hint.bar).find(x => x.id === id);
-    return FR_.tip({ id, v: shown(s, id), range: q.range, unit: q.unit, saddle: sTxt, bar: bTxt, known: true, arms: !!SIM.armsLock, wheels: SIM.wheels, rare: s.pi !== lead, apart: APART(RES.positions[s.pi]), final: !!s.after, mean: of(s.after ? SIM.mean.after : SIM.mean.now, null, id), pads: SIM.pads,
+    return FR_.tip({ id, v: shown(s, id), range: q.range, unit: q.unit, saddle: sTxt, bar: bTxt, known: true, arms: !!SIM.armsLock, reach: SIM.reach != null, wheels: SIM.wheels, rare: s.pi !== lead, apart: APART(RES.positions[s.pi]), final: !!s.after, mean: of(s.after ? SIM.mean.after : SIM.mean.now, null, id), pads: SIM.pads,
       plus: g ? { text: g.id.startsWith('knee') ? 'siodło ' + sPlus : BAR.toLowerCase() + ' ' + bPlus, after: of(SIM.end, nm, id) } : null, after: changed ? of(SIM.after, nm, id) : null }); };
   s.bike = Object.assign({}, bikePts); if (s.after) { s.bikeNow = bikePts; for (const [ids, d] of [[['saddleBack', 'saddleNose'], dH], [['stemBase', 'bar'], dW]]) for (const id of ids) if (s.bike[id]) s.bike[id] = V.add(s.bike[id], d); } // po zmianach: siodło i kierownica w nowym miejscu
 }
@@ -216,8 +222,8 @@ const nPos = RES.positions.filter(p => p.m.kneeBottom).length, pl = n => n === 1
 const ANG = PAN.map(([id, name]) => {
   // noga pracuje w każdym chwycie tak samo, a siodło jest jedno: do decyzji średnia z chwytów z wagą chwytu
   const q = LM_[id]; if (!q || q.v == null || !q.range) return null; const leg = id === 'kneeBottom' || id === 'kneeTop' ? of(SIM.mean.now, null, id) : null, v = leg != null ? leg : q.v, a = leg != null ? of(MEND, null, id) : of(END, LP.name, id), st = lvl(v, q, id);
-  const w = q.w ? `waga ×${String(q.w).replace('.', ',')}` : '', note = id === 'elbow' ? 'sposób trzymania rąk' : id === 'shoulder' ? 'tylko do wglądu' : leg != null && nPos > 1 ? `${w} · z ${nPos} ${pl(nPos)}` : id === 'kops' && q.sd ? `±${F.N(q.sd)} mm · ${w}` : id === 'ankleRange' ? w : `${w} · ${F.EV[id] === 'b' ? 'badania' : 'praktyka'}`;
-  return { id, name, v, inf: { range: q.range, value: v, unit: q.unit, db: q.db, after: chg(a, v) ? a : null }, st, note, txt: F.N(v) + (q.unit === 'mm' ? ' mm' : '°') };
+  const w = q.w ? `waga ×${String(q.w).replace('.', ',')}` : '', note = id === 'elbow' ? 'sposób trzymania rąk' : id === 'shoulder' || id === 'kneeTop' || id === 'kops' || id === 'ankleRange' ? 'tylko do wglądu' : leg != null && nPos > 1 ? `${w} · z ${nPos} ${pl(nPos)}` : `${w} · ${F.EV[id] === 'b' ? 'badania' : 'praktyka'}`;
+  return { id, name, v, inf: { range: q.range, value: v, unit: q.unit, db: dbOf(q), after: chg(a, v) ? a : null }, st, note, txt: F.N(v) + (q.unit === 'mm' ? ' mm' : '°') };
 }).filter(Boolean).sort((a, b) => ['bad', 'warn', 'info', 'ok'].indexOf(a.st) - ['bad', 'warn', 'info', 'ok'].indexOf(b.st));
 function gauge(c, g, x, w, y) { // pasek z normą: gruba kreska — teraz, cienka przerywana — po zmianach (jak .gb w css/fit.css)
   const { lo0, hi0, lo, hi, tol, A, B } = L.scale(g.inf), XX = t => x + (clamp(t, A, B) - A) / (B - A) * w, z = (a, b, col, h, al) => { c.globalAlpha = al; c.fillStyle = col; c.fillRect(XX(a), y - h / 2, XX(b) - XX(a), h); c.globalAlpha = 1; };
@@ -231,18 +237,20 @@ const WHERE = { hoods: 'na klamkach', flat: 'na kierownicy', drops: 'w dolnym ch
 function recommendations() {
   const out = [], g = id => ANG.find(a => a.id === id), deg = v => F.N(v) + '°', cap =t => t[0].toUpperCase() + t.slice(1), and = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' i ' + a[a.length - 1];
   const ch = a => a.inf.after == null ? a.txt : a.inf.unit === 'mm' ? `${F.N(a.v)} → ${F.N(a.inf.after)} mm` : `${a.txt} → ${F.N(a.inf.after)}°`, kb = g('kneeBottom'), kt = g('kneeTop'), ko = g('kops');
-  if (kb) out.push({ lead: 'Siodło', lv: sTxt ? 'warn' : 'ok', t: sTxt ? `${sTxt}. Kolano na dole ${ch(kb)} (norma ${rg(kb.inf.range)})${kt && kt.inf.after != null ? `, u góry ${ch(kt)}` : ''}${ko && ko.inf.after != null && move.sb ? `, nad pedałem ${ch(ko)}` : ''}.`
+  if (kb) out.push({ lead: 'Siodło', lv: sTxt ? 'warn' : 'ok', t: sTxt ? `${sTxt}. Kolano na dole ${ch(kb)} (norma ${rg(kb.inf.range)})${kt && kt.inf.after != null ? `, u góry ${ch(kt)}` : ''}${ko && ko.inf.after != null && move.sb ? `, nad pedałem ${ch(ko)}` : ''}.${SIM.border ? ' To tuż za normą: najpierw potwierdź drugim filmem.' : ''}`
     : `zostaje. Kolano na dole ${kb.txt} ${kb.st === 'ok' ? `w normie ${rg(kb.inf.range)}` : `przy normie ${rg(kb.inf.range)}`}${kt ? `, u góry ${kt.txt} (${rg(kt.inf.range)})` : ''}.${sPlus ? ` Można lepiej: ${sPlus}, ${gains('saddle')}.` : ''}` });
   // kierownica: kąty rąk do decyzji liczone przy łokciu w normie (SIM.norm), a gdy jest w normie — takie, jak na filmie
   const to = g('torso'), sw = g('shoulderWrist'), nd = SIM.norm[LP.name], NM = { hipTop: 'biodro', torso: 'tułów', shoulderWrist: 'bark do nadgarstka' }, dec = (p, id, k) => { const n = SIM.norm[p.name]; return n && n[k][id] != null ? n[k][id] : of(SIM[k], p.name, id); };
   if (bTxt) {
     const o = []; for (const id of ['hipTop', 'torso', 'shoulderWrist']) { const w = []; for (const p of RES.positions) { const q = p.m[id], a = dec(p, id, 'after'), b0 = dec(p, id, 'now'); if (q && q.range && a != null && b0 != null && F.excess(a, q.range, '°', 0) < F.excess(b0, q.range, '°', 0) && Math.round(a) !== Math.round(b0)) w.push(`${WHERE[p.kind]} ${deg(b0)} → ${deg(a)}`); } if (w.length) o.push(`${NM[id]} ${and(w)}`); }
-    out.push({ lead: BAR, lv: 'warn', t: bTxt + '.' + (o.length ? ' ' + cap(o.slice(0, 2).join('; ')) + '.' : '') });
+    out.push({ lead: BAR, lv: 'warn', t: bTxt + '.' + (o.length ? ' ' + cap(o.slice(0, 2).join('; ')) + '.' : '') + (SIM.reach != null ? ' Dalej do przodu nie, bo łokcie byłyby prawie proste.' : '') });
   } else if (SIM.armsLock && sw) out.push({ lead: BAR, lv: 'ok', t: `zostaje. Bark do nadgarstka ${sw.txt} jest pod normą ${rg(sw.inf.range)}, ale przy prostych rękach kierownica prawie go nie zmienia.` });
+  else if (SIM.reach != null && sw && sw.st !== 'ok') out.push({ lead: BAR, lv: 'ok', t: `zostaje. Bark do nadgarstka ${sw.txt} jest pod normą ${rg(sw.inf.range)}, ale ręce mają tylko ok. ${F.N(SIM.reach)} mm zapasu, zanim łokcie będą prawie proste.${bPlus ? ` Można lepiej: ${bPlus}, ${gains('bar')}.` : ''}` });
   else if (to) out.push({ lead: BAR, lv: 'ok', t: `zostaje. Tułów ${to.txt}${sw ? ` i bark do nadgarstka ${sw.txt}` : ''} ${[to, sw].filter(Boolean).every(a => a.st === 'ok') ? 'w normie' : 'blisko normy'}${nd && nd.now.torso != null ? ` (przy łokciu ${deg(nd.elbow)}: ${[nd.now.torso, nd.now.shoulderWrist].filter(v => v != null).map(deg).join(' i ')})` : ''}.${bPlus ? ` Można lepiej: ${bPlus}, ${gains('bar')}.` : ''}` });
+  if (SIM.noAero) out.push({ lead: BAR, lv: 'info', t: 'bez oceny, bo na filmie nie ma pozycji na lemondce. Dla kierownicy bazowej nie ma normy.' });
   const el = g('elbow'); if (el && el.st === 'bad' && !SIM.elbowTip) out.push({ lead: 'Łokcie', lv: 'info', t: `${el.txt} przy normie ${rg(el.inf.range)}. To Twój sposób trzymania rąk, nie powód do ruszania kierownicy.` });
   // co po decyzji zostaje wyraźnie poza normą (biodro, tułów)
-  const o = []; for (const id of ['hipTop', 'torso']) { const w = []; for (const p of RES.positions) { const q = p.m[id], v = of(SIM.after, p.name, id); if (q && q.range && v != null && F.zoneOf(v, q.range, '°', q.db) === 'out') w.push({ p, t: `${WHERE[p.kind]} ${deg(v)} (${rg(q.range)})` }); } if (w.length) o.push({ id, w }); }
+  const o = []; for (const id of ['hipTop', 'torso']) { const w = []; for (const p of RES.positions) { const q = p.m[id], v = of(SIM.after, p.name, id); if (q && q.range && v != null && F.zoneOf(v, q.range, '°', dbOf(q)) === 'out') w.push({ p, t: `${WHERE[p.kind]} ${deg(v)} (${rg(q.range)})` }); } if (w.length) o.push({ id, w }); }
   if (o.length) out.push({ lead: 'Poza normą', lv: 'info', t: o.map(x => `${NM[x.id]} ${and(x.w.map(q => q.t))}`).join('; ') + '.' + (o.every(x => x.w.every(q => APART(q.p))) ? ' Podłokietniki ustawia się osobno.' : o.every(x => x.w.every(q => q.p !== LP)) ? new Set(o.flatMap(x => x.w.map(q => q.p))).size > 1 ? ' To rzadsze chwyty, nie zmieniają decyzji.' : ' To rzadszy chwyt, nie zmienia decyzji.' : '') });
   if (SIM.elbowTip) out.push({ lead: 'Łokcie', lv: 'warn', t: `${el ? el.txt + ', ' : ''}prawie proste. Ugnij je i rozluźnij barki${SIM.armsLock || SIM.wheels ? '.' : '; jeśli się nie da, kierownica 10 mm do tyłu.'}` });
   for (const n of opt.note) { const i = n.indexOf(': '); out.push(i > 0 && i < 40 ? { lead: n.slice(0, i), lv: 'info', t: n.slice(i + 2) } : { lead: '', lv: 'info', t: n }); }
@@ -254,7 +262,7 @@ function panel(c, y0, dry) { // dry — tylko wysokość
   let y = y0 + 10; const t = (...a) => { if (!dry) text(c, ...a); }, inner = W - 2 * PX;
   t('Werdykt', PX, y + 13, 600, 14.5, UI.fg); t(changed ? 'całość naraz, potem korekty' : sPlus || bPlus ? 'nie musisz nic zmieniać' : 'nic nie zmieniaj', PX + tw(font(600, 14.5), 'Werdykt') + 8, y + 13, 400, 12.4, UI.muted); y += 21;
   // siodło i kierownica obok siebie; gdy tekst się nie mieści — jedno pod drugim
-  const vd = [['Siodło', sTxt || 'Zostaw', sTxt, sPlus], [BAR, bTxt || 'Zostaw', bTxt, bPlus]], half = (inner - GAP) / 2, two = vd.every(v => tw(font(700, 21, true), v[1]) <= half - 20), vh = sPlus || bPlus ? 63 : 47; // trzecia linijka: podpowiedź
+  const vd = [['Siodło', sTxt || 'Zostaw', sTxt, sPlus], [BAR, bTxt || (SIM.noAero ? 'Bez oceny' : 'Zostaw'), bTxt, bPlus]], half = (inner - GAP) / 2, two = vd.every(v => tw(font(700, 21, true), v[1]) <= half - 20), vh = sPlus || bPlus ? 63 : 47; // trzecia linijka: podpowiedź
   vd.forEach((v, i) => { const w = two ? half : inner, x = PX + (two ? i * (half + GAP) : 0), yy = y + (two ? 0 : i * (vh + GAP)); if (dry) return; card(c, x, yy, w, vh, v[2] ? COL.warn : COL.ok); text(c, v[0], x + 10, yy + 16, 500, 12, UI.name); text(c, v[1], x + 10, yy + 38, 700, Math.max(12, Math.min(21, 21 * (w - 20) / tw(font(700, 21, true), v[1]))), '#fff', { cond: true });
     if (v[3]) { const s = `Można lepiej: ${v[3]}`; text(c, s, x + 10, yy + 55, 400, Math.min(12, 12 * (w - 20) / tw(font(400, 12), s)), COL.ok); } }); y += two ? vh : 2 * vh + GAP;
   y += 12; t('Rekomendacje', PX, y + 12, 600, 14.5, UI.fg); y += 20;
@@ -356,6 +364,6 @@ function settleFrame(cur, bg, prev, moving, soft) {
   console.log(`${dst}  ${(buf.length / 1e6).toFixed(1)} MB, ${GW}×${GH}, ${n} klatek, ${dur.toFixed(1)} s${mp4 ? '\n' + path.join(dir, 'wynik.mp4') + '  ' + (fs.statSync(path.join(dir, 'wynik.mp4')).size / 1e6).toFixed(1) + ' MB' : ''}\nDo obejrzenia przed wysłaniem: ${kd}/`);
   console.log(`Decyzja: siodło ${sv.text}; ${BAR.toLowerCase()} ${bv.text}${sPlus || bPlus ? `; można lepiej: ${[sPlus && 'siodło ' + sPlus, bPlus && `${BAR.toLowerCase()} ${bPlus}`].filter(Boolean).join(', ')}` : ''}`);
   console.log(`Zatrzymania: ${SEG.map(s => `${s.name} — ${s.stops.map(q => `${q.ids.map(id => `${NAME[id].toLowerCase()} ${F.N(shown(s, id))}${s.m[id].unit === 'mm' ? ' mm' : '°'}`).join(' i ')} (${q.level === 'bad' ? `czerwony, ${FR_.STOP.bad} s: ` + tip(s, q.ids[0]).join(' ') : `żółty, ${FR_.STOP.warn} s`})`).join('; ') || 'brak, wszystko w normie'}`).join(' | ')}`);
-  for (const s of SEG) { const a = s.B(180), b = s.B(s.dTop); console.log(`  ${s.name}: ${s.after ? '' : `${s.R.m} ${s.R.m === 1 ? 'obrót' : s.R.m < 5 ? 'obroty' : 'obrotów'} od ${(s.fr[0].n / srcFps).toFixed(1)} s filmu; `}linie przy 6:00 — kolano ${a.flex.toFixed(1)}°${s.after ? '' : ` (pomiar ${val(s.m, 'kneeBottom') == null ? '—' : val(s.m, 'kneeBottom').toFixed(1)}°)`}, u góry ${b.flex.toFixed(1)}°${s.after ? '' : ` (${val(s.m, 'kneeTop') == null ? '—' : val(s.m, 'kneeTop').toFixed(1)}°)`}, tułów ${(Math.atan2(-(a.shoulder.y - a.hip.y), fc * (a.shoulder.x - a.hip.x)) / D2R).toFixed(1)}°, łokieć ${F.angle(a.shoulder, a.elbow, a.wrist).toFixed(1)}°`); }
+  for (const s of SEG) { const a = s.B(180), b = s.B(s.dTop); console.log(`  ${s.name}: ${s.after ? '' : `${s.R.m} ${s.R.m === 1 ? 'obrót' : s.R.m < 5 ? 'obroty' : 'obrotów'} od ${(s.fr[0].n / srcFps).toFixed(1)} s filmu; `}linie przy 6:00 — kolano ${a.flex.toFixed(1)}° (${s.after ? 'zapowiedź' : 'pomiar'} ${shown(s, 'kneeBottom') == null ? '—' : shown(s, 'kneeBottom').toFixed(1)}°), u góry ${b.flex.toFixed(1)}° (${shown(s, 'kneeTop') == null ? '—' : shown(s, 'kneeTop').toFixed(1)}°), tułów ${(Math.atan2(-(a.shoulder.y - a.hip.y), fc * (a.shoulder.x - a.hip.x)) / D2R).toFixed(1)}°, łokieć ${F.angle(a.shoulder, a.elbow, a.wrist).toFixed(1)}°`); }
   console.error(`(${((Date.now() - t0) / 1000).toFixed(1)} s)`);
 })().catch(e => die(e.stack || String(e)));

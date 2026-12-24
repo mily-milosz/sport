@@ -75,6 +75,16 @@ t('rada przy czerwonym kącie: ruch tylko wtedy, gdy widać poprawę; łokieć n
   assert.deepStrictEqual(q({ id: 'elbow', v: 123, range: [140, 160], saddle: '', bar: '' })[0], 'Kierownica zostaje.'); assert(/^Ugnij łokcie/.test(q({ id: 'elbow', v: 166, range: [140, 160] })[0]));
 });
 
+t('rada na obrazie „po zmianach” i przy zapasie rąk podaje prawdziwy powód (24.12)', () => {
+  const q = o => R.tip(Object.assign({ unit: '°', saddle: '', bar: '80 mm w górę', known: true }, o)), sw = { id: 'shoulderWrist', v: 73, range: [80, 90], after: 72 };
+  assert.deepStrictEqual(q({ id: 'kneeBottom', v: 57, range: [33, 43], mean: 57, final: true }), ['Tyle na jeden raz.', 'Resztę pokaże następny film.']); // zapowiedź jest ostrożna, ważniejszego kąta nie ma
+  assert.strictEqual(q({ id: 'kneeBottom', v: 46, range: [33, 43], mean: 41, final: true })[0], 'Tak zostaje.');
+  assert.deepStrictEqual(q(Object.assign({ reach: true }, sw)), ['Zmiana tego nie poprawi.', 'Dalej do przodu łokcie byłyby prawie proste.']);
+  assert.deepStrictEqual(q(Object.assign({ reach: true, final: true }, sw)), ['Tyle da się zrobić.', 'Dalej do przodu łokcie byłyby prawie proste.']);
+  assert.deepStrictEqual(q(Object.assign({ reach: true }, sw, { bar: '' })), ['Kierownica zostaje.', 'Dalej do przodu łokcie byłyby prawie proste.']);
+  assert.deepStrictEqual(q(Object.assign({ reach: true }, sw, { bar: '9 mm do przodu', after: 77 })), ['Kierownica 9 mm do przodu.', 'Po zmianie 77°.']); assert.strictEqual(q(sw)[1], 'Poprawka zepsułaby ważniejsze kąty.');
+});
+
 // kolarz z odcinków o stałej długości: scena w Node na płótnie, które tylko zapisuje, co narysowano
 const log = []; const ctx = new Proxy({ globalAlpha: 1, measureText: s => ({ width: s.length * 5.5 }) }, { get: (o, k) => k in o ? o[k] : (...a) => { log.push([k, ...a]); }, set: (o, k, v) => { o[k] = v; return true; } });
 L.env.ctx = ctx; const canvas = () => ({ getContext: () => ctx });
