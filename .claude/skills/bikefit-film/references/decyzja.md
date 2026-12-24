@@ -47,7 +47,7 @@ milimetry nie: większy ruch częściej przestrzela, niż mniejszy nie wystarcza
 
 **Granica modelu** (siodło 40 mm w pionie i 30 mm w poziomie, kierownica 80 mm): to „ile się da”, nie dokładna liczba. Obejrzyj klatki jeszcze raz i powiedz to wprost.
 
-**Stopa na dole poza typowym ułożeniem** (−2…28°): pięta niżej o 1° prostuje kolano o 0,6–0,9°. Na zdjęciu w bezruchu wysokość siodła liczy się wtedy przy stopie na brzegu tego zakresu. Na filmie nie: tam stopa to
+**Stopa na dole poza typowym ułożeniem** (−2…28°): pięta niżej o 1° prostuje kolano o 0,6–0,8°. Na zdjęciu w bezruchu wysokość siodła liczy się wtedy przy stopie na brzegu tego zakresu. Na filmie nie: tam stopa to
 sposób pedałowania, a norma dotyczy kolana takiego, jakie jest.
 
 Prognoza nogi jest pewniejsza niż tułowia i rąk: model zakłada, że zawodnik siedzi i trzyma ręce tak samo jak na filmie.

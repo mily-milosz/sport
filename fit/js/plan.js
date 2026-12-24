@@ -39,7 +39,7 @@
   //  confirmed — podpowiedź potwierdzona w obu przebiegach
   //  noHint — { saddle, bar }: bez podpowiedzi
   function solve(o) {
-    const { terms, value, lock, hold, force, confirmed, noHint = {} } = o, tooFar = x => o.reach != null && x[2] > 0 && x[2] > o.reach;
+    const { terms, value, lock, hold, force, confirmed, noHint = {} } = o, tooFar = x => o.reach != null && x[2] > 0 && x[2] > o.reach; let atReach = false;
     for (const t of terms) {
       const { lo, hi, v0, db } = t, wd = lo != null && hi != null ? hi - lo : 25, knee = t.id === 'kneeBottom', wide = !knee && t.id !== 'kneeTop';
       const raw = v => Math.max(lo != null ? lo - v : 0, hi != null ? v - hi : 0, 0);
@@ -64,8 +64,8 @@
     // końca — osobie do ok. 165 cm z kolanem na dole dokładnie 38° wychodziło „siodło 30 mm do tyłu”, żeby kolano u góry zmieniło się o 0,8° (sztuczne sylwetki 145–205 cm)
     const foreOut = x => !!kp && (kp.out0 || kp.out(value(kp, seatOf(x))) > 0);
     const barPen = x => sum(arms, x, (t, v) => t.out(v)), barReg = x => PLAN.reg * (Math.abs(x[2]) + Math.abs(x[3])) / 2;
-    const barCost = x => tooFar(x) ? Infinity : barReg(x) + PLAN.hard * barPen(x); // czy trzeba: ile kąty wychodzą poza normę i martwą strefę
-    const barEdge = x => tooFar(x) ? Infinity : barReg(x) + PLAN.hard * sum(arms, x, (t, v) => (t.out0 ? t.raw : t.out)(v)); // ile: gdy kierownica musi ruszyć, kąt wchodzi do samej normy, nie do brzegu martwej strefy
+    const barCost = x => barReg(x) + PLAN.hard * barPen(x); // czy trzeba: ile kąty wychodzą poza normę i martwą strefę
+    const barEdge = x => barReg(x) + PLAN.hard * sum(arms, x, (t, v) => (t.out0 ? t.raw : t.out)(v)); // ile: gdy kierownica musi ruszyć, kąt wchodzi do samej normy, nie do brzegu martwej strefy
 
     const stay = (d, off) => d.some((v, j) => v && (lock[j] || off.includes(j))) || (hold && d[2] > 0) || (holdBack && d[1] > 0); // ruch niedozwolony; off — osie, które mają zostać
     const descend = (x, fn, off, lim = PLAN.lim) => { // krok po kroku co 1 mm ruchem, który najbardziej poprawia wynik
@@ -105,7 +105,12 @@
     const seatFit = fore => fitPart(zero, [1, 0], seatCost, seatPen, fore ? [] : [1]);
     let x = seatIn ? [force[0] || 0, force[1] || 0, 0, 0] : seatFit(foreOut(zero)); if (!seatIn && !foreOut(zero) && foreOut(x)) x = seatFit(true);
     if (barIn) x = [x[0], x[1], force[2] || 0, force[3] || 0];
-    else if (!(lock[2] && lock[3]) && barPen(x) > 0.15) { const y = fitPart(x, [2, 3], barCost, barPen); if ((y[2] || y[3]) && barPen(y) < barPen(x) - 0.3) x = descend(y, barEdge, [0, 1, 2, 3].filter(j => j < 2 || !y[j])); }
+    else if (!(lock[2] && lock[3]) && barPen(x) > 0.15) {
+      let y = fitPart(x, [2, 3], barCost, barPen); if ((y[2] || y[3]) && barPen(y) < barPen(x) - 0.3) y = descend(y, barEdge, [0, 1, 2, 3].filter(j => j < 2 || !y[j])); else y = x;
+      // zapas rąk: ucinam sam ruch do przodu i nie oddaję go wysokością — liczone od nowa „53 mm w dół i 55 do przodu” zamieniało się w „80 w dół i 13 do przodu”
+      if (tooFar(y)) { atReach = true; const z = put(y, 2, o.reach >= PLAN.min ? Math.floor(o.reach) : 0); y = barPen(z) < barPen(x) - 0.3 ? z : x; }
+      x = y;
+    }
 
     // ── ku środkowi normy ── z — ruch ponad werdykt. Żaden kąt tej części roweru nie może przez niego wyjść z normy ani odejść od niej dalej.
     const far = terms.filter(t => t.lo != null && t.hi != null && !t.free && t.pull !== false).map(t => ({ t, mid: (t.lo + t.hi) / 2, half: (t.hi - t.lo) / 2 }))
@@ -142,7 +147,7 @@
     const pen = y => seatPen(y) + barPen(y), lockT = terms.find(t => t.free && t.left(value(t, x)) > 0.15);
     return { move: x, hint: hint.some(Boolean) ? hint : null, gains, penaltyNow: pen(zero), penalty: pen(x), cost: (y, part) => part === 'bar' ? barCost(y) : seatCost(y), // cost — koszt ruchu siodła albo kierownicy, do porównania dwóch przebiegów (mirror.js)
       out: terms.filter(t => t.left(value(t, x)) > 0.15), atLimit: x.map((v, j) => Math.abs(v) >= PLAN.lim[j]), armsLock: lockT ? { value: value(lockT, x), range: [lockT.lo, lockT.hi] } : null,
-      atReach: !!(o.reach != null && x[2] > 0 && x[2] > o.reach - 1.5) }; // kierownica stanęła na zapasie rąk
+      atReach }; // kierownica stanęła na zapasie rąk
   }
   // ── słowa: jeden opis ruchu dla strony, GIF-a z filmu i wydruków, zawsze w milimetrach ──
   // m: { su, sb, bf, bu }; wheels — rower z kołami: w nawiasie, czym się to ustawia

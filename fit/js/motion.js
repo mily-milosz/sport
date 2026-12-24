@@ -322,9 +322,11 @@ module.exports = (function () {
             pc[i] = a;
           }
           const wc = wave(pc, S.knee), k6 = wc ? wc.at(0.5) : NaN;
-          if (k6 === k6 && k6 >= wk.min - 1 && k6 - wk.min <= far6) { set('kneeBottom', k6); st.kneeAt = '6:00'; st.kneeMinExt = wk.min; pcAll = pc; }
+          if (k6 === k6 && k6 >= wk.min - 1 && k6 - wk.min <= far6) { set('kneeBottom', k6); st.kneeAt = '6:00'; st.kneeMinExt = wk.min; pcAll = pc;
+            // stopa z tej samej chwili co kolano; do 24.12.2026 była z największego wyprostu, czyli o ok. 5° mniej (20 kolarzy: 4,8 ± 2,0°)
+            const wf6 = wave(pc, S.foot), f6 = wf6 ? wf6.at(0.5) : NaN; if (f6 === f6) set('footBottom', f6); }
         }
-        if (!st.kneeAt) { set('kneeBottom', wk.min + EXT6); st.kneeAt = 'wyprost + ' + EXT6 + '°'; st.kneeMinExt = wk.min; } // norma jest dla 6:00
+        if (!st.kneeAt) { set('kneeBottom', wk.min + EXT6); st.kneeAt = 'wyprost + ' + EXT6 + '°'; st.kneeMinExt = wk.min; if (st.footBottom) set('footBottom', st.footBottom.mean + 5); } // norma jest dla 6:00
       }
       // klatki reprezentatywne: obrót, w którym kolano na dole (u góry) jest najbliżej średniej
       const near = (key, mu) => m.reduce((b, c) => Math.abs(c[key] - mu) < Math.abs(b[key] - mu) ? c : b, m[0]);

@@ -1,0 +1,29 @@
+# Objawy, przy których nie ustawia się roweru
+
+Otwórz ten plik, gdy ktoś pisze o bólu, drętwieniu, osłabieniu, obrzęku, omdleniu albo duszności. To nie jest rozpoznanie: zauważasz objaw i odsyłasz, nie nazywasz choroby. **Jedno „tak” wystarcza**, żeby wstrzymać
+radę w milimetrach. Objawy pochodzą z badań i wytycznych dla lekarzy, a terminy to ostrożna praktyka.
+
+**112, gdy to się dzieje teraz**
+- omdlenie na rowerze, nawet gdy już minęło; ból lub ucisk w klatce, duszność albo kołatanie serca, które nie mijają po zatrzymaniu
+- noga nagle zimna, blada, drętwa lub bezwładna, boli także w spoczynku
+- po upadku: utrata przytomności, splątanie, wymioty, drgawki, coraz silniejszy ból głowy, ból karku, słabe lub drętwe ręce albo nogi (nie ruszać głowy i karku)
+
+**SOR jeszcze dziś**
+- dwie z tych rzeczy naraz: ból krzyża lub nogi; drętwe krocze także poza siodłem; nowy kłopot z siusianiem lub stolcem; ból albo drętwienie obu nóg; noga słabsza z dnia na dzień
+- staw nagle gorący, czerwony i spuchnięty, zwłaszcza z gorączką
+- jedna łydka albo cała noga spuchnięta lub od kilku dni boli także w spoczynku, choć nie było urazu (z dusznością: 112)
+- „strzał” w Achillesie i nie da się wspiąć na palce tej nogi
+- po upadku mocno boli kręgosłup albo nie da się stanąć na nodze
+
+**Najpierw lekarz, fitting później**
+- pilnie, w 1–2 dni: w ostatnich tygodniach omdlenie, ból w klatce, kołatanie albo duszność większa niż wysiłek (do wizyty żadnej mocnej jazdy); nowy ból pleców lub kości po przebytym nowotworze; ból z gorączką albo chudnięciem bez powodu;
+  obie dłonie niezgrabne i chwiejny chód; ból pachwiny przy każdym kroku, który mija w spoczynku (do badania bez biegania)
+- w kilka dni: ból schodzący do nogi lub ręki z drętwieniem albo osłabieniem (narasta: SOR); kolano, które puchnie, blokuje się albo ucieka; nowy ból kręgosłupa po lekkim upadku u osoby starszej, na sterydach albo u wieloletniego szosowca
+- zwykły termin, bez odkładania: jedna noga boli, słabnie, drętwieje albo ziębnie przy mocnej jeździe i wraca do normy w kilka minut; drętwienie krocza do następnego dnia albo wracające mimo zmian; słaba, niezgrabna jedna dłoń;
+  dawniejsze omdlenie lub ból w klatce w wysiłku, którego nikt nie sprawdził; ból pleców od ponad 3 miesięcy zaczęty przed 45. rokiem życia, zwłaszcza z łuszczycą, zapaleniem oka albo chorobą jelit
+
+**Jak to powiedzieć:** „To nie wygląda na sprawę ustawienia roweru. Najpierw sprawdź to u lekarza, a rower ustawimy potem.” Pomiar z filmu możesz podać, ruchu nie.
+
+**Ból bez tych objawów** (kolano, krzyż, kark, dłonie po jeździe): najpierw zapytaj, co się zmieniło w ostatnich tygodniach — objętość, moc, kadencja, buty, rower. Zacznij od obciążenia, bo najłatwiej je cofnąć; mocnych dowodów nie ma ani dla niego, ani dla ustawienia. Przy bólu
+z przodu kolana najmocniejsza dźwignia to lżejszy bieg i wyższa kadencja (60 → 80 obr./min przy tej samej mocy to ok. o jedną czwartą mniejszy docisk rzepki; 10 mm siodła ok. 2%). Nie obiecuj, że ustawienie wyleczy. Zmianę bólu oceniaj na skali 0–10:
+2 punkty to granica, 3 są pewne; pytaj po 2, 6 i 12 tygodniach. Nie mija mimo zmian — fizjoterapeuta albo lekarz.

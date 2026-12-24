@@ -105,7 +105,8 @@ if (cmd === 'where') {
   const head = ' '.repeat(26) + all.map(f => cell(f.id.replace('film-', 'f') + (skew(f) ? '*' : ''))).join('');
   const out = [`Historia: ${H.file}`, `Profil: ${prof.who ? prof.who + '; ' : ''}${prof.rower || '—'}; korba ${prof.crank || '—'} mm; styl ${prof.style || '—'}${prof.styleNote ? ' (' + prof.styleNote + ')' : ''}`, '',
     `Porównanie filmów (* = kamera skośnie albo brak okręgu korby: kąty mniej pewne, milimetry niewiarygodne; ! = poza dzisiejszą normą o więcej niż ${F.DEADBAND.deg}°)`,
-    'Kolano nad pedałem i milimetry względem suportu porównuj tylko między filmami z tym samym źródłem suportu (wiersz „suport z”).', ''];
+    'Kolano nad pedałem i milimetry względem suportu porównuj tylko między filmami z tym samym źródłem suportu (wiersz „suport z”).',
+    'Stopa na dole: filmy policzone przed 24.12.2026 mają ją z największego wyprostu, nowsze z 6:00 (o ok. 5° więcej) — to nie zmiana w jeździe.', ''];
   for (const [g, title] of GROUPS) {
     const pick = f => f.positions.find(q => g === 'low' ? q.kind === 'clip' || q.kind === 'aero' : q.kind === g);
     if (!all.some(pick)) continue;

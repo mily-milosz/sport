@@ -18,7 +18,7 @@ Jak dokładnie: punkty średnio 7–9 mm od stawów (biodro 12 mm; oceniały age
 a gdy punkty się rozjeżdżają, podwójne sprawdzenie wstrzymuje wynik.
 
 Zdjęcia w bezruchu mówią o kolanie w jeździe tylko w przybliżeniu (różnica u jednych 3°, u innych 13°), więc siodło rusza dopiero kolano ponad 5° poza normą. Powiedz to w odpowiedzi i poproś o film z jazdy.
-Gdy z filmu znasz stopę na dole, wpisz ją na stronie w polu „Stopa w jeździe”: kolano przeliczy się na jazdę. Kolano nad pedałem jest tylko do wglądu, siodło przód–tył zostaje.
+Gdy z filmu znasz stopę na dole, wpisz ją na stronie w polu „Stopa w jeździe”: kolano przeliczy się na jazdę (do filmów policzonych przed 24.12.2026 dodaj 5°: tam stopa jest z największego wyprostu, a nie z 6:00). Kolano nad pedałem jest tylko do wglądu, siodło przód–tył zostaje.
 
 Prawie prosta noga jest bardzo czuła na stopę: pięta niżej o 5° prostuje kolano o 6–11°. Gdy stopa na dole na zdjęciu w bezruchu jest poza typowym ułożeniem (−2…28°), strona liczy wysokość
 siodła przy stopie na jego brzegu i pisze to w szczegółach. Powiedz wtedy, że najpewniejsze jest zdjęcie ze stopą jak w czasie jazdy albo film.

@@ -17,13 +17,14 @@ podajesz jedną decyzję dla siodła i kierownicy. Użytkownik chce krótkiej de
 |---|---|
 | `references/pomiar.md` | „UWAGI DO NAGRANIA” albo „NIE ZGADZA SIĘ” na wydruku, porównanie ze starym wpisem, pytanie, skąd są punkty albo jak lepiej nagrać |
 | `references/punkty.md` | punkt leży obok stawu i trzeba go poprawić ręcznie |
+| `references/objawy.md` | ktoś mówi o bólu, drętwieniu, osłabieniu, obrzęku, omdleniu albo duszności — **zanim podasz ruch** |
 | `references/decyzja.md` | pytanie „dlaczego tyle” albo o normy i wagi, decyzja inna niż z rachunku, lemondka, rower czasowy, rower z kołami, ruch na granicy modelu |
 
 ## Film krok po kroku
 
 1. **Znajdź film i ustal, kto na nim jest.** Pliki z rozmowy leżą w `/mnt/user-data/uploads/` (claude.ai) albo `/root/.claude/uploads/<id sesji>/` (Claude Code).
    Bez innej informacji to właściciel historii: korbę i styl skrypty biorą z niej same, a Ty jej jeszcze nie czytaj. Gdy to ktoś inny, zacznij od sekcji „Inna
-   osoba”. O zmiany na rowerze i odczucia zapytaj razem z wynikiem, nie przed nim.
+   osoba”. O zmiany na rowerze, odczucia i moc na filmie zapytaj razem z wynikiem, nie przed nim.
 2. **Policz film** — jedno polecenie (uruchom w tle albo daj limit 10 minut; 30 s filmu to ok. 3 minuty, 45–90 s ok. 5 minut):
    `node SK/scripts/analyze.js <film> --out <katalog>`
    `--clipon`, gdy na rowerze szosowym jest lemondka; `--style endurance|race|tri|xc|mtb` (tri — rower czasowy) i `--crank MM` tylko wtedy, gdy mają być inne niż w
@@ -74,7 +75,7 @@ kadrze, dużo światła, po 10 obrotów w każdym chwycie”. Gdy wywróci się 
   nie zmienia docisku rzepki. Rusz je tylko z powodu odczuć (np. zsuwanie się na ręce). Jeden rower, jedna decyzja — bez osobnych rad dla chwytów.
 - **Czy ruszać, mówi norma z martwą strefą, a ile — środek normy.** Do 2° poza normą siodło zostaje; 2–4° to granica: podaj ruch, ale poproś, żeby najpierw potwierdzić go drugim
   filmem (wydruk: „NA GRANICY”). Poniżej 5 mm — „zostaw”.
-- **Porównanie filmów:** ten sam człowiek ma między dniami kolano inne o 2–3°. Pewna jest dopiero zmiana o 6–8° (w jednej sesji, bez ruszania kamery, ok. 5°); o mniejszej napisz „w granicach
+- **Porównanie filmów** ma sens przy podobnej mocy i kadencji (moc dopisz w `--note`). Ten sam człowiek ma między dniami kolano inne o 2–3°. Pewna jest dopiero zmiana o 6–8° (w jednej sesji, bez ruszania kamery, ok. 5°); o mniejszej napisz „w granicach
   błędu”, a nie „poprawa”. 10 mm siodła zmienia kolano w jeździe średnio o 3°, więc jedna para filmów zwykle tego nie rozstrzygnie — liczą się też odczucia.
 - **Łokieć to sposób trzymania rąk** i nie rusza kierownicy. Gdy jest poza normą, podaj tułów i bark do nadgarstka jak na wydruku: z filmu i przy łokciu w
   normie. Prawie prosty łokieć: rada brzmi „ugnij łokcie”; „albo 10 mm do tyłu” dodaj tylko, gdy jest na wydruku.
@@ -119,4 +120,5 @@ Jeden plik na osobę: profil roweru, dziennik zmian i odczuć, liczby i decyzje 
 
 - Nie rozpoznawaj osób na nagraniach; opisuj sylwetkę i ustawienie roweru.
 - Film, klatki i punkty ciała zostają w katalogu roboczym; GIF idzie tylko do użytkownika.
-- To nie jest porada medyczna: przy bólu, który nie mija po korekcie, odeślij do fizjoterapeuty albo fittera.
+- To nie jest porada medyczna: objawy z `references/objawy.md` wstrzymują radę, a przy bólu, który nie mija po korekcie, odeślij do fizjoterapeuty albo lekarza.
+- Nie obiecuj watów ani mniejszej liczby kontuzji: dla mocy zysku nie wykazano, dla urazów nie ma badań. Uczciwa obietnica to wygoda, i to do sprawdzenia.

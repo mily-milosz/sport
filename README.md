@@ -166,9 +166,10 @@ domyślnej (norma kolana różni się o 8°); zdjęcia o rozmiarze klatki wideo 
 - **Łokieć i bark do łokcia nie ruszają roweru** (waga 0): ugięcie rąk to wybór kolarza. Gdy łokieć jest poza normą, tułów i bark do nadgarstka liczą się tak, jakby był na jej granicy. Prawie proste
   ręce (szosa i MTB: od 165°) blokują kierownicę do przodu — rada to „ugnij łokcie”. Kierownica idzie do przodu najwyżej o zapas rąk do tego kąta (od 155° ok. 9 mm): zmianę zasięgu przejmują w jeździe głównie
   bark i łokieć (Brand i in. 2020), a nie tułów, jak zakłada model.
-- Zdjęcie w bezruchu ze stopą na dole poza typowym ułożeniem (−2…28°): wysokość siodła liczy się przy stopie na brzegu tego zakresu, bo pięta niżej o 1° prostuje kolano o 0,6–0,9°. W jeździe nie: tam stopa to sposób
+- Zdjęcie w bezruchu ze stopą na dole poza typowym ułożeniem (−2…28°): wysokość siodła liczy się przy stopie na brzegu tego zakresu, bo pięta niżej o 1° prostuje kolano o 0,6–0,8°. W jeździe nie: tam stopa to sposób
   pedałowania i liczy się kolano takie, jakie jest.
-- Kolano szacowane z innego położenia korby zakłada, że stopa obraca się w jeździe o ±22° (Park, Caldwell 2021; Barratt i in. 2016); do 24.12.2026 było ±9° i szacunek mylił się typowo o 7–10°.
+- Kolano szacowane z innego położenia korby zakłada, że stopa obraca się w jeździe o ±22° (trzy prace, m.in. Park, Caldwell 2021 i Barratt i in. 2016); do 24.12.2026 było ±9°. Na 20 publicznych filmach typowy błąd szacunku spadł z 3,3 do 2,2°.
+- Stopa na dole z filmu jest z tej samej chwili co kolano (6:00). Do 24.12.2026 była z największego wyprostu, czyli o ok. 5° mniejsza.
 
 ### Normy (zatwierdzone przez właściciela 22–23.12.2026, przegląd badań 24.12.2026)
 

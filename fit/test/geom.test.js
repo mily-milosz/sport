@@ -409,7 +409,7 @@ t('ruch siodła i kierownicy poniżej 5 mm to „zostaw”', () => {
 
 t('jazda: stopa obraca się o ±22°, więc kolano szacowane z innego położenia korby trafia blisko 6:00 (24.12)', () => {
   const run = (deg, o, dynamic = true) => met(F.analyze([{ kind: 'side', pts: F.demo(Object.assign({ crankDeg: deg, ride: true, saddleH: 690 }, o)).pts, phase: 'auto' }], { style: 'endurance', dynamic }), 'kneeBottom');
-  const v = run(180).value; near(F.sideMetrics(F.demo({ crankDeg: 180, ride: true }).pts, {}).v.foot, 7.2, 3, 'stopa na dole w jeździe');
+  const v = run(180).value; near(F.sideMetrics(F.demo({ crankDeg: 180, ride: true }).pts, {}).v.foot, 12, 3, 'stopa na dole w jeździe');
   for (const deg of [125, 140, 165, 200, 225]) { const k = run(deg); assert(k.value != null, String(deg)); near(k.value, v, 1.5, 'szacunek z ' + deg + '°'); }
   assert(Math.abs(run(140, {}, false).value - v) > 4, 'w bezruchu zostaje stary, mniejszy obrót stopy');
 });

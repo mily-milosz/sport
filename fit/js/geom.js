@@ -217,10 +217,10 @@
   const clock = deg => { const m = Math.round(wrap(deg) * 2 / 15) * 15 % 720, h = Math.floor(m / 60) || 12; return h + ':' + String(m % 60).padStart(2, '0'); };
 
   // typowe pochylenie stopy (palce w dół) w obrocie korby: najbardziej płasko tuż za poziomem z przodu, najmocniej przy podciąganiu. W jeździe stopa obraca
-  // się o ±22°, a na dole stoi ok. +7° (czujnik kąta w pedale, 15 osób: Park, Caldwell 2021; to samo z krzywych kolana i kostki 15 kolarzy: Barratt i in. 2016).
-  // Do 24.12.2026 było ±9° i kolano szacowane z innego położenia korby myliło się w jeździe typowo o 7–10°, teraz o 2–3° (model 300 sylwetek). W bezruchu
+  // się o ok. ±20° (trzy prace: 37–44° pełnego obrotu, m.in. Park, Caldwell 2021 i Barratt i in. 2016; 20 publicznych filmów: 41 ± 8°), a przy 6:00 stoi ok. +12°
+  // (w największym wyproście +7°). Do 24.12.2026 było ±9°: na tych filmach typowy błąd kolana szacowanego z innego położenia korby spada z 3,3 do 2,2°. W bezruchu
   // nikt tego nie zmierzył, więc tam zostaje ±9°. Pierwsza liczba ustawia tylko sylwetkę przykładową (demo): linia pięta–palce wychodzi w niej o 10° bardziej w dół.
-  const footTilt = (deg, ride) => (ride ? 1 : 17) - (ride ? 22 : 9) * Math.cos((deg - 100) / DEG);
+  const footTilt = (deg, ride) => (ride ? 6 : 17) - (ride ? 22 : 9) * Math.cos((deg - 100) / DEG);
   const rot = (v, deg) => { const c = Math.cos(deg / DEG), s = Math.sin(deg / DEG); return { x: v.x * c - v.y * s, y: v.x * s + v.y * c }; };
 
   // noga jako dwa odcinki: biodro w H, kostka w A → gdzie jest kolano (zawsze z przodu) i jaki ma kąt
