@@ -53,23 +53,23 @@
     const lw = n.hl ? 2.4 : 1.1; c.strokeStyle = e; c.lineWidth = lw; boxPath(c, lw / 2, lw / 2, w - lw, h - lw, 4 - lw / 3); c.stroke();
   }
   // Skala paska zakresu: norma w środku, po obu stronach martwa strefa (inf.db, a bez niej DEADBAND) i „poza”; wartość poza skalą stoi przy brzegu.
-  // Udziały i procenty (zdjęcie z przodu) nie mają martwej strefy — biorę 15% szerokości normy.
+  // Udziały i procenty (zdjęcie z przodu) nie mają martwej strefy — biorę 15% szerokości normy. side — strona, po której kąt nie rusza roweru (geom.js: UP, DOWN): powyżej normy zielono, poniżej żółto.
   function scale(inf, tol) {
     const [lo0, hi0] = inf.range, lo = lo0 != null ? lo0 : hi0 - 25, hi = hi0 != null ? hi0 : lo0 + 25;
     if (tol == null) tol = inf.db || (inf.unit === 'mm' ? F.DEADBAND.mm : inf.unit === '°' ? F.DEADBAND.deg : 0.15 * (hi - lo));
     const span = Math.max(tol * 2.5, 0.45 * (hi - lo));
-    return { lo0, hi0, lo, hi, tol, A: lo - span, B: hi + span };
+    return { lo0, hi0, lo, hi, tol, A: lo - span, B: hi + span, side: inf.range[2] || 0 };
   }
   // Pasek zakresu na dole kafelka (prośba właściciela 22.12): gdzie jest wartość względem normy. Kreski w poprzek: gruba pełna — teraz,
   // cienka przerywana — po poprawkach ustawienia.
   function rangeBar(c, n) {
-    const inf = n.inf, { lo0, hi0, lo, hi, tol, A, B } = scale(inf), C = TL.col;
+    const inf = n.inf, { lo0, hi0, lo, hi, tol, A, B, side } = scale(inf), C = TL.col;
     const x0 = TL.padX, x1 = n.w - TL.padX, y = n.h - TL.padY - 13, X = t => x0 + (clamp(t, A, B) - A) / (B - A) * (x1 - x0);
     const zone = (a, b, col, h, al) => { c.fillStyle = col; c.globalAlpha = al; c.fillRect(X(a), y - h / 2, X(b) - X(a), h); c.globalAlpha = 1; };
     c.fillStyle = 'rgba(200,210,220,.35)'; c.fillRect(x0, y - 0.5, x1 - x0, 1);
-    if (lo0 != null) { zone(A, lo - tol, C.bad, 1.2, 0.55); zone(lo - tol, lo, C.warn, 2, 1); }
+    if (side < 0) zone(A, lo, C.warn, 2, 1); else if (lo0 != null) { zone(A, lo - tol, C.bad, 1.2, 0.55); zone(lo - tol, lo, C.warn, 2, 1); }
     zone(lo, hi, C.ok, 3, 1);
-    if (hi0 != null) { zone(hi, hi + tol, C.warn, 2, 1); zone(hi + tol, B, C.bad, 1.2, 0.55); }
+    if (side > 0) zone(hi, B, C.ok, 1.2, 0.55); else if (hi0 != null) { zone(hi, hi + tol, C.warn, 2, 1); zone(hi + tol, B, C.bad, 1.2, 0.55); }
     c.font = fontOf(TL.fonts.sub, 1); c.textBaseline = 'alphabetic'; c.textAlign = 'center';
     for (const t of [lo0, hi0]) if (t != null) { c.fillStyle = 'rgba(230,238,245,.85)'; c.fillRect(X(t) - 0.5, y - 3, 1, 6); c.fillStyle = TL.ink.sub; c.fillText(F.N(t) + (inf.unit === 'mm' ? '' : '°'), X(t), y + 11.5); }
     const mark = (t, w, h, dash) => { const x = X(t); c.lineCap = 'butt'; c.beginPath(); c.moveTo(x, y - h); c.lineTo(x, y + h);

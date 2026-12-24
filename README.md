@@ -157,13 +157,15 @@ domyślnej (norma kolana różni się o 8°); zdjęcia o rozmiarze klatki wideo 
   normą film każe potwierdzić drugim filmem. Wyjście w martwej strefie nie jest powodem ani do ruchu, ani do
   jego wstrzymania.
 - **Ile ruszać — ku środkowi normy.** Siodło do środka normy kolana, kierownica do samej normy i dalej ku środkowi, razem najwyżej 20 mm w poziomie i 30 mm w pionie. Granice modelu: 40 / 30 / 80 / 80 mm.
-- **„Można lepiej”** — nieobowiązkowa podpowiedź co 5 mm, gdy nic nie trzeba ruszać: poprawia kąt o co najmniej 2°, nie wyprowadza żadnego z normy i wychodzi też w lustrze.
+- **„Można lepiej”** — nieobowiązkowa podpowiedź co 5 mm, gdy nic nie trzeba ruszać: poprawia kąt o co najmniej 2°, nie wyprowadza z normy żadnego kąta tej samej części (siodło pilnuje nogi, kierownica tułowia, biodra i barku) i wychodzi też w lustrze.
 - Ruch poniżej 5 mm to „zostaw”; drugi ruch, który prawie nic nie daje, odpada.
 - **Kolano u góry nie rusza siodła** (waga 0, od 24.12.2026): granicy 115° nie potwierdza żadne badanie, a u osób 150–160 cm zwykle wypada ponad nią także przy dobrym siodle (u 160–170 cm mniej więcej u co drugiej).
 - **Kolano nad pedałem też nie** (waga 0, od 24.12.2026), więc siodła przód–tył narzędzie nie rusza: zakres −40…0 mm to zwyczaj, a przesunięcie siodła prawie nie zmienia docisku rzepki (o 1–4%, Bini i in. 2013;
   bez wzrostu, Ménard i in. 2020; bez związku, Gatti i in. 2021).
 - **Zapowiedź „po zmianie”** dla nogi w jeździe to 65% tego, co wychodzi z geometrii: 10 mm siodła zmienia kolano na dole średnio o 2,8° (cztery badania, 75 osób), a na postoju o 4–5°. Milimetrów to nie zmienia.
-- **Łokieć i bark do łokcia nie ruszają roweru** (waga 0): ugięcie rąk to wybór kolarza. Gdy łokieć jest poza normą, tułów i bark do nadgarstka liczą się tak, jakby był na jej granicy. Prawie proste
+- **Otwarte biodro nie rusza kierownicy** (od 24.12.2026): powyżej normy jest dobrze, bo w biodrze jest więcej miejsca. Inaczej osoba z udem opadającym o ponad 20° (ok. jedna trzecia) miałaby węższą normę tułowia niż reszta.
+  W tri tak samo działa tułów poniżej 15°: żółto i uwaga z próbą, a podłokietniki podnosi dopiero ciasne biodro. W kodzie to trzeci element zakresu (`UP`, `DOWN` w `geom.js`).
+- **Łokieć i bark do łokcia nie ruszają roweru** (waga 0): ugięcie rąk to wybór kolarza. Gdy łokieć jest poza normą, tułów, biodro i bark do nadgarstka liczą się tak, jakby był na jej granicy. Prawie proste
   ręce (szosa i MTB: od 165°) blokują kierownicę do przodu — rada to „ugnij łokcie”. Kierownica idzie do przodu najwyżej o zapas rąk do tego kąta (od 155° ok. 9 mm): zmianę zasięgu przejmują w jeździe głównie
   bark i łokieć (Brand i in. 2020), a nie tułów, jak zakłada model.
 - Zdjęcie w bezruchu ze stopą na dole poza typowym ułożeniem (−2…28°): wysokość siodła liczy się przy stopie na brzegu tego zakresu, bo na postoju pięta niżej o 1° prostuje kolano o 0,9–1,3° (przy kolanie 22–30°). W jeździe nie: tam stopa to sposób
@@ -171,7 +173,7 @@ domyślnej (norma kolana różni się o 8°); zdjęcia o rozmiarze klatki wideo 
 - Kolano szacowane z innego położenia korby zakłada, że stopa obraca się w jeździe o ±22° (trzy pomiary: Park, Caldwell 2021; Plaza-Bravo i in. 2022; Carpes i in. 2009); do 24.12.2026 było ±9°. Na 20 publicznych filmach typowy błąd szacunku spadł z 3,3 do 2,2°.
 - Stopa na dole z filmu jest z tej samej chwili co kolano (6:00). Do 24.12.2026 była z największego wyprostu, czyli o ok. 5° mniejsza.
 
-### Normy (zatwierdzone przez właściciela 22–23.12.2026, przegląd badań 24.12.2026)
+### Normy (zatwierdzone przez właściciela 22–23.12.2026, przegląd badań oraz nowy tułów i biodro 24.12.2026)
 
 W ruchu, z rękami na klamkach (MTB: na kierownicy). Leżą w jednym miejscu: `STYLES` w `geom.js`.
 
@@ -179,18 +181,36 @@ W ruchu, z rękami na klamkach (MTB: na kierownicy). Leżą w jednym miejscu: `S
 |---|---|---|---|---|
 | kolano na dole (od środka stawu biodrowego) | 30–40° (w bezruchu 22–32°) | tak samo | tak samo | 3 |
 | kolano u góry | do 115° | tak samo | tak samo | 0 (tylko do wglądu) |
-| biodro u góry | od 45° | od 45° | od 35° | 2 |
-| tułów | 40–50° / 30–45° | 50–65° / 45–65° | 15–25° | 1,5 |
+| tułów | 45–55° / 35–50° | 50–60° / 45–65° | 15–25° | 2 (tri 1,5) |
+| biodro u góry | 63–73° / 53–68° | 68–78° / 63–83° | 41–51° | 1 (tri 1,5) |
 | bark do nadgarstka | 80–90° | — | — | 1 |
 | kolano nad pedałem | −40…0 mm | −40…0 mm | — | 0 (tylko do wglądu) |
 | praca kostki (film) | do 30° | — | — | 0 (tylko do wglądu) |
 | łokieć | 140–170° | 140–170° | 90–100° | 0 |
 
-W innych chwytach (tylko film) tułów i biodro zmieniają się tak: na kierownicy +4° i +4°, dolny chwyt −9° i −8° (z pomiarów 18 kolarzy: Skovereng i in. 2020), aero na klamkach −8° i −8° (umownie). Chwyty ważą tyle, jak często się w nich jeździ: klamki 5, dolny 3, na
+W innych chwytach (tylko film) tułów i biodro zmieniają się tak: na kierownicy +4° i +4°, dolny chwyt −9° i −8° (z pomiarów 18 kolarzy: Skovereng i in. 2020), aero na klamkach −22° i −21° (dwa filmy jednej osoby; do 24.12.2026 umowne −8°). Chwyty ważą tyle, jak często się w nich jeździ: klamki 5, dolny 3, na
 kierownicy 2, aero 1.
 
+**Tułów i biodro (24.12.2026).** Ustawia się jedną rzecz, tułów. Biodro to tułów + opadanie uda u góry obrotu: na szosie i w MTB ok. 18° (model: mężczyźni 18 ± 4°, kobiety 15 ± 4°; zmierzone u 18 szosowców 20 ± 3°), na lemondce z siodłem
+wysuniętym do przodu ok. 26°. Dlatego oba kąty razem ważą tyle co kolano: tułów 2 (kark, dłonie, wiatr i jedyna próba wygody), biodro 1 (czy miednica ma się gdzie pochylić).
+
+| model 24 000 osób (ANSUR II, zmierzone zakresy biodra i karku) | 40° | 45° | 50° | 55° | 60° |
+|---|---|---|---|---|---|
+| mężczyźni, którym biodro pozwala zgiąć dół pleców najwyżej o 15° | 58% | 75% | 87% | 94% | 98% |
+| to samo na podjeździe 12% | 33% | 51% | 69% | 83% | 92% |
+| kark na szosie: zużyta część zakresu | 71% | 62% | 53% | 44% | 35% |
+
+- *Endurance i MTB:* cel 50° i 55°. MTB wyżej, bo podjazd zabiera miejsce w biodrze, a 5° tułowia to w wietrze ok. 1 W przy 18 km/h (szosa, 30 km/h: 3–5 W). Zgadza się z próbą wygody (Priego Quesada i in. 2017: z 35, 45 i 55° wygrał najbardziej
+  wyprostowany) i z zakresami, po których 160 osób na MTB miało mniej bólu (Scoz i in. 2021, bez grupy kontrolnej). Wytrenowani szosowcy wybierają niżej, 41,7 ± 5,8° (Jongerius i in. 2022). *Wyścig* 35–50° to decyzja właściciela.
+- *Tri:* 20 000 wirtualnych amatorów na 90 km, 34 ± 3 km/h. Moc przy tułowiu 24, 16, 8 i 0° z doktoratu Fintelman (2015), opór 0,5–1,4% na stopień (Fintelman 2015; Heil i in. 2019; Ghasemi i in. 2022). Z 25 na 20° ok. 70 s szybciej (u 8 na 10 osób
+  15–125 s), z 20 na 15° ok. 60 s (−5…125 s); zysk kasuje 17–20 minut dłuższego siedzenia prosto. Kark mężczyzny zużywa przy 25, 20, 15 i 10° ok. 70, 80, 90 i 100% zakresu. Biodro ciaśniejsze o 5° to ok. 2% mocy (Too 1991, sprint), czyli ok. 75 s.
+  Stąd równe wagi i to, że przy siodle jak na szosie rachunek kończy ok. 25°, a przy wysuniętym do przodu ok. 20°. Trzech obcych kolarzy nagranych w pozycji czasowej ma tułów 15, 19
+  i 22° oraz biodro 39, 44 i 48°; żadnemu narzędzie nie rusza podłokietników.
+- *Dokładność:* ±5°. Założenia bez badań: najwyżej połowa zakresu karku, 5° zapasu w biodrze, 15° zgięcia dołu pleców (między 12° bez bólu i 17° z bólem: Rodseth 2014, 121 kolarzy; Marineau Belanger i in. 2022 i Bini 2023 związku nie znaleźli).
+- *Skutek:* z 14 obcych kolarzy nagranych w jeździe „kierownica w górę” dostaje w endurance 8, a przedtem 2; w wyścigu 2 w górę i 2 w dół zamiast 0 i 5.
+
 **Audyt norm (23.12.2026):** 22 źródła, model 8000 typowych sylwetek i silnik strony. Noga ma odtąd jedną normę na każdym rowerze — w badaniu 36 kolarzy szosowych i 19 czasowych (Jongerius i in. 2022)
-istotnej różnicy w kolanie nie było. „Kolano u góry do 112°” kłóciło się z kolanem na dole (obie normy naraz mogło spełnić ok. 60% sylwetek, teraz ok. 74%, a u osób 150–160 cm 42%), „biodro 55–65°” liczyło tułów dwa razy, a kolano nad
+istotnej różnicy w kolanie nie było. „Kolano u góry do 112°” kłóciło się z kolanem na dole (obie normy naraz mogło spełnić ok. 60% sylwetek, teraz ok. 74%, a u osób 150–160 cm 42%), „biodro 55–65°” liczyło tułów dwa razy (dziś biodro ma zakres, ale rusza tylko z dołu), a kolano nad
 pedałem ruszało siodło dopiero ponad 20 mm poza normą (dziś wcale).
 
 **Skąd zakresy.** Najlepiej zbadane jest kolano na dole, ale i ta norma to przeliczone zalecenie kliniczne: 25–35° w bezruchu (Holmes, Pruitt, Whalen 1994) plus 8° różnicy (Millour i in. 2019; Bini, Hume 2016: 8 ± 5°).
@@ -198,8 +218,8 @@ Tak wychodzi 33–43° **od krętarza**, bo od niego mierzyły badania. Strona i
 (stała `TROCH` = 3° w `geom.js`). Skąd 3°: sam punkt biodra zmienia kolano u 13 nagranych kolarzy o 2,6 ± 2,2°, w laboratorium u 31 osób o 4–7° (Galindo-Martínez i in. 2024).
 Środek (35°, w pracach 38°) zgadza się z próbami zużycia tlenu i wygody, a granic nikt nie sprawdził: siodło wyraźnie za wysoko (ok. 3 cm) kosztuje ok. 2% tlenu, za nisko raczej wygodę i przód kolana.
 W części prac też stoi „30–40°”, ale to inna miara: od krętarza i w najdalszym wyproście, gdzie kąt jest o ok. 3° mniejszy niż przy 6:00.
-Reszta to widełki fitterów; przeglądy literatury nie znajdują dla nich ustalonych zaleceń, a reguła „kolano nad osią pedału” nie ma podstaw biomechanicznych. Kąt kolana zależy od ułożenia stopy (Millour i in.
-2020). Przesunięcie bloku nie zmienia mocy, a węższy rozstaw jest trochę sprawniejszy (małe, zgodne badania); słabe są dowody na kliny i na wpływ na ból (Van Sickle, Hull 2007; Paton 2009; Husband i in. 2024) — stąd brak zaleceń. Strona oznacza każdy zakres jako *badania* albo *praktyka*.
+Bark, łokieć i tor kolan to widełki fitterów; przeglądy literatury nie znajdują dla nich ustalonych zaleceń, a reguła „kolano nad osią pedału” nie ma podstaw biomechanicznych. Kąt kolana zależy od ułożenia stopy (Millour i in.
+2020). Przesunięcie bloku nie zmienia mocy, a węższy rozstaw jest trochę sprawniejszy (małe, zgodne badania); słabe są dowody na kliny i na wpływ na ból (Van Sickle, Hull 2007; Paton 2009; Husband i in. 2024) — stąd brak zaleceń. Strona oznacza każdy zakres jako *badania*, *obliczenia* (tułów i biodro) albo *praktyka*.
 
 ### Jak dokładny jest pomiar
 

@@ -19,7 +19,7 @@ podajesz jedną decyzję dla siodła i kierownicy. Użytkownik chce krótkiej de
 | `references/punkty.md` | punkt leży obok stawu i trzeba go poprawić ręcznie |
 | `references/naklejki.md` | nowa osoba, kolano na dole do 4° od granicy normy albo kolorowe kropki na nodze: kalibracja z trzema naklejkami |
 | `references/objawy.md` | ktoś mówi o bólu, drętwieniu, osłabieniu, obrzęku, omdleniu albo duszności — **zanim podasz ruch** |
-| `references/decyzja.md` | pytanie „dlaczego tyle” albo o normy i wagi, decyzja inna niż z rachunku, lemondka, rower czasowy, rower z kołami, ruch na granicy modelu |
+| `references/decyzja.md` | pytanie „dlaczego tyle” albo o normy i wagi, dół pleców, decyzja inna niż z rachunku, lemondka, rower czasowy, rower z kołami, ruch na granicy modelu |
 
 ## Film krok po kroku
 
@@ -79,7 +79,9 @@ kadrze, dużo światła, po 10 obrotów w każdym chwycie”. Gdy wywróci się 
   filmem (wydruk: „NA GRANICY”). Poniżej 5 mm — „zostaw”.
 - **Porównanie filmów** ma sens przy podobnej mocy i kadencji (moc dopisz w `--note`). Ten sam człowiek ma między dniami kolano inne o 2–3°. Pewna jest dopiero zmiana o 6–8° (w jednej sesji, bez ruszania kamery, ok. 5°); o mniejszej napisz „w granicach
   błędu”, a nie „poprawa”. 10 mm siodła zmienia kolano w jeździe średnio o 3°, więc jedna para filmów zwykle tego nie rozstrzygnie — liczą się też odczucia.
-- **Łokieć to sposób trzymania rąk** i nie rusza kierownicy. Gdy jest poza normą, podaj tułów i bark do nadgarstka jak na wydruku: z filmu i przy łokciu w
+- **Tułów i biodro to jedna decyzja** (waga 2 i 1, na lemondce po 1,5): ustawia się tułów, a biodro mówi, czy miednica ma się gdzie pochylić. Biodro ponad normą jest dobre. Dołu pleców na filmie nie widać: przy bólu krzyża albo pytaniu o wygodę poproś o dwa
+  odczyty telefonu (`references/decyzja.md`, „Dół pleców”).
+- **Łokieć to sposób trzymania rąk** i nie rusza kierownicy. Gdy jest poza normą, podaj tułów, biodro i bark do nadgarstka jak na wydruku: z filmu i przy łokciu w
   normie. Prawie prosty łokieć: rada brzmi „ugnij łokcie”; „albo 10 mm do tyłu” dodaj tylko, gdy jest na wydruku.
 - **Kolano u góry jest tylko do wglądu:** siodło prawie go nie zmienia, a u niższych osób często jest ponad 115° także przy dobrym siodle. **Kolano nad pedałem** też
   (dokładność 2–3 cm, 11 mm na każdy stopień przechyłu aparatu).

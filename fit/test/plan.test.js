@@ -22,6 +22,18 @@ t('tułów rusza tylko kierownicę, a kolano tylko siodło', () => {
   const r = solve([knee(35), torso(37)]); assert.strictEqual(r.move[0], 0); assert(r.move[3] >= 20, JSON.stringify(r.move));
   const q = solve([knee(47), torso(45)]); assert(q.move[0] > 0 && !q.move[2] && !q.move[3]);
 });
+t('kierownica rusza dopiero, gdy kąt jest poza martwą strefą według liczby, którą widać: 37,6° to na pasku 38° na żółto, więc zostaje (24.12)', () => {
+  const bar = v0 => solve([knee(35), torso(v0)]).move[3]; assert.strictEqual(bar(37.6), 0); assert(bar(37.4) >= 20, String(bar(37.4))); assert.strictEqual(bar(52.4), 0); assert(bar(52.6) <= -20, String(bar(52.6)));
+});
+t('side: po stronie, która nie szkodzi, nie ma ani ruchu, ani podpowiedzi; druga działa jak zwykle (24.12)', () => {
+  const hip = v0 => ({ id: 'hipTop', leg: false, lead: true, lo: 63, hi: 73, side: 1, v0, db: 2, w: 1 }), low = v0 => torso(v0, { lo: 15, hi: 25, side: -1 }), bar = ts => { const r = solve([knee(35)].concat(ts)); return [r.move[3], r.hint ? r.hint[3] : 0]; };
+  assert.deepStrictEqual(bar([hip(90)]), [0, 0]); assert.deepStrictEqual(bar([hip(69)]), [0, 0]); assert(bar([hip(57)])[0] >= 55); assert(bar([hip(64)])[1] > 0);
+  assert.deepStrictEqual(bar([low(5)]), [0, 0]); assert.deepStrictEqual(bar([low(16)]), [0, 0]); assert(bar([low(33)])[0] <= -75); assert(bar([low(25)])[1] < 0);
+});
+t('tri: przy siodle jak na szosie rachunek kończy przy tułowiu ok. 25°, przy siodle z przodu ok. 20° (24.12)', () => {
+  const S = F.STYLES.tt, T = (id, r, v0) => ({ id, leg: false, lead: true, lo: r[0], hi: r[1], side: r[2] || 0, v0, db: 2, w: F.weightOf(id, S) }), end = (v, drop) => { let x = v; for (let i = 0; i < 4; i++) { const r = solve([knee(35), T('torso', S.torso, x), T('hipTop', S.hip, x + drop)]); x += 0.1 * (r.move[3] + (r.hint ? r.hint[3] : 0)); } return x; };
+  for (const v of [18, 24, 31, 36]) { assert(end(v, 16) >= 23 && end(v, 16) <= 27, `${v} ${end(v, 16)}`); assert(end(v, 26) >= 17.5 && end(v, 26) <= 22.5, `${v} ${end(v, 26)}`); }
+});
 t('ruch poniżej 5 mm to „zostaw”, a zablokowana oś stoi', () => {
   assert.deepStrictEqual(solve([knee(42.2, { w: 1, hi: 40, pull: false })]).move, [0, 0, 0, 0]);
   assert.deepStrictEqual(solve([knee(52)], { lock: [true, true, true, true] }).move, [0, 0, 0, 0]);
@@ -52,7 +64,7 @@ function film(o = {}) {
   // biodro na rurze 73,5° tam, gdzie kolano na dole ma zadany kąt
   const A6 = { x: off.x, y: -crank + off.y }, reach = Math.sqrt(L.thigh ** 2 + L.shank ** 2 - 2 * L.thigh * L.shank * Math.cos((180 - L.kneeBottom) * rad)), d = { x: -Math.cos(73.5 * rad), y: Math.sin(73.5 * rad) }; let lo = 300, hi = 1000; for (let i = 0; i < 60; i++) { const s = (lo + hi) / 2; if (F.dist({ x: d.x * s, y: d.y * s }, A6) < reach) lo = s; else hi = s; }
   const hip = { x: d.x * lo, y: d.y * lo }, px = q => ({ x: cx + f * q.x * k, y: cy - q.y * k }), files = [], positions = [];
-  for (const [i, p] of (o.grips || [{ kind: 'hoods', torso: o.torsoAt || 45 }]).entries()) {
+  for (const [i, p] of (o.grips || [{ kind: 'hoods', torso: o.torsoAt || 50 }]).entries()) {
     const S = { x: hip.x + L.torso * Math.cos(p.torso * rad), y: hip.y + L.torso * Math.sin(p.torso * rad) }, D = Math.sqrt(L.arm ** 2 + L.fore ** 2 - 2 * L.arm * L.fore * Math.cos((p.elbow || L.elbow) * rad)), sw = (p.sw || 85) * rad, bh = Math.atan2(hip.y - S.y, hip.x - S.x), W = { x: S.x + D * Math.cos(bh + sw), y: S.y + D * Math.sin(bh + sw) }, E = two(S, W, L.arm, L.fore, q => -q.y);
     const K = two(hip, A6, L.thigh, L.shank, q => q.x), leg = a => { const A = { x: crank * Math.sin(a * rad) + off.x, y: crank * Math.cos(a * rad) + off.y }; return { A, K: two(hip, A, L.thigh, L.shank, q => q.x) }; }; let top = { v: -1 }; for (let a = 0; a < 360; a += 2) { const q = leg(a), v = 180 - F.angle(hip, q.K, q.A); if (v > top.v) top = { v, K: q.K }; }
     const R = F.rangesFor({ style: o.style || 'endurance', grip: p.kind === 'clip' ? 'hoods' : p.kind, dynamic: true }), M = { kneeBottom: L.kneeBottom, kneeTop: top.v, hipTop: F.angle(S, hip, top.K), torso: p.torso, shoulderWrist: F.angle(hip, S, W), shoulder: F.angle(hip, S, E), elbow: F.angle(S, E, W), kops: leg(90).K.x - crank };
@@ -96,12 +108,15 @@ t('film: ustawienie podane przez człowieka liczy się bez poprawek i bez podpow
   const [R, K] = film({ kneeBottom: 31 }), S = SM.decide(R, K, { given: [-8, 0, 0, 10] }); assert.deepStrictEqual(list(S), [[-8, 0, 0, 10], [0, 0, 0, 0]]); assert(S.given && !S.hint && S.mean.after.kneeBottom > 33);
 });
 t('film: lemondka obok zwykłej kierownicy ma własne podłokietniki i nie rusza kierownicy; sama lemondka — podłokietniki', () => {
-  const tt = F.STYLES.tt, r = { torso: tt.torso, hipTop: [tt.hipMin, null], elbow: tt.elbow }, g = [{ kind: 'hoods', torso: 45 }, { kind: 'clip', torso: 35, elbow: 95, sw: 70, ranges: r }];
+  const tt = F.STYLES.tt, r = { torso: tt.torso, hipTop: tt.hip, elbow: tt.elbow }, g = [{ kind: 'hoods', torso: 50 }, { kind: 'clip', torso: 35, elbow: 95, sw: 70, ranges: r }];
   const [R, K] = film({ grips: g }), S = SM.decide(R, K); assert(!S.move.bf && !S.move.bu, JSON.stringify(S.move)); assert.strictEqual(S.verdict[1].label, 'Kierownica');
   const [R2, K2] = film({ grips: g.slice(1) }), S2 = SM.decide(R2, K2); assert.strictEqual(S2.verdict[1].label, 'Podłokietniki'); assert(S2.move.bu < 0 || S2.move.bf > 0, JSON.stringify(S2.move));
 });
+t('film: aero na klamkach i dolny chwyt nie żądają innej kierownicy, gdy klamki są w normie (24.12: umowne −8° dawało 80 mm w górę)', () => {
+  for (const hoods of [47, 50, 53]) { const [R, K] = film({ grips: [{ kind: 'hoods', torso: hoods }, { kind: 'tops', torso: hoods + 5, sw: 66, elbow: 160 }, { kind: 'drops', torso: hoods - 11, sw: 76, elbow: 140 }, { kind: 'aero', torso: hoods - 23, sw: 108, elbow: 90 }] }), S = SM.decide(R, K); assert.deepStrictEqual(list(S)[0], [0, 0, 0, 0], JSON.stringify([hoods, S.move, S.out])); }
+});
 t('rower czasowy: decyduje lemondka, a kierownica bazowa nic nie rusza; podłokietniki tylko w pionie; bez lemondki nie ma oceny kierownicy', () => {
-  const tt = F.STYLES.tt, r = { torso: tt.torso, hipTop: [tt.hipMin, null], elbow: tt.elbow }, base = { kind: 'hoods', torso: 30, elbow: 160 }, clip = torso => ({ kind: 'clip', torso, elbow: 95, sw: 70, ranges: r }), run = grips => { const [R, K] = film({ style: 'tt', grips }); R.settings.style = 'tt'; return SM.decide(R, K); };
+  const tt = F.STYLES.tt, r = { torso: tt.torso, hipTop: tt.hip, elbow: tt.elbow }, base = { kind: 'hoods', torso: 30, elbow: 160 }, clip = torso => ({ kind: 'clip', torso, elbow: 95, sw: 70, ranges: r }), run = grips => { const [R, K] = film({ style: 'tt', grips }); R.settings.style = 'tt'; return SM.decide(R, K); };
   let S = run([base, clip(20)]); assert.deepStrictEqual(list(S)[0], [0, 0, 0, 0], JSON.stringify(S.move)); assert.strictEqual(S.verdict[1].label, 'Podłokietniki'); assert.strictEqual(S.lead, 'clip');
   S = run([base, clip(38)]); assert(S.move.bu < -20 && !S.move.bf && !S.move.sb && !S.move.su, JSON.stringify(S.move)); assert.strictEqual(S.after.hoods.torso, S.now.hoods.torso, 'podłokietniki nie ruszają kierownicy bazowej');
   S = run([base]); assert.deepStrictEqual(list(S)[0], [0, 0, 0, 0]); assert(/bez oceny/.test(S.verdict[1].text), S.verdict[1].text);

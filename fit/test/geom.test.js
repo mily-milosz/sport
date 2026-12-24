@@ -72,7 +72,7 @@ t('siodło: za nisko → w górę, za wysoko → w dół, o tyle, żeby kolano w
   // zdjęcie z jazdy: zakres o 8° wyżej (Bini, Hume 2016)
   const st = side({ saddleH: 690 }, { style: 'endurance' }), dy = side({ saddleH: 690 }, { style: 'endurance', dynamic: true });
   assert.strictEqual(met(dy, 'kneeBottom').range[0], met(st, 'kneeBottom').range[0] + 8);
-  assert.deepStrictEqual(met(st, 'kneeBottom').range, [22, 32]); assert.strictEqual(met(st, 'kneeBottom').ev, 'b'); assert.strictEqual(met(st, 'torso').ev, 'p');
+  assert.deepStrictEqual(met(st, 'kneeBottom').range, [22, 32]); assert.strictEqual(met(st, 'kneeBottom').ev, 'b'); assert.strictEqual(met(st, 'torso').ev, 'm'); assert.strictEqual(met(side({}, { style: 'race' }), 'torso').ev, 'p', 'wyścig: liczba właściciela'); for (const k in F.EV) assert(F.EV_SAY[F.EV[k]].length === 2, k);
 });
 
 t('kierownica: za nisko → w górę, bark do nadgarstka za duży → do tyłu, wszystko w zakresie → zostaje', () => {
@@ -91,7 +91,7 @@ t('styl zmienia ocenę tej samej pozycji; lemondka liczy podłokietniki od łokc
   assert.notStrictEqual(met(run('endurance'), 'torso').status, 'ok');
   assert.notStrictEqual(met(run('xc'), 'torso').status, 'ok');
   assert.deepStrictEqual(Object.keys(F.STYLES), ['race', 'endurance', 'tt', 'xc', 'mtb']);
-  assert.notStrictEqual(met(run('mtb'), 'torso').status, 'ok', 'MTB endurance: tułów 50–65°');
+  assert.notStrictEqual(met(run('mtb'), 'torso').status, 'ok', 'MTB endurance: tułów 50–60°');
   assert.strictEqual(run('gravel').style, F.STYLES.endurance, 'zapisany styl, którego już nie ma, wraca do domyślnego');
   // tri: tułów 38° (norma 15–25°) obniżają podłokietniki — przedramię i dłoń idą razem z nimi, łokieć się nie prostuje
   { const S = pts.shoulder, E = { x: S.x + 28, y: S.y + 147 }, aero = Object.assign({}, pts, { elbow: E, wrist: { x: E.x + 134, y: E.y - 10 } }); // ramię prawie pionowo, przedramię poziomo
@@ -101,13 +101,14 @@ t('styl zmienia ocenę tej samej pozycji; lemondka liczy podłokietniki od łokc
 });
 
 t('chwyt: dolny i aero przesuwają zakresy tułowia i łokcia tylko na kierownicy szosowej', () => {
-  const pts = F.demo({ torso: 22, saddleH: 695 }).pts, run = cfg => A([{ kind: 'side', pts, phase: 'auto' }], cfg);
+  const pts = F.demo({ torso: 27, saddleH: 695 }).pts, run = cfg => A([{ kind: 'side', pts, phase: 'auto' }], cfg);
   assert.strictEqual(met(run({ style: 'race' }), 'torso').status, 'bad');
   assert.strictEqual(met(run({ style: 'race', grip: 'drops' }), 'torso').status, 'ok');
   assert.deepStrictEqual(met(run({ style: 'race', grip: 'aero' }), 'elbow').range, [90, 125]);
   assert.strictEqual(met(run({ style: 'race', grip: 'aero' }), 'elbow').ev, 'p');
   assert.deepStrictEqual(met(run({ style: 'xc', grip: 'drops' }), 'torso').range, F.STYLES.xc.torso, 'MTB nie ma dolnego chwytu');
-  assert.deepStrictEqual(F.STYLES.race.torso, [30, 45], 'tabela stylów zostaje nietknięta');
+  assert.deepStrictEqual(F.rangesFor({ style: 'race', grip: 'drops' }).hipTop, [45, 60, 1], 'biodro przesuwa się o 8°, a strona, po której nie szkodzi, zostaje');
+  assert.deepStrictEqual([F.STYLES.race.torso, F.STYLES.race.hip], [[35, 50], [53, 68, 1]], 'tabela stylów zostaje nietknięta');
 });
 
 t('zdrowy rozsądek: ruch do granicy modelu to najpierw pytanie o zdjęcie; czasówka bez reguły kolana nad pedałem', () => {
@@ -325,9 +326,11 @@ t('wagi kątów: martwa strefa 2° i kolejność priorytetów od największej ka
   near(F.excess(119, [105, 115], '°'), 2, 1e-9, '4° ponad → 2° kary');
   near(F.excess(-60, [-35, -5], 'mm'), 5, 1e-9, 'milimetry: martwa strefa 20 mm');
   // ręce (22.12): z rąk liczy się tylko bark do nadgarstka; łokieć i bark do łokcia mają wagę 0 (bez priorytetów i bez wpływu na rower)
-  const W = F.WEIGHTS; assert(W.kneeBottom > W.hipTop && W.hipTop > W.torso && W.torso > W.shoulderWrist && W.ankleRange === 0 && W.elbow === 0 && W.shoulder === 0 && W.kneeTop === 0 && W.kops === 0);
+  const W = F.WEIGHTS; assert(W.kneeBottom === 3 && W.torso === 2 && W.hipTop === 1 && W.torso + W.hipTop === W.kneeBottom && W.shoulderWrist === 1 && W.ankleRange === 0 && W.elbow === 0 && W.shoulder === 0 && W.kneeTop === 0 && W.kops === 0);
   const r = side({ saddleH: 640 }, { style: 'endurance' });
   assert(met(r, 'kneeBottom').w === 3 && met(r, 'shoulder').w === 0 && met(r, 'shoulderWrist').w === 1);
+  // tri: tułów (wiatr) i biodro (moc) ważą po tyle samo, razem też tyle co kolano
+  const tr = side({ torso: 22 }, { style: 'tt' }); assert.deepStrictEqual(['kneeBottom', 'torso', 'hipTop'].map(id => F.weightOf(id, F.STYLES.tt)), [3, 1.5, 1.5]); assert.strictEqual(met(tr, 'torso').w, 1.5);
   assert(!r.focus.some(f => f.id === 'elbow' || f.id === 'shoulder'), 'łokieć i bark do łokcia nie są priorytetem: ' + r.focus.map(f => f.id));
   assert(r.focus.length && r.focus[0].id === 'kneeBottom', 'za niskie siodło idzie pierwsze: ' + r.focus.map(f => f.id));
   for (let i = 1; i < r.focus.length; i++) assert(r.focus[i - 1].penalty >= r.focus[i].penalty);
@@ -347,9 +350,9 @@ t('ręce (22.12): bark do nadgarstka 80–90° na szosie, kierownica liczona prz
   // bark do łokcia ≈ bark do nadgarstka − (180 − łokieć) / 2 (równe ramię i przedramię: dokładnie)
   const eq = F.demo({ forearm: 300 }).pts, e = F.angle(eq.shoulder, eq.elbow, eq.wrist);
   near(F.angle(eq.hip, eq.shoulder, eq.elbow), F.angle(eq.hip, eq.shoulder, eq.wrist) - (180 - e) / 2, 1e-6, 'wzór');
-  // Mocno ugięte łokcie (114°): na zdjęciu tułów 36° (poniżej 40–50) i bark do nadgarstka 93° (ponad 80–90), ale przy łokciu 140°
+  // Mocno ugięte łokcie (108°): na zdjęciu tułów 42° (poniżej 45–55) i bark do nadgarstka 94° (ponad 80–90), ale przy łokciu 140°
   // oba w normie — kierownica zostaje, jest tylko rada o trzymaniu rąk (z wartościami przy łokciu 140°)
-  const r = side({ torso: 36, stem: 60, spacers: 40 }, { style: 'endurance' }), to = met(r, 'torso'), sw = met(r, 'shoulderWrist'), el = met(r, 'elbow');
+  const r = side({ torso: 42, stem: 80, spacers: 130 }, { style: 'endurance' }), to = met(r, 'torso'), sw = met(r, 'shoulderWrist'), el = met(r, 'elbow');
   assert(el.value < 120 && to.zone === 'out' && sw.zone === 'out', `${el.value} ${to.zone} ${sw.zone}`);
   assert(to.norm.elbow === 140 && to.dzone === 'ok' && sw.dzone === 'ok' && met(r, 'shoulder').norm, JSON.stringify([to.norm, sw.norm]));
   const ar = rec(r, 'arms'); assert(ar && /mocno ugięte/.test(ar.title) && /\(140°\): tułów \d+°, bark do nadgarstka \d+°/.test(ar.text), ar && ar.text);
@@ -511,8 +514,8 @@ t('estymacja łączna ze zdjęć: siodło i kierownica naraz, krok po kroku na m
     assert(out.every(id => id === 'elbow' || id === 'shoulder') && !f7.plan.move.bf && !f7.plan.move.bu, JSON.stringify({ out, move: f7.plan.move }));
     if (f7.plan.barDropped) assert(Math.abs(f7.plan.barDropped.bf) >= 3 || Math.abs(f7.plan.barDropped.bu) >= 3);
   }
-  // tułów w normie nie rusza siodła (22.12, klatki z filmu 7: tułów 42° w normie 40–55 obniżał siodło o 16 mm)
-  for (const torso of [41, 42, 43]) {
+  // tułów w normie nie rusza siodła (22.12, klatki z filmu 7: tułów 42° w ówczesnej normie 40–55 obniżał siodło o 16 mm)
+  for (const torso of [46, 47, 48]) {
     const r = run({ torso, saddleH: 690, stem: 60, spacers: 10 }), kbv = r.metrics.find(m => m.id === 'kneeBottom'), tv = r.metrics.find(m => m.id === 'torso');
     if (kbv.zone === 'ok' && tv.zone === 'ok') assert(Math.abs(r.plan.move.su) < 3 && !r.plan.move.bf && !r.plan.move.bu, JSON.stringify({ torso: tv.value, move: r.plan.move }));
   }
@@ -548,9 +551,9 @@ t('kierownica do przodu: najwyżej o zapas rąk, a gdy na nim staje, mówią to 
   assert(at >= 1 && far >= 1, JSON.stringify({ at, far }));
 });
 t('łokieć 163° i 167° na tym samym rowerze dają tę samą wysokość kierownicy: zapas rąk nie zostawia tułowia poza normą (24.12)', () => {
-  const plan = (o, el) => { let lo = 230, hi = 340; const at = arm => [178, 2, 90].map(d => ({ kind: 'side', pts: F.demo(Object.assign({ crankDeg: d, arm, ride: true }, o)).pts, phase: 'auto' }));
+  const plan = (o, el) => { let lo = 230, hi = 440; const at = arm => [178, 2, 90].map(d => ({ kind: 'side', pts: F.demo(Object.assign({ crankDeg: d, arm, ride: true }, o)).pts, phase: 'auto' }));
     for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (F.sideMetrics(at(m)[0].pts, {}).v.elbow > el) lo = m; else hi = m; } return F.analyze(at(lo), { style: 'endurance', dynamic: true }).plan; };
-  for (const [o, dir] of [[{ torso: 57, spacers: 80, stem: -30 }, -1], [{ torso: 45, spacers: 30, stem: -70 }, 0], [{ torso: 37, spacers: -40, stem: -60 }, 1]]) {
+  for (const [o, dir] of [[{ torso: 60, spacers: 80, stem: -30 }, -1], [{ torso: 50, spacers: 30, stem: -70 }, 0], [{ torso: 42, spacers: -40, stem: -60 }, 1]]) {
     const a = plan(o, 163), b = plan(o, 167), tag = JSON.stringify([o, a.move, b.move]); assert(a.reach != null && !!b.armsLock, tag); near(a.move.bu, b.move.bu, 3, tag); assert.strictEqual(Math.abs(a.move.bu) < 5 ? 0 : Math.sign(a.move.bu), dir, tag);
   }
 });
@@ -558,7 +561,7 @@ t('łokieć 163° i 167° na tym samym rowerze dają tę samą wysokość kierow
 t('estymacja: mniej ruchów, ale nie większe; mały ruch zostaje, gdy wyrównuje duży (23.12)', () => {
   const plan = (o, cfg) => F.analyze([176, 4, 88].map(d => ({ kind: 'side', pts: F.demo(Object.assign({ crankDeg: d }, o)).pts, phase: 'auto' })), Object.assign({ style: 'endurance' }, cfg)).plan;
   // było: siodło 26 mm w górę i kierownica 76 mm w górę — zamiast kierownicy 5 mm bliżej, przy tych samych kątach w normie
-  const a = plan({ saddleH: 647, saddleX: -20, torso: 42, foot: -14 }, { dynamic: true });
+  const a = plan({ saddleH: 647, saddleX: -20, torso: 49, foot: -14 }, { dynamic: true });
   assert(Math.abs(a.move.bu) + Math.abs(a.move.bf) <= 12 && a.penalty < 0.3, JSON.stringify([a.move, a.penalty]));
   // siodło daleko z tyłu i kolano 60 mm za osią pedału: przód–tył zostaje, bo tej reguły nie potwierdzają badania (24.12)
   const b = plan({ saddleH: 705, saddleX: -50, torso: 44, foot: -6 }, { dynamic: false }); assert(b.move.sb === 0 && b.locked.fore, JSON.stringify(b.move));
@@ -591,12 +594,36 @@ t('wybrane tri, a zdjęcie z klamek (prawie proste ręce): pytam o rower, zamias
 t('normy (audyt 23.12, kolano od środka stawu 24.12): noga i łokieć mają te same normy na każdym rowerze, od stylu zależy tułów', () => {
   const S = F.STYLES, all = ['race', 'endurance', 'tt', 'xc', 'mtb'], road = all.filter(k => k !== 'tt');
   for (const k of all) { assert.deepStrictEqual(S[k].knee, [22, 32], k); assert.deepStrictEqual(S[k].kneeTop, [null, 115], k); assert(S[k].hipMax == null, k); }
-  for (const k of road) { assert.deepStrictEqual(S[k].elbow, [140, 170], k); assert.deepStrictEqual(S[k].kops, [-40, 0], k); assert.strictEqual(S[k].hipMin, 45, k); }
-  assert(S.tt.hipMin === 35 && S.tt.kops === null); assert.deepStrictEqual(all.map(k => S[k].torso), [[30, 45], [40, 50], [15, 25], [45, 65], [50, 65]]);
+  for (const k of road) { assert.deepStrictEqual(S[k].elbow, [140, 170], k); assert.deepStrictEqual(S[k].kops, [-40, 0], k); assert.deepStrictEqual(S[k].hip, [S[k].torso[0] + 18, S[k].torso[1] + 18, 1], 'biodro = tułów + 18° ' + k); }
+  assert.deepStrictEqual(S.tt.hip, [41, 51, 1]); assert(S.tt.kops === null); assert.deepStrictEqual(all.map(k => S[k].torso), [[35, 50], [45, 55], [15, 25, -1], [45, 65], [50, 60]]);
   // kolano nad pedałem nie rusza siodła, choćby było daleko poza dawnym zakresem
   const run = x => F.analyze([176, 4, 90].map(d => ({ kind: 'side', pts: F.demo({ crankDeg: d, saddleH: 691, saddleX: x, torso: 45, stem: 60 }).pts, phase: 'auto' })), { style: 'endurance', dynamic: false });
   let b = 0; for (let x = 40; x <= 100; x += 5) { const r = run(x), k = met(r, 'kops').value; if (k < -61) b++; assert(r.plan.move.sb === 0, `${k} ${JSON.stringify(r.plan.move)}`); }
   assert(b > 1, String(b));
+});
+
+t('strona, po której kąt nie rusza roweru: otwarte biodro jest dobre, a niski tułów w tri „na granicy” (24.12)', () => {
+  const hip = F.STYLES.endurance.hip, tri = F.STYLES.tt.torso, z = (v, r) => F.zoneOf(v, r, '°'), x = (v, r) => F.excess(v, r, '°');
+  assert.deepStrictEqual([90, 74, 73, 63, 62, 61, 60].map(v => z(v, hip)), ['ok', 'ok', 'ok', 'ok', 'edge', 'edge', 'out']); assert.deepStrictEqual([90, 60, 55].map(v => x(v, hip)), [0, 1, 6]);
+  assert.deepStrictEqual([5, 14, 15, 25, 27, 28].map(v => z(v, tri)), ['edge', 'edge', 'ok', 'ok', 'edge', 'out']); assert.deepStrictEqual([5, 30].map(v => x(v, tri)), [0, 3]);
+  // ta sama strona przechodzi przez chwyty i przez zapis do result.json
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(F.rangesFor({ style: 'endurance', grip: 'tops' }).hipTop)), [67, 77, 1]);
+});
+t('wysoki tułów na szosie: kierownica w dół tylko do normy tułowia, a otwarte biodro samo jej nie obniża (24.12)', () => {
+  const run = o => F.analyze([176, 4, 88].map(d => ({ kind: 'side', pts: F.demo(Object.assign({ crankDeg: d, saddleH: 690, stem: 60, spacers: 60 }, o)).pts, phase: 'auto' })), { style: 'endurance', dynamic: true });
+  let open = 0; for (const torso of [50, 52, 54, 56]) for (const saddleX of [-60, -30, 0]) { const r = run({ torso, saddleX }), h = met(r, 'hipTop'), m = mv(r); if (h.value > 75) { open++; assert.strictEqual(h.zone, 'ok'); assert(m.bu >= 0, JSON.stringify([torso, h.value, m])); } }
+  assert(open >= 3, String(open));
+});
+t('mocno ugięte łokcie: tułów i biodro liczone razem przy łokciu w normie, więc sobie nie przeczą (24.12)', () => {
+  const r = F.analyze([176, 4, 88].map(d => ({ kind: 'side', pts: F.demo({ crankDeg: d, torso: 42, stem: 80, spacers: 130, saddleH: 690 }).pts, phase: 'auto' })), { style: 'endurance', dynamic: true }), to = met(r, 'torso'), h = met(r, 'hipTop');
+  assert(to.norm && h.norm && Math.abs((h.norm.value - h.value) - (to.norm.value - to.value)) < 0.01, JSON.stringify([to.norm, h.norm])); assert(h.zone !== 'ok' && h.dzone === 'ok' && to.dzone === 'ok', JSON.stringify([h.value, h.norm])); assert(!mv(r).bu, JSON.stringify(mv(r)));
+});
+t('tri: niski tułów przy otwartym biodrze zostaje i dostaje uwagę, a ciasne biodro podnosi podłokietniki (24.12)', () => {
+  // ramię prawie pionowo, przedramię poziomo; saddleX < 0 — siodło do przodu
+  const run = (torso, saddleX) => F.analyze([176, 4, 88].map(d => { const p = F.demo({ crankDeg: d, torso, saddleX, saddleH: 690 }).pts, S = p.shoulder, E = { x: S.x + 28, y: S.y + 147 }; return { kind: 'side', pts: Object.assign({}, p, { elbow: E, wrist: { x: E.x + 134, y: E.y - 10 } }), phase: 'auto' }; }), { style: 'tt', dynamic: true });
+  const a = run(12, -120), h = met(a, 'hipTop').value; assert(h >= 39 && met(a, 'torso').zone === 'edge' && rec(a, 'low') && !mv(a).bu, JSON.stringify([h, mv(a)]));
+  const b = run(18, 0); assert(met(b, 'hipTop').value < 38 && mv(b).bu > 10 && !mv(b).bf && b.plan.after.hipTop > 40, JSON.stringify([met(b, 'hipTop').value, mv(b), b.plan.after]));
+  const c = run(20, -90); assert(!rec(c, 'low') && met(c, 'torso').zone === 'ok' && !mv(c).bu, JSON.stringify([met(c, 'hipTop').value, mv(c)]));
 });
 
 t('podpowiedź „można lepiej”: ruch ku środkowi normy, gdy nic nie trzeba ruszać (23.12)', () => {
