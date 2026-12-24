@@ -2,7 +2,8 @@
 
 Najlepiej 3–4 zdjęcia z boku z jednego miejsca (statyw): korba na dole, z przodu, u góry i z tyłu, ręce na klamkach. Liczy je ten sam silnik co strona:
 
-`python3 SK/scripts/foto.py <zdjęcia…> --postoj|--jazda --out <katalog> [--bike trainer|road|mtb] [--style endurance|race|tri] [--crank MM]`
+`python3 SK/scripts/foto.py <zdjęcia…> --postoj|--jazda --out <katalog> [--bike trainer|road|mtb] [--style endurance|race|tri] [--crank MM] [--history PLIK]`
+(korba i styl są z historii właściciela; inna osoba — podaj jej plik przez `--history` albo `--crank` i `--style`)
 
 1. **`--postoj` czy `--jazda`?** Postój: rower stoi, korba ustawiana ręcznie. Jazda: w trakcie pedałowania albo klatki z filmu. Norma kolana różni się o 8°, więc wybierz na
    podstawie zdjęć i słów użytkownika; gdy nie wiadomo, zapytaj.

@@ -325,7 +325,7 @@ t('wagi kątów: martwa strefa 2° i kolejność priorytetów od największej ka
   near(F.excess(119, [105, 115], '°'), 2, 1e-9, '4° ponad → 2° kary');
   near(F.excess(-60, [-35, -5], 'mm'), 5, 1e-9, 'milimetry: martwa strefa 20 mm');
   // ręce (22.12): z rąk liczy się tylko bark do nadgarstka; łokieć i bark do łokcia mają wagę 0 (bez priorytetów i bez wpływu na rower)
-  const W = F.WEIGHTS; assert(W.kneeBottom > W.hipTop && W.hipTop > W.torso && W.torso > W.shoulderWrist && W.shoulderWrist === W.kops && W.shoulderWrist > W.ankleRange && W.elbow === 0 && W.shoulder === 0);
+  const W = F.WEIGHTS; assert(W.kneeBottom > W.hipTop && W.hipTop > W.torso && W.torso > W.shoulderWrist && W.shoulderWrist === W.kops && W.shoulderWrist > W.ankleRange && W.elbow === 0 && W.shoulder === 0 && W.kneeTop === 0);
   const r = side({ saddleH: 640 }, { style: 'endurance' });
   assert(met(r, 'kneeBottom').w === 3 && met(r, 'shoulder').w === 0 && met(r, 'shoulderWrist').w === 1);
   assert(!r.focus.some(f => f.id === 'elbow' || f.id === 'shoulder'), 'łokieć i bark do łokcia nie są priorytetem: ' + r.focus.map(f => f.id));
@@ -578,7 +578,7 @@ t('podpowiedź „można lepiej”: ruch ku środkowi normy, gdy nic nie trzeba 
   let hints = 0, quiet = 0, bar = 0, need = 0;
   for (const style of ['endurance', 'race', 'mtb']) for (const dynamic of [true, false]) for (let h = 655; h <= 712; h += 3) for (const torso of [36, 41, 46, 52]) for (const stem of [60, 110]) {
     const r = run({ saddleH: h, torso, stem }, { style, dynamic }), p = r.plan, b = p.better, tag = JSON.stringify({ style, dynamic, h, torso, stem, move: p.move, b }), rg = id => met(r, id).range, mid = id => (rg(id)[0] + rg(id)[1]) / 2, kb = p.now.kneeBottom, d = Math.abs(kb - mid('kneeBottom'));
-    if (p.move.su) { need++; assert(Math.abs(p.after.kneeBottom - mid('kneeBottom')) <= 1.6 || p.after.kneeTop > 114, 'ruch konieczny prowadzi do środka ' + tag); }
+    if (p.move.su) { need++; assert(Math.abs(p.after.kneeBottom - mid('kneeBottom')) <= 1.6, 'ruch konieczny prowadzi do środka ' + tag); }
     if (!b) { quiet++; if (!p.move.su && !p.move.sb && p.now.kneeTop < 112) assert(d <= 3.6, 'daleko od środka, a podpowiedzi nie ma ' + tag); continue; }
     hints++; for (const k of ['su', 'sb', 'bf', 'bu']) assert(b.move[k] % 5 === 0 && Math.abs(b.move[k]) <= 30, tag);
     // podpowiedź jest tylko dla części, której nie trzeba ruszać, poprawia co najmniej jeden kąt o 2° i nie wyprowadza nogi z normy
@@ -600,4 +600,12 @@ t('kostka z modelu pozy przesunięta w dół goleni (kalibracja na zdjęciach)',
   assert(Math.abs(P.ankle.y - want) < 0.01 && Math.abs(P.ankle.x - 500) < 0.01 && P.knee.y === 600, JSON.stringify(P.ankle));
 });
 
+// 24.12.2026: to samo ujęcie zrobione dwa razy — wynik nie zależy od kolejności wczytania, a duża różnica kolana jest zgłoszona
+t('dwa zdjęcia z pedałem na dole: mediana, ta sama w każdej kolejności, ostrzeżenie przy różnicy ponad 4°', () => {
+  const ph = o => ({ kind: 'side', pts: F.demo(Object.assign({ torso: 44, stem: 80, spacers: 40, arm: 320 }, o)).pts, phase: 'auto' });
+  const a = ph({ crankDeg: 180 }), b = ph({ crankDeg: 180, foot: -12 }), c = ph({ crankDeg: 90 }), run = L => F.analyze(L, { style: 'endurance', crank: 172.5, dynamic: false }), kb = R => R.metrics.find(m => m.id === 'kneeBottom').value;
+  const one = kb(run([a, c])), two = kb(run([b, c])), R1 = run([a, b, c]), R2 = run([c, b, a]);
+  assert.ok(Math.abs(one - two) > 4); assert.ok(Math.abs(kb(R1) - (one + two) / 2) < 1e-9); assert.strictEqual(kb(R1), kb(R2)); assert.deepStrictEqual(R1.plan.move, R2.plan.move);
+  assert.ok(R1.recs.some(r => r.id === 'twice')); assert.ok(!run([a, c]).recs.some(r => r.id === 'twice'));
+});
 console.log(`\n${n} testów OK`);

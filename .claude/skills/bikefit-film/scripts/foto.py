@@ -2,7 +2,7 @@
 """Ocena pozycji ze zdjęć — tym samym silnikiem co strona /fit/ (dwa modele pozy, but, suport, biodro z kolana, podwójne sprawdzenie w lustrze).
 
   python3 foto.py <zdjęcie> [<zdjęcie> …] --postoj|--jazda [--out KATALOG]
-                  [--bike trainer|road|mtb] [--style endurance|race|tri] [--crank MM] [--site KATALOG]
+                  [--bike trainer|road|mtb] [--style endurance|race|tri] [--crank MM] [--history PLIK] [--site KATALOG]
 
 --postoj  rower stoi, korba ustawiana ręcznie (statyw);  --jazda  zdjęcia w trakcie pedałowania albo klatki z filmu.
 Od tego zależą normy (w bezruchu kolano na dole ma o 8° mniej) i to, czy biodro jest wspólne dla wszystkich zdjęć — dlatego trzeba to podać.
@@ -79,11 +79,13 @@ def chrome():
     return sync_playwright, exe
 
 
-def profile():
-    """Korba i styl z historii (jak w analyze.js)."""
+def profile(history=None):
+    """Korba i styl z historii (jak w analyze.js); history — plik innej osoby."""
+    if history and not os.path.exists(history):
+        sys.exit(f"Nie ma pliku historii: {history}")
     try:
-        js = "const r=require(process.argv[1]).read();process.stdout.write(JSON.stringify(r.data.profile||{}))"
-        return json.loads(subprocess.run(["node", "-e", js, os.path.join(HERE, "history.js")], stdout=subprocess.PIPE, text=True, check=True).stdout)
+        js = "const r=require(process.argv[1]).read(process.argv[2]);process.stdout.write(JSON.stringify(r.data.profile||{}))"
+        return json.loads(subprocess.run(["node", "-e", js, os.path.join(HERE, "history.js")] + ([os.path.abspath(history)] if history else []), stdout=subprocess.PIPE, text=True, check=True).stdout)
     except Exception:
         return {}
 
@@ -116,13 +118,14 @@ def main():
     ap.add_argument("--bike", choices=["trainer", "road", "mtb"], default="trainer")
     ap.add_argument("--style", choices=["endurance", "race", "tri"])
     ap.add_argument("--crank", type=float)
+    ap.add_argument("--history", help="historia innej osoby: stąd korba i styl")
     ap.add_argument("--site")
     a = ap.parse_args()
     files = [os.path.abspath(p) for p in a.photos]
     for p in files:
         if not os.path.exists(p):
             sys.exit(f"Nie ma pliku {p}")
-    prof = profile()
+    prof = profile(a.history)
     style = a.style or {"race": "race", "xc": "race", "tt": "tri", "tri": "tri"}.get(prof.get("style"), "endurance")
     if a.bike == "mtb" and style == "tri":
         sys.exit("MTB nie ma stylu tri — wybierz endurance albo race.")

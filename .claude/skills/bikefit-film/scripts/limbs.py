@@ -84,15 +84,22 @@ def _download(url, dst, min_size, limit=180):
     return False
 
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+LOCAL = {"rtmpose-m": "rtmpose-m-384.onnx"}  # mniejszy model leży w repozytorium obok strony: bez sieci nie trzeba z niego rezygnować
+RETRY = 1200  # s: po nieudanym pobraniu tyle nie próbuję znowu — krótko, żeby „policz jeszcze raz przy lepszej sieci” działało w tej samej rozmowie
+
+
 def ensure(cache):
     """Plik modelu z katalogu podręcznego albo z sieci. → {name, path} albo None (wtedy zostają punkty MediaPipe). Gdy dokładniejszego nie udało
-    się pobrać, liczy mniejszy, a po dokładniejszy skrypt wraca raz na dobę — raz pobrany mniejszy nie zostaje na zawsze."""
+    się pobrać, liczy mniejszy, a po dokładniejszy skrypt wraca po 20 minutach — raz pobrany mniejszy nie zostaje na zawsze."""
     import time
     for name, url, mn in SOURCES:
         p, failed = os.path.join(cache, name + ".onnx"), os.path.join(cache, name + ".brak")
-        if os.path.exists(p) and os.path.getsize(p) >= mn:
-            return {"name": name, "path": p}
-        if name != SOURCES[-1][0] and os.path.exists(failed) and time.time() - os.path.getmtime(failed) < 86400:
+        near = [os.path.join(HERE, "..", "..", "..", "..", "fit", "vendor", "rtmpose", LOCAL[name]), os.path.join(cache, "sport", "fit", "vendor", "rtmpose", LOCAL[name])] if name in LOCAL else []
+        for q in [p] + near:
+            if os.path.exists(q) and os.path.getsize(q) >= mn:
+                return {"name": name, "path": os.path.abspath(q)}
+        if name != SOURCES[-1][0] and os.path.exists(failed) and time.time() - os.path.getmtime(failed) < RETRY:
             continue
         os.makedirs(cache, exist_ok=True)
         print(f"Pobieram drugi model pozy ({name}, jednorazowo)…", file=sys.stderr)

@@ -9,7 +9,7 @@
   // look: dwa spojrzenia modelu pozy na jedno zdjęcie (wprost i w lustrze; do wyniku idzie średnia). Na 46 dobrych zdjęciach i klatkach
   // różniły się najwyżej o 7,5° w kolanie, 6° w biodrze, 2° w tułowiu i 5° w barku; dalej model myli staw — błąd średniej 9–20°.
   const TOL = { deg: 2, mm: 10, move: P.PLAN.min, anim: 4, look: { kneeBottom: 8, kneeTop: 8, hipTop: 8, torso: 4, shoulderWrist: 8 } };
-  const MAIN = ['kneeBottom', 'kneeTop', 'hipTop', 'torso', 'shoulderWrist'], INFO = ['shoulder', 'elbow', 'foot', 'ankleRange']; // MAIN — z wagą, decydują; INFO — tylko do wglądu
+  const MAIN = ['kneeBottom', 'hipTop', 'torso', 'shoulderWrist'], INFO = ['kneeTop', 'shoulder', 'elbow', 'foot', 'ankleRange']; // MAIN — z wagą, decydują; INFO — tylko do wglądu
 
   // Kąty. A, B: { positions: [{ kind, name, n, spans: [[od, do], …], m: { id: { v } } }] } — film albo zdjęcia i ich odbicia; tol: { id: stopnie } — inna
   // tolerancja dla kąta (klatki z jazdy na stronie: noga 3°)

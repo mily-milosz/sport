@@ -56,6 +56,7 @@ select.bf-in{appearance:auto}
 .bf-pair .bf-field>span{width:auto;min-width:44px}
 .bf-pair .bf-in{padding-inline:7px}
 .bf-field>i{font-style:normal;color:var(--muted);font-size:.8rem}
+.bf-in[aria-invalid=true]{border-color:var(--warn)}.bf-err{color:var(--warn)}
 .bf-seg{display:flex;gap:2px;padding:3px;border-radius:calc(var(--r-ctl) + 3px);background:var(--bg);border:1px solid var(--line)}
 .bf-seg button{flex:1;appearance:none;border:0;background:transparent;color:var(--muted);font:inherit;font-size:.84rem;padding:6px;border-radius:var(--r-ctl);cursor:pointer;white-space:nowrap}
 .bf-seg button[aria-pressed=true]{background:rgba(238,246,251,.14);color:#fff;font-weight:600}
@@ -109,7 +110,7 @@ select.bf-in{appearance:auto}
 .bf-cover span.on{border-style:solid;border-color:transparent;background:var(--okBg);color:var(--ok);font-weight:600}
 .bf-note b{color:var(--fg);font-weight:600}.bf-note a,.bf-list a{color:var(--acc)}
 .bf-field[hidden]{display:none}
-@media (max-width:820px){.bf-hint{gap:8px;padding:8px 10px}}
+@media (max-width:820px),(max-height:500px){.bf-hint{gap:8px;padding:8px 10px}}
 
 .bf-focus{margin:0 0 10px;padding:9px 12px;border-radius:var(--r-tile);background:var(--bg);font-size:.86rem}
 .bf-focus small{color:var(--muted)}
@@ -175,11 +176,11 @@ select.bf-in{appearance:auto}
 .bf-strip{flex:none;display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
 .bf-strip[hidden],.bf-low[hidden]{display:none}
 .bf-strip .bf-photos{flex:0 1 auto;min-width:0}.bf-strip .bf-btn{flex:none}
-.bf-strip .bf-photo img{height:52px;min-width:52px}.bf-strip .bf-photo{opacity:.72}.bf-strip .bf-photo[aria-pressed=true],.bf-strip .bf-photo:hover{opacity:1}
+.bf-strip .bf-photo img{height:52px;min-width:52px}.bf-strip .bf-photo{opacity:.8}.bf-strip .bf-photo[aria-pressed=true],.bf-strip .bf-photo:hover{opacity:1}
 .bf-low{flex:none;max-height:44%;overflow-y:auto;overscroll-behavior:contain;background:var(--panel);border-top:1px solid var(--line);padding:12px 14px 16px;display:grid;grid-template-columns:270px minmax(0,1fr);gap:18px;align-items:start}
 .bf-low .bf-sec{display:flex;flex-direction:column;gap:8px;min-width:0}.bf-low .bf-sec[hidden]{display:none}
 .bf-low .bf-mini{margin-top:0}
-@media (max-width:820px){
+@media (max-width:820px),(max-height:500px){
   .bf{display:flex;flex-direction:column;overflow-y:auto;background:var(--panel)}
   .bf-main,.bf-panel{display:contents}
   .bf-head{order:0;padding:8px 14px 4px}.bf-strip{order:1;padding:4px 12px 8px}
@@ -190,7 +191,7 @@ select.bf-in{appearance:auto}
   .bf-empty h2{font-size:1.2rem}.bf-empty p{font-size:.86rem}
 }
 .bf-in[type=number]{-moz-appearance:textfield;appearance:textfield}.bf-in::-webkit-inner-spin-button{appearance:none;margin:0}
-@media (min-width:821px){.bf-low{height:33%;min-height:236px;max-height:none}} /* stała wysokość — powiększenie zdjęcia nie skacze, gdy zmienia się treść */
+@media (min-width:821px) and (min-height:501px){.bf-low{height:33%;min-height:236px;max-height:none}} /* stała wysokość — powiększenie zdjęcia nie skacze, gdy zmienia się treść */
 
 /* układ C2 (wybór właściciela 22.12): najpierw kafelki poza normą, potem w normie, na końcu wymiary bez normy */
 .bf-gg{display:grid;gap:6px}.bf-gg .gw{display:contents}
@@ -199,18 +200,18 @@ select.bf-in{appearance:auto}
 .bf-gg .r{order:4;background:none;padding:2px 4px}
 .bf-gg .g:not(.ok) .gn{color:var(--fg)}.bf-gg .g:not(.ok) .gv{font-size:1.9rem;line-height:1.05}
 .bf-gg .g.ok .gv{font-size:1.35rem}.bf-gg .g.ok .gs{display:none}
-@media (min-width:821px){
+@media (min-width:821px) and (min-height:501px){
   .bf-low{grid-template-columns:minmax(0,1fr);gap:8px;padding:8px 14px 12px}
   .bf-strip{padding:5px 12px}.bf-strip .bf-photo img{height:44px}
-  #s-recs{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:8px 12px;align-items:center}#s-recs .bf-chk{white-space:nowrap}
+  #s-recs{display:grid;grid-template-columns:auto minmax(min-content,1fr) auto auto;gap:8px 12px;align-items:center}
   .bf-low .bf-vd{flex-direction:row}.bf-vd li{flex:1 1 auto;flex-flow:row wrap;align-items:baseline;gap:0 10px;padding:4px 11px 6px}.bf-vd li strong{font-size:1.35rem}.bf-vd li small{margin:0;align-self:center}.bf-vd li em{margin:0;flex-basis:100%}.bf-vd .bf-acts{margin:0 0 0 auto}
   #s-recs>details{padding:0 10px}#s-recs>details>summary{padding:6px 0;font-size:.86rem}#s-recs>details[open]{grid-column:1/-1;padding-bottom:10px}
   #s-met{position:relative;gap:6px}#s-met>.bf-lg{position:absolute;right:0;top:0}
   .bf-gg{grid-template-columns:repeat(30,minmax(0,1fr))}.bf-gg .g{grid-column:span 6}.bf-gg .g.ok{grid-column:span 5}.bf-gg .r{grid-column:span 10}
   .bf-gg .gp,.bf-gg .r small{display:none}.bf-gg .gs{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
-@media (min-width:821px) and (max-width:1180px){.bf-gg .g,.bf-gg .g.ok{grid-column:span 10}.bf-low .bf-vd{flex-wrap:wrap}.bf-vd li{flex-basis:230px}.bf-vd li strong{font-size:1.15rem}.bf-gg .r{grid-column:span 15}#s-recs{grid-template-columns:1fr 1fr}#s-recs>:is(.bf-vh,.bf-vd){grid-column:1/-1}}
-@media (max-width:820px){.bf-gg{grid-template-columns:1fr 1fr}.bf-gg .g:not(.ok),.bf-gg .r{grid-column:1/-1}}
+@media (min-width:821px) and (max-width:1180px) and (min-height:501px){.bf-gg .g,.bf-gg .g.ok{grid-column:span 10}.bf-low .bf-vd{flex-wrap:wrap}.bf-vd li{flex-basis:230px}.bf-vd li strong{font-size:1.15rem}.bf-gg .r{grid-column:span 15}#s-recs{grid-template-columns:1fr 1fr}#s-recs>:is(.bf-vh,.bf-vd){grid-column:1/-1}}
+@media (max-width:820px),(max-height:500px){.bf-gg{grid-template-columns:1fr 1fr}.bf-gg .g:not(.ok),.bf-gg .r{grid-column:1/-1}}
 .bf-strip .bf-photo img{width:100%}
 /* komunikat tylko informuje — nie zabiera dotyku punktom pod nim; panele nie przeliczają się nawzajem */
 .bf-toast{pointer-events:none}
@@ -227,3 +228,5 @@ select.bf-in{appearance:auto}
 .bf-gg [data-id][aria-pressed=true]{outline:2px solid var(--c,#fff);outline-offset:-1px;box-shadow:0 0 14px -2px var(--c,#fff);background:color-mix(in srgb,var(--c,#fff) 12%,var(--bg))}
 .bf-gg [data-id]:focus-visible{outline:2px solid var(--fg);outline-offset:1px}
 .bf-stage,.bf-low,.bf-strip,.bf-panel{contain:layout style}
+/* telefon poziomo: układ z telefonu pionowo, a zdjęcie na cały ekran — w układzie z komputera zostawało na nie 71 px (24.12.2026) */
+@media (max-height:500px){.bf-stage{position:relative;height:calc(100dvh - 8px);min-height:240px}}

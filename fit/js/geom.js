@@ -101,9 +101,10 @@
   // siodła). Z rąk liczy się tylko bark do nadgarstka (zasięg; wytyczna fitterów, jak kolano nad pedałem). Łokieć i bark do łokcia
   // mają wagę 0: ugięcie łokcia to sposób trzymania rąk, a nie ustawienie roweru (zostaje wskazówka i blokada „kierownica dalej” od
   // 5° przed górną granicą łokcia), a bark do łokcia to bark do nadgarstka minus połowa ugięcia łokcia — liczony osobno dodawałby
-  // łokieć drugi raz (stąd była rada „kierownica 90 mm do przodu”). Odchylenie w martwej strefie (powtarzalność pomiaru 2–3°) liczy się jako zero.
+  // łokieć drugi raz (stąd była rada „kierownica 90 mm do przodu”). Kolano u góry od 24.12 też 0: granicy 115° nie potwierdza żadne badanie, 10 mm siodła zmienia je o 1,5°, a
+  // u osób do ok. 170 cm na zwykłej korbie wychodzi ponad nią zawsze — z wagą 1,5 ruszało im siodło, choć kolano na dole było w normie. Odchylenie w martwej strefie (powtarzalność pomiaru 2–3°) liczy się jako zero.
   // Wagi porządkują decyzje (symulator siodła i kierownicy, kolejność priorytetów), nie zmieniają zakresów.
-  const WEIGHTS = { kneeBottom: 3, hipTop: 2, kneeTop: 1.5, torso: 1.5, shoulderWrist: 1, kops: 1, ankleRange: 0.5, elbow: 0, shoulder: 0 };
+  const WEIGHTS = { kneeBottom: 3, hipTop: 2, kneeTop: 0, torso: 1.5, shoulderWrist: 1, kops: 1, ankleRange: 0.5, elbow: 0, shoulder: 0 };
   // Biodro u góry do decyzji przy łokciu w normie? Fizycznie tak (prostsze ręce podnoszą tułów i otwierają biodro o tyle samo), ale
   // właściciel zatwierdził przeliczanie tylko tułowia i barku do nadgarstka (22.12). Klatki z filmu 7: biodro 67,5° → 71° przy łokciu
   // 140°, a kierownica 27 mm w dół i 27 do przodu zamiast 5 i 4 — decyzja należy do właściciela, do tego czasu biodro jak na zdjęciu.
@@ -114,9 +115,14 @@
   // mm: kolano nad pedałem — pomiar różni się między nagraniami o 2–3 cm, a reguła jest umowna, więc coś zmienia dopiero ponad 20 mm poza normą.
   const DEADBAND = { deg: 2, mm: 20, frame: 3 };
   const CAM = { lo: 0.9, hi: 1.1, rms: 0.1 }; // tor stopy na filmie: dobry kształt okręgu (szerokość / wysokość) i rozrzut punktów — dalej kamera stoi skośnie albo but jest rozmyty
+  // O ile więcej niż zwykle może się mylić kąt, gdy tor stopy jest spłaszczony (kamera skośnie, za wysoko albo za nisko): model kamery 3,5 m od roweru, 26 ustawień, trzy sylwetki.
+  // Przy 0,96 (skos ok. 15°) kolano na dole i tułów mylą się do 4,5°, przy 0,90 (25°) do 7° — sama granica „dobre 0,90–1,10” przepuszczała to jako pomiar pewny.
+  // c: { ratio — szerokość do wysokości toru, axes — krótsza oś elipsy do dłuższej: skos 20° razem z pochyleniem 14° zostawia szerokość równą wysokości (0,98), a osie pokazują ok. 0,9 }.
+  // camSlack — dodatek do martwej strefy w stopniach; do 0,98 zero, bo tyle ma samo śledzenie buta. camYaw — skos w stopniach.
+  const camFlat = c => c && c.ratio > 0 ? Math.min(1, c.ratio, 1 / c.ratio, c.axes || 1) : 1, camSlack = c => Math.max(0, 52 * (1 - camFlat(c)) - 1), camYaw = c => Math.acos(camFlat(c)) * DEG;
   const MM_PER_DEG = 5; // przy sumowaniu kar milimetry przeliczam na stopnie: 5 mm = 1°
   const EV = { kneeBottom: 'b', elbow: 'p', kneeTop: 'p', hipTop: 'p', kops: 'p', foot: 'p', torso: 'p', shoulder: 'p', shoulderWrist: 'p', tilt: 'p', drop: 'p', lKnee: 'p', rKnee: 'p', pelvis: 'p', shoulders: 'p', hands: 'p' };
-  const DEFAULTS = { style: 'endurance', crank: 172.5, inseam: null, dynamic: null, grip: 'hoods' };
+  const DEFAULTS = { style: 'endurance', crank: 172.5, inseam: null, dynamic: null, footRide: null, grip: 'hoods' }; // footRide — stopa na dole w jeździe (°, palce w dół na plus), z filmu
   // Nazwy pomiarów — te same na kafelkach, liście, w zaleceniach, przy sprawdzeniu w lustrze i w GIF-ie z filmu; HOW — co dokładnie jest mierzone
   const NAME = { kneeBottom: 'Kolano na dole', kneeTop: 'Kolano u góry', hipTop: 'Biodro u góry', torso: 'Tułów', shoulderWrist: 'Bark do nadgarstka', shoulder: 'Bark do łokcia', elbow: 'Łokieć', kops: 'Kolano nad pedałem',
     foot: 'Stopa na dole', footTop: 'Stopa u góry', kneeBack: 'Kolano z tyłu', ankleRange: 'Praca kostki', axle: 'Oś pedału od pięty', saddleH: 'Wysokość siodła', setback: 'Nos za suportem', tilt: 'Pochylenie siodła', drop: 'Siodło nad kierownicą', cockpit: 'Nos → kierownica', stem: 'Mostek',
@@ -528,18 +534,24 @@
     // Zdjęcie „na dole” bywa zrobione przy 5:30, „z przodu” przy 2:30: kolano zmienia się tam o ok. 0,2° na stopień obrotu, a kolano nad
     // osią pedału o 2 mm na stopień. Gdy korba stoi ponad 5° obok, a suport i pedał są sprawdzone, przeliczam odczyt na dokładne położenie
     // (conv) — to ten sam rachunek co szacunek z innego zdjęcia, tylko na krótkim dystansie, gdzie myli się najwyżej o 1–2°.
+    // To samo ujęcie zrobione dwa razy: każde zdjęcie przeliczam osobno, wynik to mediana, a pokazuję zdjęcie najbliższe jej. Do 24.12.2026 liczyło się pierwsze
+    // wczytane i te same zdjęcia w innej kolejności dawały „siodło 23 mm w górę” albo „zostaw”. Na filmie (avg) klatka jest już średnią z obrotów.
+    const middle = L => { const vs = L.map(x => x.val), md = median(vs); return Object.assign({}, L.slice().sort((a, b) => Math.abs(a.val - md) - Math.abs(b.val - md) || a.val - b.val)[0], { val: md, all: vs }); };
     const from = (phase, key, estKey) => {
-      let e = sides.find(s => s.m.phase === phase && s.m.v[key] != null);
-      if (e && estKey && !e.m.avg && e.m.est[estKey] != null && e.m.estAway && e.m.estAway[phase] > CONV_MIN) {
-        const w = Math.min(1, (e.m.estAway[phase] - CONV_MIN) / (CONV_FULL - CONV_MIN)); // bez progu: przy ostrym progu 5° wynik skakał o 4° od różnicy 0,2° w kącie korby
-        return { val: w * e.m.est[estKey] + (1 - w) * e.m.v[key], src: e.i, M: e.m, est: false, conv: true, away: e.m.estAway[phase] };
-      }
-      if (e) return { val: e.m.v[key], src: e.i, M: e.m, est: false, key };
-      e = estKey && (sides.find(s => s.m.phase === 'front' && s.m.est[estKey] != null) || sides.find(s => s.m.est[estKey] != null));
+      const L = sides.filter(s => s.m.phase === phase && s.m.v[key] != null).map(e => {
+        if (estKey && !e.m.avg && e.m.est[estKey] != null && e.m.estAway && e.m.estAway[phase] > CONV_MIN) {
+          const w = Math.min(1, (e.m.estAway[phase] - CONV_MIN) / (CONV_FULL - CONV_MIN)); // bez progu: przy ostrym progu 5° wynik skakał o 4° od różnicy 0,2° w kącie korby
+          return { val: w * e.m.est[estKey] + (1 - w) * e.m.v[key], src: e.i, M: e.m, est: false, conv: true, away: e.m.estAway[phase] };
+        }
+        return { val: e.m.v[key], src: e.i, M: e.m, est: false, key };
+      });
+      if (L.length) return L.length < 2 || L[0].M.avg ? L[0] : middle(L);
+      const e = estKey && (sides.find(s => s.m.phase === 'front' && s.m.est[estKey] != null) || sides.find(s => s.m.est[estKey] != null));
       return e ? { val: e.m.est[estKey], src: e.i, M: e.m, est: true, away: e.m.estAway ? e.m.estAway[phase] : null } : { val: null };
     };
     const any = (key, order) => {
-      for (const ph of order || ['front', 'bottom', 'other', 'back', 'top']) { const e = sides.find(s => s.m.phase === ph && s.m.v[key] != null); if (e) return { val: e.m.v[key], src: e.i, M: e.m, key }; }
+      for (const ph of order || ['front', 'bottom', 'other', 'back', 'top']) { const L = sides.filter(s => s.m.phase === ph && s.m.v[key] != null), off = s => (s.m.estAway && s.m.estAway[ph]) || 0; // z powtórzonych ujęć to, na którym korba stoi najdokładniej — jedno dla wszystkich kątów
+        const e = L.length < 2 || L[0].m.avg ? L[0] : L.sort((a, b) => off(a) - off(b) || (a.m.v.torso || 0) - (b.m.v.torso || 0))[0]; if (e) return { val: e.m.v[key], src: e.i, M: e.m, key }; }
       return { val: null };
     };
     const tag = x => x.val == null ? {} : Object.assign({ src: x.src, est: !!x.est }, x.conv ? { conv: true } : {}, x.away != null ? { away: x.away } : {}, !x.est && x.key && x.M && x.M.avg && x.M.avg[x.key] ? { avg: { sd: x.M.avg[x.key].sd, n: x.M.avg[x.key].n } } : {});
@@ -549,9 +561,16 @@
       let kb = from('bottom', 'kneeFlex', 'kneeBottom');
       const kbFail = !!kb.est && (kb.val < 12 || kb.val > 60); // przeliczenie wyszło poza to, co noga potrafi — nie pokazuję takiej liczby
       if (kbFail) kb = { val: null };
-      const mKb = put('kneeBottom', kb.val, '°', kneeR, 4, tag(kb));
+      // Zdjęcie w bezruchu przeliczone na jazdę przez stopę (23.12): w bezruchu kolano jest prostsze głównie dlatego, że stopa stoi inaczej — po uwzględnieniu
+      // stopy różnica znika (Holliday i in. 2017). Gdy wiadomo, jak stopa stoi na dole w jeździe (cfg.footRide, z filmu), liczę kolano dla takiej stopy
+      // i oceniam normą jazdy. Bez tej liczby zostaje stała poprawka o DYNAMIC stopni, choć u jednych wynosi ona 3°, a u innych 13° (Bini i Hume 2016).
+      const footS = kb.M ? kb.M.v.foot : null, toRide = cfg.dynamic === false && cfg.footRide != null && kb.val != null && !kb.est && footS != null && kb.M.kneeIfFoot ? kb.M.kneeIfFoot(cfg.footRide - footS) : null;
+      const ride = toRide != null ? { photo: kb.val, foot: footS, to: cfg.footRide } : null; if (ride) kb = Object.assign({}, kb, { val: kb.val + toRide });
+      const mKb = put('kneeBottom', kb.val, '°', ride ? [st.knee[0] + DYNAMIC, st.knee[1] + DYNAMIC] : kneeR, 4, Object.assign(tag(kb), ride ? { ride, note: `przeliczone na jazdę: na zdjęciu ${N(ride.photo)}° przy stopie ${N(ride.foot)}°, w jeździe stopa ma ${N(ride.to)}°` } : {}));
+      if (kb.all && Math.max(...kb.all) - Math.min(...kb.all) > 2 * DEADBAND.deg) recs.push({ id: 'twice', level: 'warn', group: 'Pomiar', src: kb.src, title: `Zdjęcia z pedałem na dole dają różne kolano: ${N(Math.min(...kb.all))}° i ${N(Math.max(...kb.all))}°`,
+        text: `Liczę ze środka (${N(kb.val)}°). Zostaw to zdjęcie, na którym korba stoi pionowo, a stopa jest ułożona jak w czasie jazdy; drugie usuń.` });
       const kt = from('top', 'kneeFlex', 'kneeTop');
-      put('kneeTop', kt.val, '°', st.kneeTop, 5, tag(kt));
+      put('kneeTop', kt.val, '°', st.kneeTop, 5, Object.assign(tag(kt), { soft: true, note: 'tylko do wglądu' }));
       const kk = from('back', 'kneeFlex');
       put('kneeBack', kk.val, '°', null, 0, Object.assign(tag(kk), { note: 'tylko do wglądu' }));
       const ht = from('top', 'hip', 'hipTop');
@@ -811,14 +830,16 @@
     // Stopa na dole poza typowym zakresem (FOOT): opuszczona pięta prostuje kolano, mocno opuszczone palce je zginają. Do decyzji liczę wtedy kolano
     // przy stopie na brzegu tego zakresu — tak samo jak uwaga „kąt kolana wynika z ułożenia stopy”. Do 23.12 rachunek tego nie wiedział: na zdjęciach z
     // postoju z piętą o 7° niżej niż palce kolano 13° (przy typowej stopie 25°, w normie) dawało „siodło 21 mm w dół” pod uwagą „wysokość zostaw”.
-    const ftM = by.foot, footFix = legM && kb && ftM && !kb.est && !ftM.est && per[kb.src] === legM && ftM.src === kb.src && legM.kneeIfFoot ? clamp(ftM.value, FOOT[0], FOOT[1]) - ftM.value : 0;
+    // rideFix — zdjęcie w bezruchu przeliczone na stopę z jazdy (analyze, ride): cała noga na dole liczy się wtedy z taką stopą
+    const rideFix = kb && kb.ride && per[kb.src] === legM ? kb.ride.to - kb.ride.foot : 0;
+    const ftM = by.foot, footIs = ftM ? ftM.value + rideFix : null, footFix = legM && kb && ftM && !kb.est && !ftM.est && per[kb.src] === legM && ftM.src === kb.src && legM.kneeIfFoot ? clamp(footIs, FOOT[0], FOOT[1]) - footIs : 0;
     const legs = new Map();
     const legAt = (su, sb) => {
       const key = su + ',' + sb; if (legs.has(key)) return legs.get(key);
       const Q = legM.Q, k = legM.mm, H = add(Q.hip, mul({ x: seat.x * su - sb, y: seat.y * su }, 1 / k));
-      const b6 = legM.legAt(180, H), f3 = legM.legAt(90, H); let near = null; const tops = [];
+      const b6 = legM.legAt(180, H, rideFix), f3 = legM.legAt(90, H); let near = null; const tops = [];
       for (let d = 300; d <= 400; d += 2) { const r = legM.legAt(d, H); tops.push(r.knee); if (!near || r.reach < near.reach) near = r; }
-      const n6 = footFix ? legM.legAt(180, H, footFix) : b6;
+      const n6 = footFix ? legM.legAt(180, H, rideFix + footFix) : b6;
       const o = { H, kneeBottom: b6.over ? null : b6.flex, kneeBottomN: n6.over ? null : n6.flex, kneeTop: near.flex, kops: (f3.knee.x - f3.pedal.x) * k, tops };
       legs.set(key, o); return o;
     };
@@ -856,13 +877,13 @@
     // now / after — z łokciem jak teraz (to zobaczysz na zdjęciu po zmianie); norm — wartości do decyzji przy łokciu w normie
     const mod = model(x), modN = model(x, true), now = {}, after = {}, nowN = {}, afterN = {};
     for (const t of terms) { now[t.id] = t.m.value; after[t.id] = t.m.value + (mod[t.id] - base[t.id]); nowN[t.id] = t.v0; afterN[t.id] = t.m.value + (modN[t.id] - base[t.id]); }
-    for (const id of ['shoulderWrist', 'shoulder', 'elbow']) if (!(id in now) && by[id] && mod[id] != null && base[id] != null) { now[id] = by[id].value; after[id] = by[id].value + (mod[id] - base[id]); }
+    for (const id of ['kneeTop', 'shoulderWrist', 'shoulder', 'elbow']) if (!(id in now) && by[id] && mod[id] != null && base[id] != null) { now[id] = by[id].value; after[id] = by[id].value + (mod[id] - base[id]); }
     // łokieć prawie prosty, a model go nie zmienia (ugięcie to wybór zawodnika): rada — ugnij łokcie albo kierownica 10 mm bliżej
     const elbowTip = !!(arm && !st.aero && after.elbow != null && after.elbow >= elbowFull(by.elbow && by.elbow.range) && x[2] > -5), mv = q => ({ su: q[0], sb: q[1], bf: q[2], bu: q[3] });
     return { elbowTip, armsLock: R.armsLock, move: mv(x), list: [x, R.hint || zero], now, after, // list — ruch i podpowiedź jako liczby (mirror.js)
        penaltyNow: R.penaltyNow, penalty: R.penalty, terms: terms.map(t => t.id),
       norm: eNorm != null ? { elbow: eNorm, now: nowN, after: afterN } : null,
-      foot: footFix && nowN.kneeBottom != null ? { value: ftM.value, to: ftM.value + footFix, now: nowN.kneeBottom, after: afterN.kneeBottom } : null, // kolano na dole przy typowym ułożeniu stopy
+      foot: footFix && nowN.kneeBottom != null ? { value: footIs, to: footIs + footFix, now: nowN.kneeBottom, after: afterN.kneeBottom } : null, // kolano na dole przy typowym ułożeniu stopy
       better: both ? (() => { const m = model(both), a = {}; for (const id of Object.keys(after)) if (m[id] != null && base[id] != null) a[id] = now[id] + (m[id] - base[id]);
         return { move: mv(R.hint), saddle: R.gains.saddle || null, bar: R.gains.bar || null, after: a }; })() : null, // nieobowiązkowa podpowiedź: ruch ponad werdykt, co przybliża do środka normy i kąty po niej
       out: R.out.map(t => t.id), atLimit: R.atLimit, locked: { height: lock[0], fore: lock[1], bar: lock[2], why: seatWhy }, legFrom: legM ? per.indexOf(legM) : null, armFrom: armM ? per.indexOf(armM) : null, cost: R.cost };
@@ -896,6 +917,6 @@
     return { w, h, pts, wheels: [px({ x: -404, y: 70 }), px({ x: 588, y: 70 })], wheelPx: R * o.scale, headPx: 62 * o.scale }; // koła są tylko do narysowania
   }
 
-  const FIT = { NAME, low, CAM, rangesFor, armAt, zoneOf, EV, ELBOW_FULL, elbowFull, WEIGHTS, DEADBAND, LEG_ANG, excess, pedalCircle, POSE_ANKLE, POSE_SOLE, sole, STYLES, DEFAULTS, SIDE_PTS, FRONT_PTS, PHASES, fromPose, guessBike, saddleAt, pedalAt, legMm, sideMetrics, frontMetrics, analyze, demo, phaseOf, clock, angle, dist, median, N };
+  const FIT = { NAME, low, CAM, camSlack, camYaw, rangesFor, armAt, zoneOf, EV, ELBOW_FULL, elbowFull, WEIGHTS, DEADBAND, LEG_ANG, excess, pedalCircle, POSE_ANKLE, POSE_SOLE, sole, STYLES, DEFAULTS, SIDE_PTS, FRONT_PTS, PHASES, fromPose, guessBike, saddleAt, pedalAt, legMm, sideMetrics, frontMetrics, analyze, demo, phaseOf, clock, angle, dist, median, N };
   if (typeof module !== 'undefined' && module.exports) module.exports = FIT; else root.FIT = FIT;
 })(typeof self !== 'undefined' ? self : this);

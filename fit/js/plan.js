@@ -3,10 +3,10 @@
 // jednym miejscu rozjeżdżały się z drugim.
 //
 // Zasady właściciela:
-//  · siodło ustawia noga (kolano na dole, u góry, nad pedałem), a kierownicę tułów, biodro i bark do nadgarstka — po kolei, siodło pierwsze;
+//  · siodło ustawia noga: wysokość — kolano na dole, przód–tył — kolano nad pedałem; kierownicę tułów, biodro i bark do nadgarstka — po kolei, siodło pierwsze;
 //  · czy ruszać, mówi norma z martwą strefą: wyjście poza normę o dokładność pomiaru nie jest powodem ani do ruchu, ani do jego wstrzymania;
 //  · ile ruszać — ku środkowi normy: część, którą trzeba ruszyć, idzie tam od razu, a dla tej, która może zostać, jest nieobowiązkowa podpowiedź;
-//  · ruch poniżej 5 mm to „zostaw”; prawie proste ręce nie oddalają dłoni od biodra; łokieć i bark do łokcia nie ruszają niczego.
+//  · ruch poniżej 5 mm to „zostaw”; prawie proste ręce nie oddalają dłoni od biodra; łokieć, bark do łokcia i kolano u góry nie ruszają niczego.
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api; else root.FITPLAN = api;
@@ -54,6 +54,9 @@
     const legs = terms.filter(t => t.leg), arms = terms.filter(t => !t.leg), sum = (ts, x, f) => ts.reduce((q, t) => q + t.w * f(t, value(t, x)), 0), seatOf = x => [x[0], x[1], 0, 0];
     const kp = terms.find(t => t.id === 'kops'), holdBack = hold && !(kp && kp.out0 && kp.hi != null && kp.v0 > kp.hi); // siodło do tyłu też prostuje ręce — chyba że kolano jest za daleko przed osią pedału
     const seatCost = x => PLAN.reg * (Math.abs(x[0]) + Math.abs(x[1])) + sum(legs, seatOf(x), (t, v) => t.seat(v)), seatPen = x => sum(legs, seatOf(x), (t, v) => t.out(v));
+    // Przód–tył siodła rusza tylko kolano nad pedałem: kolano na dole zmienia się od niego o 0,6° na 10 mm, a u góry o 0,3°. Do 23.12 rachunek szukał tam milimetrów bez
+    // końca — osobie do ok. 165 cm z kolanem na dole dokładnie 38° wychodziło „siodło 30 mm do tyłu”, żeby kolano u góry zmieniło się o 0,8° (sztuczne sylwetki 145–205 cm)
+    const foreOut = x => !!kp && (kp.out0 || kp.out(value(kp, seatOf(x))) > 0);
     const barPen = x => sum(arms, x, (t, v) => t.out(v)), barReg = x => PLAN.reg * (Math.abs(x[2]) + Math.abs(x[3])) / 2;
     const barCost = x => barReg(x) + PLAN.hard * barPen(x); // czy trzeba: ile kąty wychodzą poza normę i martwą strefę
     const barEdge = x => barReg(x) + PLAN.hard * sum(arms, x, (t, v) => (t.out0 ? t.raw : t.out)(v)); // ile: gdy kierownica musi ruszyć, kąt wchodzi do samej normy, nie do brzegu martwej strefy
@@ -78,8 +81,8 @@
     //  · bez zbędnych: ruch, bez którego wynik jest prawie tak samo dobry, odpada (film 5: „siodło 11 mm do tyłu” dla 0,3°). Na większy zamieniam
     //    go tylko, gdy kąty są po nim wyraźnie bliżej normy;
     //  · bez drobnych: poniżej 5 mm to „zostaw”. Wyjątek: mały ruch, który wyrównuje duży (siodło 30 mm do tyłu wydłuża nogę) — wtedy 5 mm.
-    const fitPart = (x, axes, fn, pen) => {
-      let off = [0, 1, 2, 3].filter(j => !axes.includes(j)); x = search(x, axes, fn, off);
+    const fitPart = (x, axes, fn, pen, still = []) => { // still — osie tej części, które mają zostać
+      let off = [0, 1, 2, 3].filter(j => !axes.includes(j) || still.includes(j)); x = search(x, axes, fn, off);
       for (const j of axes) {
         if (!x[j]) continue; const y = descend(put(x, j, 0), fn, off.concat(j));
         if (span(y) <= span(x) ? fn(y) <= fn(x) + PLAN.little : fn(y) < fn(x) && pen(y) < pen(x) - PLAN.little) { x = y; off = off.concat(j); }
@@ -92,9 +95,11 @@
       return x.map((v, j) => axes.includes(j) && Math.abs(v) < PLAN.min ? 0 : v);
     };
     const given = j => !!force && force[j] != null, seatIn = given(0) || given(1), barIn = given(2) || given(3);
-    let x = seatIn ? [force[0] || 0, force[1] || 0, 0, 0] : fitPart(zero, [1, 0], seatCost, seatPen);
+    // najpierw sama wysokość; przód–tył dochodzi, gdy kolano nad pedałem jest poza normą i martwą strefą — teraz albo po zmianie wysokości
+    const seatFit = fore => fitPart(zero, [1, 0], seatCost, seatPen, fore ? [] : [1]);
+    let x = seatIn ? [force[0] || 0, force[1] || 0, 0, 0] : seatFit(foreOut(zero)); if (!seatIn && !foreOut(zero) && foreOut(x)) x = seatFit(true);
     if (barIn) x = [x[0], x[1], force[2] || 0, force[3] || 0];
-    else if (!lock[2] && barPen(x) > 0.15) { const y = fitPart(x, [2, 3], barCost, barPen); if ((y[2] || y[3]) && barPen(y) < barPen(x) - 0.3) x = descend(y, barEdge, [0, 1, 2, 3].filter(j => j < 2 || !y[j])); }
+    else if (!(lock[2] && lock[3]) && barPen(x) > 0.15) { const y = fitPart(x, [2, 3], barCost, barPen); if ((y[2] || y[3]) && barPen(y) < barPen(x) - 0.3) x = descend(y, barEdge, [0, 1, 2, 3].filter(j => j < 2 || !y[j])); }
 
     // ── ku środkowi normy ── z — ruch ponad werdykt. Żaden kąt tej części roweru nie może przez niego wyjść z normy ani odejść od niej dalej.
     const far = terms.filter(t => t.lo != null && t.hi != null && !t.free && t.pull !== false).map(t => ({ t, mid: (t.lo + t.hi) / 2, half: (t.hi - t.lo) / 2 }))

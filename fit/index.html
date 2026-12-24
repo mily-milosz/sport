@@ -8,11 +8,11 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
-<meta name="theme-color" content="#f3f4f6">
+<meta name="theme-color" content="#10161e">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../css/ironroad.css">
-<link rel="stylesheet" href="css/fonts.css?v=2026-12-23e">
-<link rel="stylesheet" href="css/fit.css?v=2026-12-23e">
+<link rel="stylesheet" href="css/fonts.css?v=2026-12-24a">
+<link rel="stylesheet" href="css/fit.css?v=2026-12-24a">
 <script src="../js/boot.js"></script>
 </head>
 <body class="bf-body">
@@ -45,9 +45,11 @@
           <label class="bf-field"><span>Korba</span><input class="bf-in" type="number" id="crank" min="140" max="185" step="2.5" inputmode="decimal"><i>mm</i></label>
           <label class="bf-field" title="Od podłogi do krocza, boso, książka dociśnięta do krocza. Niewymagane."><span>Przekrok</span><input class="bf-in" type="number" id="inseam" min="60" max="105" step="0.5" inputmode="decimal" placeholder="—"><i>cm</i></label>
         </div>
+        <p class="bf-note bf-err" id="num-err" role="alert" hidden></p>
         <div class="bf-seg" id="dyn" role="group" aria-label="Jak powstało zdjęcie — wybierz">
           <button type="button" data-v="0" title="Noga zatrzymana w wybranym położeniu">Zdjęcie w bezruchu</button><button type="button" data-v="1" title="Klatka z filmu albo zdjęcie w trakcie pedałowania — kolano jest wtedy o kilka stopni bardziej zgięte">Z jazdy</button>
         </div>
+        <label class="bf-field" id="fride-f" hidden title="Kąt „Stopa na dole” z filmu z jazdy (palce niżej niż pięta — plus). Niewymagane."><span>Stopa w jeździe</span><input class="bf-in" type="number" id="fride" min="-10" max="35" step="1" placeholder="—"><i>°</i></label>
         <p class="bf-note" id="scale-t"></p>
       </details>
 
@@ -78,7 +80,7 @@
           <button class="bf-btn" id="redetect" type="button" title="Ustaw od nowa punkty ciała i te punkty roweru, których jeszcze nie poprawiono">Wykryj od nowa</button>
         </div>
         <details class="bf-box bf-mini"><summary>Jak poprawiać punkty</summary>
-        <p class="bf-note" id="pts-note">Puste kółka to propozycje strony: przeciągnij te, które nie trafiły, a dobre zatwierdź („Dobrze” nad zdjęciem albo „Wszystkie dobrze” pod listą). Brakujący punkt: kliknij go na liście, potem miejsce na zdjęciu. Pomyłkę cofa „↶ Cofnij”, a zaznaczony punkt zdejmuje „Usuń”; punktu, którego nie widać, nie musisz stawiać — „Pomiń”. Zdjęcia z innego miejsca aparatu i nową serię dodaną do gotowego kompletu (3 zdjęcia i więcej) liczę osobno (ust. 1 i 2 na miniaturach): wynik jest dla zdjęcia, które oglądasz, a stare usuwa ×. Z klawiatury: strzałki przesuwają o 1 piksel, Delete usuwa, Ctrl+Z cofa. Kółko myszy albo dwa palce — powiększenie. Siodło, suport, kierownica i nadgarstek stoją między zdjęciami w miejscu, na zdjęciach w bezruchu także biodro: poprawka na jednym zdjęciu przechodzi na pozostałe. Kostka, pięta i palce z trzech–czterech zdjęć to jeden but: gdy poprawisz je na jednym, pozostałe przeliczą się same (punkt poprawiony ręcznie zostaje Twój). Długość korby po wykryciu jest zablokowana: oś pedału przesuwasz tylko po okręgu i zmieniasz tym godzinę korby na tym jednym zdjęciu, a przesunięty suport zabiera okrąg ze sobą. Kolano postawione ręcznie wyznacza długość uda i podudzia — animacja obrotu i kolana na pozostałych zdjęciach przeliczają się od razu.</p>
+        <p class="bf-note" id="pts-note">Puste kółka to propozycje strony: przeciągnij te, które nie trafiły, a dobre zatwierdź („Dobrze” nad zdjęciem albo „Wszystkie dobrze” pod listą). Brakujący punkt: kliknij go na liście, potem miejsce na zdjęciu. Pomyłkę cofa „↶ Cofnij”, a zaznaczony punkt zdejmuje „Usuń”; punktu, którego nie widać, nie musisz stawiać — „Pomiń”. Zdjęcia z innego miejsca aparatu i nową serię dodaną do gotowego kompletu (3 zdjęcia i więcej) liczę osobno (ust. 1 i 2 na miniaturach): wynik jest dla zdjęcia, które oglądasz, a stare usuwa ×. Z klawiatury: strzałki przesuwają o 1 piksel, Delete usuwa, Ctrl+Z cofa. Kółko myszy albo dwa palce — powiększenie. Siodło, suport, kierownica i nadgarstek stoją między zdjęciami w miejscu, na zdjęciach w bezruchu także biodro: poprawka na jednym zdjęciu przechodzi na pozostałe. Kostka, pięta i palce z trzech–czterech zdjęć to jeden but: gdy poprawisz je na jednym, pozostałe przeliczą się same (punkt poprawiony ręcznie zostaje Twój). Długość korby po wykryciu jest zablokowana (gdy strona nie dopasowała buta, wyznacza ją pierwsza oś pedału, którą ustawisz albo zatwierdzisz): oś pedału przesuwasz tylko po okręgu i zmieniasz tym godzinę korby na tym jednym zdjęciu, a przesunięty suport zabiera okrąg ze sobą. Kolano postawione ręcznie wyznacza długość uda i podudzia — animacja obrotu i kolana na pozostałych zdjęciach przeliczają się od razu.</p>
         </details>
       </section>
 
@@ -89,7 +91,7 @@
           <li><b>Z boku:</b> aparat prostopadle do roweru, na wysokości siodła–suportu, z co najmniej 3–4 m (lepiej przybliżyć zoomem, niż podejść). W kadrze cały rower i Ty.</li>
           <li><b>Komplet ujęć z boku:</b> noga od strony aparatu <i>na dole</i> (korba pionowo w dół, 6:00) — wysokość siodła; korba <i>poziomo z przodu</i> — kolano nad pedałem; noga <i>u góry</i> — kąt biodra i zgięcie kolana. Wrzuć wszystkie naraz: strona sama rozpozna, które jest które. Gdy korba stoi trochę obok (do ok. godziny), strona przeliczy odczyt na dokładne 6:00, 3:00 i 12:00. Z jednego zdjęcia oceni tylko to, co na nim widać z bliska — z 6:00 nie da się wiarygodnie ocenić kolana nad osią pedału.</li>
           <li><b>Nie ruszaj aparatu</b> między ujęciami (statyw) — punkty roweru sprawdzisz raz, a strona przeniesie je na pozostałe zdjęcia; tam zostaje do sprawdzenia tylko oś pedału.</li>
-          <li><b>Aparat poziomo</b> (poziomica w telefonie) — poziom biorę z krawędzi zdjęcia, więc przechył przekłamuje kąt tułowia, pochylenie siodła i kolano nad osią pedału. Długość korby wpisz dokładnie — z niej jest skala.</li>
+          <li><b>Aparat poziomo</b> (poziomica w telefonie) — poziom biorę z krawędzi zdjęcia, więc przechył przekłamuje kąt tułowia, pochylenie siodła i kolano nad osią pedału. Długość korby wpisz dokładnie — z niej jest skala, gdy suport i oś pedału są na swoich miejscach. Dopóki ich nie sprawdzisz na jednym–dwóch zdjęciach, skala jest z przekroku, a bez niego z typowej nogi (85 cm).</li>
           <li><b>Rower:</b> szosa, MTB albo trenażer (rama trenażera, np. Zwift Ride) i jego rodzaj — endurance, wyścig albo tri. Od tego zależą zakresy.</li>
           <li><b>Ręce</b> w głównej pozycji: na szosie i trenażerze na klamkomanetkach, w tri na lemondce, w MTB na kierownicy. Łokcie lekko ugięte, wzrok przed siebie.</li>
           <li><b>Z przodu:</b> aparat na wprost, na wysokości kierownicy, trzymany poziomo; korby poziomo.</li>
@@ -143,12 +145,12 @@
         <label class="bf-btn bf-primary">Dodaj zdjęcia<input type="file" id="files" accept="image/*" multiple hidden></label>
         <button class="bf-btn" id="demo" type="button">Zobacz przykład</button>
       </div>
-      <p class="bf-note">Zdjęcia zostają na Twoim urządzeniu.</p>
+      <p class="bf-note">Zdjęcia zostają na Twoim urządzeniu. Za pierwszym razem strona pobiera ok. 60 MB, potem ma to w pamięci.</p>
     </div>
   </div>
     <div class="bf-low" id="low" hidden>
       <section class="bf-sec" id="s-recs" hidden>
-        <div class="bf-vh"><h2 class="bf-h">Werdykt <small id="vd-sum"></small></h2><p class="bf-chk" id="chk" hidden></p></div>
+        <div class="bf-vh"><h2 class="bf-h">Werdykt <small id="vd-sum"></small></h2><p class="bf-chk" id="chk" hidden></p><p class="bf-note" id="vd-for" hidden></p></div>
         <ul class="bf-vd" id="verdict"></ul>
         <details class="bf-box bf-mini" id="vd-more" hidden><summary>Szczegóły</summary><div class="bf-vdd" id="vd-det"></div></details>
         <details class="bf-box" id="recs-d">
@@ -170,15 +172,15 @@
     </div>
   </main>
 </div>
-<script src="js/plan.js?v=2026-12-23e"></script>
-<script src="js/geom.js?v=2026-12-23e"></script>
-<script src="js/look.js?v=2026-12-23e"></script>
-<script src="js/detect.js?v=2026-12-23e"></script>
-<script src="js/shoe.js?v=2026-12-23e"></script>
-<script src="js/limbs.js?v=2026-12-23e"></script>
-<script src="js/mirror.js?v=2026-12-23e"></script>
-<script src="js/tiles.js?v=2026-12-23e"></script>
-<script src="js/ride.js?v=2026-12-23e"></script>
-<script src="js/app.js?v=2026-12-23e"></script>
+<script src="js/plan.js?v=2026-12-24a"></script>
+<script src="js/geom.js?v=2026-12-24a"></script>
+<script src="js/look.js?v=2026-12-24a"></script>
+<script src="js/detect.js?v=2026-12-24a"></script>
+<script src="js/shoe.js?v=2026-12-24a"></script>
+<script src="js/limbs.js?v=2026-12-24a"></script>
+<script src="js/mirror.js?v=2026-12-24a"></script>
+<script src="js/tiles.js?v=2026-12-24a"></script>
+<script src="js/ride.js?v=2026-12-24a"></script>
+<script src="js/app.js?v=2026-12-24a"></script>
 </body>
 </html>

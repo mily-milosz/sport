@@ -158,6 +158,7 @@ domyślnej (norma kolana różni się o 8°); zdjęcia o rozmiarze klatki wideo 
 - **Ile ruszać — ku środkowi normy.** Siodło do środka normy kolana, kierownica do samej normy i dalej ku środkowi, razem najwyżej 20 mm w poziomie i 30 mm w pionie. Granice modelu: 40 / 30 / 80 / 80 mm.
 - **„Można lepiej”** — nieobowiązkowa podpowiedź co 5 mm, gdy nic nie trzeba ruszać: poprawia kąt o co najmniej 2°, nie wyprowadza żadnego z normy i wychodzi też w lustrze.
 - Ruch poniżej 5 mm to „zostaw”; drugi ruch, który prawie nic nie daje, odpada.
+- **Kolano u góry nie rusza siodła** (waga 0, od 24.12.2026): granicy 115° nie potwierdza żadne badanie, a u osób do ok. 170 cm wypada ponad nią także przy dobrym siodle.
 - **Łokieć i bark do łokcia nie ruszają roweru** (waga 0): ugięcie rąk to wybór kolarza. Gdy łokieć jest poza normą, tułów i bark do nadgarstka liczą się tak, jakby był na jej granicy. Prawie proste
   ręce (szosa: od 155°) blokują kierownicę do przodu i siodło do tyłu — rada to „ugnij łokcie”.
 - Stopa na dole poza typowym ułożeniem (−2…28°): wysokość siodła liczy się przy stopie na brzegu tego zakresu, bo opuszczona pięta prostuje kolano o 1–2° na każdy stopień.
@@ -169,7 +170,7 @@ W ruchu, z rękami na klamkach (MTB: na kierownicy). Leżą w jednym miejscu: `S
 | | szosa endurance / wyścig | MTB endurance / wyścig | tri | waga |
 |---|---|---|---|---|
 | kolano na dole | 33–43° (w bezruchu 25–35°) | tak samo | tak samo | 3 |
-| kolano u góry | do 115° | tak samo | tak samo | 1,5 |
+| kolano u góry | do 115° | tak samo | tak samo | 0 (tylko do wglądu) |
 | biodro u góry | od 45° | od 45° | od 35° | 2 |
 | tułów | 40–50° / 30–45° | 50–65° / 45–65° | 15–25° | 1,5 |
 | bark do nadgarstka | 80–90° | — | — | 1 |
@@ -224,11 +225,12 @@ decyzję. Instrukcja jest w `SKILL.md`, szczegóły w `references/`.
 
 - `analyze.js <film> --out <katalog>` — jedno polecenie na cały pomiar: punkty ciała (`pose.py`, `limbs.py`, but śledzony na każdej klatce w `shoe.py`), obroty i chwyty (`motion.js`), film odbity w lustrze
   (`lustro.js`) i decyzja (`simulate.js`). Ok. czterech minut na minutę nagrania w pełnym HD.
+  Skos kamery (ze spłaszczenia toru stopy) poszerza martwą strefę, a przy ponad 30° nie ma decyzji; przechył kamery czyta z pionowych krawędzi tła.
 - `simulate.js <katalog> --saddle-h … --saddle-x … --bar-h … --bar-x …` — kąty dla innego ustawienia niż z rachunku.
 - `wynik.js <film> <katalog>` — wynik dla użytkownika: zapętlony GIF w wyglądzie strony, po pięć obrotów na chwyt.
 - `editor.py <film> <katalog>` — strona do poprawienia punktów na czterech klatkach; `analyze.js … --calib` liczy z nich cały film od nowa.
 - `foto.py <zdjęcia…> --postoj|--jazda --out <katalog>` — zdjęcia: otwiera stronę `/fit/` w niewidocznej przeglądarce i zapisuje raport, liczby i obrazy.
-- `history.js table|add|log|where` — historia w jednym pliku `bikefit-historia.json`: tu w `fit/history/`, w rozmowie na claude.ai w plikach projektu.
+- `history.js table|add|log|where|new` — historia w jednym pliku na osobę (`new` i `--history` dla innej osoby niż właściciel). Plik właściciela to `bikefit-historia.json`: tu w `fit/history/`, w rozmowie na claude.ai w plikach projektu.
 - `pack.py [katalog]` — buduje paczkę `bikefit-film.skill` do wgrania na claude.ai: dokłada silnik strony, kroje i historię. Po zmianie silnika albo skilla zbuduj ją od nowa.
 
 Nagrania, klatki i punkty ciała nigdy nie trafiają do repozytorium.

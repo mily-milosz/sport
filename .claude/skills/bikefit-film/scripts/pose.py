@@ -98,7 +98,7 @@ def open_video(path, threads=0):
     if not cap.isOpened() and threads > 1:
         cap = cv2.VideoCapture(path)
     if not cap.isOpened():
-        sys.exit("Nie umiem otworzyć filmu: " + path)
+        sys.exit(f"Nie umiem otworzyć filmu: {path}\nPlik jest niepełny (przerwane wgrywanie albo nagrywanie) albo ma nieznany format. Wgraj oryginał z telefonu jeszcze raz albo przekoduj go: ffmpeg -i \"{path}\" -c:v libx264 -crf 18 film.mp4")
     if os.environ.get("BIKEFIT_LUSTRO") == "1":
         cap = _Mirrored(cap, cv2)
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
@@ -155,6 +155,16 @@ def heavy_model():
         if os.path.exists(tmp):
             os.remove(tmp)
     return None
+
+
+def _count(film):
+    """Liczba klatek i klatki na sekundę filmu, którego nagłówek nie podaje długości (czytanie od początku do końca)."""
+    cv2, cap, fps, _ = open_video(film)
+    n, last = 0, 0.0
+    while cap.grab():
+        n, last = n + 1, cap.get(cv2.CAP_PROP_POS_MSEC) or last
+    cap.release()
+    return n, ((n - 1) * 1000.0 / last if n > 1 and last > 0 else fps)
 
 
 def _seek(cap, state, want):
@@ -324,6 +334,40 @@ def _split(seq, n):
     return [c for c in out if len(c)]
 
 
+def _level(bg, x0=None, lim=10.0):
+    """Przechył kamery z pionowych krawędzi tła (futryny, szafy, okna, rogi ścian). Poziomem pomiaru jest krawędź kadru, a 3° przechyłu to 3–4° tułowia i ok. 33 mm
+    kolana nad pedałem — tor stopy tego nie pokaże. Piony rozchodzą się, gdy kamera patrzy w dół albo w górę, więc razem z przechyłem dopasowuję zmianę na szerokości
+    kadru i czytam wartość w miejscu roweru (x0). → {roll: stopnie, + = obraz przekręcony zgodnie z zegarem, n, sup, sure} albo None. sure — krawędzie są po obu
+    stronach roweru i jest ich dość; na 20 cudzych nagraniach było tak na 8, a obrót obrazu o znany kąt odczyt powtarzał do 0,5° (średnio 0,1°)."""
+    import cv2, numpy as np
+    try:
+        L = cv2.createLineSegmentDetector().detect(bg)[0]
+    except Exception:
+        return None
+    if L is None:
+        return None
+    h, w = bg.shape[:2]
+    L = L.reshape(-1, 4)
+    d = L[:, 2:] - L[:, :2]
+    n = np.hypot(*d.T)
+    a = np.degrees(np.arctan2(d[:, 0], d[:, 1]))
+    a = -((a + 90) % 180 - 90)
+    x = ((L[:, 0] + L[:, 2]) / 2 - (w / 2 if x0 is None else x0)) / w
+    m = (np.abs(a) <= lim) & (n >= 0.08 * h)
+    a, n, x = a[m], n[m], x[m]
+    if len(a) < 3:
+        return None
+    fit = lambda c, k: n * np.exp(-0.5 * ((a - c - k * x) / 0.4) ** 2)
+    _, c, k = max((float(fit(c, k).sum()) - 0.02 * abs(k), c, k) for c in np.arange(-lim, lim + 0.01, 0.1) for k in np.arange(-12, 12.1, 1.5))
+    for _ in range(5):
+        u = fit(c, k)
+        X = np.c_[np.ones(len(x)), x]
+        c, k = np.linalg.solve((X * u[:, None]).T @ X + np.diag([1e-6, 0.02 * u.sum() + 1e-6]), (X * u[:, None]).T @ a)
+    i = np.abs(a - c - k * x) < 0.8
+    left, right = float(n[i & (x < -0.03)].sum() / h), float(n[i & (x > 0.03)].sum() / h)
+    return {"roll": round(float(c), 1), "n": int(i.sum()), "sup": round(float(n[i].sum() / h), 1), "sure": bool(i.sum() >= 4 and left >= 0.2 and right >= 0.2 and left + right >= 0.6)}
+
+
 def _control(cv2, np, bg, fitc, ring, path):
     """Obrazek kontrolny suportu: tło filmu, okrąg z toru stopy i tarcza."""
     cx, cy, r = fitc
@@ -432,6 +476,7 @@ class _View:
         if self.bg is not None:
             self.bg.tofile(os.path.join(os.path.dirname(os.path.abspath(self.out)), "tlo.gray"))
             res["bg"] = {"file": "tlo.gray", "w": w, "h": h}
+            res["level"] = _level(self.bg, self.fitc[0] if self.fitc is not None else None)
         if self.mp:
             res["mp"] = self.mp
         if self.ring is None and self.fitc is not None:
@@ -467,9 +512,11 @@ def track(film, out, fps_arg=0.0, side=1280, model="auto", shoe_mode="on", contr
     cv2, cap, src_fps, n_src = open_video(film)
     cap.release()
     np = need("numpy", "numpy")
+    if n_src <= 0:  # np. webm z przeglądarki: nagłówek bez długości — klatki trzeba policzyć
+        n_src, src_fps = _count(film)
     dur = n_src / src_fps if n_src else 0.0
     if dur <= 2:
-        sys.exit("Film jest pusty albo za krótki.")
+        sys.exit(f"Film jest za krótki ({f'{dur:.1f}'.replace(chr(46), chr(44))} s). Potrzeba co najmniej 3 pełnych obrotów w jednym chwycie, a najlepiej 10 — czyli ok. 10 s jazdy ze stałą kadencją.")
     fps = fps_arg or max(10.0, min(20.0, 900.0 / dur))
     n = int(math.floor(dur * fps))
     used, note = "full", None
@@ -506,6 +553,8 @@ def track(film, out, fps_arg=0.0, side=1280, model="auto", shoe_mode="on", contr
             "op": {"w": w, "h": h}, "sampleFps": round(fps, 2), "model": used, "mirror": True}  # mirror: punkty to średnia z klatki i jej odbicia
     if note:
         head["modelNote"] = note
+    if len(frames) < n - 2:  # plik urwany: nagłówek obiecuje więcej, niż da się przeczytać
+        head["video"]["read"] = round(len(frames) / fps, 1)
     # tło: mediana klatek z całego filmu — rower stoi, zawodnik się rusza
     bg = np.median(np.stack([g for _, g in bgs]), axis=0).astype(np.uint8) if len(bgs) >= 30 else None
     views = [_View(frames, bg, (w, h), False, out, control)]

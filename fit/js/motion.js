@@ -219,8 +219,12 @@ module.exports = (function () {
     let ratio = 1;
     const e = lsq(pts.map(p => { const u = (p.x - fit.cx) / fit.r, v = (p.y - fit.cy) / fit.r; return [u * u, v * v, u, v]; }), pts.map(() => 1));
     if (e && e[0] > 0 && e[1] > 0) ratio = Math.sqrt(e[1] / e[0]);
+    // osie pełnej elipsy, pod dowolnym kątem: skos razem z pochyleniem kamery zostawia szerokość równą wysokości, a elipsa jest wtedy przekręcona.
+    // Tylko gdy punkty naprawdę leżą na elipsie (rozrzut do 0,025 promienia): przy rozmytej stopie osie to szum.
+    let axes = null; const E5 = pts.map(p => { const u = (p.x - fit.cx) / fit.r, v = (p.y - fit.cy) / fit.r; return [u * u, u * v, v * v, u, v]; }), el = lsq(E5, pts.map(() => 1)), away = el ? Math.sqrt(mean(E5.map(r => (r.reduce((a, x, j) => a + x * el[j], 0) - 1) ** 2))) / 2 : 1;
+    if (away <= 0.025) { const s = (el[0] + el[2]) / 2, d = Math.hypot((el[0] - el[2]) / 2, el[1] / 2); if (s > d) axes = Math.sqrt((s - d) / (s + d)); }
     const ok = rms <= 0.1 && ratio >= 0.9 && ratio <= 1.1 && fit.r >= 0.02 * Math.max(w, h);
-    return { cx: fit.cx, cy: fit.cy, r: fit.r, rms, ratio, n: raw.length, ok };
+    return { cx: fit.cx, cy: fit.cy, r: fit.r, rms, ratio, axes, n: raw.length, ok };
   }
 
   // ── pozycje: obroty o podobnym ułożeniu rąk i tułowia ──
