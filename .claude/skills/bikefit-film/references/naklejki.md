@@ -26,7 +26,8 @@ Film jak zwykle (`pomiar.md`, „Jak nagrać”), ale w jednym chwycie, co najmn
 1. `node SK/scripts/analyze.js <film> --out <katalog>` — potrzebne „pomiar pewny” i „WYNIK: ZGODNE”.
 2. `python3 SK/scripts/naklejki.py <film> <katalog>` — kilka sekund. Kolor rozpoznaje sam; gdy się pomyli: `--kolor zielony|żółty|pomarańczowy|różowy`.
 3. **Obejrzyj `<katalog>/naklejki-kontrola.png`:** w każdym białym kółku ma być naklejka. Czerwony krzyżyk to punkt narzędzia.
-4. `node SK/scripts/history.js calib <katalog>` (inna osoba: z `--history`), a potem policz film jeszcze raz z `--landmarks`. Drugi pomiar zastępuje pierwszy; żeby poprawkę usunąć, skasuj `calib` w profilu.
+4. `node SK/scripts/history.js calib <katalog>` (inna osoba: z `--history`), a potem policz film jeszcze raz z `--landmarks`. Plik historii zapisz tak samo jak po `add` (`SKILL.md`,
+   „Historia”). Drugi pomiar zastępuje pierwszy; żeby poprawkę usunąć, skasuj `calib` w profilu.
 
 ## Co znaczy wynik
 
