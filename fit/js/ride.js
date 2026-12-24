@@ -42,7 +42,7 @@
   function tip(q) {
     const { id, v, range } = q, leg = id.startsWith('knee'), un = q.unit === 'mm' ? ' mm' : '°', cap = t => t[0].toUpperCase() + t.slice(1), high = range[1] != null && v > range[1];
     const bar = q.pads ? 'podłokietniki' : 'kierownica', stays = q.pads ? 'Podłokietniki zostają.' : 'Kierownica zostaje.';
-    if (id === 'elbow') return high && !q.pads ? ['Ugnij łokcie.', q.arms || q.wheels ? 'Rozluźnij barki, będzie lżej na dłoniach.' : 'Jeśli się nie da, kierownica 10 mm do tyłu.'] : [q.bar ? 'To nie wina roweru.' : stays, 'To sposób trzymania rąk, nie błąd.'];
+    if (id === 'elbow') return high && !q.pads ? ['Ugnij łokcie.', q.arms || q.wheels ? 'Rozluźnij barki; ugięte ręce prawdopodobnie lepiej tłumią wstrząsy.' : 'Jeśli się nie da, kierownica 10 mm do tyłu.'] : [q.bar ? 'To nie wina roweru.' : stays, 'To sposób trzymania rąk, nie błąd.'];
     // kolano po zmianie bywa dalej poza normą, bo zapowiedź jest ostrożna (plan.js: RESP) albo siodło doszło do granicy modelu — a nie dlatego, że przeszkadza ważniejszy kąt: ważniejszego nie ma
     if (q.final && leg) return q.mean != null && F.zoneOf(Math.round(q.mean), range, '°') !== 'out' ? ['Tak zostaje.', `Średnio z chwytów ${F.N(q.mean)}°, a siodło jest jedno.`] : ['Tyle na jeden raz.', 'Resztę pokaże następny film.'];
     // ten kąt poprawiłaby kierownica dalej z przodu, ale ręce nie mają zapasu (plan.js: reach) — to jest powód, a nie „ważniejsze kąty”

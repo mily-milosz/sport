@@ -266,7 +266,7 @@ const T = [`Film ${result.source.file}: ${N(V.dur)} s, ${V.w}×${V.h}, ${N(V.fps
   ...(calib ? [`Kalibracja z punktów użytkownika (${calib.n} klatki): suport ${N(calib.BB.x)},${N(calib.BB.y)} px, korba ${N(calib.r, 1)} px; poprawione w ${calib.frames} klatkach: ${calib.points.join(', ')}; kostka ${calib.ankleMm} mm od osi pedału`] : []),
   ...(lone ? ['SPRAWDŹ CHWYT na klatkach: na filmie jest jeden, więc przyjmuję klamki. Dłonie na górze albo w dolnym chwycie mają inne normy — wtedy policz jeszcze raz z --grip tops albo --grip drops (z --landmarks trwa to kilka sekund).'] : []),
   ...(notes.length ? ['UWAGI DO NAGRANIA (co wtedy: references/pomiar.md): ' + notes.join('; ') + '.'] : []),
-  '', `CHWYTY (średnia ± odchylenie z obrotów; ! = poza normą, ~ = tuż za nią, w dokładności pomiaru: ${F.DEADBAND.deg}°, kolano nad pedałem ${F.DEADBAND.mm} mm; ×N = waga):`];
+  '', `CHWYTY (średnia ± odchylenie z obrotów; ! = poza normą, ~ = tuż za nią, do progu decyzji: ${F.DEADBAND.deg}°, kolano nad pedałem ${F.DEADBAND.mm} mm; ×N = waga):`];
 const ROWS = ['kneeBottom', 'kneeTop', 'hipTop', 'torso', 'shoulderWrist', 'shoulder', 'elbow', 'foot', 'ankleRange', 'kops'];
 const col = s => String(s).padStart(18);
 T.push('  ' + 'pozycja'.padEnd(25) + positions.map(p => col(p.name.slice(0, 17))).join(''));

@@ -49,9 +49,10 @@ zanim podasz wysokość siodła.
 
 - Wpisy bez `limbs` w `quality` liczył starszy zestaw punktów: kolano na dole, biodro i tułów potrafią się przez to różnić o 3–5° przy tym samym rowerze. Powiedz to
   wprost, zamiast tłumaczyć różnicę zmianą ustawienia.
-- Kolano nad pedałem i milimetry względem suportu porównuj tylko między filmami z tym samym źródłem suportu (wiersz „suport z” w historii). Kąty porównuj zawsze.
+- Kolano nad pedałem i milimetry względem suportu porównuj tylko między filmami z tym samym źródłem suportu (wiersz „suport z” w historii). Kąty porównuj zawsze, z wyjątkiem stopy na dole:
+  w filmach policzonych przed 24.12.2026 jest o ok. 5° mniejsza (z największego wyprostu, nie z 6:00).
 - Kolano daleko za pedałem tylko na klamkach, z biodrem bardziej z tyłu niż w innych chwytach: zawodnik usiadł dalej na siodle.
-- Praca kostki ponad 30° i palce mocno w dół: stopa sięga po pedał, siodło bywa za wysoko.
+- Palce wyraźnie niżej niż przed podniesieniem siodła: stopa sięga po pedał i siodło może być za wysoko (wskazówka, bez progu).
 
 ## Jak nagrać
 

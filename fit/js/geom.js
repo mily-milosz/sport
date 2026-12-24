@@ -27,14 +27,14 @@
   // ── style jazdy: zakresy, do których porównuję pozycję ──
   // Co stoi za liczbami (EV niżej: 'b' = badania, 'p' = praktyka fitterów, bez potwierdzenia w badaniach):
   // knee     zgięcie kolana w dolnym położeniu, zdjęcie w bezruchu: 25–35° (Holmes, Pruitt, Whalen 1994; przegląd Bini, Hume, Croft 2011
-  //          zaleca 25–30°). W ruchu kolano jest zgięte o ok. 8° bardziej (Bini, Hume 2016: 8,2 ± 5°), stąd 33–43° dla klatki z jazdy
-  //          (Ferrer-Roca i in. 2012 podają 30–40°). Ten sam na każdym rowerze (niżej).
+  //          zaleca 25–30°). W ruchu kolano jest zgięte średnio o 5–8° bardziej (u ludzi 3–13°); 33–43° dla klatki z jazdy to 25–35° plus 8° (Millour i in. 2019)
+  //          30–40° u Ferrer-Roki i in. 2012 to założenie dla najdalszego wyprostu, czyli to samo siodło. Ten sam na każdym rowerze (niżej).
   // elbow    kąt bark–łokieć–nadgarstek (180° = wyprost). U 50 wytrenowanych kolarzy w swobodnie wybranej pozycji zgięcie 19 ± 8°
   //          (Holliday, Swart 2021), czyli ok. 153–169°; zalecenie praktyków to 20–30° zgięcia na klamkach.
-  // torso    tułów (biodro → bark) względem poziomu, ręce na klamkach — umowne widełki fitterów (ok. 30–45° szybka szosa, 40–55° rekreacja).
+  // torso    tułów (biodro → bark) względem poziomu, ręce na klamkach — umowne widełki fitterów (30–45° szybka szosa, 40–50° rekreacja).
   // shoulder kąt biodro–bark–łokieć — w przeglądach nie ma ustalonego zalecenia; zakres umowny. Od 22.12 tylko do wglądu.
   // shoulderWrist kąt biodro–bark–nadgarstek (kąt pod pachą, do linii bark–dłoń) — praktyka fitterów (Motionysis, Retül).
-  // hipMin   najmniejszy kąt bark–biodro–kolano w górnym położeniu korby — umowny (źródła podają od 45°).
+  // hipMin   najmniejszy kąt bark–biodro–kolano w górnym położeniu korby — umowny: progu nie podaje żadna otwarta praca; zakresy fitterów to 55–65° (szosa) i 66–76° (MTB).
   // kops     środek kolana względem osi pedału przy korbie poziomo, mm (+ = przed osią) — reguła bez podstaw biomechanicznych, tylko wskazówka.
   // kneeTop  zgięcie kolana w górnym położeniu korby; ankle — praca kostki w obrocie (tylko film). Bez nich: kolano u góry do 115°, kostka bez zakresu.
   // Normy ustala właściciel. 22.12.2026: zestawienie 22 źródeł (literatura, fitterzy, aplikacje, przeliczone na konwencje strony):
@@ -42,16 +42,16 @@
   // 167,5–175 mm oraz ten silnik na losowych ustawieniach) — właściciel zatwierdził jedne normy nogi i łokcia dla wszystkich rowerów:
   //   kolano na dole 33–43° w ruchu (w STYLES w bezruchu, czyli o DYNAMIC mniej): Holmes, Ferrer-Roca, Swart i Holliday, Velogic, Motionysis, Physiosports.
   //     Było osobno tri 32–45°, MTB 30–40° i 32–42°, a wyścig 33–40°. W badaniu 36 kolarzy szosowych i 19 czasowych (Jongerius i in. 2022) kolano na dole
-  //     i u góry nie różniło się istotnie, więc triathlon też nie jest wyjątkiem; MTB: fitterzy trzymają kąt z szosy.
+  //     i u góry nie różniło się istotnie. To czasowcy, nie triathloniści (ci w mniejszej próbie siedzieli nieco niżej, Bini i in. 2014), więc jedna norma dla tri to decyzja praktyczna; MTB: fitterzy trzymają kąt z szosy.
   //   kolano u góry do 115° (Motionysis). Było do 112°, a w MTB 107–113°: przy kolanie na dole w środku normy (38°) typowa osoba ma u góry 113–114°, więc
   //     obie normy naraz mogło spełnić ok. 60% sylwetek (przy 115° ok. 74%, a u osób 150–160 cm 42%: model na wymiarach 6026 osób, 24.12). Sama ta granica dawała „siodło 17 mm w górę” dla filmów 4 i 5.
-  //   biodro u góry: tylko dolna granica 45° (tri 35°). Biodro u góry to tułów + opadanie uda, ok. 17° (11–22°), więc zakres 55–65° liczył tułów drugi raz,
+  //   biodro u góry: tylko dolna granica 45° (tri 35°). Biodro u góry to tułów + opadanie uda, ok. 17–20° (u 18 szosowców 20 ± 3°, od 15 do 30°: Skovereng i in. 2020; na lemondce w modelach 25–29°), więc zakres 55–65° liczył tułów drugi raz,
   //     a w wyścigu ponad połowa normy tułowia była przez niego nieosiągalna. Górnej granicy pilnuje tułów.
   //   łokieć 140–170° (tri 90–100°, PedPowerPerform Lab). Do 24.12 było do 160°: w widoku z boku 14 obcych kolarzy w jeździe miało 162 ± 6°, 11 z nich od 155°
   //     (nagrania ze zbioru Vella, Guillaumier 2026), a w bezruchu 50 kolarzy 161 ± 8° (Holliday, Swart 2021). To zakres tego, jak ludzie jeżdżą, nie „najlepszy kąt”. Wyścig miał 150–160° i przez przeliczanie tułowia przy łokciu w normie sam dawał „kierownica
   //     23 mm w dół”, choć łokieć ma nie wpływać na wynik.
-  //   kolano nad osią pedału −40…0 mm (Velogic), tri bez normy; reguła umowna, więc rusza siodło dopiero ponad 20 mm poza normą.
-  //   praca kostki: tylko górna granica 30° (wytrenowani kolarze w tym samym badaniu 21 ± 7°).
+  //   kolano nad osią pedału −40…0 mm (Velogic), tri bez normy; reguła umowna; od 24.12 tylko do wglądu, siodła nie rusza.
+  //   praca kostki: tylko górna granica 30° (typowo 22 ± 7°, 230 osób), od 24.12 bez wagi.
   // Od stylu zależy tułów: szosa endurance 40–50° i wyścig 30–45° (Pruitt i Matheny, Burt, Velogic), tri 15–25° (Velogic, Motionysis, Nick Harris — długi
   // dystans), MTB 50–65° i 45–65° (Retül, BikeFittr). Bark do łokcia tylko do wglądu: szosa 65–90°, tri 75–90°, MTB 60–90°.
   // Bark, biodro i łokieć to praktyka fitterów — przegląd Swart i Holliday 2019: te stawy prawie nie są zbadane.
@@ -104,11 +104,11 @@
   // mają wagę 0: ugięcie łokcia to sposób trzymania rąk, a nie ustawienie roweru (zostaje wskazówka i blokada „kierownica dalej” od
   // 5° przed górną granicą łokcia), a bark do łokcia to bark do nadgarstka minus połowa ugięcia łokcia — liczony osobno dodawałby
   // łokieć drugi raz (stąd była rada „kierownica 90 mm do przodu”). Kolano u góry od 24.12 też 0: granicy 115° nie potwierdza żadne badanie, 10 mm siodła zmienia je o 1,5°, a
-  // u osób do ok. 170 cm na zwykłej korbie wychodzi ponad nią zawsze — z wagą 1,5 ruszało im siodło, choć kolano na dole było w normie. Odchylenie w martwej strefie (powtarzalność pomiaru 2–3°) liczy się jako zero.
+  // u osób 150–160 cm na zwykłej korbie wychodzi ponad nią zwykle, a u 160–170 cm mniej więcej co drugiej — z wagą 1,5 ruszało im siodło, choć kolano na dole było w normie. Odchylenie w martwej strefie (próg decyzji) liczy się jako zero.
   // Wagi porządkują decyzje (symulator siodła i kierownicy, kolejność priorytetów), nie zmieniają zakresów.
   // Kolano nad pedałem od 24.12 też 0: zakresu −40…0 mm nie uzasadnia żadne badanie, a przesuwanie siodła przód–tył prawie nie zmienia docisku rzepki
   // (Bini i in. 2013, Ménard i in. 2020, Gatti i in. 2021), więc nie „chroni kolana”. Siodła przód–tył narzędzie samo nie rusza.
-  // Praca kostki od 24.12 też 0: górna granica 30° to opis typowych kolarzy (21 ± 7°), a nie próg z badań; narzucanie innej pracy kostki pogarsza sprawność.
+  // Praca kostki od 24.12 też 0: 30° to opis typowych kolarzy (22 ± 7°, 230 osób; ok. 1 na 7 zdrowych ma ponad 30°), a nie próg; celowe opuszczanie pięty pogarsza sprawność.
   const WEIGHTS = { kneeBottom: 3, hipTop: 2, kneeTop: 0, torso: 1.5, shoulderWrist: 1, kops: 0, ankleRange: 0, elbow: 0, shoulder: 0 };
   // Biodro u góry do decyzji przy łokciu w normie? Fizycznie tak (prostsze ręce podnoszą tułów i otwierają biodro o tyle samo), ale
   // właściciel zatwierdził przeliczanie tylko tułowia i barku do nadgarstka (22.12). Klatki z filmu 7: biodro 67,5° → 71° przy łokciu
@@ -117,7 +117,7 @@
   // frame: noga na pojedynczych klatkach z jazdy — jeden obrót i model pozy na jednej klatce: te same klatki filmu 7 dają kolano na dole
   // o 4° ±1,5 niżej niż cały film (15 obrotów), więc zmiana siodła dopiero ponad 3° poza zakresem (film: 2°).
   const LEG_ANG = ['kneeBottom', 'kneeTop', 'hipTop'];
-  // mm: kolano nad pedałem — pomiar różni się między nagraniami o 2–3 cm, a reguła jest umowna, więc coś zmienia dopiero ponad 20 mm poza normą.
+  // mm: kolano nad pedałem — pomiar różni się między nagraniami o 2–3 cm, a reguła jest umowna, więc na czerwono dopiero ponad 20 mm poza normą (siodła nie rusza).
   // still: kolano na dole ze zdjęcia w bezruchu — sam typowy błąd to 4,2° (w jeździe 1,7°), a różnica do jazdy u jednych wynosi 3°, u innych 13° (Bini i Hume 2016), więc siodło rusza
   // dopiero kąt wyraźnie poza normą; ride: to samo zdjęcie przeliczone na stopę z filmu (błąd ok. ±3°).
   const DEADBAND = { deg: 2, mm: 20, frame: 3, still: 5, ride: 3 };
@@ -144,7 +144,7 @@
     { id: 'shoulder', g: 'body', name: 'Bark', hint: 'środek stawu barkowego' },
     { id: 'elbow', g: 'body', name: 'Łokieć', hint: 'oś zgięcia łokcia' },
     { id: 'wrist', g: 'body', name: 'Nadgarstek', hint: 'środek nadgarstka' },
-    { id: 'hip', g: 'body', name: 'Biodro', hint: 'krętarz większy — twarda kość z boku biodra' },
+    { id: 'hip', g: 'body', name: 'Biodro', hint: 'krętarz większy — twarda kość z boku biodra (punkt automatyczny leży trochę bardziej z przodu)' },
     { id: 'knee', g: 'body', name: 'Kolano', hint: 'oś stawu, z boku kolana' },
     { id: 'ankle', g: 'body', name: 'Kostka', hint: 'kostka boczna' },
     { id: 'heel', g: 'body', name: 'Pięta', hint: 'tył buta przy podeszwie' },
@@ -217,7 +217,7 @@
   const clock = deg => { const m = Math.round(wrap(deg) * 2 / 15) * 15 % 720, h = Math.floor(m / 60) || 12; return h + ':' + String(m % 60).padStart(2, '0'); };
 
   // typowe pochylenie stopy (palce w dół) w obrocie korby: najbardziej płasko tuż za poziomem z przodu, najmocniej przy podciąganiu. W jeździe stopa obraca
-  // się o ok. ±20° (trzy prace: 37–44° pełnego obrotu, m.in. Park, Caldwell 2021 i Barratt i in. 2016; 20 publicznych filmów: 41 ± 8°), a przy 6:00 stoi ok. +12°
+  // się o ok. ±20° (trzy pomiary: 37–44° pełnego obrotu — Park, Caldwell 2021; Plaza-Bravo i in. 2022; Carpes i in. 2009 — zgodne z przeliczeniem z Barratt i in. 2016; 20 publicznych filmów: 41 ± 8°), a przy 6:00 stoi ok. +12°
   // (w największym wyproście +7°). Do 24.12.2026 było ±9°: na tych filmach typowy błąd kolana szacowanego z innego położenia korby spada z 3,3 do 2,2°. W bezruchu
   // nikt tego nie zmierzył, więc tam zostaje ±9°. Pierwsza liczba ustawia tylko sylwetkę przykładową (demo): linia pięta–palce wychodzi w niej o 10° bardziej w dół.
   const footTilt = (deg, ride) => (ride ? 6 : 17) - (ride ? 22 : 9) * Math.cos((deg - 100) / DEG);
@@ -421,7 +421,7 @@
     const lo = r[0] == null ? -Infinity : r[0], hi = r[1] == null ? Infinity : r[1];
     return val >= lo && val <= hi ? 'ok' : val >= lo - tol && val <= hi + tol ? 'warn' : 'bad';
   };
-  // Przekroczenie zakresu po odjęciu martwej strefy (0 = w zakresie albo w granicach powtarzalności pomiaru). Liczone z tej liczby, którą widać
+  // Przekroczenie zakresu po odjęciu martwej strefy (0 = w zakresie albo w martwej strefie). Liczone z tej liczby, którą widać
   // (całe stopnie i milimetry), żeby kolor, tekst obok, decyzja i GIF z filmu zmieniały się w tym samym miejscu.
   const excess = (val, r, unit, tol) => {
     if (val == null || !r) return 0; val = Math.round(val);
@@ -647,8 +647,8 @@
       if (rough(ti, 'saddle')) ti = { val: null }; if (rough(sl, 'stem')) sl = { val: null };
       const ap = (x, ...ks) => Object.assign(tag(x), ks.concat('crank').some(k => rough(x, k)) ? { approx: true } : {});
       const lemond = cfg.inseam ? 0.883 * cfg.inseam * 10 : null;
-      put('saddleH', sH.val, 'mm', null, 0, Object.assign(ap(sH, 'saddle'), lemond ? { note: `wzór LeMonda (0,883 × przekrok): ${N(lemond)} mm` } : {}));
-      put('setback', sb.val, 'mm', null, 0, Object.assign(ap(sb, 'saddle'), cfg.style === 'tt' ? { note: 'zawody UCI: co najmniej 50 mm; w triathlonie bez ograniczeń' } : {}));
+      put('saddleH', sH.val, 'mm', null, 0, Object.assign(ap(sH, 'saddle'), lemond ? { note: `wzór LeMonda (0,883 × przekrok): ${N(lemond)} mm; tylko na start, u wielu osób nie trafia` } : {}));
+      put('setback', sb.val, 'mm', null, 0, Object.assign(ap(sb, 'saddle'), cfg.style === 'tt' ? { note: 'zawody UCI: nos co najmniej 50 mm za suportem (przy wyjątku ze względu na budowę ciała 0 mm); World Triathlon bez draftingu: najwyżej 50 mm przed i 150 mm za suportem' } : {}));
       const mTi = put('tilt', ti.val, '°', st.tilt, 2, Object.assign(tag(ti), { target: rng(st.tilt, '°', 1) }, ti.val == null ? {} : { text: N(ti.val, 1) + '°' }));
       put('drop', dr.val, 'mm', st.drop, 25, Object.assign(ap(dr, 'saddle', 'bar'), { soft: true }));
       put('cockpit', ck.val, 'mm', null, 0, ap(ck, 'saddle', 'bar'));
@@ -697,7 +697,7 @@
         const f0 = kb.est || !kb.M ? null : kb.M.v.foot, turn = d => f0 != null && kb.M.kneeIfFoot ? kb.M.kneeIfFoot(d - f0) : null, rd = cfg.footRide != null ? turn(cfg.footRide) : null, fx = rd == null && f0 != null && (f0 < FOOT[0] || f0 > FOOT[1]) ? turn(clamp(f0, FOOT[0], FOOT[1])) : null, vs = kb.val + (rd != null ? rd : fx || 0);
         const a = rd != null ? say(vs, dy0, DEADBAND.ride) : say(vs, st0, DEADBAND.still), b = say(kb.val, dy0, DEADBAND.frame), ask = !(a === 'siodło dobrze' && b === a); // ruch też zależy od trybu, więc bez wyboru nie podaję milimetrów
         recs.push({ id: 'mode', level: ask ? 'warn' : 'info', group: 'Pomiar', split: ask, title: 'Zdjęcie w bezruchu czy z jazdy?',
-          text: `Kolano na dole ma ${N(kb.val)}°. Zdjęcie z zatrzymanymi pedałami (${rd != null ? `przeliczone na stopę w jeździe ${N(cfg.footRide)}°: ${N(vs)}°, norma ${rng(dy0, '°')}` : `${fx ? `przy typowym ułożeniu stopy ${N(vs)}°, ` : ''}norma ${rng(st0, '°')}`}): ${a}. Klatka z jazdy (norma ${rng(dy0, '°')}): ${b}. W ruchu kolano jest zgięte o ok. ${DYNAMIC}° bardziej, więc bez tego wyboru nie da się ocenić wysokości siodła.`,
+          text: `Kolano na dole ma ${N(kb.val)}°. Zdjęcie z zatrzymanymi pedałami (${rd != null ? `przeliczone na stopę w jeździe ${N(cfg.footRide)}°: ${N(vs)}°, norma ${rng(dy0, '°')}` : `${fx ? `przy typowym ułożeniu stopy ${N(vs)}°, ` : ''}norma ${rng(st0, '°')}`}): ${a}. Klatka z jazdy (norma ${rng(dy0, '°')}): ${b}. W ruchu kolano jest zgięte średnio o 5–${DYNAMIC}° bardziej, u jednych o 3°, u innych o 13°, więc bez tego wyboru nie da się ocenić wysokości siodła.`,
           actions: [{ label: 'W bezruchu', set: { dynamic: false } }, { label: 'Z jazdy', set: { dynamic: true } }] });
       }
 
@@ -734,7 +734,7 @@
         const upN = ti.val > st.tilt[1];
         recs.push({ id: 'tilt', level: mTi.status === 'bad' ? 'warn' : 'info', group: 'Siodło', title: `Siodło pochylone nosem ${upN ? 'w górę' : 'w dół'} o ${N(Math.abs(ti.val), 1)}° — do sprawdzenia poziomicą`,
           text: `Siodło jest pochylone ${N(Math.abs(ti.val), 1)}° nosem ${ti.val > 0 ? 'w górę' : 'w dół'} (zakres: ${rng(st.tilt, '°', 1)}). ` +
-            (upN ? 'Nos w górę uciska krocze i zaokrągla plecy.' : 'Mocno opuszczony nos zsuwa Cię do przodu i przenosi ciężar na ręce.') + ' Siodła o falistym profilu mierz poziomicą położoną na całej długości.' });
+            (upN ? 'Nos niżej odciąża przód krocza (tak wychodzi w modelu komputerowym).' : 'Mocno opuszczony nos zsuwa Cię do przodu i przenosi ciężar na ręce.') + ' Siodła o falistym profilu mierz poziomicą położoną na całej długości.' });
       }
 
       // Łokieć poza normą to sposób trzymania rąk — tylko podpowiedź; kierownicę i tak liczę przy łokciu w normie (22.12)
@@ -742,7 +742,7 @@
         const bent = el.val < st.elbow[0], at = [[mTo, 'tułów'], [mSw, 'bark do nadgarstka'], [mSh, 'bark do łokcia'], [mHt, 'biodro u góry']].filter(([m]) => m.norm).map(([m, n]) => `${n} ${N(m.norm.value)}°`);
         recs.push({ id: 'arms', level: 'info', group: 'Kierownica', title: `Łokcie ${bent ? 'mocno ugięte' : 'prawie proste'} — to trzymanie rąk, nie rower`,
           text: `Łokieć ${N(el.val)}° (norma ${rng(st.elbow, '°')}). Kierownicę oceniam tak, jakby łokieć był w normie` + (at.length ? ` (${N(en.e)}°): ${at.join(', ')}` : '') + '. ' +
-            (bent ? 'Jeśli jedzie Ci się wygodnie, zostaw; gdy męczą się ręce albo barki, trzymaj ręce swobodniej, z mniej ugiętymi łokciami.' : 'Rozluźnij barki i lekko ugnij łokcie — wyprostowane ręce przenoszą drgania na barki i kark.') });
+            (bent ? 'Jeśli jedzie Ci się wygodnie, zostaw; gdy męczą się ręce albo barki, trzymaj ręce swobodniej, z mniej ugiętymi łokciami.' : 'Rozluźnij barki i lekko ugnij łokcie: ugięte ręce prawdopodobnie lepiej tłumią wstrząsy.') });
       } else if (st.aero) {
         const armOut = [[mSh, sh, st.shoulder, 'bark'], [mEl, el, st.elbow, 'łokieć']].filter(([m, a]) => a.val != null && m.zone === 'out');
         if (armOut.length) recs.push({ id: 'arms', level: 'info', group: 'Kierownica', title: `${(n => n[0].toUpperCase() + n.slice(1))(armOut.map(x => x[3]).join(' i '))} poza zakresem — podłokietników dla ${armOut.length > 1 ? 'nich' : 'tego'} nie ruszam`,
@@ -768,16 +768,16 @@
           ? { id: m.id, level: 'warn', group: 'Stopy i kolana', title: `${name} kolano ucieka do środka`,
             text: `Odchylenie ${N(Math.abs(val))}% długości nogi w stronę ramy. To obserwacja, nie zalecenie zmiany na rowerze: z jednego zdjęcia z przodu nie widać przyczyny (stopa, biodro, wysokość siodła). Jeśli kolano boli albo tak pracuje stale — pokaż to fizjoterapeucie albo fitterowi.` }
           : { id: m.id, level: m.status === 'bad' ? 'warn' : 'info', group: 'Stopy i kolana', title: `${name} kolano ucieka na zewnątrz`,
-            text: `Odchylenie ${N(Math.abs(val))}% długości nogi od ramy. To obserwacja, nie zalecenie zmiany na rowerze: bywa objawem za niskiego siodła albo ograniczonej ruchomości biodra. Sprawdź wysokość siodła na zdjęciu z boku.` });
+            text: `Odchylenie ${N(Math.abs(val))}% długości nogi od ramy. To obserwacja, nie zalecenie zmiany na rowerze: przyczyny z jednego zdjęcia nie widać.` });
       }
       if (kL != null && kR != null && Math.abs(kL - kR) > 5 && mL.status === 'ok' && mR.status === 'ok')
         recs.push({ id: 'kneeAsym', level: 'info', group: 'Stopy i kolana', title: 'Kolana pracują niesymetrycznie', text: `Lewe ${N(Math.abs(kL))}%${side(kL)}, prawe ${N(Math.abs(kR))}%${side(kR)}. To obserwacja — sprawdź, czy siedzisz prosto na siodle.` });
       if (pe != null && mPe.status !== 'ok') recs.push({ id: 'pelvis', level: 'warn', group: 'Siodło', title: 'Miednica przechyla się na bok',
-        text: `Przechył ${N(Math.abs(pe), 1)}° (${low(pe)}). Jeśli biodra kołyszą się przy każdym obrocie, siodło jest za wysoko; stały przechył na jedną stronę to często różnica długości nóg albo krzywo ustawione siodło. Upewnij się, że aparat stał poziomo.` });
+        text: `Przechył ${N(Math.abs(pe), 1)}° (${low(pe)}). Kołysanie o ok. 2° na każdą stronę jest normalne. Większe może znaczyć, że siodło jest za wysoko: porównaj nagranie przed zmianą i po niej. Stały przechył sprawdź najpierw na siodle, a gdy coś boli wciąż po tej samej stronie, idź do fizjoterapeuty. Upewnij się, że aparat stał poziomo.` });
       if (sho != null && mSo.status !== 'ok') recs.push({ id: 'shoulders', level: 'info', group: 'Kierownica', title: 'Barki nie są na jednym poziomie',
         text: `Przechył ${N(Math.abs(sho), 1)}° (${low(sho)}). Sprawdź, czy klamki są na tej samej wysokości i czy kierownica nie jest skręcona w mostku.` });
       if (ha != null && st.hands && mHa.status !== 'ok') recs.push({ id: 'hands', level: 'info', group: 'Kierownica', title: ha > st.hands[1] ? 'Kierownica jest szeroka względem barków' : 'Kierownica jest wąska względem barków',
-        text: `Rozstaw rąk to ${N(ha, 2)} × rozstaw barków; dla ${st.short} przyjmuję ${rng(st.hands, '', 1)}. ` + (ha > st.hands[1] ? 'Węższa kierownica zmniejszy opór i odciąży barki.' : 'Szersza kierownica otworzy klatkę piersiową i da pewniejsze prowadzenie.') });
+        text: `Rozstaw rąk to ${N(ha, 2)} × rozstaw barków; dla ${st.short} przyjmuję ${rng(st.hands, '', 1)}. ` + (ha > st.hands[1] ? 'Węższa kierownica może zmniejszyć opór powietrza; wpływu na barki nie zbadano.' : 'Przy kierownicy szerokości barków mięśnie rąk pracowały trochę mniej (jedna mała praca); o wygodzie decyduje próba.') });
     }
 
     // czego brakuje do pełnej analizy

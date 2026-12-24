@@ -159,16 +159,16 @@ domyślnej (norma kolana różni się o 8°); zdjęcia o rozmiarze klatki wideo 
 - **Ile ruszać — ku środkowi normy.** Siodło do środka normy kolana, kierownica do samej normy i dalej ku środkowi, razem najwyżej 20 mm w poziomie i 30 mm w pionie. Granice modelu: 40 / 30 / 80 / 80 mm.
 - **„Można lepiej”** — nieobowiązkowa podpowiedź co 5 mm, gdy nic nie trzeba ruszać: poprawia kąt o co najmniej 2°, nie wyprowadza żadnego z normy i wychodzi też w lustrze.
 - Ruch poniżej 5 mm to „zostaw”; drugi ruch, który prawie nic nie daje, odpada.
-- **Kolano u góry nie rusza siodła** (waga 0, od 24.12.2026): granicy 115° nie potwierdza żadne badanie, a u osób do ok. 170 cm wypada ponad nią także przy dobrym siodle.
-- **Kolano nad pedałem też nie** (waga 0, od 24.12.2026), więc siodła przód–tył narzędzie nie rusza: zakres −40…0 mm to zwyczaj, a przesunięcie siodła zmienia docisk rzepki o 1–4% (Bini i in. 2013; Ménard i in. 2020;
-  Gatti i in. 2021).
+- **Kolano u góry nie rusza siodła** (waga 0, od 24.12.2026): granicy 115° nie potwierdza żadne badanie, a u osób 150–160 cm zwykle wypada ponad nią także przy dobrym siodle (u 160–170 cm mniej więcej u co drugiej).
+- **Kolano nad pedałem też nie** (waga 0, od 24.12.2026), więc siodła przód–tył narzędzie nie rusza: zakres −40…0 mm to zwyczaj, a przesunięcie siodła prawie nie zmienia docisku rzepki (o 1–4%, Bini i in. 2013;
+  bez wzrostu, Ménard i in. 2020; bez związku, Gatti i in. 2021).
 - **Zapowiedź „po zmianie”** dla nogi w jeździe to 65% tego, co wychodzi z geometrii: 10 mm siodła zmienia kolano na dole średnio o 2,8° (cztery badania, 75 osób), a na postoju o 4–5°. Milimetrów to nie zmienia.
 - **Łokieć i bark do łokcia nie ruszają roweru** (waga 0): ugięcie rąk to wybór kolarza. Gdy łokieć jest poza normą, tułów i bark do nadgarstka liczą się tak, jakby był na jej granicy. Prawie proste
   ręce (szosa i MTB: od 165°) blokują kierownicę do przodu — rada to „ugnij łokcie”. Kierownica idzie do przodu najwyżej o zapas rąk do tego kąta (od 155° ok. 9 mm): zmianę zasięgu przejmują w jeździe głównie
   bark i łokieć (Brand i in. 2020), a nie tułów, jak zakłada model.
-- Zdjęcie w bezruchu ze stopą na dole poza typowym ułożeniem (−2…28°): wysokość siodła liczy się przy stopie na brzegu tego zakresu, bo pięta niżej o 1° prostuje kolano o 0,6–0,8°. W jeździe nie: tam stopa to sposób
+- Zdjęcie w bezruchu ze stopą na dole poza typowym ułożeniem (−2…28°): wysokość siodła liczy się przy stopie na brzegu tego zakresu, bo na postoju pięta niżej o 1° prostuje kolano o 0,7–1° (przy kolanie 25–33°). W jeździe nie: tam stopa to sposób
   pedałowania i liczy się kolano takie, jakie jest.
-- Kolano szacowane z innego położenia korby zakłada, że stopa obraca się w jeździe o ±22° (trzy prace, m.in. Park, Caldwell 2021 i Barratt i in. 2016); do 24.12.2026 było ±9°. Na 20 publicznych filmach typowy błąd szacunku spadł z 3,3 do 2,2°.
+- Kolano szacowane z innego położenia korby zakłada, że stopa obraca się w jeździe o ±22° (trzy pomiary: Park, Caldwell 2021; Plaza-Bravo i in. 2022; Carpes i in. 2009); do 24.12.2026 było ±9°. Na 20 publicznych filmach typowy błąd szacunku spadł z 3,3 do 2,2°.
 - Stopa na dole z filmu jest z tej samej chwili co kolano (6:00). Do 24.12.2026 była z największego wyprostu, czyli o ok. 5° mniejsza.
 
 ### Normy (zatwierdzone przez właściciela 22–23.12.2026, przegląd badań 24.12.2026)
@@ -190,14 +190,14 @@ W innych chwytach (tylko film) tułów i biodro zmieniają się tak: na kierowni
 kierownicy 2, aero 1.
 
 **Audyt norm (23.12.2026):** 22 źródła, model 8000 typowych sylwetek i silnik strony. Noga ma odtąd jedną normę na każdym rowerze — w badaniu 36 kolarzy szosowych i 19 czasowych (Jongerius i in. 2022)
-różnicy w kolanie nie było. „Kolano u góry do 112°” kłóciło się z kolanem na dole (obie normy naraz mogło spełnić ok. 60% sylwetek, teraz ok. 74%, a u osób 150–160 cm 42%), „biodro 55–65°” liczyło tułów dwa razy, a kolano nad
+istotnej różnicy w kolanie nie było. „Kolano u góry do 112°” kłóciło się z kolanem na dole (obie normy naraz mogło spełnić ok. 60% sylwetek, teraz ok. 74%, a u osób 150–160 cm 42%), „biodro 55–65°” liczyło tułów dwa razy, a kolano nad
 pedałem ruszało siodło dopiero ponad 20 mm poza normą (dziś wcale).
 
-**Skąd zakresy.** Najlepiej zbadane jest kolano na dole, ale i ta norma to przeliczone zalecenie kliniczne: 25–35° w bezruchu (Holmes, Pruitt, Whalen 1994) plus zmierzone 8 ± 5° różnicy (Bini, Hume 2016). Środek (38°) zgadza
-się z próbami zużycia tlenu i wygody, a granic nikt nie sprawdził: siodło za wysoko na pewno kosztuje tlen, za nisko raczej wygodę i przód kolana. Kąt przy 6:00 jest o ok. 3° większy niż w najdalszym wyproście, stąd „30–40°”
+**Skąd zakresy.** Najlepiej zbadane jest kolano na dole, ale i ta norma to przeliczone zalecenie kliniczne: 25–35° w bezruchu (Holmes, Pruitt, Whalen 1994) plus 8° różnicy (Millour i in. 2019; Bini, Hume 2016: 8 ± 5°). Środek (38°) zgadza
+się z próbami zużycia tlenu i wygody, a granic nikt nie sprawdził: siodło wyraźnie za wysoko (ok. 3 cm) kosztuje ok. 2% tlenu, za nisko raczej wygodę i przód kolana. Kąt przy 6:00 jest o ok. 3° większy niż w najdalszym wyproście, stąd „30–40°”
 w części prac.
 Reszta to widełki fitterów; przeglądy literatury nie znajdują dla nich ustalonych zaleceń, a reguła „kolano nad osią pedału” nie ma podstaw biomechanicznych. Kąt kolana zależy od ułożenia stopy (Millour i in.
-2020). Dla bloków, klinów i rozstawu pedałów dowody są słabe (Van Sickle, Hull 2007; Paton 2009; Husband i in. 2024) — stąd brak zaleceń. Strona oznacza każdy zakres jako *badania* albo *praktyka*.
+2020). Przesunięcie bloku nie zmienia mocy, a węższy rozstaw jest trochę sprawniejszy (małe, zgodne badania); słabe są dowody na kliny i na wpływ na ból (Van Sickle, Hull 2007; Paton 2009; Husband i in. 2024) — stąd brak zaleceń. Strona oznacza każdy zakres jako *badania* albo *praktyka*.
 
 ### Jak dokładny jest pomiar
 

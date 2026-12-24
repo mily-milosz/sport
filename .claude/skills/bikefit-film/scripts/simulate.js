@@ -8,7 +8,7 @@
 //
 // Model, osobny dla każdego chwytu: długości odcinków ciała z filmu, pedał na okręgu korby, kostka sztywno przy pedale, kolano i łokieć z kinematyki
 // dwóch odcinków. Tułów obraca się wokół biodra za dłońmi, a łokieć zostaje ugięty jak teraz (to wybór zawodnika). Do decyzji tułów i bark do nadgarstka
-// liczę przy łokciu w normie, a kolano na dole przy typowym ułożeniu stopy. Kolano na dole i u góry to średnia z chwytów (siodło jest jedno), kolano nad
+// liczę przy łokciu w normie, a kolano na dole takie, jak na filmie. Kolano na dole i u góry to średnia z chwytów (siodło jest jedno), kolano nad
 // pedałem tylko z klamek; tułów, biodro i bark do nadgarstka — każdy chwyt ze swoją normą i wagą.
 // Lemondka ma własne podłokietniki, więc nie rusza kierownicy; na filmie samej pozycji na lemondce „kierownica” to podłokietniki. Rower czasowy (tri): siodło i
 // podłokietniki ustawia tylko pozycja na lemondce, a chwyt na kierownicy bazowej nie ma normy i jest do wglądu.

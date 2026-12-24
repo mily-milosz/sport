@@ -16,8 +16,8 @@ Normy i wagi ustalił właściciel (audyt 23.12.2026; przegląd badań 24.12.202
 
 W innych chwytach tułów / biodro: na kierownicy +4° / +4°, dolny chwyt −9° / −8° (zmierzone u 18 kolarzy), aero na klamkach −8° / −8° (umownie).
 
-**Skąd to wiadomo.** Kolano na dole: zalecenie kliniczne z 1994 r. dla nogi w bezruchu (25–35°) plus zmierzone 8 ± 5° różnicy. Środek (38°) zgadza się z próbami tlenu i wygody, granic nikt nie
-sprawdził. Siodło za wysoko kosztuje tlen (pięć zgodnych prób), za nisko raczej wygodę i przód kolana. Reszta to praktyka fitterów. Granicy 115° i zakresu kolana nad pedałem nie potwierdza żadne badanie.
+**Skąd to wiadomo.** Kolano na dole: zalecenie kliniczne z 1994 r. dla nogi w bezruchu (25–35°) plus 8° różnicy (średnio 5–8°, u ludzi 3–13°). Środek (38°) zgadza się z próbami tlenu i wygody, granic nikt nie
+sprawdził. Siodło wyraźnie za wysoko kosztuje tlen (pięć zgodnych prób; 3 cm to ok. 2%, przy 1,5 cm różnicy nie było), za nisko raczej wygodę i przód kolana. Reszta to praktyka fitterów. Granicy 115° i zakresu kolana nad pedałem nie potwierdza żadne badanie.
 
 **Wagi kątów:** kolano na dole 3, biodro u góry 2, tułów 1,5, bark do nadgarstka 1, kolano u góry, kolano nad pedałem, praca
 kostki, łokieć i bark do łokcia 0 (tylko do wglądu). **Wagi chwytów** (jak często się w nich jeździ, nie jak długo na filmie): klamki 5, dolny chwyt 3, na kierownicy 2, aero na klamkach 1.
@@ -43,11 +43,11 @@ do nadgarstka jest przy tym pod normą, nie rusza roweru, bo sama kierownica w d
 **10 mm siodła** zmienia kolano na dole w jeździe średnio o 2,8° (cztery badania, 75 osób), na postoju o 4–5°: w jeździe część przejmują stopa i miednica. Kąt „po zmianie” liczy się z tą poprawką (65% geometrii), a
 milimetry nie: większy ruch częściej przestrzela, niż mniejszy nie wystarcza.
 
-**Kolano u góry** nie rusza siodła: 10 mm zmienia je o ok. 1,5°. U osób do ok. 170 cm na zwykłej korbie ma ponad 115° także przy dobrze ustawionym siodle.
+**Kolano u góry** nie rusza siodła: 10 mm zmienia je o ok. 1,5°. U osób do ok. 170 cm na zwykłej korbie często ma ponad 115° także przy dobrze ustawionym siodle.
 
 **Granica modelu** (siodło 40 mm w pionie i 30 mm w poziomie, kierownica 80 mm): to „ile się da”, nie dokładna liczba. Obejrzyj klatki jeszcze raz i powiedz to wprost.
 
-**Stopa na dole poza typowym ułożeniem** (−2…28°): pięta niżej o 1° prostuje kolano o 0,6–0,8°. Na zdjęciu w bezruchu wysokość siodła liczy się wtedy przy stopie na brzegu tego zakresu. Na filmie nie: tam stopa to
+**Stopa na dole poza typowym ułożeniem** (−2…28°): pięta niżej o 1° prostuje kolano o ok. 0,6° w jeździe (kolano 38°) i o 0,7–1° na postoju (25–33°). Na zdjęciu w bezruchu wysokość siodła liczy się wtedy przy stopie na brzegu tego zakresu. Na filmie nie: tam stopa to
 sposób pedałowania, a norma dotyczy kolana takiego, jakie jest.
 
 Prognoza nogi jest pewniejsza niż tułowia i rąk: model zakłada, że zawodnik siedzi i trzyma ręce tak samo jak na filmie.
@@ -62,5 +62,5 @@ Prognoza nogi jest pewniejsza niż tułowia i rąk: model zakłada, że zawodnik
   „kierownica” to podłokietniki.
 - **Rower czasowy** (`--style tri`): siodło i podłokietniki ustawia tylko pozycja na lemondce, podłokietniki tylko w pionie. Chwyt na kierownicy bazowej jest do wglądu, bo nie ma dla niego
   normy. Bez lemondki na filmie jest tylko ocena siodła.
-- **Zsuwanie się na ręce:** sprawdź najpierw, czy nos siodła nie opada. Kolano daleko za pedałem nie jest powodem do cofania siodła.
+- **Zsuwanie się na ręce:** sprawdź najpierw, czy nos siodła nie opada. Kolano przed pedałem nie jest powodem do cofania siodła.
 - **Styl:** gdy tułów od kilku filmów siedzi w normie endurance, a rachunek w stylu wyścigowym wciąż obniża kierownicę, zły jest wybrany styl, nie rower.

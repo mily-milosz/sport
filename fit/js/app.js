@@ -1222,7 +1222,7 @@
       { const el = $('vd-for'); el.hidden = wait || !vd.length; if (!el.hidden) txt(el, countedFor()); }
       const recs = R.recs.filter(r => !(r.id === 'mode' && r.split));
       put($('recs'), recs.map(r => `<li class="${r.level}"><small>${esc(r.group)}</small><strong>${esc(r.title)}</strong><p>${esc(r.text)}</p>${btns(r.actions)}</li>`).join('') ||
-        (R.allOk ? `<li class="ok"><strong>Pozycja mieści się w normach dla ${esc(R.style.short)}</strong><p>Jeśli coś mimo to boli albo drętwieje, zmierz jeszcze raz na zdjęciu z jazdy.</p></li>` : ''));
+        (R.allOk ? `<li class="ok"><strong>Pozycja mieści się w normach dla ${esc(R.style.short)}</strong><p>Kąty w normie nie wykluczają bólu. Gdy coś boli, cofnij ostatni wzrost treningu; gdy nie mija albo drętwieje do następnego dnia, idź do fizjoterapeuty lub lekarza.</p></li>` : ''));
       put($('todo'), R.todo.map(t => `<li>${esc(t)}</li>`).join(''));
       const fo = (R.focus || []).filter(f => !f.soft), edge = R.metrics.filter(m => m.zone === 'edge' && !m.est);
       const fmtO = f => `${String(Math.round(f.over * 10) / 10).replace('.', ',')}${f.id === 'kops' ? ' mm' : '°'}`;
@@ -1256,7 +1256,7 @@
           const db2 = doubtOf(m.id); if (db2) { shown++; cells.push(`<div class="g info"${src(m)}><div class="gn" title="${esc(m.how)}">${esc(m.label)}</div><div class="gv">${esc(F.N(db2.a))} / ${esc(F.N(db2.b) + sfx(m))}</div>${gauge(m, null)}<div class="gs">niepewne — popraw punkt</div></div>`); continue; }
           shown++; if (stOf(m) === 'ok') okN++;
           const pe = R.plan && sure() ? endOf(R.plan)[m.id] : null, pa = pe != null && Math.abs(pe - m.value) >= 0.5 ? pe : null;
-          const tag = m.ev ? `<em class="${m.ev}" title="${m.ev === 'b' ? 'Zakres potwierdzony w badaniach' : 'Umowne widełki fitterów — bez potwierdzenia w badaniach'}">${m.ev === 'b' ? 'badania' : 'praktyka'}</em>` : '';
+          const tag = m.ev ? `<em class="${m.ev}" title="${m.ev === 'b' ? 'Zakres przeliczony z zalecenia klinicznego; środek zgodny z próbami, granic nikt nie sprawdził' : 'Umowne widełki fitterów — bez potwierdzenia w badaniach'}">${m.ev === 'b' ? 'badania' : 'praktyka'}</em>` : '';
           const sub = [how(m), m.pm ? `±${F.N(m.pm)}${m.unit === 'mm' ? ' mm' : m.unit === '°' ? '°' : ''}` : '', m.norm ? `przy łokciu ${F.N(m.norm.elbow)}°: ${F.N(m.norm.value)}°` : '', m.note || ''].filter(Boolean).map(esc).join(' · ');
           if (m.range && (m.range[0] != null || m.range[1] != null)) {
             const foot = [sub, m.w ? `<span title="Waga kąta: jak mocne są dowody i co grozi, gdy jest zły">waga ×${String(m.w).replace('.', ',')}</span>` : '', tag].filter(Boolean).join(' · ');

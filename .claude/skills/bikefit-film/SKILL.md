@@ -40,7 +40,7 @@ podajesz jedną decyzję dla siodła i kierownicy. Użytkownik chce krótkiej de
    - piony w tle (futryna, szafa, róg ściany) są pionowe;
    - linie są na kolarzu, a nie na drugiej osobie w kadrze.
 5. **Decyzja** to część DECYZJA z wydruku: siodło i kierownica w milimetrach, całość naraz, bez etapów. „Można lepiej (nie trzeba)” podaj zawsze, gdy jest, i
-   wyraźnie jako nieobowiązkowe: „zostaw; można lepiej: 5 mm w dół, kolano na dole 35 → 37°, środek normy to 38°”. Gdy tego wiersza nie ma, nie wymyślaj własnej
+   wyraźnie jako nieobowiązkowe: „zostaw; można lepiej: 5 mm w dół, kolano na dole 35 → 36°, środek normy to 38°”. Gdy tego wiersza nie ma, nie wymyślaj własnej
    podpowiedzi. Gdy Twoja decyzja jest inna (odczucia z jazdy, rower już przestawiony), policz ją: `node SK/scripts/simulate.js <katalog> --saddle-h MM
    --saddle-x MM --bar-h MM --bar-x MM` (plus = w górę / do przodu, minus = w dół / do tyłu, 0 = zostaw) — z tego zapisu korzysta GIF.
 6. **Dopiero teraz historia:** `node SK/scripts/history.js table` — co się zmieniło od ostatniego filmu i czy prognoza się sprawdziła. Kątów już nie zmieniasz; gdy
@@ -79,11 +79,11 @@ kadrze, dużo światła, po 10 obrotów w każdym chwycie”. Gdy wywróci się 
   błędu”, a nie „poprawa”. 10 mm siodła zmienia kolano w jeździe średnio o 3°, więc jedna para filmów zwykle tego nie rozstrzygnie — liczą się też odczucia.
 - **Łokieć to sposób trzymania rąk** i nie rusza kierownicy. Gdy jest poza normą, podaj tułów i bark do nadgarstka jak na wydruku: z filmu i przy łokciu w
   normie. Prawie prosty łokieć: rada brzmi „ugnij łokcie”; „albo 10 mm do tyłu” dodaj tylko, gdy jest na wydruku.
-- **Kolano u góry jest tylko do wglądu:** siodło prawie go nie zmienia, a u niższych osób bywa ponad 115° zawsze. **Kolano nad pedałem** też
+- **Kolano u góry jest tylko do wglądu:** siodło prawie go nie zmienia, a u niższych osób często jest ponad 115° także przy dobrym siodle. **Kolano nad pedałem** też
   (dokładność 2–3 cm, 11 mm na każdy stopień przechyłu aparatu).
 - **Pomiar nie zależy od prognoz.** Inny sposób liczenia albo poprawka punktu tylko z powodu widocznego na klatce, nigdy dlatego, że liczba nie pasuje. Gdy pewny
   pomiar przeczy prognozie albo poprzedniej radzie, wygrywa pomiar.
-- **Odczucia ważą więcej niż zakresy.** Ból, ucisk na dłonie, drętwienie, zsuwanie się z siodła to dane. Gdy liczby mówią „dobrze”, a użytkownik czuje „źle”,
+- **Zakres wyklucza błędy, a odczucie wybiera miejsce w zakresie.** Ból, ucisk na dłonie, drętwienie, zsuwanie się z siodła to dane. Gdy liczby mówią „dobrze”, a użytkownik czuje „źle”,
   szukaj przyczyny. Gdy się pomylisz, sprostuj wprost.
 
 ## Odpowiedź
@@ -121,4 +121,4 @@ Jeden plik na osobę: profil roweru, dziennik zmian i odczuć, liczby i decyzje 
 - Nie rozpoznawaj osób na nagraniach; opisuj sylwetkę i ustawienie roweru.
 - Film, klatki i punkty ciała zostają w katalogu roboczym; GIF idzie tylko do użytkownika.
 - To nie jest porada medyczna: objawy z `references/objawy.md` wstrzymują radę, a przy bólu, który nie mija po korekcie, odeślij do fizjoterapeuty albo lekarza.
-- Nie obiecuj watów ani mniejszej liczby kontuzji: dla mocy zysku nie wykazano, dla urazów nie ma badań. Uczciwa obietnica to wygoda, i to do sprawdzenia.
+- Nie obiecuj watów ani mniejszej liczby kontuzji: dla mocy zysku nie wykazano, a na mniej urazów nie ma dowodu. Uczciwa obietnica to wygoda, i to do sprawdzenia.
