@@ -102,7 +102,8 @@ function decide(R, KF, o = {}) {
     norm: Object.fromEntries(mods.filter(m => m.norm != null).map(m => { const a = m.state(zero, true), b = m.state(x, true), q = s => Object.fromEntries(['torso', 'shoulderWrist'].filter(id => m.M[id]).map(id => [id, r1(m.M[id].v + s[id] - m.base[id])])); return [m.name, { elbow: m.norm, now: q(a), after: q(b) }]; })), // łokieć poza normą: wartości do decyzji
     camera: cam || tilted ? { yaw: Math.round(F.camYaw(Q.crank)), deg: r1(F.DEADBAND.deg + cam), roll: tilted ? lv.roll : null } : null, level: lv && lv.sure ? 'ok' : null, // przód–tył bez sprawdzonego poziomu: uwaga w raporcie
     hint: S.hint ? { move: mv(S.hint), saddle: gains('saddle'), bar: gains('bar') } : null,
-    out: S.out.map(t => ({ id: t.id, position: t.leg ? null : t.m.name, value: r1(value(t, x)), range: [t.lo, t.hi] })), penaltyNow: +S.penaltyNow.toFixed(2), penalty: +S.penalty.toFixed(2),
+    out: S.out.map(t => ({ id: t.id, position: t.leg ? null : t.m.name, value: r1(rsp(t.id, value(t, zero), value(t, x))), range: [t.lo, t.hi] })), // ta sama zapowiedź co w „po zmianie” (RESP), nie sama geometria
+    penaltyNow: +S.penaltyNow.toFixed(2), penalty: +S.penalty.toFixed(2),
     per10: Object.fromEntries([['siodło 10 mm w górę', [10, 0, 0, 0]], ['siodło 10 mm do tyłu', [0, 10, 0, 0]], [`${bar.toLowerCase()} 10 mm do przodu`, [0, 0, 10, 0]], [`${bar.toLowerCase()} 10 mm w górę`, [0, 0, 0, 10]]].filter((_, j) => j < 2 || !tri || aero).map(([t, v]) => { const q = lead.state(v), by = id => (FP.RESP[id] || 1) * (q[id] - lead.base[id]); return [t, Object.fromEntries(Object.keys(NAME).filter(id => Math.abs(by(id)) >= 0.3).map(id => [id, r1(by(id))]))]; })),
     model: Object.assign({ position: lead.name }, lead.info), cost: S.cost, list: [x, S.hint || zero],
   };

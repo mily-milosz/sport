@@ -64,6 +64,9 @@ t('film: siodło za nisko — u osoby każdego wzrostu sama wysokość, do środ
   for (const p of PEOPLE) { const [R, K] = film(Object.assign({ kneeBottom: 48 }, p)), S = SM.decide(R, K); assert(S.move.su > 10 && !S.move.sb && Math.abs(S.mean.geo.kneeBottom - 38) <= 1.6, JSON.stringify([p, S.move, S.mean.geo])); }
   for (const v of [-120, 45, 90]) { const [R, K] = film(); R.positions[0].m.kops.v = v; const S = SM.decide(R, K); assert.deepStrictEqual(list(S)[0], [0, 0, 0, 0], JSON.stringify([v, S.move])); }
 });
+t('film: „zostaje poza normą” podaje tę samą liczbę co „po zmianie” (24.12)', () => {
+  const [R, K] = film({ kneeBottom: 66 }), S = SM.decide(R, K), kb = S.out.find(q => q.id === 'kneeBottom'); assert(S.atLimit[0] && kb, JSON.stringify([S.move, S.out])); assert.strictEqual(kb.value, S.mean.after.kneeBottom);
+});
 t('film: 2–4° poza normą to granica — ruch jest, ale najpierw drugi film; dalej już bez zastrzeżenia (24.12)', () => {
   for (const [kneeBottom, edge] of [[46, true], [30, true], [49, false], [26, false], [44, false]]) { const [R, K] = film({ kneeBottom }), S = SM.decide(R, K), txt = SM.report(R, S); assert.strictEqual(!!S.border, edge, JSON.stringify([kneeBottom, S.move, S.border])); assert.strictEqual(/NA GRANICY/.test(txt), edge, txt); }
   { const [R, K] = film({ kneeBottom: 38 }), S = SM.decide(R, K); assert(Math.abs(S.per10['siodło 10 mm w górę'].kneeBottom + 2.9) < 0.4, JSON.stringify(S.per10)); }

@@ -43,7 +43,9 @@
     const { id, v, range } = q, leg = id.startsWith('knee'), un = q.unit === 'mm' ? ' mm' : '°', cap = t => t[0].toUpperCase() + t.slice(1), high = range[1] != null && v > range[1];
     const bar = q.pads ? 'podłokietniki' : 'kierownica', stays = q.pads ? 'Podłokietniki zostają.' : 'Kierownica zostaje.';
     if (id === 'elbow') return high && !q.pads ? ['Ugnij łokcie.', q.arms || q.wheels ? 'Rozluźnij barki, będzie lżej na dłoniach.' : 'Jeśli się nie da, kierownica 10 mm do tyłu.'] : [q.bar ? 'To nie wina roweru.' : stays, 'To sposób trzymania rąk, nie błąd.'];
-    if (q.final) return leg && q.mean != null && F.zoneOf(Math.round(q.mean), range, '°') !== 'out' ? ['Tak zostaje.', `Średnio z chwytów ${F.N(q.mean)}°, a siodło jest jedno.`] : ['Tyle da się zrobić.', 'Dalszy ruch zepsułby ważniejsze kąty.'];
+    // kolano po zmianie bywa dalej poza normą, bo zapowiedź jest ostrożna (plan.js: RESP) albo siodło doszło do granicy modelu — a nie dlatego, że przeszkadza ważniejszy kąt: ważniejszego nie ma
+    if (q.final && leg) return q.mean != null && F.zoneOf(Math.round(q.mean), range, '°') !== 'out' ? ['Tak zostaje.', `Średnio z chwytów ${F.N(q.mean)}°, a siodło jest jedno.`] : ['Tyle na jeden raz.', 'Resztę pokaże następny film.'];
+    if (q.final) return ['Tyle da się zrobić.', 'Dalszy ruch zepsułby ważniejsze kąty.'];
     if (id === 'shoulderWrist' && q.arms && !high) return q.bar ? ['Zmiana tego nie poprawi.', 'Przy prostych rękach kierownica prawie nie zmienia tego kąta.'] : ['Kierownica zostaje.', 'Przy prostych rękach prawie nie zmienia tego kąta.'];
     const mv = [q.saddle && `siodło ${q.saddle}`, q.bar && !leg && id !== 'kops' && `${bar} ${q.bar}`].filter(Boolean).join(', '), ex = x => F.excess(Math.round(x), range, q.unit, 0), better = q.after != null && ex(q.after) < ex(v) - 0.5; // liczy się to, co widać na kafelkach: „114° → 114°” to nie poprawa
     if (mv && (better || !q.known)) return [cap(mv) + '.', better ? `Po zmianie ${F.N(q.after)}${un}.` : 'Kąt po zmianie pokaże następny film.'];

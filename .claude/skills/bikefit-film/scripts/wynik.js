@@ -154,7 +154,9 @@ const bikePts = (KF.find(k => k.file.startsWith(`${lead + 1}-`)) || KF[0]).pts;
 
 // ── pozycje w postaci, którą rysuje ride.js (ta sama scena co animacja na stronie) ──
 for (const s of SEG) {
-  s.at = (d, f) => s.B(d, f && !s.after ? f.n : null); if (s.after) s.flex = (d, P) => P.flex;
+  s.at = (d, f) => s.B(d, f && !s.after ? f.n : null);
+  // po zmianach: kąt kolana w ruchu przy 6:00 i u góry ten sam co na kafelku i w raporcie (zapowiedź, plan.js: RESP). Z samych linii (geometria) wychodziło w jednym GIF-ie „po zmianie 41°”, a w ruchu 38°
+  if (s.after) { const q = SIM.after[RES.positions[s.pi].name] || {}, cb = q.kneeBottom != null ? q.kneeBottom - s.B(180).flex : 0, ct = q.kneeTop != null ? q.kneeTop - s.B(s.dTop).flex : cb; s.flex = (d, P) => { const w = (1 - Math.cos(d * D2R)) / 2; return P.flex + w * cb + (1 - w) * ct; }; }
   s.q = id => { const q = s.m[id]; return q && q.v != null && q.range ? { range: q.range, unit: q.unit, db: q.db } : null; };
   s.value = id => shown(s, id); s.level = (id, v) => lvl(v, s.m[id], id); const nm = RES.positions[s.pi].name;
   s.after_ = id => s.after || s.pi !== lead ? null : of(END, nm, id);
@@ -359,6 +361,6 @@ function settleFrame(cur, bg, prev, moving, soft) {
   console.log(`${dst}  ${(buf.length / 1e6).toFixed(1)} MB, ${GW}×${GH}, ${n} klatek, ${dur.toFixed(1)} s${mp4 ? '\n' + path.join(dir, 'wynik.mp4') + '  ' + (fs.statSync(path.join(dir, 'wynik.mp4')).size / 1e6).toFixed(1) + ' MB' : ''}\nDo obejrzenia przed wysłaniem: ${kd}/`);
   console.log(`Decyzja: siodło ${sv.text}; ${BAR.toLowerCase()} ${bv.text}${sPlus || bPlus ? `; można lepiej: ${[sPlus && 'siodło ' + sPlus, bPlus && `${BAR.toLowerCase()} ${bPlus}`].filter(Boolean).join(', ')}` : ''}`);
   console.log(`Zatrzymania: ${SEG.map(s => `${s.name} — ${s.stops.map(q => `${q.ids.map(id => `${NAME[id].toLowerCase()} ${F.N(shown(s, id))}${s.m[id].unit === 'mm' ? ' mm' : '°'}`).join(' i ')} (${q.level === 'bad' ? `czerwony, ${FR_.STOP.bad} s: ` + tip(s, q.ids[0]).join(' ') : `żółty, ${FR_.STOP.warn} s`})`).join('; ') || 'brak, wszystko w normie'}`).join(' | ')}`);
-  for (const s of SEG) { const a = s.B(180), b = s.B(s.dTop); console.log(`  ${s.name}: ${s.after ? '' : `${s.R.m} ${s.R.m === 1 ? 'obrót' : s.R.m < 5 ? 'obroty' : 'obrotów'} od ${(s.fr[0].n / srcFps).toFixed(1)} s filmu; `}linie przy 6:00 — kolano ${a.flex.toFixed(1)}°${s.after ? '' : ` (pomiar ${val(s.m, 'kneeBottom') == null ? '—' : val(s.m, 'kneeBottom').toFixed(1)}°)`}, u góry ${b.flex.toFixed(1)}°${s.after ? '' : ` (${val(s.m, 'kneeTop') == null ? '—' : val(s.m, 'kneeTop').toFixed(1)}°)`}, tułów ${(Math.atan2(-(a.shoulder.y - a.hip.y), fc * (a.shoulder.x - a.hip.x)) / D2R).toFixed(1)}°, łokieć ${F.angle(a.shoulder, a.elbow, a.wrist).toFixed(1)}°`); }
+  for (const s of SEG) { const a = s.B(180), b = s.B(s.dTop); console.log(`  ${s.name}: ${s.after ? '' : `${s.R.m} ${s.R.m === 1 ? 'obrót' : s.R.m < 5 ? 'obroty' : 'obrotów'} od ${(s.fr[0].n / srcFps).toFixed(1)} s filmu; `}linie przy 6:00 — kolano ${a.flex.toFixed(1)}° (${s.after ? 'zapowiedź' : 'pomiar'} ${shown(s, 'kneeBottom') == null ? '—' : shown(s, 'kneeBottom').toFixed(1)}°), u góry ${b.flex.toFixed(1)}° (${shown(s, 'kneeTop') == null ? '—' : shown(s, 'kneeTop').toFixed(1)}°), tułów ${(Math.atan2(-(a.shoulder.y - a.hip.y), fc * (a.shoulder.x - a.hip.x)) / D2R).toFixed(1)}°, łokieć ${F.angle(a.shoulder, a.elbow, a.wrist).toFixed(1)}°`); }
   console.error(`(${((Date.now() - t0) / 1000).toFixed(1)} s)`);
 })().catch(e => die(e.stack || String(e)));
