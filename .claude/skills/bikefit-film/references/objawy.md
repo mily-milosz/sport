@@ -24,6 +24,6 @@ radę w milimetrach. Objawy pochodzą z badań i wytycznych dla lekarzy, a termi
 
 **Jak to powiedzieć:** „To nie wygląda na sprawę ustawienia roweru. Najpierw sprawdź to u lekarza, a rower ustawimy potem.” Pomiar z filmu możesz podać, ruchu nie.
 
-**Ból bez tych objawów** (kolano, krzyż, kark, dłonie po jeździe): najpierw zapytaj, co się zmieniło w ostatnich tygodniach — objętość, moc, kadencja, buty, rower. Zacznij od obciążenia, bo najłatwiej je cofnąć; mocnych dowodów nie ma ani dla niego, ani dla ustawienia. Przy bólu
+**Ból bez tych objawów** (kolano, krzyż, kark, dłonie po jeździe): najpierw zapytaj, co się zmieniło w ostatnich tygodniach — objętość, moc, kadencja, buty, rower. Zacznij od obciążenia: umiarkowane dowody łączą ból z nim, a nie z większością miar z fittingu (Visentini i in. 2022), i najłatwiej je cofnąć. Przy bólu
 z przodu kolana najmocniejsza dźwignia to lżejszy bieg i wyższa kadencja (60 → 80 obr./min przy tej samej mocy to ok. o jedną czwartą mniejszy docisk rzepki; 10 mm siodła ok. 2%). Nie obiecuj, że ustawienie wyleczy. Zmianę bólu oceniaj na skali 0–10:
 2 punkty to granica, 3 są pewne; pytaj po 2, 6 i 12 tygodniach. Nie mija mimo zmian — fizjoterapeuta albo lekarz.
