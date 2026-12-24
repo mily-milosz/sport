@@ -631,6 +631,14 @@ t('stopa w jeździe: każde zdjęcie przeliczane osobno, a stopa poza −2…28�
   const st = { saddleH: 640, foot: -20 }, heel = run([ph(st)], -8), k = met(heel, 'kneeBottom'); assert(k.ride && k.range[0] === 33 && heel.plan.foot === null, JSON.stringify(heel.plan.foot)); // norma jazdy i kolano takie, jakie jest
   const film = F.analyze([Object.assign(ph({ saddleH: 640, foot: -20 - 8 - foot(st) }), { avg: { kneeFlex: { mean: 0, sd: 1, n: 12 } } })], { style: 'endurance', dynamic: true }); near(k.value, met(film, 'kneeBottom').value, 2, 'to samo kolano co na filmie'); near(heel.plan.move.su, film.plan.move.su, 5, 'to samo siodło co z filmu');
 });
+t('pytanie „w bezruchu czy z jazdy” mówi to samo co werdykt po wyborze, także przy nietypowej stopie i wpisanej stopie z jazdy (24.12)', () => {
+  let n = 0, asked = 0; for (const foot of [-34, -28, -22, 0, 8]) for (const footRide of [null, 7]) for (let h = 610; h <= 700; h += 6) {
+    const L = [180, 0, 90].map(d => ({ kind: 'side', pts: F.demo({ crankDeg: d, saddleH: h, foot, torso: 45, stem: 70 }).pts, phase: 'auto' })), run = dynamic => F.analyze(L, { style: 'endurance', dynamic, footRide }), q = rec(run(null), 'mode'); if (!q) continue; n++;
+    const su = run(false).plan.move.su, txt = q.text.match(/pedałami \(.*?\): (siodło [a-ząćęłńóśźż ]+)\. Klatka/)[1], want = su > 0 ? 'siodło za nisko' : su < 0 ? 'siodło za wysoko' : 'siodło dobrze'; if (q.split) asked++;
+    assert.strictEqual(txt, want, JSON.stringify([foot, footRide, h, su, q.text])); if (!q.split) assert.strictEqual(su, 0);
+  }
+  assert(n > 100 && asked > 40, JSON.stringify({ n, asked }));
+});
 // 24.12.2026: to samo ujęcie zrobione dwa razy — wynik nie zależy od kolejności wczytania, a duża różnica kolana jest zgłoszona
 t('dwa zdjęcia z pedałem na dole: mediana, ta sama w każdej kolejności, ostrzeżenie przy różnicy ponad 4°', () => {
   const ph = o => ({ kind: 'side', pts: F.demo(Object.assign({ torso: 44, stem: 80, spacers: 40, arm: 320 }, o)).pts, phase: 'auto' });

@@ -690,10 +690,13 @@
         text: 'Z tego ujęcia nie da się wiarygodnie przeliczyć kolana na dolne położenie korby. Dodaj zdjęcie z boku z korbą pionowo w dół (6:00) albo sprawdź punkty: biodro, kolano, kostka, suport i oś pedału.' });
       if (dynU && kb.val != null) {
         const st0 = [st.knee[0], st.knee[1]], dy0 = [st.knee[0] + DYNAMIC, st.knee[1] + DYNAMIC], q = kb.est ? 2 : 1;
-        const say = (r, db) => excess(kb.val, r, '°', db * q) <= 0 ? 'siodło dobrze' : kb.val > r[1] ? 'siodło za nisko' : 'siodło za wysoko';
-        const a = say(st0, DEADBAND.still), b = say(dy0, DEADBAND.frame), ask = !(a === 'siodło dobrze' && b === a); // ruch też zależy od trybu, więc bez wyboru nie podaję milimetrów
+        const say = (v, r, db) => excess(v, r, '°', db * q) <= 0 ? 'siodło dobrze' : v > r[1] ? 'siodło za nisko' : 'siodło za wysoko';
+        // W bezruchu do decyzji idzie kolano przy typowej stopie, a z wpisaną „Stopą w jeździe” — przeliczone na jazdę (estimate, toRide). Pytanie musi mówić to samo co werdykt po wyborze: do
+        // 24.12 przy pięcie o 9° niżej niż palce stało tu „siodło dobrze”, a po wyborze „W bezruchu” wychodziło 35 mm w górę
+        const f0 = kb.est || !kb.M ? null : kb.M.v.foot, turn = d => f0 != null && kb.M.kneeIfFoot ? kb.M.kneeIfFoot(d - f0) : null, rd = cfg.footRide != null ? turn(cfg.footRide) : null, fx = rd == null && f0 != null && (f0 < FOOT[0] || f0 > FOOT[1]) ? turn(clamp(f0, FOOT[0], FOOT[1])) : null, vs = kb.val + (rd != null ? rd : fx || 0);
+        const a = rd != null ? say(vs, dy0, DEADBAND.ride) : say(vs, st0, DEADBAND.still), b = say(kb.val, dy0, DEADBAND.frame), ask = !(a === 'siodło dobrze' && b === a); // ruch też zależy od trybu, więc bez wyboru nie podaję milimetrów
         recs.push({ id: 'mode', level: ask ? 'warn' : 'info', group: 'Pomiar', split: ask, title: 'Zdjęcie w bezruchu czy z jazdy?',
-          text: `Kolano na dole ma ${N(kb.val)}°. Zdjęcie z zatrzymanymi pedałami (norma ${rng(st0, '°')}): ${a}. Klatka z jazdy (norma ${rng(dy0, '°')}): ${b}. W ruchu kolano jest zgięte o ok. ${DYNAMIC}° bardziej, więc bez tego wyboru nie da się ocenić wysokości siodła.`,
+          text: `Kolano na dole ma ${N(kb.val)}°. Zdjęcie z zatrzymanymi pedałami (${rd != null ? `przeliczone na stopę w jeździe ${N(cfg.footRide)}°: ${N(vs)}°, norma ${rng(dy0, '°')}` : `${fx ? `przy typowym ułożeniu stopy ${N(vs)}°, ` : ''}norma ${rng(st0, '°')}`}): ${a}. Klatka z jazdy (norma ${rng(dy0, '°')}): ${b}. W ruchu kolano jest zgięte o ok. ${DYNAMIC}° bardziej, więc bez tego wyboru nie da się ocenić wysokości siodła.`,
           actions: [{ label: 'W bezruchu', set: { dynamic: false } }, { label: 'Z jazdy', set: { dynamic: true } }] });
       }
 
