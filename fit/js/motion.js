@@ -372,7 +372,7 @@ module.exports = (function () {
       }
       // odcinki filmu, w których trwała ta pozycja
       const spans = []; for (const c of m) { const l = spans[spans.length - 1]; if (l && c.t0 - l[1] < 2.5 * c.period) l[1] = c.t1; else spans.push([c.t0, c.t1]); }
-      res.segs.push({ kind: x.kind, n: m.length, cadence: 60 / median(m.map(c => c.period)), spans, stat: st, rep, wx: x.wx, wy: x.wy, forearm: x.forearm, noise });
+      res.segs.push({ kind: x.kind, n: m.length, cadence: 60 / median(m.map(c => c.period)), spans, stat: st, rep, wx: x.wx, wy: x.wy, forearm: x.forearm, noise, crankAt: pcAll }); // crankAt — położenie korby na klatkach, z którego jest kolano przy 6:00 (null, gdy kolano jest z wyprostu)
     }
     return res;
   }

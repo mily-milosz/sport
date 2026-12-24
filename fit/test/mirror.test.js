@@ -79,6 +79,7 @@ t('rada na obrazie „po zmianach” i przy zapasie rąk podaje prawdziwy powód
   const q = o => R.tip(Object.assign({ unit: '°', saddle: '', bar: '80 mm w górę', known: true }, o)), sw = { id: 'shoulderWrist', v: 73, range: [80, 90], after: 72 };
   assert.deepStrictEqual(q({ id: 'kneeBottom', v: 57, range: [33, 43], mean: 57, final: true }), ['Tyle na jeden raz.', 'Resztę pokaże następny film.']); // zapowiedź jest ostrożna, ważniejszego kąta nie ma
   assert.strictEqual(q({ id: 'kneeBottom', v: 46, range: [33, 43], mean: 41, final: true })[0], 'Tak zostaje.');
+  { const to = { id: 'torso', v: 68, range: [50, 65], final: true }; assert.strictEqual(q(Object.assign({ limit: true }, to))[1], 'Resztę pokaże następny film.'); assert.strictEqual(q(to)[1], 'Dalszy ruch zepsułby ważniejsze kąty.'); } // kierownica na granicy modelu
   assert.deepStrictEqual(q(Object.assign({ reach: true }, sw)), ['Zmiana tego nie poprawi.', 'Dalej do przodu łokcie byłyby prawie proste.']);
   assert.deepStrictEqual(q(Object.assign({ reach: true, final: true }, sw)), ['Tyle da się zrobić.', 'Dalej do przodu łokcie byłyby prawie proste.']);
   assert.deepStrictEqual(q(Object.assign({ reach: true }, sw, { bar: '' })), ['Kierownica zostaje.', 'Dalej do przodu łokcie byłyby prawie proste.']);

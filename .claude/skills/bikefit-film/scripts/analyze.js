@@ -3,7 +3,7 @@
 // w lustrze (lustro.js) i ile przestawić siodło i kierownicę (simulate.js). Silnik ten sam co na stronie (geom.js, motion.js, plan.js).
 //
 //   node analyze.js <film> [--out KATALOG] [--style endurance|race|tri|xc|mtb] [--clipon] [--grip hoods|tops|drops] [--crank MM] [--history PLIK] [--bb X,Y|off]
-//                   [--calib PUNKTY.json] [--landmarks KATALOG/landmarks.json]                      do prób: [--lustro off] [--shoe off] [--limbs off] [--model full]
+//                   [--calib PUNKTY.json] [--naklejki STOPNIE] [--landmarks KATALOG/landmarks.json]  do prób: [--lustro off] [--shoe off] [--limbs off] [--model full]
 //
 // Film czytam i modele liczę raz — od razu dla obu ułożeń. Kod wyjścia 3: film i jego odbicie się nie zgadzają (decyzji wtedy nie ma).
 // --clipon     na rowerze szosowym jest lemondka: pozycja na podłokietnikach liczona normami tri, pozostałe stylem roweru.
@@ -13,6 +13,7 @@
 // --calib      punkty poprawione przez użytkownika w edytorze (editor.py, „Kopiuj punkty”) kalibrują cały film. Suport i promień korby — z okręgu przez
 //              osie pedału z trzech klatek; kostka, pięta i palce — położone względem osi pedału tak, jak je wskazał, w każdej klatce (między klatkami
 //              interpolowane po kącie korby); kolano — o poprawkę z klatek, na których je przesunął. Potem wszystko liczy się od nowa.
+// --naklejki   poprawka kolana na dole z naklejek (naklejki.py). Domyślnie ta z profilu w historii (history.js calib); 0 — bez poprawki.
 // --landmarks  punkty ciała z poprzedniego przebiegu (bez liczenia modeli).
 //
 // Wynik w katalogu: result.json (liczby i decyzja), symulacja.json, lustro.json, klatki/*.png (klatki kontrolne z sylwetką), landmarks.json.
@@ -24,7 +25,7 @@ const H = require('./history.js'), SM = require('./simulate.js');
 const SKILL = path.resolve(__dirname, '..'), ENG = [path.join(SKILL, 'engine'), path.resolve(SKILL, '../../../fit/js')].find(d => fs.existsSync(path.join(d, 'geom.js')));
 const F = require(path.join(ENG, 'geom.js')), FM = require(path.join(ENG, 'motion.js')), die = t => { console.error(t); process.exit(2); };
 
-const args = process.argv.slice(2), opt = {}, pos = [], KNOWN = ['out', 'style', 'crank', 'history', 'bb', 'calib', 'landmarks', 'shoe', 'model', 'limbs', 'fps', 'lustro', 'klatki', 'vw', 'vh', 'grip'];
+const args = process.argv.slice(2), opt = {}, pos = [], KNOWN = ['out', 'style', 'crank', 'history', 'bb', 'calib', 'landmarks', 'shoe', 'model', 'limbs', 'fps', 'lustro', 'klatki', 'vw', 'vh', 'grip', 'naklejki'];
 for (let i = 0; i < args.length; i++) {
   const a = args[i]; if (a === '--clipon') opt.clipon = true; else if (!a.startsWith('--')) pos.push(a);
   else if (KNOWN.includes(a.slice(2)) && i + 1 < args.length) opt[a.slice(2)] = args[++i]; else die(`Nieznana opcja albo brak wartości: ${a}`);
@@ -39,6 +40,8 @@ if (opt.grip && !['hoods', 'tops', 'drops'].includes(opt.grip)) die(`Nieznany ch
 const crankMm = opt.crank == null ? null : parseFloat(String(opt.crank).replace(',', '.')); // „167,5” z przecinkiem było po cichu pomijane i liczyło się 172,5
 if (crankMm != null && !(crankMm >= 100 && crankMm <= 220)) die(`--crank ${opt.crank}: podaj długość korby w milimetrach, np. 165 albo 172,5 (jest wybita na wewnętrznej stronie ramienia).`);
 const cfg = Object.assign({}, F.DEFAULTS, { style, crank: crankMm || profile.crank || 172.5 });
+if (profile.calib && !H.calibOf(profile)) die(`Poprawka z naklejek w historii (profile.calib) nie jest liczbą do ±10° — popraw ją albo usuń to pole: ${hist.file}`);
+const dots = opt.naklejki == null ? (H.calibOf(profile) || {}).knee || 0 : parseFloat(String(opt.naklejki).replace(',', '.')); if (!H.calibOf({ calib: { knee: dots } })) die(`--naklejki ${opt.naklejki}: podaj poprawkę kolana na dole w stopniach (do ±10) albo 0`);
 const out = path.resolve(opt.out || path.join(os.tmpdir(), 'bikefit-' + path.basename(film).replace(/\.[^.]+$/, ''))), shotsDir = path.join(out, 'klatki');
 fs.mkdirSync(shotsDir, { recursive: true });
 // z poprzedniego przebiegu w tym katalogu — nie pasuje już do nowych kątów. Punkty też: po przerwanym liczeniu szybka poprawka (--landmarks) wzięłaby je z poprzedniego filmu
@@ -210,6 +213,11 @@ const positions = segs.map((s, k) => {
   };
 });
 
+// Norma kolana na dole jest najpewniej z pomiarów od krętarza, a biodro z toru kolana to środek stawu. Gdy tę różnicę u tej osoby zmierzyły naklejki, oceniam odczyt + poprawkę (v), a sam odczyt zostaje
+// obok (raw): z niego jest model nogi i porównania filmów. Poprawka jest do biodra, które stawia narzędzie, więc nie do wskazanego ręcznie ani do tego z pierwszego modelu pozy.
+const dotsOn = !!dots && !!(LB && LB.legs) && !(calib && calib.points.some(p => p === 'hip' || p === 'knee'));
+if (dotsOn) for (const { m: { kneeBottom: x } } of positions) if (x) { x.raw = x.v; x.v += dots; if (x.range) { x.zone = F.zoneOf(x.v, x.range, x.unit, x.db); x.status = { ok: 'ok', edge: 'warn', out: 'bad' }[x.zone]; } }
+
 // ── 2b. ruch klatka po klatce (do GIF-a, wynik.js): punkty po kalibracji i śledzeniu buta, w pikselach klatek kontrolnych ──
 {
   const r1 = v => +v.toFixed(1), P2 = q => ({ x: r1(q.x * k0), y: r1(q.y * k0) });
@@ -221,6 +229,7 @@ const positions = segs.map((s, k) => {
         for (const j of ['shoulder', 'elbow', 'wrist', 'hip', 'knee', 'ankle', 'heel', 'toe']) if (q[j]) o[j] = P2(q[j]);
         if (c) { const pd = F.pedalAt({ ankle: q.ankle, heel: q.heel, toe: q.toe }, { x: c.cx, y: c.cy }, c.r); if (pd) o.pedal = P2(pd); }
         o.knee_deg = +(180 - F.angle(q.hip, q.knee, q.ankle)).toFixed(1);
+        const at = res.segs[k].crankAt; if (at && at[i] === at[i]) o.crank = +at[i].toFixed(4); // 0 — pedał u góry, 0,5 — na dole: to samo położenie, z którego silnik ma kolano przy 6:00 (naklejki.py)
         return o;
       }) })) };
   fs.writeFileSync(path.join(out, 'ruch.json'), JSON.stringify(ruch));
@@ -238,7 +247,7 @@ const result = {
   engine, analyzed: new Date().toISOString().slice(0, 10),
   source: { file: V.file || path.basename(film), dur: V.dur, fps: Math.round(V.fps), w: V.w, h: V.h },
   // args: opcje tego przebiegu, lustro: film czytany w odbiciu (podwójne sprawdzenie, lustro.js)
-  settings: Object.assign({ style, clipon: !!opt.clipon }, opt.grip ? { grip: opt.grip } : {}, { crank: cfg.crank, sampleFps: L.sampleFps || null }, POSE.concat('bb').some(k => opt[k] != null) ? { args: Object.fromEntries(POSE.concat('bb').filter(k => opt[k] != null).map(k => [k, opt[k]])) } : {}, process.env.BIKEFIT_LUSTRO === '1' ? { lustro: true } : {}),
+  settings: Object.assign({ style, clipon: !!opt.clipon }, opt.grip ? { grip: opt.grip } : {}, { crank: cfg.crank, sampleFps: L.sampleFps || null }, POSE.concat('bb').some(k => opt[k] != null) ? { args: Object.fromEntries(POSE.concat('bb').filter(k => opt[k] != null).map(k => [k, opt[k]])) } : {}, process.env.BIKEFIT_LUSTRO === '1' ? { lustro: true } : {}, dotsOn ? { naklejki: dots } : {}),
   quality: { frames: frames.length, found: res.found, cycles: res.cycles, level: L.level || null, crank: c && { ratio: +c.ratio.toFixed(3), rms: +c.rms.toFixed(3), axes: c.axes == null ? null : +c.axes.toFixed(3), ok: c.ok,
     bb: c.bb ? { src: c.bb, fwd: Math.round(c.sx * mmPx * Fc), up: Math.round(-c.sy * mmPx) } : null },
     shoe: L.shoe ? { used: !!L.shoe.used, rms: L.shoe.rms == null ? null : L.shoe.rms, why: L.shoe.used ? null : L.shoe.why || null, frames: L.shoe.frames || 0, src: L.shoe.src || null } : null,
@@ -262,7 +271,7 @@ const T = [`Film ${result.source.file}: ${N(V.dur)} s, ${V.w}×${V.h}, ${N(V.fps
   q ? `Okrąg korby: spłaszczenie ${N(q.ratio, 2)} (dobre ${N(F.CAM.lo, 2)}–${N(F.CAM.hi, 2)}), rozrzut ${N(q.rms, 3)} (dobre do ${N(F.CAM.rms, 2)})${skew || slant || fuzzy ? '' : ' — pomiar pewny'}` : 'Okrąg korby: brak',
   c ? `Suport: ${H.BB_SRC[c.bb] || 'środek toru stopy'}${c.bb === 'but' && SH.src === 'but+tarcza' || c.bb === 'stopa' && resOpts.bb && resOpts.bb.ring ? ' (poziomo z tarczy na tle)' : ''}${c.bb ? `; względem toru stopy ${off([c.sx * Fc, -c.sy])}` : ''}; w klatkach kontrolnych ${N(c.cx * k0)},${N(c.cy * k0)} px` : 'Suport: brak',
   `Punkty: model pozy ${L.model === 'heavy' ? 'duży' : 'dołączony'}${L.modelNote ? ' (' + L.modelNote + ')' : ''}${L.mirror ? ', średnia z klatki i jej odbicia lustrzanego' : ''}; stopa ${SH ? `z buta śledzonego szablonem (${SH.frames} klatek, rozrzut toru ${N(SH.rms, 3)})` : (LB && LB.foot ? 'z drugiego modelu, bez śledzenia buta' : 'z modelu pozy') + (L.shoe && L.shoe.why ? ' — ' + L.shoe.why : '')}; ${LB && LB.legs ? `ręka, kolano i kostka z drugiego modelu (${LB.model}, ${LB.frames} klatek), biodro z toru kolana — ${mmPx ? `udo ${N(LB.thigh * mmPx)} mm, podudzie ${N(LB.shank * mmPx)} mm; biodro wobec pierwszego modelu ${off(LB.shift.hip)}` : 'bez skali'}` : `kolano ${L.kneeIK && L.kneeIK.used ? 'z długości uda i podudzia' : 'z modelu pozy'}; łokieć ${LB ? `i nadgarstek z drugiego modelu (${LB.model}, ${LB.frames} klatek)` : elbowIK ? `i nadgarstek mniej pewne${L.limbs && L.limbs.why ? ' (' + L.limbs.why + ')' : ''}: łokieć z długości ramienia i przedramienia (stosunek ${N(elbowIK.ratio, 2)})` : 'z modelu pozy'}`}${stemQ ? `; mostek ${stemQ.used ? 'z tła filmu' : 'z sylwetki'}` : ''}`,
-  `Ustawienia: ${F.STYLES[style].name}${opt.clipon ? ', lemondka' : ''}, korba ${N(cfg.crank, 1)} mm; historia: ${hist.file || 'brak'}`,
+  `Ustawienia: ${F.STYLES[style].name}${opt.clipon ? ', lemondka' : ''}, korba ${N(cfg.crank, 1)} mm; historia: ${hist.file || 'brak'}${dots ? `; naklejki: ${dotsOn ? `do kolana na dole dodaję ${dots > 0 ? '+' : ''}${N(dots, 1)}°` : 'poprawki nie dodaję, bo biodro nie jest tu z toru kolana albo punkty poprawiono ręcznie'}` : ''}`,
   ...(calib ? [`Kalibracja z punktów użytkownika (${calib.n} klatki): suport ${N(calib.BB.x)},${N(calib.BB.y)} px, korba ${N(calib.r, 1)} px; poprawione w ${calib.frames} klatkach: ${calib.points.join(', ')}; kostka ${calib.ankleMm} mm od osi pedału`] : []),
   ...(lone ? ['SPRAWDŹ CHWYT na klatkach: na filmie jest jeden, więc przyjmuję klamki. Dłonie na górze albo w dolnym chwycie mają inne normy — wtedy policz jeszcze raz z --grip tops albo --grip drops (z --landmarks trwa to kilka sekund).'] : []),
   ...(notes.length ? ['UWAGI DO NAGRANIA (co wtedy: references/pomiar.md): ' + notes.join('; ') + '.'] : []),
@@ -272,7 +281,10 @@ const col = s => String(s).padStart(18);
 T.push('  ' + 'pozycja'.padEnd(25) + positions.map(p => col(p.name.slice(0, 17))).join(''));
 T.push('  ' + 'obroty / kadencja'.padEnd(25) + positions.map(p => col(`${p.n} / ${N(p.cadence)}`)).join(''));
 const flag = x => !x.range ? '' : x.zone ? { ok: '', edge: ' ~', out: ' !' }[x.zone] : x.status !== 'ok' ? ' ~' : '';
-for (const id of ROWS) if (positions.some(p => p.m[id])) T.push('  ' + (F.low(id) + (F.WEIGHTS[id] ? ` ×${N(F.WEIGHTS[id], F.WEIGHTS[id] % 1 ? 1 : 0)}` : '') + (id === 'kops' ? ' mm' : '')).padEnd(25) + positions.map(p => { const x = p.m[id]; return col(x ? `${N(x.v)}${x.sd != null ? '±' + N(x.sd) : ''}${flag(x)}` : '—'); }).join(''));
+for (const id of ROWS) if (positions.some(p => p.m[id])) {
+  T.push('  ' + (F.low(id) + (F.WEIGHTS[id] ? ` ×${N(F.WEIGHTS[id], F.WEIGHTS[id] % 1 ? 1 : 0)}` : '') + (id === 'kops' ? ' mm' : '')).padEnd(25) + positions.map(p => { const x = p.m[id]; return col(x ? `${N(x.v)}${x.sd != null ? '±' + N(x.sd) : ''}${flag(x)}` : '—'); }).join(''));
+  if (dotsOn && id === 'kneeBottom') T.push('  ' + `  odczyt, dodaję ${dots > 0 ? '+' : ''}${N(dots, 1)}°`.padEnd(25) + positions.map(p => col(p.m.kneeBottom ? N(p.m.kneeBottom.raw, 1) : '—')).join(''));
+}
 T.push('  ' + 'dłoń przed/nad suportem'.padEnd(25) + positions.map(p => col(p.hands ? `${p.hands.x} / ${p.hands.y}` : '—')).join(''));
 T.push('  ' + 'biodro za/nad suportem'.padEnd(25) + positions.map(p => col(p.hip ? `${p.hip.x} / ${p.hip.y}` : '—')).join(''));
 T.push('', `Klatki kontrolne (obejrzyj je przed oceną): ${shotsDir}/`, '');

@@ -46,7 +46,8 @@ function model(R, KF, i) {
     return { kneeBottom: at(180).flex, kneeTop: top.flex, K: top.K, kops: at(90).K.x - crank };
   };
   // biodro wzdłuż rury, aż model da zmierzone kolano na dole
-  let lo = -100, hi = 60; const along = t => ({ x: H0.x + seat.x * t, y: H0.y + seat.y * t }); for (let n = 0; n < 50; n++) { const t = (lo + hi) / 2; if (leg(along(t)).kneeBottom < M.kneeBottom.v) hi = t; else lo = t; }
+  const seen = M.kneeBottom.raw != null ? M.kneeBottom.raw : M.kneeBottom.v; // noga jest taka, jak ją widać; poprawka z naklejek przesuwa tylko liczbę do oceny
+  let lo = -100, hi = 60; const along = t => ({ x: H0.x + seat.x * t, y: H0.y + seat.y * t }); for (let n = 0; n < 50; n++) { const t = (lo + hi) / 2; if (leg(along(t)).kneeBottom < seen) hi = t; else lo = t; }
   const cal = (lo + hi) / 2;
   const eN = p.kind !== 'clip' && el.v != null && el.range && el.range[0] != null && el.range[1] != null ? clamp(el.v, el.range[0], el.range[1]) : null, norm = eN != null && Math.abs(eN - el.v) >= 0.5 ? eN : null, DN = norm == null ? D0 : across(norm);
   const legs = new Map();
@@ -91,7 +92,7 @@ function decide(R, KF, o = {}) {
   const mean = (v, dec) => Object.fromEntries(terms.filter(t => t.leg).map(t => [t.id, r1(rsp(t.id, value(t, zero, !dec), value(t, v, !dec)))])), gains = part => (S.gains[part] || []).map(g => Object.assign({}, g, { now: r1(g.now), after: r1(rsp(g.id, g.now, g.after)) })), elbowTip = !pads && full != null && el.v >= full && x[2] > -5;
   const P = { move, elbowTip, armsLock: S.armsLock }, bar = pads ? 'Podłokietniki' : 'Kierownica', words = part => FP.say(part, move, wheels && part === 'bar');
   // 2–4° poza normą to granica: między dniami ten sam człowiek ma kolano o 2–3° inne, a pewna jest dopiero zmiana o 6–8° (Holliday 2019, McCallister i Russell 2025)
-  const kt = terms.find(t => t.id === 'kneeBottom'), over = kt ? Math.max(kt.lo - kt.now, kt.now - kt.hi) : 0, border = !o.given && move.su && over <= kt.db + 2 ? { over: r1(over) } : null;
+  const dots = (R.settings || {}).naklejki || 0, kt = terms.find(t => t.id === 'kneeBottom'), over = kt ? Math.max(kt.lo - kt.now, kt.now - kt.hi) : 0, border = !o.given && move.su && over <= kt.db + 2 ? { over: r1(over) } : null;
   const plus = part => gains(part).length && S.hint ? FP.say(part, mv(S.hint), wheels && part === 'bar') : '';
   return {
     verdict: [Object.assign({ key: 'saddle', label: 'Siodło', text: words('saddle') || 'zostaw', mm: move.su, back: move.sb }, plus('saddle') ? { plus: plus('saddle') } : {}),
@@ -105,15 +106,20 @@ function decide(R, KF, o = {}) {
     out: S.out.map(t => ({ id: t.id, position: t.leg ? null : t.m.name, value: r1(rsp(t.id, value(t, zero), value(t, x))), range: [t.lo, t.hi] })), // ta sama zapowiedź co w „po zmianie” (RESP), nie sama geometria
     penaltyNow: +S.penaltyNow.toFixed(2), penalty: +S.penalty.toFixed(2),
     per10: Object.fromEntries([['siodło 10 mm w górę', [10, 0, 0, 0]], ['siodło 10 mm do tyłu', [0, 10, 0, 0]], [`${bar.toLowerCase()} 10 mm do przodu`, [0, 0, 10, 0]], [`${bar.toLowerCase()} 10 mm w górę`, [0, 0, 0, 10]]].filter((_, j) => j < 2 || !tri || aero).map(([t, v]) => { const q = lead.state(v), by = id => (FP.RESP[id] || 1) * (q[id] - lead.base[id]); return [t, Object.fromEntries(Object.keys(NAME).filter(id => Math.abs(by(id)) >= 0.3).map(id => [id, r1(by(id))]))]; })),
+    ...(kt && dots ? { dots: { read: r1(kt.now - dots), add: dots } } : {}), // kolano na dole: odczyt i poprawka z naklejek
     model: Object.assign({ position: lead.name }, lead.info), cost: S.cost, list: [x, S.hint || zero],
   };
 }
 const un = id => id === 'kops' ? ' mm' : '°', num = (v, id) => F.N(v) + un(id), range = r => r[0] == null ? `do ${F.N(r[1])}` : r[1] == null ? `od ${F.N(r[0])}` : `${F.N(r[0])}…${F.N(r[1])}`;
 const gain = g => g.map(q => `${NAME[q.id]} ${F.N(q.now)} → ${F.N(q.after)}° (środek normy ${String(q.mid).replace('.', ',')}°)`).join(', ');
 
+// „kolano na dole 38,0° + 3,3° z naklejek = 41,3°” — to samo zdanie w raporcie i w GIF-ie
+const dotsText = d => `kolano na dole ${F.N(d.read, 1)}° ${d.add < 0 ? '−' : '+'} ${F.N(Math.abs(d.add), 1)}° z naklejek = ${F.N(d.read + d.add, 1)}°`;
+
 // Decyzja słowami — do przeczytania przed odpowiedzią
 function report(R, S) {
   const [s, b] = S.verdict, T = [S.given ? 'USTAWIENIE PODANE:' : `DECYZJA${S.common ? ' WSPÓLNA (film i odbicie stoją na granicy opłacalności — biorę to, co potwierdzają oba)' : ''}:`, `  ${s.label}: ${s.text}`, `  ${b.label}: ${b.text}`], moved = Object.values(S.move).some(Boolean);
+  if (S.dots) T.push('  Do oceny siodła: ' + dotsText(S.dots) + '.');
   if (S.hint) for (const [part, v] of [['saddle', s], ['bar', b]]) if (v.plus) T.push(`  Można lepiej (nie trzeba): ${v.label.toLowerCase()} ${v.plus} — ${gain(S.hint[part])}`);
   if (moved) T.push('  Przestaw wszystko naraz, nagraj nowy film i dokoryguj mniejszymi krokami.', '  Po zmianie: noga ' + Object.entries(S.mean.after).map(([id, v]) => `${NAME[id]} ${F.N(S.mean.now[id])} → ${num(v, id)}`).join(', ') + '; ' + Object.entries(S.after).map(([n, q]) => `${n}: ` + ARM.filter(id => q[id] != null).map(id => `${NAME[id]} ${F.N(S.now[n][id])} → ${num(q[id], id)}`).join(', ')).join('; ') + '.');
   if (S.border) T.push(`  NA GRANICY: kolano na dole jest tylko ${F.N(S.border.over, 1)}° poza normą, a u tej samej osoby między dniami różni się o 2–3°. Zanim ktoś ruszy siodło, poproś o drugi film; ruch ma sens, gdy średnia z dwóch nadal wystaje ponad 2°. Powiedz to w odpowiedzi.`);
@@ -131,7 +137,7 @@ function report(R, S) {
 const load = (dir, f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
 // zapis: symulacja.json i werdykt w result.json (stąd bierze go historia)
 function save(dir, R, S) { const { cost, list, ...J } = S; fs.writeFileSync(path.join(dir, 'symulacja.json'), JSON.stringify(J, null, 1)); R.verdict = S.verdict; fs.writeFileSync(path.join(dir, 'result.json'), JSON.stringify(R, null, 1)); return S; }
-module.exports = { decide, report, save, load, NAME };
+module.exports = { decide, report, save, load, dotsText, NAME };
 
 if (require.main === module) {
   const a = process.argv.slice(2), opt = {}, pos = [], die = t => { console.error(t); process.exit(2); }, KNOWN = ['saddle-h', 'saddle-x', 'bar-h', 'bar-x', 'bike'];

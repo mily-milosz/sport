@@ -17,6 +17,7 @@ podajesz jedną decyzję dla siodła i kierownicy. Użytkownik chce krótkiej de
 |---|---|
 | `references/pomiar.md` | „UWAGI DO NAGRANIA” albo „NIE ZGADZA SIĘ” na wydruku, porównanie ze starym wpisem, pytanie, skąd są punkty albo jak lepiej nagrać |
 | `references/punkty.md` | punkt leży obok stawu i trzeba go poprawić ręcznie |
+| `references/naklejki.md` | nowa osoba, kolano na dole do 4° od granicy normy albo kolorowe kropki na nodze: kalibracja z trzema naklejkami |
 | `references/objawy.md` | ktoś mówi o bólu, drętwieniu, osłabieniu, obrzęku, omdleniu albo duszności — **zanim podasz ruch** |
 | `references/decyzja.md` | pytanie „dlaczego tyle” albo o normy i wagi, decyzja inna niż z rachunku, lemondka, rower czasowy, rower z kołami, ruch na granicy modelu |
 
@@ -65,8 +66,8 @@ kadrze, dużo światła, po 10 obrotów w każdym chwycie”. Gdy wywróci się 
 - **Zapytaj raz**, w jednej wiadomości: jaki rower (szosa, czasowy, MTB), na szosie pozycja wygodna (`endurance`) czy sportowa (`race`), jaka korba (liczba wybita na ramieniu),
   co boli albo przeszkadza. Styl rusza tylko kierownicę, ale mocno: te same kąty dają w `race` „zostaw”, a w `endurance` „80 mm w górę”. Korby nikt nie zna? Licz z 172,5: 5 mm
   pomyłki zmienia milimetry o 3%, a kątów wcale.
-- **Punkty sprawdzano na jednym kolarzu.** U nowej osoby najlepiej nagrać film z małymi naklejkami na krętarzu, z boku kolana i na kostce: kropki mają leżeć na naklejkach.
-  Bez naklejek i z kolanem tuż przy granicy normy powiedz, że wynik potwierdzi drugi film.
+- **Punkty sprawdzano na jednym kolarzu.** U nowej osoby najlepiej nagrać film z trzema kolorowymi naklejkami (krętarz, bok kolana, kostka) i raz zrobić
+  kalibrację: `references/naklejki.md`. Bez niej i z kolanem tuż przy granicy normy powiedz, że wynik potwierdzi drugi film.
 
 ## Zasady
 
