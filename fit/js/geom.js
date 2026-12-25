@@ -348,10 +348,10 @@
     race: { seat: 73.5, stem: 110 }, endurance: { seat: 73.5, stem: 100 }, tt: { seat: 77, stem: 80, sad: 245 }, xc: { seat: 74.5, stem: 70 }, mtb: { seat: 74.5, stem: 70 }
   };
   const HANDS = { hoods: [-80, -40], tops: [35, -35], drops: [-50, 100], aero: [-110, -50], flat: [15, -35] }; // środek kierownicy względem nadgarstka: do przodu, w górę (mm)
-  // Siodło z typowej geometrii: jego środek na rurze podsiodłowej, 65 mm pod stawem biodrowym. bb, hip — piksele, facing: 1 — jedzie w prawo,
-  // px — mm → piksele. Null, gdy biodro jest nieprawdopodobnie nisko.
+  // Siodło z typowej geometrii: jego środek na rurze podsiodłowej, 75 mm pod stawem biodrowym: z tomografii
+  // wychodzi 77 ± 11 mm u mężczyzn (17 osób) i 68 ± 10 mm u kobiet (12), a na 19 filmach 81 ± 14 mm (siodło wskazane na oko). bb, hip — piksele, facing: 1 — jedzie w prawo, px — mm → piksele. Null, gdy biodro jest nieprawdopodobnie nisko.
   function saddleAt(bb, hip, facing, px, style) {
-    const g = GEO[style] || GEO.endurance, h = bb.y - hip.y - px(65); if (!(h > px(380))) return null;
+    const g = GEO[style] || GEO.endurance, h = bb.y - hip.y - px(75); if (!(h > px(380))) return null;
     const m = { x: bb.x - facing * h / Math.tan(g.seat / DEG), y: bb.y - h }, half = facing * px((g.sad || 265) / 2);
     return { saddleBack: { x: m.x - half, y: m.y }, saddleNose: { x: m.x + half, y: m.y } };
   }
