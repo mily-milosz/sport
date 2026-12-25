@@ -246,10 +246,22 @@ pedałem 10 mm, ruch 5 mm. Na stronie muszą się zgodzić trzy rzeczy: oba spoj
 Gdy kąty się zgadzają, a ruchy wychodzą inne, wspólną decyzję wybiera `agree`: osobno dla siodła i osobno dla kierownicy bierze ruch, który potwierdzają oba przebiegi. Zgoda nie znaczy, że punkty leżą
 na stawach — błędu jednakowego po obu stronach lustro nie pokaże, dlatego punkty warto obejrzeć.
 
-### Animacja obrotu i GIF z filmu (`ride.js`)
+### Animacja obrotu (`ride.js`)
 
 Strona i film rysują kolarza tym samym kodem: sylwetka w ruchu, kafelki z paskiem normy (gruba kreska — teraz, cienka przerywana — po zmianach), na kącie żółtym postój 3 s z żółtą ramką, na czerwonym 7 s z
 ramką i rekomendacją (`STOP`), pierwszy obrót bez postojów. Na stronie korba staje tak jak na zdjęciu, a linie idą przez jego punkty, żeby dało się wyłapać źle postawiony punkt.
+
+### Przymiarka strzałkami (`play.js`, `doll.js`)
+
+Siodło i kierownicę przestawia się dwoma krzyżakami jak na padzie, po 5 mm (przytrzymanie przesuwa dalej), a sylwetka od razu się dopasowuje i pokazuje kąty na tle normy. Korbę kręci palec. Jeden mechanizm działa w trzech
+miejscach, różni się tylko źródło:
+
+- *Ludzik na rowerze* (przycisk „Ludzik na rowerze”, odnośnik `fit/#ludzik`): rower i ciało z wymiarów w milimetrach, wzrost 150–200 cm. Kąty liczy tak samo jak ze zdjęć: test robi z niego „zdjęcia”, a strona czyta z nich te same liczby.
+- *Osoba ze zdjęć* („Przestaw strzałkami” pod werdyktem): kąty po ruchu z tego samego rachunku co werdykt (`plan.moveTo`), więc „Rada strony” daje dokładnie jej „po zmianie”.
+- *Osoba z filmu* (`dotyk.js` w skillu): rachunek `model` z `simulate.js`, wklejony do strony w całości.
+
+Po ruchu to prognoza: zmienia się narysowana sylwetka, zdjęcie albo film pod nią zostaje. Kolano na dole dostaje 65% tego, co wychodzi z geometrii (`RESP`), resztę przejmuje stopa, i tak też jest narysowane. Punktów ciała nie da się tu
+przesuwać.
 
 ### Film: skill `bikefit-film`
 
@@ -260,7 +272,8 @@ decyzję. Instrukcja jest w `SKILL.md`, szczegóły w `references/`.
   (`lustro.js`) i decyzja (`simulate.js`). Ok. czterech minut na minutę nagrania w pełnym HD.
   Skos kamery (ze spłaszczenia toru stopy) poszerza martwą strefę, a przy ponad 30° nie ma decyzji; przechył kamery czyta z pionowych krawędzi tła.
 - `simulate.js <katalog> --saddle-h … --saddle-x … --bar-h … --bar-x …` — kąty dla innego ustawienia niż z rachunku.
-- `wynik.js <film> <katalog>` — wynik dla użytkownika: zapętlony GIF w wyglądzie strony, po pięć obrotów na chwyt.
+- `wynik.js <film> <katalog>` — wynik dla użytkownika: jedna strona HTML z filmem w środku (`dotyk.js`), w której wybiera się chwyt, kręci korbą palcem, przestawia rower strzałkami i nakłada sylwetkę z poprzedniego filmu.
+  Z `--gif 1` także zapętlony GIF, po pięć obrotów na chwyt.
 - `editor.py <film> <katalog>` — strona do poprawienia punktów na czterech klatkach; `analyze.js … --calib` liczy z nich cały film od nowa.
 - `naklejki.py <film> <katalog>` — nieobowiązkowy sprawdzian punktu biodra z trzema kolorowymi naklejkami (krętarz, kolano, kostka): o ile kolano od krętarza różni się u tej osoby od kolana z narzędzia. Zwykle o 0–6°. Tej różnicy
   nigdzie się nie dodaje, bo norma jest już przeliczona. Niepewny pomiar nie podaje liczby.
@@ -281,6 +294,7 @@ Do 23.12.2026 te same reguły żyły w kilku kopiach (strona, skill w Pythonie, 
 | granice zgodności z odbiciem, wspólna decyzja | `mirror.js` → `TOL`, `compare`, `agree` |
 | wagi i nazwy chwytów na filmie | `motion.js` → `POS_W`, `KINDS` |
 | postoje animacji, rekomendacje na rysunku | `ride.js` → `STOP` |
+| krok strzałek, granice przestawiania | `play.js` → `STEP`, `person` (`lim`); ludzik — `doll.js` → `LIM`, `KIND`, `BODY` |
 | kolory, kroje, kafelki | `look.js` → `TL`; miejsca kafelków — `tiles.js` |
 
 | Plik | Rola |
@@ -289,7 +303,9 @@ Do 23.12.2026 te same reguły żyły w kilku kopiach (strona, skill w Pythonie, 
 | `fit/js/geom.js` | silnik: punkty → kąty i wymiary, normy, uwagi do pomiaru |
 | `fit/js/plan.js` | decyzja: ile przestawić siodło i kierownicę — wspólna dla zdjęć i filmu |
 | `fit/js/mirror.js` | porównanie z odbiciem — wspólne dla zdjęć i filmu |
-| `fit/js/look.js`, `tiles.js`, `ride.js` | wygląd rysunku, miejsca kafelków, kolarz w ruchu — wspólne dla strony i GIF-a |
+| `fit/js/look.js`, `tiles.js`, `ride.js` | wygląd rysunku, miejsca kafelków, kolarz w ruchu — wspólne dla strony i filmu |
+| `fit/js/play.js`, `fit/css/play.css` | przymiarka strzałkami: sterowanie, sylwetka po ruchu, zdania pod strzałkami — wspólne dla ludzika, zdjęć i filmu |
+| `fit/js/doll.js`, `dollart.js` | ludzik na rowerze: model i liczby; sam rysunek |
 | `fit/js/limbs.js`, `shoe.js`, `detect.js` | drugi model pozy i biodro, but, tarcza i mostek |
 | `fit/js/worker.js` | wątek w tle: modele pozy i but, żeby strona się nie zacinała |
 | `fit/js/app.js` | strona: zdjęcia, rysowanie, przeciąganie punktów, panel |

@@ -42,7 +42,7 @@ przebieg się pomylił.
 
 1. Wydruk mówi, który kąt i w którym chwycie. Otwórz tę samą klatkę z `klatki/` i `lustro/klatki/` i znajdź punkt, okrąg korby albo chwyt, który jest gdzie indziej.
 2. Usuń przyczynę: `--bb X,Y`, punkty poprawione ręcznie (`punkty.md`) albo lepsze nagranie, i policz film jeszcze raz.
-3. Gdy się nie da, powiedz wprost, które liczby są niepewne. Decyzji i GIF-a wtedy nie ma. `--mimo-lustra` w `wynik.js` jest tylko na sytuację, gdy przyczyna jest
+3. Gdy się nie da, powiedz wprost, które liczby są niepewne. Decyzji i strony z wynikiem wtedy nie ma. `--mimo-lustra` w `wynik.js` jest tylko na sytuację, gdy przyczyna jest
    znana i opisana w odpowiedzi.
 
 Gdy nie zgadza się tylko kolano nad pedałem, decyzja jest taka sama (to kąt do wglądu); `--bb X,Y` poprawia suport. Gdy zgadzają się kąty, a ruchy wychodzą inne, rachunek stoi na granicy opłacalności: skrypt sam bierze to, co potwierdzają oba przebiegi („DECYZJA WSPÓLNA”).

@@ -25,13 +25,13 @@
   // ── kafelek: n = { name, text, color, inf: { range, value, after, unit } | null } ──
   function sizeTile(n) {
     const f = TL.fonts, inf = n.inf, L = TL.lineH;
-    n.aft = inf && inf.after != null ? '→ ' + F.N(inf.after) + (inf.unit === 'mm' ? ' mm' : '°') : '';
+    n.aft = inf && inf.after != null ? '→ ' + F.N(inf.after) + (inf.unit === 'mm' ? ' mm' : '°') : inf && inf.was != null ? 'było ' + F.N(inf.was) + (inf.unit === 'mm' ? ' mm' : '°') : ''; // was — kąt sprzed przestawienia (przymiarka strzałkami)
     n.bar = !!(inf && inf.range && inf.value != null); // pasek zakresu, pod nim granice normy
     n.wVal = textW(f.val, n.text);
     n.w = Math.max(textW(f.name, n.name), n.wVal + (n.aft ? textW(f.sub, n.aft) + 5 : 0)) + 2 * TL.padX;
     n.h = L[0] + L[1] + 2 * TL.padY;
     if (n.bar) { n.w = Math.max(n.w, 2 * TL.padX + 78); n.h += 20; }
-    n.key = [n.name, n.text, n.aft, n.color, n.bar ? [inf.range[0], inf.range[1], inf.value.toFixed(2), inf.after == null ? '' : inf.after.toFixed(2), inf.unit].join() : ''].join('|');
+    n.key = [n.name, n.text, n.aft, n.color, n.bar ? [inf.range[0], inf.range[1], inf.value.toFixed(2), inf.after == null ? '' : inf.after.toFixed(2), inf.was == null ? '' : 'z' + inf.was.toFixed(2), inf.unit].join() : ''].join('|');
   }
   // Ramka (prośba właściciela 22.12): cienka w kolorze oceny, gdy kąt jest poza normą — od razu widać, gdzie jest problem; gruba z poświatą
   // (n.hl — kolor), gdy animacja na nim stoi. Poświata wycina środek, więc taki kafelek rysuję na osobnym, pustym płótnie.
@@ -74,7 +74,7 @@
     for (const t of [lo0, hi0]) if (t != null) { c.fillStyle = 'rgba(230,238,245,.85)'; c.fillRect(X(t) - 0.5, y - 3, 1, 6); c.fillStyle = TL.ink.sub; c.fillText(F.N(t) + (inf.unit === 'mm' ? '' : '°'), X(t), y + 11.5); }
     const mark = (t, w, h, dash) => { const x = X(t); c.lineCap = 'butt'; c.beginPath(); c.moveTo(x, y - h); c.lineTo(x, y + h);
       c.strokeStyle = 'rgba(8,12,18,.85)'; c.lineWidth = w + (dash ? 1.2 : 1.8); c.stroke(); if (dash) c.setLineDash([2, 1.4]); c.strokeStyle = '#fff'; c.lineWidth = w; c.stroke(); c.setLineDash([]); };
-    if (inf.after != null && Math.abs(X(inf.after) - X(inf.value)) > 0.4) mark(inf.after, 1, 6, true);
+    const other = inf.after != null ? inf.after : inf.was; if (other != null && Math.abs(X(other) - X(inf.value)) > 0.4) mark(other, 1, 6, true);
     mark(inf.value, 2.6, 5, false);
   }
 

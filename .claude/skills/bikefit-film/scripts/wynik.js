@@ -1,13 +1,16 @@
 #!/usr/bin/env node
-// Wynik analizy filmu jako jeden ruchomy obrazek w formie strony /fit/ (ustalenie właściciela, 22.12.2026): u góry chwyty z filmu, pod
-// nimi film z liniami, łukami i kafelkami z normą, niżej werdykt, rekomendacje oraz kąty i normy.
+// Wynik analizy filmu w formie strony /fit/ (ustalenie właściciela, 22.12.2026): u góry chwyty z filmu, pod nimi film z liniami, łukami i kafelkami
+// z normą, niżej werdykt, rekomendacje oraz kąty i normy.
 //
-//   node wynik.js <film> <katalog> [--note "Hasło: zdanie"]… [--mp4 1] [--pos 1,2] [--revs 5] [--fast 1.3] [--width 412] [--scale 1.85] [--loss 20]
+//   node wynik.js <film> <katalog> [--note "Hasło: zdanie"]… [--history PLIK] [--compare 0] [--pos 1,2]
+//                 [--gif 1] [--mp4 1] [--revs 5] [--fast 1.3] [--width 412] [--scale 1.85] [--loss 20]
 //
 // <katalog> to wynik analyze.js. Decyzję i kąty po zmianach bierze z symulacja.json; gdy ma być inna niż z rachunku, policz ją najpierw:
 // simulate.js <katalog> --saddle-h MM --saddle-x MM --bar-h MM --bar-x MM.
-// Powstaje <katalog>/wynik.gif (z --mp4 1 także wynik.mp4 z tych samych klatek) oraz <katalog>/wynik-klatki/*.png — po jednej klatce z
-// każdego zatrzymania, do obejrzenia przed wysłaniem.
+// Powstaje <katalog>/wynik.html: strona do dotykania z filmem w środku (dotyk.js; prośba właściciela, 25.12.2026). Wybór chwytu, korba kręcona palcem, siodło
+// i kierownica przestawiane strzałkami, porównanie z poprzednim filmem z historii (--compare 0 je wyłącza).
+// Z --gif 1 dochodzi <katalog>/wynik.gif, ten sam wynik jako ruchomy obrazek (z --mp4 1 także wynik.mp4), oraz <katalog>/wynik-klatki/*.png — po jednej
+// klatce z każdego zatrzymania, do obejrzenia przed wysłaniem. Dalej o obrazku:
 //
 // Ruch (życzenia właściciela, 22.12.2026): w każdym chwycie pięć kolejnych typowych obrotów (najbliższych średniej). Film staje tylko
 // tam, gdzie kąt jest poza normą: żółty na 3 s, z żółtą ramką kafelka, czerwony na 7 s, z czerwoną ramką i rekomendacją na zdjęciu.
@@ -23,12 +26,13 @@ const { palette, mapper, Gif } = require('./gif.js');
 const { COL } = L, D2R = Math.PI / 180, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), median = FM.median;
 const die = m => { console.error(m); process.exit(1); };
 
-const argv = process.argv.slice(2), opt = { note: [] }, files = [], FLAG = ['bez-lustra', 'mimo-lustra', 'debug'], KNOWN = ['note', 'mp4', 'pos', 'revs', 'fast', 'width', 'scale', 'loss', 'dither'];
+const argv = process.argv.slice(2), opt = { note: [] }, files = [], FLAG = ['bez-lustra', 'mimo-lustra', 'debug'], PICT = ['gif', 'mp4', 'revs', 'fast', 'width', 'scale', 'loss', 'dither'], KNOWN = ['note', 'pos', 'history', 'compare', ...PICT];
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i], k = a.slice(2); if (!a.startsWith('--')) files.push(a); else if (FLAG.includes(k)) { opt[k] = true; if (argv[i + 1] === '1') i++; }
   else if (/^(saddle|bar)-[hx]$/.test(k)) die('Milimetry podaje się w simulate.js — policz tam ustawienie, a potem zrób wynik bez nich.'); else if (!KNOWN.includes(k) || i + 1 >= argv.length) die(`Nieznana opcja albo brak wartości: ${a}`); else if (k === 'note') opt.note.push(argv[++i]); else opt[k] = argv[++i];
 }
-if (files.length !== 2) die('Użycie: node wynik.js <film> <katalog> [--note "Hasło: zdanie"]… [--mp4 1]');
+if (files.length !== 2) die('Użycie: node wynik.js <film> <katalog> [--note "Hasło: zdanie"]… [--gif 1]');
+const GIF = PICT.some(k => opt[k] != null && opt[k] !== '0'); // obrazek tylko na życzenie; opcje obrazka też go włączają
 const [film, dir] = files.map(f => path.resolve(f)), num = (k, d) => opt[k] != null ? parseFloat(String(opt[k]).replace(',', '.')) : d;
 const load = (f, need) => { try { return JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch (e) { if (need) die(`Brak ${f} w ${dir} — ${need}`); return null; } };
 // Bez podwójnego sprawdzenia na filmie odbitym w lustrze nie ma wyniku (ustalenie właściciela, 22.12.2026). Po kalibracji punktami sprawdzenie
@@ -39,7 +43,7 @@ if (CHK && !CHK.ok && !opt['mimo-lustra']) die(`Film i jego odbicie lustrzane ni
 const RU = load('ruch.json', 'najpierw analyze.js'), KF = load('keyframes.json', 'najpierw analyze.js'), SIM = load('symulacja.json', 'najpierw simulate.js <katalog>'), LM = load('landmarks.json');
 if (!RU.crank) die('Brak okręgu korby w analizie — wynik potrzebuje suportu i osi pedału.');
 // czy to ten film: dwa nagrania o podobnych nazwach dostałyby cudze linie
-for (const t of ['ffprobe', 'ffmpeg']) { const r = spawnSync(t, ['-version']); if (r.error && r.error.code === 'ENOENT') die(`Nie ma programu ${t}, a bez niego nie wytnę klatek do GIF-a. Zainstaluj: apt-get install -y ffmpeg (macOS: brew install ffmpeg) i uruchom to polecenie jeszcze raz — pomiar i decyzja są już gotowe. Gdy się nie da, podaj decyzję słowami i pokaż klatki z ${path.join(dir, 'klatki')}/.`); }
+for (const t of ['ffprobe', 'ffmpeg']) { const r = spawnSync(t, ['-version']); if (r.error && r.error.code === 'ENOENT') die(`Nie ma programu ${t}, a bez niego nie wytnę klatek z filmu. Zainstaluj: apt-get install -y ffmpeg (macOS: brew install ffmpeg) i uruchom to polecenie jeszcze raz — pomiar i decyzja są już gotowe. Gdy się nie da, podaj decyzję słowami i pokaż klatki z ${path.join(dir, 'klatki')}/.`); }
 if (!fs.existsSync(film)) die('Nie ma pliku: ' + film);
 const PROBE = (() => { const r = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,avg_frame_rate:format=duration', '-of', 'json', film], { encoding: 'utf8' }); try { const j = JSON.parse(r.stdout), s = j.streams[0], [a, b] = s.avg_frame_rate.split('/').map(Number); return { w: s.width, h: s.height, fps: a / (b || 1), dur: +j.format.duration }; } catch (e) { return die('Nie umiem odczytać filmu: ' + film); } })();
 { const s = RES.source, turned = PROBE.w === s.h && PROBE.h === s.w; if (!turned && (PROBE.w !== s.w || PROBE.h !== s.h)) die(`To nie jest film z tej analizy: ma ${PROBE.w}×${PROBE.h}, a policzony był ${s.file} ${s.w}×${s.h}.`); if (s.dur && Math.abs(PROBE.dur - s.dur) > 1.5) console.error(`Uwaga: film trwa ${PROBE.dur.toFixed(1)} s, a policzony (${s.file}) ${s.dur} s — sprawdź, czy to to samo nagranie.`); }
@@ -61,12 +65,12 @@ function canvasLib() {
   const r = spawnSync('npm', ['i', '--no-audit', '--no-fund', '--silent', '--prefix', home, '@napi-rs/canvas@1.2.1'], { encoding: 'utf8' });
   try { return require(mod); } catch (e) { die('Nie udało się zainstalować @napi-rs/canvas: ' + ((r.stderr || r.error || '') + '').trim().split('\n').slice(-2).join(' ') + '\nBez niego GIF-a nie będzie: podaj decyzję słowami i pokaż klatki kontrolne z ' + path.join(dir, 'klatki') + '/.'); }
 }
-const { createCanvas, GlobalFonts } = canvasLib(), FONTS = [path.join(SKILL, 'assets', 'fonts'), path.resolve(SKILL, '../../../fit/vendor/fonts')].find(d => fs.existsSync(d));
+const { createCanvas, GlobalFonts } = GIF ? canvasLib() : {}, FONTS = [path.join(SKILL, 'assets', 'fonts'), path.resolve(SKILL, '../../../fit/vendor/fonts')].find(d => fs.existsSync(d));
 const FAM = { 'Saira400': 'saira-*-400-normal', 'Saira500': 'saira-*-500-normal', 'Saira600': 'saira-*-600-normal', 'SairaC': 'saira-condensed-*-700-normal' };
-if (FONTS) for (const [n, f] of Object.entries(FAM)) for (const [s, x] of [['latin', ''], ['latin-ext', 'x']]) GlobalFonts.registerFromPath(path.join(FONTS, f.replace('*', s) + '.woff2'), n + x);
+if (GIF && FONTS) for (const [n, f] of Object.entries(FAM)) for (const [s, x] of [['latin', ''], ['latin-ext', 'x']]) GlobalFonts.registerFromPath(path.join(FONTS, f.replace('*', s) + '.woff2'), n + x);
 const fam = (w, cond) => { const n = cond ? 'SairaC' : 'Saira' + w; return `${n}, ${n}x, sans-serif`; }, font = (w, px, cond) => `${px}px ${fam(w, cond)}`;
-L.env.font = (f, u) => font(f[0], f[1] * u, /Condensed/.test(f[2])); L.env.ctx = createCanvas(8, 8).getContext('2d');
-const mctx = createCanvas(8, 8).getContext('2d'), tw = (f, t) => { mctx.font = f; return mctx.measureText(t).width; };
+if (GIF) { L.env.font = (f, u) => font(f[0], f[1] * u, /Condensed/.test(f[2])); L.env.ctx = createCanvas(8, 8).getContext('2d'); }
+const mctx = GIF ? createCanvas(8, 8).getContext('2d') : null, tw = (f, t) => { mctx.font = f; return mctx.measureText(t).width; };
 
 // ── decyzja ──
 // Jedno źródło: symulacja.json (po sprawdzeniu w lustrze — decyzja potwierdzona w obu przebiegach). Podpowiedź ku środkowi normy („można lepiej”) jest nieobowiązkowa.
@@ -193,7 +197,7 @@ for (const s of SEG) {
   fr.forEach(f => { f.a = ((f.a % 360) + 360) % 360; }); s.fr = fr;
   if (opt.debug) console.error(s.name, fr.map(f => (f.stop ? 'S:' : '') + Math.round(f.a)).join(' '));
 }
-const SCENE = FR_.scene({ segs: [...RSEG.values()], lead: RSEG.get(LS), facing: fc, crank: { x: C.cx, y: C.cy, r: C.r }, view: FRM.view, W, k, Q, TS, canvas: createCanvas }), SLOT = SCENE.SLOT, NAME = FR_.NAME;
+const SCENE = !GIF ? {} : FR_.scene({ segs: [...RSEG.values()], lead: RSEG.get(LS), facing: fc, crank: { x: C.cx, y: C.cy, r: C.r }, view: FRM.view, W, k, Q, TS, canvas: createCanvas }), SLOT = SCENE.SLOT, NAME = FR_.NAME;
 const drawStage = (c, s, f) => SCENE.draw(c, RSEG.get(s), f), tip = (s, id) => s.tip(id);
 
 // ── pasek chwytów, werdykt, rekomendacje, kąty i normy (jak panel strony) ──
@@ -256,6 +260,37 @@ function recommendations() {
   for (const n of opt.note) { const i = n.indexOf(': '); out.push(i > 0 && i < 40 ? { lead: n.slice(0, i), lv: 'info', t: n.slice(i + 2) } : { lead: '', lv: 'info', t: n }); }
   return out;
 }
+// ── strona do dotykania (dotyk.js): z każdego chwytu jeden typowy obrót klatka po klatce, z punktami na tych klatkach, i liczby ze wszystkich obrotów ──
+function touch() {
+  const T = require('./dotyk.js'), t0 = Date.now(), J = ['hip', 'knee', 'ankle', 'heel', 'toe', 'pedal', 'shoulder', 'elbow', 'wrist'], flat = P => J.flatMap(j => [+P[j].x.toFixed(1), +P[j].y.toFixed(1)]), pick = (o, ks) => Object.fromEntries(ks.filter(q => o && o[q] != null).map(q => [q, o[q]]));
+  const SHOW = ['kneeBottom', 'kneeTop', 'hipTop', 'torso', 'shoulderWrist', 'shoulder', 'elbow', 'kops', 'ankleRange'], grips = [];
+  for (const s of SEG) {
+    if (s.after) continue; const o = revolutions(s.M, 1); if (!o) continue; const Z = o.R, p = RES.positions[s.pi], job = KF.find(q => q.file.startsWith(`${s.pi + 1}-`) && q.file.endsWith('-dol.png'));
+    const at = n => { let i = 1; while (i < Z.length - 1 && Z[i].n < n) i++; const a = Z[i - 1], b = Z[i]; return a.a + (b.a - a.a) * (n - a.n) / Math.max(1, b.n - a.n) - o.a0; }, src = []; for (let n = Z[0].n; n <= Z[Z.length - 1].n; n++) { const a = at(n); if (a >= 0 && a < 360) src.push({ n, a: (180 + a) % 360 }); } // od pedału na dole do dołu
+    const mean = Array.from({ length: 72 }, (_, i) => s.M.body(5 * i, { shift: o.mean })); let top = 0; for (let i = -8; i <= 8; i++) if (mean[(i + 72) % 72].flex > mean[(top + 72) % 72].flex) top = i;
+    grips.push({ name: s.name, kind: s.kind, w: APART(p) ? '' : `×${wOf(s.kind)}`, apart: APART(p), ms: Math.round((Z[Z.length - 1].n - Z[0].n) / srcFps * 1300), dTop: (5 * top + 360) % 360, n: src.map(q => q.n), frames: src.map(q => ({ a: +q.a.toFixed(2), p: flat(s.M.body(q.a, { shift: o.shift(q.n) })) })), mean: mean.map(flat),
+      q: Object.fromEntries(SHOW.filter(id => val(s.m, id) != null).map(id => { const q = s.m[id]; return [id, Object.assign({ v: q.v, unit: q.unit }, q.range ? { range: q.range, db: dbOf(q) } : {}, q.soft ? { soft: true } : {})]; })),
+      p: { name: s.name, kind: s.kind, body: p.body, ankleCircle: p.ankleCircle, m: { kneeBottom: pick(s.m.kneeBottom, ['v']), elbow: pick(s.m.elbow, ['v', 'range']) } }, job: job ? { file: '1-x-dol.png', crank: job.crank, pts: pick(job.pts, ['hip', 'shoulder', 'elbow', 'wrist', 'knee', 'ankle', 'bar']) } : null });
+  }
+  if (!grips.length) die('Żadna pozycja nie ma pełnego, ciągłego obrotu — strony z wynikiem nie da się złożyć.');
+  // wycinek filmu: tyle, ile widać na telefonie, i trochę na boki dla szerszego ekranu
+  const crank = { x: C.cx, y: C.cy, r: C.r }, bike = pick(bikePts, ['saddleBack', 'saddleNose', 'stemBase', 'bar']), segs = grips.map(g => ({ at: d => { const a = g.mean[Math.round(d / 5) % 72]; return Object.fromEntries(J.map((j, i) => [j, { x: a[2 * i], y: a[2 * i + 1] }])); } })), V0 = FR_.frame({ segs, facing: fc, crank, w: RU.w, h: RU.h, W: 390, HMAX: 343, side: 84, extra: bike.saddleBack ? [bike.saddleBack] : [] }).view;
+  const cy = Math.max(0, V0.y), ch = Math.min(RU.h - cy, V0.h), cw = Math.min(RU.w, Math.max(V0.w, 1.38 * ch)), cx = clamp(V0.x + V0.w / 2 - cw / 2, 0, RU.w - cw), kw = RES.source.w / RU.w, ev = v => 2 * Math.round(v / 2), px = { x: ev(cx * kw), y: ev(cy * kw), w: ev(cw * kw), h: ev(ch * kw) }; px.w = Math.min(px.w, RES.source.w - px.x); px.h = Math.min(px.h, RES.source.h - px.y);
+  const list = [...new Set(grips.flatMap(g => g.n))].sort((a, b) => a - b), img = T.shots({ film, list, crop: px, H: Math.min(640, px.h) }), ix = new Map(list.map((n, i) => [n, i])); for (const g of grips) { g.frames.forEach((f, i) => { f.src = img[ix.get(g.n[i])]; }); delete g.n; }
+  let old = null; if (opt.compare !== '0') try { // historia tej samej osoby: cudzy film nie może się porównywać z filmami właściciela
+    const h = require('./history.js').read(opt.history).data, me = RES.settings.who || null; if (((h.profile || {}).who || null) === me) old = T.previous(h.films, RES.source); else console.error(`Bez porównania z poprzednim filmem: ten film był liczony z historią „${me || 'właściciela'}”, podaj ją przez --history.`);
+  } catch (e) { console.error('Bez porównania z poprzednim filmem: ' + e.message); }
+  const arr = m => [m.su, m.sb, m.bf, m.bu], x = arr(move), h = SIM.hint ? arr(SIM.hint.move) : null, presets = [...(changed ? [{ label: 'Po zmianach', x }] : []), ...(h ? [{ label: 'Można lepiej', x: x.map((v, i) => v + h[i]) }] : [])];
+  const html = T.page({ ENG, title: 'Bike fit · ' + DATE, meta: `${DATE} · ${RES.quality.cycles} obrotów`, sum: changed ? 'całość naraz, potem korekty' : sPlus || bPlus ? 'nie musisz nic zmieniać' : 'nic nie zmieniaj', recs: recommendations().map(r => Object.assign({}, r, { t: glue(r.t) })),
+    note: `Po ruchu widzisz prognozę: rusza się narysowana sylwetka, a film pod nią zostaje. Szara przerywana linia to Ty przed ruchem${old ? ', a niebieska, po włączeniu porównania, Ty na poprzednim filmie (przód–tył z dokładnością ok. 2 cm)' : ''}. Kolanu można wierzyć, tułów w jeździe zależy też od tego, jak trzymasz ręce.`,
+    verdict: [{ label: 'Siodło', text: sTxt || 'Zostaw', plus: sPlus, warn: !!sTxt }, { label: BAR, text: bTxt || (SIM.noAero ? 'Bez oceny' : 'Zostaw'), plus: bPlus, warn: !!bTxt }],
+    data: { joints: J, crank, facing: fc, crankMm: RU.crankMm || 172.5, mm: mmpx, w: RU.w, h: RU.h, crop: { x: px.x / kw, y: px.y / kw, w: px.w / kw, h: px.h / kw }, bike, grips, presets, old } });
+  const dst = path.join(dir, 'wynik.html'); fs.writeFileSync(dst, html);
+  console.log(`${dst}  ${(html.length / 1e6).toFixed(1)} MB, chwyty: ${grips.map(g => `${g.name} (${g.frames.length} klatek)`).join(', ')}${old ? `, porównanie z filmem z ${old.date}: ${Object.keys(old.by).length} chwyty` : ''}`);
+  console.log(`Decyzja: siodło ${sv.text}; ${BAR.toLowerCase()} ${bv.text}${sPlus || bPlus ? `; można lepiej: ${[sPlus && 'siodło ' + sPlus, bPlus && `${BAR.toLowerCase()} ${bPlus}`].filter(Boolean).join(', ')}` : ''}`);
+  console.log('Rekomendacje na stronie:\n' + recommendations().map(r => `  ${r.lead ? r.lead + ': ' : ''}${r.t}`).join('\n')); console.error(`(${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+}
+touch();
 const wrap = (words, w) => { // words: [{ t, b }] → linie [[{ t, b, x }], …]
   const L_ = [[]]; let x = 0; for (const q of words) { const f = font(q.b ? 600 : 400, 12.4), ww = tw(f, q.t), sp = x ? tw(font(400, 12.4), ' ') : 0; if (x && x + sp + ww > w) { L_.push([]); x = 0; } const at = x ? x + sp : 0; L_[L_.length - 1].push({ t: q.t, b: q.b, x: at }); x = at + ww; } return L_; };
 function panel(c, y0, dry) { // dry — tylko wysokość
@@ -279,7 +314,7 @@ function panel(c, y0, dry) { // dry — tylko wysokość
     gauge(c, g, x + 9, gw - 18, yy + 49); text(c, g.note, x + 9, yy + 80, 400, 10, UI.muted); });
   return y + Math.ceil(ANG.length / cols) * (gh + GAP) - GAP + 12 - y0;
 }
-const HP = panel(mctx, 0, true), H = Math.ceil((YS + HS + HP) / 2) * 2, GW = SW, GH = 2 * Math.round(H * Q / 2);
+const HP = GIF ? panel(mctx, 0, true) : 0, H = Math.ceil((YS + HS + HP) / 2) * 2, GW = SW, GH = 2 * Math.round(H * Q / 2);
 
 // ── klatki z filmu: ffmpeg czyta po kolei (te same numery klatek, na których liczył model) i zapisuje wycinek do pliku roboczego ──
 function frames() {
@@ -318,7 +353,7 @@ function settleFrame(cur, bg, prev, moving, soft) {
   return o;
 }
 
-(async () => {
+if (GIF) (async () => {
   const t0 = Date.now(), FR = frames(), cv = createCanvas(GW, GH), c = cv.getContext('2d'), st = createCanvas(SW, SH), sc = st.getContext('2d'), put = (ctx, d) => { const im = ctx.createImageData(SW, SH); im.data.set(d); ctx.putImageData(im, 0, 0); };
   // miniatury chwytów: górna część kadru z klatki z pedałem na dole
   const tc = createCanvas(SW, SH), tx = tc.getContext('2d'); for (const s of SEG) { put(tx, FR.get(s.fr[0].n)); const t = createCanvas(Math.round((TH - 4) * Q), Math.round(IH * Q)), a = t.width / t.height, w = Math.min(SW, SH * a), h = w / a, y = clamp((by0 - Y0) * k * Q - 6, 0, SH - h), x = t.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(tc, (SW - w) / 2, y, w, h, 0, 0, t.width, t.height); s.thumb = t; }

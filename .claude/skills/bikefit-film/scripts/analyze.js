@@ -44,7 +44,7 @@ fs.mkdirSync(shotsDir, { recursive: true });
 // z poprzedniego przebiegu w tym katalogu — nie pasuje już do nowych kątów. Punkty też: po przerwanym liczeniu szybka poprawka (--landmarks) wzięłaby je z poprzedniego filmu
 if (opt.landmarks && !fs.existsSync(opt.landmarks)) die(`Nie ma pliku z punktami: ${opt.landmarks} — policz film od nowa, bez --landmarks.`);
 if (!opt.landmarks) for (const f of ['landmarks.json', 'tlo.gray', 'lustro', 'klatki/suport.png']) fs.rmSync(path.join(out, f), { recursive: true, force: true });
-for (const f of ['lustro.json', 'symulacja.json', 'result.json', 'keyframes.json', 'ruch.json', 'wynik.gif', 'wynik.mp4', 'wynik-klatki'].concat(fs.readdirSync(shotsDir).filter(f => /^\d+-/.test(f)).map(f => 'klatki/' + f))) fs.rmSync(path.join(out, f), { recursive: true, force: true });
+for (const f of ['lustro.json', 'symulacja.json', 'result.json', 'keyframes.json', 'ruch.json', 'wynik.html', 'wynik.gif', 'wynik.mp4', 'wynik-klatki'].concat(fs.readdirSync(shotsDir).filter(f => /^\d+-/.test(f)).map(f => 'klatki/' + f))) fs.rmSync(path.join(out, f), { recursive: true, force: true });
 
 // ── 1. punkty ciała ──
 const py = (a, quiet) => {
@@ -210,7 +210,7 @@ const positions = segs.map((s, k) => {
   };
 });
 
-// ── 2b. ruch klatka po klatce (do GIF-a, wynik.js): punkty po kalibracji i śledzeniu buta, w pikselach klatek kontrolnych ──
+// ── 2b. ruch klatka po klatce (do strony z wynikiem i GIF-a, wynik.js): punkty po kalibracji i śledzeniu buta, w pikselach klatek kontrolnych ──
 {
   const r1 = v => +v.toFixed(1), P2 = q => ({ x: r1(q.x * k0), y: r1(q.y * k0) });
   const ruch = { video: V.file, w: cw, h: ch, facing: Fc, crank: c ? { cx: r1(c.cx * k0), cy: r1(c.cy * k0), r: r1(c.r * k0) } : null, crankMm: cfg.crank,
@@ -239,7 +239,7 @@ const result = {
   engine, analyzed: new Date().toISOString().slice(0, 10),
   source: { file: V.file || path.basename(film), dur: V.dur, fps: Math.round(V.fps), w: V.w, h: V.h },
   // args: opcje tego przebiegu, lustro: film czytany w odbiciu (podwójne sprawdzenie, lustro.js)
-  settings: Object.assign({ style, clipon: !!opt.clipon }, opt.grip ? { grip: opt.grip } : {}, { crank: cfg.crank, sampleFps: L.sampleFps || null }, POSE.concat('bb').some(k => opt[k] != null) ? { args: Object.fromEntries(POSE.concat('bb').filter(k => opt[k] != null).map(k => [k, opt[k]])) } : {}, process.env.BIKEFIT_LUSTRO === '1' ? { lustro: true } : {}),
+  settings: Object.assign({ style, clipon: !!opt.clipon }, opt.grip ? { grip: opt.grip } : {}, profile.who ? { who: profile.who } : {}, { crank: cfg.crank, sampleFps: L.sampleFps || null }, POSE.concat('bb').some(k => opt[k] != null) ? { args: Object.fromEntries(POSE.concat('bb').filter(k => opt[k] != null).map(k => [k, opt[k]])) } : {}, process.env.BIKEFIT_LUSTRO === '1' ? { lustro: true } : {}),
   quality: { frames: frames.length, found: res.found, cycles: res.cycles, level: L.level || null, crank: c && { ratio: +c.ratio.toFixed(3), rms: +c.rms.toFixed(3), axes: c.axes == null ? null : +c.axes.toFixed(3), ok: c.ok,
     bb: c.bb ? { src: c.bb, fwd: Math.round(c.sx * mmPx * Fc), up: Math.round(-c.sy * mmPx) } : null },
     shoe: L.shoe ? { used: !!L.shoe.used, rms: L.shoe.rms == null ? null : L.shoe.rms, why: L.shoe.used ? null : L.shoe.why || null, frames: L.shoe.frames || 0, src: L.shoe.src || null } : null,
