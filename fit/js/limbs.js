@@ -11,8 +11,8 @@
   'use strict';
   const W = 288, H = 384, SPLIT = 2, MEAN = [123.675, 116.28, 103.53], STD = [58.395, 57.12, 57.375]; // wejście modelu i jego normalizacja (kolory RGB)
   // [lewy, prawy] w RTMPose (halpe26) i w MediaPipe
-  const JOINT = { elbow: [7, 8], wrist: [9, 10], hip: [11, 12], knee: [13, 14], ankle: [15, 16], heel: [24, 25], toe: [20, 21] };
-  const MP = { elbow: [13, 14], wrist: [15, 16], hip: [23, 24], knee: [25, 26], ankle: [27, 28], heel: [29, 30], toe: [31, 32] };
+  const JOINT = { shoulder: [5, 6], elbow: [7, 8], wrist: [9, 10], hip: [11, 12], knee: [13, 14], ankle: [15, 16], heel: [24, 25], toe: [20, 21] };
+  const MP = { shoulder: [11, 12], elbow: [13, 14], wrist: [15, 16], hip: [23, 24], knee: [25, 26], ankle: [27, 28], heel: [29, 30], toe: [31, 32] };
   // Kostka: model wskazuje środek stawu skokowego, a kąty mierzy się od kostki bocznej — ta leży bliżej pięty i ciut niżej (osiem ocen w ciemno na
   // zdjęciach, w ułamkach odległości pięta–palce z tego samego modelu; ok. 8 i 3 mm). geom.js: SOLE_RT.ankle zna już kostkę po tej poprawce.
   const ANKLE = [-0.034, -0.014];
@@ -61,9 +61,11 @@
     }
     return out;
   }
+  // Bark z tego modelu nie idzie do wyniku: rozstrzyga tylko, które spojrzenie MediaPipe ma rację, gdy się kłócą (detect.js → settle).
   // Wstawia punkty bliższej strony do obu spojrzeń modelu pozy: a — wprost, m — z odbicia (współrzędne i strony odbite). Punkty dostają
   // znak rt — geom.js wie wtedy, że to RTMPose (stawia kostkę, piętę i palce w innych miejscach niż MediaPipe). Biodro — średnia z obu
-  // modeli. Ręka i noga osobno: gdy choć jeden staw wychodzi inaczej wprost i w odbiciu, zostaje MediaPipe. → { arm, leg }
+  // modeli, a gdy MediaPipe zgubił oba spojrzenia (own przy barku z detect.js → settle), tylko z tego. Ręka i noga osobno: gdy choć jeden
+  // staw wychodzi inaczej wprost i w odbiciu, zostaje MediaPipe. → { arm, leg }
   function put(a, m, r, near) {
     const ok = L => !!r && L.every(n => r[n][2] <= FAR), done = { arm: ok(ARM), leg: ok(LEG) };
     const set = (n, mix) => {
@@ -71,7 +73,7 @@
       if (a) a[j] = { x: mix ? (a[j].x + q[0].x) / 2 : q[0].x, y: mix ? (a[j].y + q[0].y) / 2 : q[0].y, v: v(a[j]), rt: true };
       if (m) m[i] = { x: mix ? (m[i].x + 1 - q[1].x) / 2 : 1 - q[1].x, y: mix ? (m[i].y + q[1].y) / 2 : q[1].y, v: v(m[i]), rt: true };
     };
-    if (done.arm) ARM.forEach(n => set(n)); if (done.leg) { LEG.forEach(n => set(n)); if (r.hip[2] <= FAR) set('hip', true); }
+    if (done.arm) ARM.forEach(n => set(n)); if (done.leg) { LEG.forEach(n => set(n)); if (r.hip[2] <= FAR) set('hip', !(a && a[MP.shoulder[near]].own)); }
     return done;
   }
 

@@ -8,7 +8,8 @@ Wiersz „Punkty:” na wydruku mówi, co zadziałało.
   (poziomo: z tarczy na tle).
 - **Łokieć, nadgarstek, kolano i kostka** — drugi model pozy (RTMPose), ok. czterech klatek na sekundę, każda wprost i w odbiciu.
 - **Biodro** — z toru kolana: udo jest sztywne, więc biodro to miejsce, od którego kolano jest w całym obrocie tak samo daleko. Pod spodenkami go nie widać.
-- **Bark** — duży model MediaPipe, średnia z klatki i jej odbicia.
+- **Bark** — duży model MediaPipe, średnia z klatki i jej odbicia. Gdy te dwa spojrzenia się o niego kłócą (model zgubił sylwetkę), rozstrzyga drugi model, a wydruk
+  mówi, na ilu klatkach. Pojedyncze klatki nie szkodzą; gdy jest ich więcej niż co dziesiąta, obejrzyj bark na klatkach.
 
 Dokładność (ocena w ciemno na filmach 4, 5 i 7; oceniały cztery agenty AI, nie ludzie): punkty leżą średnio 5–9 mm od stawów, największe pojedyncze błędy to
 ok. 2 cm (biodro, bark). Ten sam film w Full HD i w małej kopii z komunikatora różni się o najwyżej 1°.

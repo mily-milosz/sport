@@ -28,8 +28,8 @@ SOURCES = [
     ("rtmpose-m", "https://raw.githubusercontent.com/mily-milosz/sport/HEAD/fit/vendor/rtmpose/rtmpose-m-384.onnx", 12e6),
 ]
 SIZE = (288, 384)
-JOINT = {"elbow": (7, 8), "wrist": (9, 10), "hip": (11, 12), "knee": (13, 14), "ankle": (15, 16), "heel": (24, 25), "toe": (20, 21)}   # numery w RTMPose: lewy, prawy
-MP = {"elbow": (13, 14), "wrist": (15, 16), "hip": (23, 24), "knee": (25, 26), "ankle": (27, 28), "heel": (29, 30), "toe": (31, 32)}  # w MediaPipe
+JOINT = {"shoulder": (5, 6), "elbow": (7, 8), "wrist": (9, 10), "hip": (11, 12), "knee": (13, 14), "ankle": (15, 16), "heel": (24, 25), "toe": (20, 21)}   # numery w RTMPose: lewy, prawy
+MP = {"shoulder": (11, 12), "elbow": (13, 14), "wrist": (15, 16), "hip": (23, 24), "knee": (25, 26), "ankle": (27, 28), "heel": (29, 30), "toe": (31, 32)}  # w MediaPipe
 FAR = 0.025             # tyle (ułamek dłuższego boku kadru) mogą się różnić punkty wprost i z odbicia; więcej = model zgaduje
 # Biodro z toru kolana — wszystko w ułamkach długości podudzia (ok. 420 mm), żeby nie zależało od skali:
 THIGH = 0.98            # udo (staw biodrowy – oś kolana) do podudzia (oś kolana – kostka boczna): de Leva 0,97, Winter 1,00
@@ -293,7 +293,7 @@ def fuse(frames, model, w, h, shoe=False, sigma=3.5):
     rt = lambda k, n: np.array(frames[k]["limb"][n][:2], float) * wh
     idx = [MP[n][near] for n in ("elbow", "wrist", "knee", "ankle", "hip", "heel", "toe")]
     old = [[list(f["lm"][j]) for j in idx] if f["lm"] else None for f in frames]
-    info = {"used": True, "model": model, "frames": len(S), "side": "right" if near else "left",
+    info = {"used": True, "model": model, "frames": len(S), "side": "right" if near else "left", "votes": sum(1 for k in S if frames[k]["limb"].get("vote")),
             "mirror": {n: round(float(np.median([frames[k]["limb"][n][2] for k in S])) * big, 1) for n in names}, "mp": {"idx": idx, "pts": old}}
     put = lambda k, n, p, v=None: frames[k]["lm"].__setitem__(MP[n][near], [round(float(p[0]) / w, 5), round(float(p[1]) / h, 5), v if v is not None else max(frames[k]["lm"][MP[n][near]][2], 0.9)])
 

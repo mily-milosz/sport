@@ -268,6 +268,23 @@
     return a.map((p, j) => { const z = m[MIRROR[j]], q = { x: 1 - z.x, y: z.y }; return Math.hypot((p.x - q.x) * w, (p.y - q.y) * h) <= lim ? rt({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, p, z) : (z.v || 0) > (p.v || 0) ? rt(q, z) : rt({ x: p.x, y: p.y }, p); });
   }
 
+  // Bark: gdy zdjęcie i odbicie kłócą się o niego (próg jak w bothSides), rozstrzyga drugi model pozy (limbs.js) — decyzja właściciela z 25.12.2026.
+  // MediaPipe potrafi zgubić całą sylwetkę i postawić bark przy stopie, na jednym spojrzeniu z dwóch; pewność punktu tego nie zdradza. Zostaje
+  // spojrzenie bliższe barkowi drugiego modelu; gdy to drugie jest daleko, odpada w całości, a gdy daleko są oba, bark daje drugi model.
+  // Na 456 zdjęciach 19 osób (liczone modelami filmu, rtmpose-l): 20 sporów, bark ponad 10 cm od wskazanego przez człowieka 7 → 1 raz.
+  // a, m — jak w bothSides (zmieniane na miejscu), s — bark drugiego modelu [wprost, z odbicia, różnica], near — bliższa strona ciała.
+  // → czy był spór. Tak samo film (pose.py settle).
+  const TRUST = 0.05, SURE = 0.025; // ułamki dłuższego boku: jak daleko od drugiego modelu to jeszcze ten sam bark; o ile on sam może się różnić wprost i w odbiciu
+  function settle(a, m, s, near, w, h) {
+    if (!a || !m || !s || !(s[2] <= SURE)) return false;
+    const j = 11 + near, i = MIRROR[j], big = Math.max(w, h), far = (p, q) => Math.hypot((p.x - q.x) * w, (p.y - q.y) * h) / big, p = a[j], q = { x: 1 - m[i].x, y: m[i].y, v: m[i].v };
+    if (far(p, q) <= 0.035) return false;
+    const S = { x: (s[0].x + s[1].x) / 2, y: (s[0].y + s[1].y) / 2 }, dp = far(p, S), dq = far(q, S), v = Math.max(p.v || 0, q.v || 0), z = Math.min(dp, dq) > TRUST ? S : dp <= dq ? p : q;
+    if (z !== S && Math.max(dp, dq) > TRUST) { const A = a.map(o => Object.assign({}, o)), M = m.map(o => Object.assign({}, o)); if (z === p) MIRROR.forEach((k, n) => { m[k] = Object.assign({}, A[n], { x: 1 - A[n].x }); }); else MIRROR.forEach((k, n) => { a[n] = Object.assign({}, M[k], { x: 1 - M[k].x }); }); } // zgubione spojrzenie zastępuje to drugie
+    const own = z === S ? { own: true } : null; // oba spojrzenia zgubione: limbs.js nie bierze wtedy z nich także biodra
+    a[j] = Object.assign({ x: z.x, y: z.y, v }, own); m[i] = Object.assign({ x: 1 - z.x, y: z.y, v }, own); return true;
+  }
+
   // te dwa spojrzenia osobno, oba w układzie obrazu — do sprawdzenia, czy model widzi stawy w tym samym miejscu; null, gdy jedno nic nie znalazło
   const looks = (a, m) => a && m ? [a.map(p => p.rt ? { x: p.x, y: p.y, rt: true } : { x: p.x, y: p.y }), bothSides(null, m)] : null;
   // odbicie obrazu (ImageData) w poziomie, w miejscu: lewy i prawy piksel każdego wiersza zamieniają się miejscami
@@ -277,5 +294,5 @@
     return img;
   }
 
-  return { bothSides, looks, flipX, ringOf, chainring, stem, STEM_CONF };
+  return { bothSides, looks, settle, flipX, ringOf, chainring, stem, STEM_CONF };
 });

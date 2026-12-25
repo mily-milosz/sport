@@ -206,6 +206,25 @@ def both_sides(a, b, prev, w, h, far=0.035):
     return out
 
 
+def settle(a, b, s, near, w, h, far=0.035, trust=0.05, sure=0.025):
+    """Bark: gdy klatka (a) i jej odbicie (b, już w układzie klatki) kłócą się o niego, rozstrzyga drugi model pozy (s — jego bark: [x, y,
+    różnica wprost–odbicie], ułamki kadru) — decyzja właściciela z 25.12.2026. MediaPipe potrafi zgubić całą sylwetkę i postawić bark przy
+    stopie, na jednym spojrzeniu z dwóch. Zostaje spojrzenie bliższe barkowi drugiego modelu; gdy to drugie jest daleko, odpada w całości, a gdy
+    daleko są oba, bark daje drugi model. → (a, b) po rozstrzygnięciu albo None, gdy sporu nie ma. Tak samo strona (detect.js settle)."""
+    if a is None or b is None or not s or not s[2] <= sure:
+        return None
+    j, big = 11 + near, max(w, h)
+    d = lambda p, q: math.hypot((p[0] - q[0]) * w, (p[1] - q[1]) * h) / big
+    if d(a[j], b[j]) <= far:
+        return None
+    dp, dq, v = d(a[j], s), d(b[j], s), max(a[j][2], b[j][2])
+    a, b, z = [list(q) for q in a], [list(q) for q in b], s if min(dp, dq) > trust else a[j] if dp <= dq else b[j]
+    if z is not s and max(dp, dq) > trust:  # zgubione spojrzenie zastępuje to drugie
+        a, b = ([list(q) for q in a], [list(q) for q in a]) if dp <= dq else ([list(q) for q in b], [list(q) for q in b])
+    a[j], b[j] = [z[0], z[1], v], [z[0], z[1], v]
+    return a, b
+
+
 def _pose_part(a):
     """Jeden kawałek filmu: punkty ciała na próbkach k0..k1 (średnia z klatki i jej odbicia lustrzanego) i co `bg_step` próbek
     klatka w szarości (na medianę tła). Z `mirror` także punkty filmu odbitego w lustrze (`mframes`): MediaPipe widziałby wtedy te same dwa
@@ -246,16 +265,24 @@ def _pose_part(a):
             d = pts(pose.detect_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), ts))
             m = pts(mpose.detect_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb[:, ::-1])), ts))
             lm, mlm = both_sides(d, flipped(m), prev, w, h), both_sides(m, flipped(d), mprev, w, h)
-            prev, mprev = lm or prev, mlm or mprev
+            old, mold, prev, mprev = prev, mprev, lm or prev, mlm or mprev
             frames.append(row(k, n, lm))
             mframes.append(row(k, n, mlm))
             if A and k in pick:
-                for f, see in ((frames[-1], lm), (mframes[-1], a.get("mirror") and mlm)):
+                for F, see, p, q in ((frames, lm, d, flipped(m)), (mframes, a.get("mirror") and mlm, m, flipped(d))):
                     if see:
                         near = limbs.side_of(see)
                         r = A.locate(raw if see is lm else cv2.flip(raw, 1), see, near)
                         if r:
-                            f["limb"] = dict(r, near=near)
+                            z = settle(p, q, r["shoulder"], near, w, h)
+                            if z:  # od tej klatki także następne spory rozstrzyga dobry punkt (both_sides: bliższy poprzedniej klatce)
+                                see = both_sides(*z, old if F is frames else mold, w, h)
+                                F[-1] = row(k, n, see)
+                                if F is frames:
+                                    prev = see
+                                else:
+                                    mprev = see
+                            F[-1]["limb"] = dict(r, near=near, vote=bool(z))
             if k % a["bg_step"] == 0:
                 bg.append((k, cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)))
     cap.release()
