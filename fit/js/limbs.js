@@ -64,7 +64,8 @@
   // Bark z tego modelu nie idzie do wyniku: rozstrzyga tylko, które spojrzenie MediaPipe ma rację, gdy się kłócą (detect.js → settle).
   // Wstawia punkty bliższej strony do obu spojrzeń modelu pozy: a — wprost, m — z odbicia (współrzędne i strony odbite). Punkty dostają
   // znak rt — geom.js wie wtedy, że to RTMPose (stawia kostkę, piętę i palce w innych miejscach niż MediaPipe). Biodro — średnia z obu
-  // modeli. Ręka i noga osobno: gdy choć jeden staw wychodzi inaczej wprost i w odbiciu, zostaje MediaPipe. → { arm, leg }
+  // modeli, a gdy MediaPipe zgubił oba spojrzenia (own przy barku z detect.js → settle), tylko z tego. Ręka i noga osobno: gdy choć jeden
+  // staw wychodzi inaczej wprost i w odbiciu, zostaje MediaPipe. → { arm, leg }
   function put(a, m, r, near) {
     const ok = L => !!r && L.every(n => r[n][2] <= FAR), done = { arm: ok(ARM), leg: ok(LEG) };
     const set = (n, mix) => {
@@ -72,7 +73,7 @@
       if (a) a[j] = { x: mix ? (a[j].x + q[0].x) / 2 : q[0].x, y: mix ? (a[j].y + q[0].y) / 2 : q[0].y, v: v(a[j]), rt: true };
       if (m) m[i] = { x: mix ? (m[i].x + 1 - q[1].x) / 2 : 1 - q[1].x, y: mix ? (m[i].y + q[1].y) / 2 : q[1].y, v: v(m[i]), rt: true };
     };
-    if (done.arm) ARM.forEach(n => set(n)); if (done.leg) { LEG.forEach(n => set(n)); if (r.hip[2] <= FAR) set('hip', true); }
+    if (done.arm) ARM.forEach(n => set(n)); if (done.leg) { LEG.forEach(n => set(n)); if (r.hip[2] <= FAR) set('hip', !(a && a[MP.shoulder[near]].own)); }
     return done;
   }
 

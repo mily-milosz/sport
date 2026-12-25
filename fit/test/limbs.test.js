@@ -61,7 +61,7 @@ t('to samo co w analizie filmu (limbs.py → hip_from_knee na tych samych liczba
   const K = [[1305.5, 813.4], [1090.2, 660.1], [1085.7, 560.3], [1245.8, 720.9]].map(([x, y]) => ({ x, y })), deg = [177, 98, 353, 278], M = { x: 1408, y: 486 }, near = (a, b) => assert(Math.abs(a - b) < 0.05, `${a} ≠ ${b}`);
   const a = L.hipFromKnee(K, deg, M, 316), b = L.hipFromKnee(K.slice(0, 3), deg.slice(0, 3), M, 316, [1, 0.5, 1]); REF.forEach(([x, y, th], i) => { const r = [a, b][i]; near(r.x, x); near(r.y, y); near(r.thigh, th); });
 });
-// spór o bark (detect.js settle; te same przypadki co pose.py settle)
+// spór o bark (detect.js settle; pose.py settle ma liczyć tak samo)
 const LUSTRO = [0, 4, 5, 6, 1, 2, 3, 8, 7, 10, 9, 12, 11, 14, 13, 16, 15, 18, 17, 20, 19, 22, 21, 24, 23, 26, 25, 28, 27, 30, 29, 32, 31], odbij = A => LUSTRO.map(k => Object.assign({}, A[k], { x: 1 - A[k].x })); // to samo ciało widziane w odbiciu
 const spor = (zmien, near = 1, mir = null) => { // zmien(spojrzenie zwykłe) → to, co model widzi na zwykłym zdjęciu; odbite widzi dobrze (albo mir)
   const dobre = near ? rider : odbij(rider), a = zmien(copy(dobre)), m = odbij((mir || (z => z))(copy(dobre)));
@@ -83,5 +83,7 @@ t('spór o bark: mały spór zmienia tylko bark, a gdy oba spojrzenia są daleko
   let q = spor(A => { A[12] = { x: A[12].x, y: A[12].y + 0.06, v: 0.99 }; A[0] = { x: 0.71, y: 0.16, v: 0.5 }; return A; }), S = q.dobre[12]; assert.strictEqual(D.settle(q.a, q.m, q.s(0.003), 1, w, h), true); assert(Math.abs(q.a[12].y - S.y) < 1e-9 && q.a[0].x === 0.71, 'bliższy bark, reszta spojrzenia zostaje');
   const lost = d => A => A.map(p => ({ x: p.x + d, y: 1.1 - p.y * 0.8, v: 0.9 })); q = spor(lost(0), 1, lost(0.08)); S = q.dobre[12]; const nos = q.a[0].y; assert.strictEqual(D.settle(q.a, q.m, q.s(0.003), 1, w, h), true);
   assert(Math.abs(q.a[12].x - S.x - 0.004) < 1e-9 && Math.abs(q.a[12].y - S.y - 0.006) < 1e-9 && Math.abs(1 - q.m[11].x - q.a[12].x) < 1e-9 && q.a[0].y === nos);
+  const r = fake(L.box(rider, w, h), 1), eq = (p, x, y) => Math.abs(p.x - x) < 1.5e-3 && Math.abs(p.y - y) < 1.5e-3; L.put(q.a, q.m, r, 1); assert(eq(q.a[24], P.hip.x, P.hip.y) && eq(q.m[23], 1 - P.hip.x, P.hip.y), 'biodro też z drugiego modelu, a nie średnia ze zgubioną sylwetką');
+  q = spor(lost(0)); D.settle(q.a, q.m, q.s(0.003), 1, w, h); L.put(q.a, q.m, r, 1); assert(eq(q.a[24], (0.40 + P.hip.x) / 2, (0.45 + P.hip.y) / 2), 'jedno spojrzenie dobre: biodro jak zawsze, średnia z obu modeli');
 });
 console.log(`${n} testów OK`);
