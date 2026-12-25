@@ -43,16 +43,20 @@ podajesz jedną decyzję dla siodła i kierownicy. Użytkownik chce krótkiej de
 5. **Decyzja** to część DECYZJA z wydruku: siodło i kierownica w milimetrach, całość naraz, bez etapów. „Można lepiej (nie trzeba)” podaj zawsze, gdy jest, i
    wyraźnie jako nieobowiązkowe: „zostaw; można lepiej: 5 mm w dół, kolano na dole 32 → 33°, środek normy to 35°”. Gdy tego wiersza nie ma, nie wymyślaj własnej
    podpowiedzi. Gdy Twoja decyzja jest inna (odczucia z jazdy, rower już przestawiony), policz ją: `node SK/scripts/simulate.js <katalog> --saddle-h MM
-   --saddle-x MM --bar-h MM --bar-x MM` (plus = w górę / do przodu, minus = w dół / do tyłu, 0 = zostaw) — z tego zapisu korzysta GIF.
+   --saddle-x MM --bar-h MM --bar-x MM` (plus = w górę / do przodu, minus = w dół / do tyłu, 0 = zostaw) — z tego zapisu korzysta strona z wynikiem.
 6. **Dopiero teraz historia:** `node SK/scripts/history.js table` — co się zmieniło od ostatniego filmu i czy prognoza się sprawdziła. Kątów już nie zmieniasz; gdy
    historia albo odczucia zmieniają decyzję, powiedz to i podaj powód. Film już tam jest? Sprawdź w dzienniku, czy rower stoi nadal tak samo; jeśli nie,
-   napisz to w odpowiedzi i w GIF-ie. W dzienniku obowiązuje najnowszy wpis, starsze zasady bywają w nim odwołane.
-7. **Zrób GIF w formie strony — główny wynik** (ok. pół minuty, ok. 4 MB):
+   napisz to w odpowiedzi i na stronie z wynikiem. W dzienniku obowiązuje najnowszy wpis, starsze zasady bywają w nim odwołane.
+7. **Zrób stronę z wynikiem — główny wynik** (ok. 10 s, ok. 3 MB):
    `node SK/scripts/wynik.js <film> <katalog> [--note "Hasło: zdanie"]`
-   Decyzję bierze z zapisu. Przez `--note` (można kilka razy) dopisz to, co wiesz tylko Ty: odczucia, inne obecne ustawienie, uwagę o nagraniu. Obejrzyj
-   `<katalog>/wynik-klatki/`: kreski na ciele, kafelki poza sylwetką, werdykt i rekomendacje takie same jak w Twojej odpowiedzi.
-8. **Odpowiedz** i dołącz GIF pod czytelną nazwą, np. `Wynik filmu 2026-12-22.gif` — narzędziem do wysyłania plików, jakie masz, a bez niego podaj ścieżkę
-   (na claude.ai plik ma leżeć w `/mnt/user-data/outputs/`).
+   Powstaje `<katalog>/wynik.html`, jeden plik z filmem w środku. Użytkownik wybiera chwyt, kręci korbą palcem, przestawia siodło i kierownicę strzałkami co 5 mm i
+   widzi nowe kąty (prognoza), a „Porównaj z filmem …” nakłada sylwetkę z poprzedniego filmu z historii. Decyzję bierze z zapisu. Przez `--note` (można kilka razy)
+   dopisz to, co wiesz tylko Ty: odczucia, inne obecne ustawienie, uwagę o nagraniu. Na wydruku są rekomendacje ze strony: mają być takie same jak w Twojej odpowiedzi.
+   Masz przeglądarkę (np. playwright)? Otwórz stronę w oknie 390 × 844 i obejrzyj: linie na ciele, kafelki poza sylwetką.
+   GIF tylko na prośbę albo gdy strony nie da się otworzyć: to samo polecenie z `--gif 1` (ok. pół minuty, ok. 4 MB); przed wysłaniem obejrzyj `<katalog>/wynik-klatki/`.
+8. **Odpowiedz** i daj stronę: jako prywatny artefakt narzędziem, które publikuje pliki z dysku (np. `publish_files`), a bez niego jako plik pod czytelną nazwą, np.
+   `Wynik filmu 2026-12-22.html` (na claude.ai ma leżeć w `/mnt/user-data/outputs/`). Nigdy publicznie, bo w środku jest film. Gdy pokazujesz ją pierwszy raz, dopisz jedno
+   zdanie, jak z niej korzystać.
 9. **Zapisz liczby:** `node SK/scripts/history.js add <katalog>/result.json --changes "…" --feel "…" --note "…"` i zrób z plikiem to, co mówi „Historia”.
 
 **Gdy film się nie nadaje** (za krótki, nie otwiera się, bez obrotów, kamera w ręku albo ponad 30° skośnie), skrypt mówi dlaczego i kończy. Nie zgaduj kątów z pojedynczych
@@ -61,7 +65,7 @@ kadrze, dużo światła, po 10 obrotów w każdym chwycie”. Gdy wywróci się 
 
 ## Inna osoba
 
-- **Osobna historia:** `node SK/scripts/history.js new <plik.json> --who "skrót" --crank MM --style …`, a potem `--history <plik.json>` w `analyze.js` i w każdym `history.js`.
+- **Osobna historia:** `node SK/scripts/history.js new <plik.json> --who "skrót" --crank MM --style …`, a potem `--history <plik.json>` w `analyze.js`, `wynik.js` i w każdym `history.js`.
   Bez tego film policzy się korbą i stylem właściciela. Tego pliku nie wgrywaj w miejsce `bikefit-historia.json` ani do repozytorium; oddaj go użytkownikowi.
 - **Zapytaj raz**, w jednej wiadomości: jaki rower (szosa, czasowy, MTB), na szosie pozycja wygodna (`endurance`) czy sportowa (`race`), jaka korba (liczba wybita na ramieniu),
   co boli albo przeszkadza. Styl rusza tylko kierownicę, ale mocno: te same kąty dają w `race` „zostaw”, a w `endurance` „80 mm w górę”. Korby nikt nie zna? Licz z 172,5: 5 mm
@@ -105,7 +109,7 @@ Po polsku, krótko, bez tabel (chyba że użytkownik poprosi). Mów „kierownic
 **Nagranie** — jedno zdanie: czemu wolno wierzyć („film i jego odbicie zgodne do 0,3°”), z jaką dokładnością, i co poprawić następnym razem
 ```
 
-GIF ma ten sam werdykt i te same milimetry co tekst; gdy zmienisz tekst, zrób go od nowa. Bez decyzji (nagranie do powtórki) GIF-a nie rób.
+Strona ma ten sam werdykt i te same milimetry co tekst; gdy zmienisz tekst, zrób ją od nowa. Bez decyzji (nagranie do powtórki) strony nie rób.
 
 ## Historia
 
@@ -123,6 +127,6 @@ Jeden plik na osobę: profil roweru, dziennik zmian i odczuć, liczby i decyzje 
 ## Granice
 
 - Nie rozpoznawaj osób na nagraniach; opisuj sylwetkę i ustawienie roweru.
-- Film, klatki i punkty ciała zostają w katalogu roboczym; GIF idzie tylko do użytkownika.
+- Film, klatki i punkty ciała zostają w katalogu roboczym; strona z wynikiem i GIF idą tylko do użytkownika, a artefakt zostaje prywatny.
 - To nie jest porada medyczna: objawy z `references/objawy.md` wstrzymują radę, a przy bólu, który nie mija po korekcie, odeślij do fizjoterapeuty albo lekarza.
 - Nie obiecuj watów ani mniejszej liczby kontuzji: dla mocy zysku nie wykazano, a na mniej urazów nie ma dowodu. Uczciwa obietnica to wygoda, i to do sprawdzenia.

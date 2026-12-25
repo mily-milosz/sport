@@ -76,7 +76,7 @@ w dolnej połowie normy, celuj z kierownicą w górną. Liczby dopisz przez `--n
 ## Przypadki szczególne
 
 - **Decyzja inna niż z rachunku** (odczucia, „zostaw”, rower już przestawiony): `node SK/scripts/simulate.js <katalog> --saddle-h MM --saddle-x MM --bar-h MM --bar-x MM`.
-  Kąty po zmianie i GIF liczą się dla niej. Bez opcji milimetrów wraca decyzja z rachunku.
+  Kąty po zmianie i strona z wynikiem liczą się dla niej. Bez opcji milimetrów wraca decyzja z rachunku.
 - **Rower z kołami:** `simulate.js <katalog> --bike road` (albo `mtb`) dopisuje w nawiasie, czym ruszyć kierownicę: podkładki pod/nad mostek, krótszy/dłuższy mostek. Milimetry
   zostają na pierwszym miejscu.
 - **Lemondka** (`--clipon`): pozycja na podłokietnikach ma normy tri, ale nie rusza kierownicy, bo podłokietniki ustawia się osobno. Na filmie samej pozycji na lemondce

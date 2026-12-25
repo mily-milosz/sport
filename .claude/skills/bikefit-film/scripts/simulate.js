@@ -29,7 +29,8 @@ function mid(A, C, a, b) {
 }
 
 // Model jednego chwytu: state(x, norm) → kąty po ruchu x = [siodło w górę, do tyłu, kierownica do przodu, w górę]; null — bez klatki z pedałem na dole
-// albo okręgu korby. mm, początek w suporcie, x do przodu, y w górę.
+// albo okręgu korby. mm, początek w suporcie, x do przodu, y w górę. e — ugięcie łokcia, gdy inne niż na filmie (przymiarka w wyniku interaktywnym: dotyk.js bierze
+// treść tej funkcji i mid prosto stąd, więc wolno w nich używać tylko F, mid, clamp, D2R i r1).
 function model(R, KF, i) {
   const p = R.positions[i], M = p.m, body = p.body || {}, job = KF.find(k => k.file.startsWith(`${i + 1}-`) && k.file.endsWith('-dol.png')), P = job && job.pts;
   if (!job || !job.crank || !M.kneeBottom || !['hip', 'shoulder', 'elbow', 'wrist', 'knee', 'ankle'].every(n => P[n])) return null;
@@ -50,11 +51,11 @@ function model(R, KF, i) {
   const cal = (lo + hi) / 2;
   const eN = p.kind !== 'clip' && el.v != null && el.range && el.range[0] != null && el.range[1] != null ? clamp(el.v, el.range[0], el.range[1]) : null, norm = eN != null && Math.abs(eN - el.v) >= 0.5 ? eN : null, DN = norm == null ? D0 : across(norm);
   const legs = new Map();
-  const state = ([su, sb, bf, bu], dec) => {
+  const state = ([su, sb, bf, bu], dec, e) => {
     const dH = { x: seat.x * su - sb, y: seat.y * su }, key = su + ',' + sb, Hc = { x: H0.x + seat.x * cal + dH.x, y: H0.y + seat.y * cal + dH.y }; let L = legs.get(key); if (!L) legs.set(key, L = leg(Hc));
     const H = { x: H0.x + dH.x, y: H0.y + dH.y }, W = { x: W0.x + bf, y: W0.y + bu }, near = (A, a, b) => { const S = { x: S0.x + dH.x, y: S0.y + dH.y }, d = F.dist(H, A); if (!(Math.abs(a - b) < d && d < a + b)) return S; const [p, q] = mid(H, A, a, b); return F.dist(p, S) < F.dist(q, S) ? p : q; };
     let S, E; if (p.kind === 'clip') { E = { x: E0.x + bf, y: E0.y + bu }; S = near(E, Lt, Lu); } // ciężar na łokciach: z podłokietnikiem idzie łokieć i dłoń
-    else { S = near(W, Lt, dec ? DN : D0); const [a, b] = mid(S, W, Lu, Lf); E = a.y < b.y ? a : b; } // łokieć pod linią bark–dłoń
+    else { S = near(W, Lt, e != null && el.v ? across(e) : dec ? DN : D0); const [a, b] = mid(S, W, Lu, Lf); E = a.y < b.y ? a : b; } // łokieć pod linią bark–dłoń
     return { kneeBottom: L.kneeBottom, kneeTop: L.kneeTop, kops: L.kops, hipTop: F.angle({ x: Hc.x + S.x - H.x, y: Hc.y + S.y - H.y }, Hc, L.K),
       torso: Math.atan2(S.y - H.y, S.x - H.x) / D2R, shoulderWrist: F.angle(H, S, W), shoulder: F.angle(H, S, E), elbow: F.angle(S, E, W) };
   };
@@ -137,7 +138,7 @@ function report(R, S) {
 const load = (dir, f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
 // zapis: symulacja.json i werdykt w result.json (stąd bierze go historia)
 function save(dir, R, S) { const { cost, list, ...J } = S; fs.writeFileSync(path.join(dir, 'symulacja.json'), JSON.stringify(J, null, 1)); R.verdict = S.verdict; fs.writeFileSync(path.join(dir, 'result.json'), JSON.stringify(R, null, 1)); return S; }
-module.exports = { decide, report, save, load, NAME };
+module.exports = { decide, report, save, load, NAME, model, mid };
 
 if (require.main === module) {
   const a = process.argv.slice(2), opt = {}, pos = [], die = t => { console.error(t); process.exit(2); }, KNOWN = ['saddle-h', 'saddle-x', 'bar-h', 'bar-x', 'bike'];
