@@ -230,7 +230,7 @@
     const isVid = f => /^video\//.test(f.type) || /\.(mp4|mov|m4v|webm|mkv|3gp)$/i.test(f.name);
     const files = [...list].filter(f => !isVid(f) && (/^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif|avif)$/i.test(f.name)));
     if ([...list].some(isVid)) toast('Tylko zdjęcia, film wyślij Claude’owi', true);
-    if (!files.length) return;
+    if (!files.length) return; playEnd();
     for (let i = S.photos.length - 1; i >= 0; i--) if (S.photos[i].demo) forget(S.photos.splice(i, 1)[0]); // przykład znika, gdy przychodzą własne zdjęcia
     S.chk = { st: 'load', i: 1, n: files.length }; status(); // do podwójnego sprawdzenia wyniku nie pokazuję
     fresh = files.length >= 3 && sideGroups(null, () => true, 3).length ? new Set() : null;
@@ -1334,7 +1334,7 @@
   function update(light) {
     if (light) { live(); return; }
     cancelAnimationFrame(liveRaf); liveRaf = 0; clearTimeout(panelT); panelT = 0;
-    compute(); relayout(); renderPanel(); draw(); animSetup();
+    compute(); relayout(); renderPanel(); draw(); animSetup(); playSync();
   }
   // Sam przykład to rysunek w bezruchu, cokolwiek jest wybrane. „Stopa w jeździe” z poprzedniej wizyty liczy się w nim dopiero po wyborze „W bezruchu” — wcześniej pole jest ukryte,
   // a do 24.12.2026 zapamiętane −8° dawało przykładowi „siodło 40 mm w dół” bez słowa, skąd to
@@ -1638,6 +1638,39 @@
     AN.raf = requestAnimationFrame(animFrame);
   }
 
+  // ── przymiarka: rower przestawiany strzałkami jak na padzie (play.js; prośba właściciela, 25.12.2026) ──
+  // Ludzik w przykładzie (doll.js) albo osoba ze zdjęć: sylwetka z animacji, a kąty po ruchu z tego samego rachunku co werdykt (plan.moveTo). Niczego nie zmienia w zdjęciach ani w wyniku.
+  const PL = { ctl: null, kind: '', of: null, sig: '', back: null };
+  const dollSig = () => [cfg.cat, cfg.style, cfg.crank].join(), dollSource = () => window.FITDOLL.source(() => ({ cat: cfg.cat, style: cfg.style, crank: cfg.crank }), window.FITART);
+  const canPlay = () => { const P = S.res && S.res.plan, sh = animModel(); return !!(P && P.moveTo && P.legFrom != null && P.armFrom != null && !P.locked.height && !P.locked.bar && sh && sh.hip && !held() && sure() && !(S.chk && S.chk.anim && !S.chk.anim.ok)); };
+  function photoSource() {
+    if (!canPlay()) return null; const sh = animModel(), P = S.res.plan, R = sh.R, seg = rideSeg(sh), ph = sh.photos[R.tpl] || sh.photos[0], v0 = {}, by = {}, E = P.better && !moved(P) ? P.better : null, arr = m => [m.su, m.sb, m.bf, m.bu], u = R.r;
+    for (const m of S.res.metrics) if (m.value != null && m.range && !m.est && !doubtOf(m.id) && !(m.id in by)) { by[m.id] = m; v0[m.id] = m.value; }
+    const pre = moved(P) ? [{ label: 'Rada strony', x: arr(P.move) }] : E ? [{ label: 'Można lepiej', x: arr(E.move) }] : []; let back = null;
+    return FITPLAY.person({ facing: sh.facing, crank: { x: R.bb.x, y: R.bb.y, r: u }, mm: cfg.crank / u, at: d => Object.assign(seg.at(d), { bb: R.bb }), bike: seg.bike, seat: P.seat, pads: cfg.sub === 'tri', dTop: seg.dTop,
+      values: (x, e) => Object.assign({}, v0, P.moveTo(x, e)), q: id => by[id] ? { range: by[id].range, unit: by[id].unit, db: by[id].db } : null, level: seg.level, list: [...FITPLAY.MAIN, 'kneeTop', 'shoulder', 'kops'],
+      elbows: cfg.sub === 'tri' ? null : [{ label: 'Jak na zdjęciu', e: null }, { label: 'Ugięte', e: 135 }, { label: 'Proste', e: 168 }],
+      presets: T => [...pre.map(q => Object.assign({}, q, { on: q.x.every((v, i) => Math.round(v) === T.x[i]) })), { label: 'Od nowa', x: [0, 0, 0, 0], e: null, off: T.x.every(v => !v) && T.e == null }],
+      frame: (W, HMAX, TS) => FITR.frame({ segs: [{ at: seg.at }], facing: sh.facing, crank: { x: R.bb.x, y: R.bb.y, r: u }, w: ph.w, h: ph.h, W, HMAX, side: 78 * TS, extra: seg.bike.saddleBack ? [seg.bike.saddleBack] : [] }),
+      stage: V => { const v = V.view, w = Math.round(V.W * V.Q), h = Math.round(V.HS * V.Q), k = V.k * V.Q; back = sh.photos.map((o, j) => { const L = document.createElement('canvas'); L.width = w; L.height = h; const x = L.getContext('2d', { alpha: false }), im = photoAt(o, k), z = im.width / o.w; x.fillStyle = '#0b1016'; x.fillRect(0, 0, w, h); x.drawImage(im, -v.x * k, -v.y * k, im.width / z * k, im.height / z * k); return { L, deg: R.per[j].deg }; }); },
+      paint: (c, d, V, G) => { const B = back.map(b => ({ L: b.L, d: turnDiff(d, b.deg) })).sort((a, b) => a.d - b.d), t = B.length > 1 ? clamp((B[1].d - B[0].d) / 24, 0, 1) : 1; if (t < 1) { c.drawImage(B[1].L, 0, 0); c.globalAlpha = 0.5 + t / 2; } c.drawImage(B[0].L, 0, 0); c.globalAlpha = 1; c.fillStyle = `rgba(11,16,22,${G.moved ? 0.55 : 0.38})`; c.fillRect(0, 0, c.canvas.width, c.canvas.height); } });
+  }
+  function playOpen(kind) {
+    const src = kind === 'doll' ? dollSource() : photoSource(); if (!src || !window.FITPLAY) return; if (PL.ctl) playEnd(); const el = $('play'), back = { y: $('app').scrollTop, btn: document.activeElement }; el.hidden = false; $('app').classList.add('playing'); $('app').scrollTop = 0; PL.back = back;
+    Object.assign(PL, { kind, of: S.res, sig: dollSig(), ctl: FITPLAY.mount(el, src, { focus: true, title: kind === 'doll' ? 'Ludzik na rowerze' : 'Przymiarka', onClose: playQuit,
+      note: kind === 'doll' ? 'Ludzik ma typowe proporcje ciała. Siedzi tak, jak ustawisz rower, a kąty liczę tak samo jak ze zdjęć. Rodzaj roweru zmienisz w „Rower i styl jazdy”.' : 'To prognoza z rachunku, z którego jest werdykt. Kolanu można wierzyć, tułów w jeździe zależy też od tego, jak trzymasz ręce. Przerywana linia to Ty na zdjęciach.' }) });
+    if (!(history.state && history.state.play)) history.pushState({ play: kind }, '', kind === 'doll' ? '#ludzik' : '#przymiarka'); // przycisk „wstecz” w telefonie zamyka przymiarkę, a nie stronę
+  }
+  const playQuit = () => { if (history.state && history.state.play) history.back(); else playEnd(); }; // przez historię, żeby „wstecz” nie miało pustego kroku
+  function playEnd() { if (!PL.ctl) return; const back = PL.back; PL.ctl.stop(); PL.ctl = null; PL.back = null; $('play').hidden = true; $('app').classList.remove('playing'); if (/^#(ludzik|przymiarka)$/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search); sizeStage(); draw(); if (back) { $('app').scrollTop = back.y; if (back.btn && back.btn.focus && back.btn.isConnected) back.btn.focus({ preventScroll: true }); } } // z powrotem w to samo miejsce
+  function playSync() { // zmiana roweru, stylu albo korby w panelu działa od razu także tutaj
+    $('play-go').hidden = $('play-go2').hidden = !canPlay(); if (!PL.ctl) return; const T = PL.ctl.state.tgt;
+    if (PL.kind === 'doll') { if (PL.sig !== dollSig()) { PL.sig = dollSig(); PL.ctl.use(dollSource(), { h: T.h }); } }
+    else if (PL.of !== S.res) { PL.of = S.res; const src = photoSource(); if (src) PL.ctl.use(src, { x: T.x, e: T.e }); else { playQuit(); toast('Przymiarka zamknięta: bez rady dla siodła i kierownicy nie policzę ruchu'); } }
+  }
+  addEventListener('popstate', () => { if (PL.ctl && !(history.state && history.state.play)) playEnd(); });
+  addEventListener('hashchange', () => { if (location.hash === '#ludzik' && !PL.ctl) playOpen('doll'); });
+
   // ── mysz, dotyk, klawiatura ──
   const ptrs = new Map();
   let drag = null, pinch = null, shoeToast = false, keyT = 0, hands = 0; // hands — kiedy ostatnio ktoś dotknął zdjęcia
@@ -1788,7 +1821,7 @@
   // ── przyciski ──
   for (const id of ['files', 'files2']) $(id).addEventListener('click', warm);
   for (const id of ['files', 'files2']) $(id).addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; addFiles(f); });
-  $('demo').addEventListener('click', () => addDemo());
+  $('demo').addEventListener('click', () => playOpen('doll')); for (const id of ['play-go', 'play-go2']) $(id).addEventListener('click', () => playOpen('photo'));
   $('photos').addEventListener('click', e => {
     const x = e.target.closest('[data-x]'); if (x) { e.stopPropagation(); removePhoto(+x.dataset.x); return; }
     const b = e.target.closest('[data-i]'); if (b) { hands = Date.now(); select(+b.dataset.i, true); }
@@ -1862,8 +1895,8 @@
   { const RO = new ResizeObserver(es => { for (const e of es) if (e.target === stage) sizeStage(); else if (e.target.id === 's-anim') { const w = Math.round(e.contentRect.width); if (w && w !== AN.W) { AN.W = w; animSetup(); } } sizeBars(); });
     for (const el of [stage, $('hint'), $('tools'), $('s-anim')]) RO.observe(el); }
   if (window.IntersectionObserver) new IntersectionObserver(es => { AN.seen = es[es.length - 1].isIntersecting; if (AN.seen && AN.late) animSetup(); animKick(); }, { rootMargin: '150px' }).observe($('anim')); else AN.seen = true;
-  const BF = window.BF = { AN, report, verdict, rideSeg, animSetup: () => animSetup(true), animStep, animDraw, mirrorCheck, checkNow, lookCheck, inWorld, S, cfg, VB, update, compute, drawNow, work, wkEnd, select, addFiles, addDemo, undo, hist, autoBike, shoeGroup, shoeRefit, sharePoint, follow, recalc, get lite() { return lite; }, unifyCrank, unifyStatic, placeBike, shoeShots, camOf }; // do testów w przeglądarce i dla foto.py w skillu
-  sizeStage(); update();
+  const BF = window.BF = { AN, report, verdict, rideSeg, animSetup: () => animSetup(true), animStep, animDraw, mirrorCheck, checkNow, lookCheck, inWorld, S, cfg, VB, update, compute, drawNow, work, wkEnd, select, addFiles, addDemo, playOpen, playEnd, PL, undo, hist, autoBike, shoeGroup, shoeRefit, sharePoint, follow, recalc, get lite() { return lite; }, unifyCrank, unifyStatic, placeBike, shoeShots, camOf }; // do testów w przeglądarce i dla foto.py w skillu
+  sizeStage(); update(); if (location.hash === '#ludzik') playOpen('doll'); // odnośnik wprost do ludzika
   // kroje opisów (css/fonts.css) — canvas użyje ich dopiero po wczytaniu
   if (document.fonts && document.fonts.load) Promise.all(['500 12px Saira', '600 12px Saira', '700 12px "Saira Condensed"'].map(f => document.fonts.load(f))).then(() => { LOOK.forget(); TILES.clear(); relayout(); draw(); AN.sig = ''; animSetup(); }).catch(() => {});
 })();

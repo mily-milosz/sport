@@ -841,7 +841,7 @@
     const seatOf = M => M && M.Q.bb !== undefined && len(M.Q.hip) > 1 ? unit(M.Q.hip) : dir(180 - 73.5); // suport → biodro ≈ rura podsiodłowa
     const seat = seatOf(legM || armM);
     // ręce
-    let arm = null, armN = null, eNorm = null;
+    let arm = null, armN = null, eNorm = null, bend = null; // bend(e) — ręce przy innym ugięciu łokcia niż na zdjęciu (przymiarka strzałkami)
     if (armM) {
       const Q = armM.Q, k = armM.mm, Lt = dist(Q.hip, Q.shoulder), Lu = dist(Q.shoulder, Q.elbow), Lf = dist(Q.elbow, Q.wrist), D0 = dist(Q.shoulder, Q.wrist);
       const two = (A, C, L1, L2) => { const D = dist(A, C) || 1e-9, d = Math.min(D, L1 + L2 - 1e-6), a = (L1 * L1 - L2 * L2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, L1 * L1 - a * a)), u = mul(sub(C, A), 1 / D), m = add(A, mul(u, a));
@@ -860,7 +860,7 @@
         if (Math.abs(Lt - Lu) < he && he < Lt + Lu) { const c2 = two(H, E, Lt, Lu); S = dist(c2[0], S) < dist(c2[1], S) ? c2[0] : c2[1]; }
         return { torso: ang(sub(S, H)), shoulder: angle(H, S, E), shoulderWrist: angle(H, S, add(Q.wrist, dB)), elbow: angle(S, E, add(Q.wrist, dB)) };
       };
-      arm = st.aero ? pads : mk(D0);
+      arm = st.aero ? pads : mk(D0); if (!st.aero) bend = e => mk(Math.sqrt(Lu * Lu + Lf * Lf - 2 * Lu * Lf * Math.cos(e / DEG)));
       const en = elbowNorm(armM, st); // łokieć poza normą: do decyzji przycięty do najbliższej granicy (jak w analyze)
       if (en) { armN = mk(en.A.D); eNorm = en.e; }
     }
@@ -886,8 +886,8 @@
     };
     const t0 = armM ? armM.v.torso : (by.torso ? by.torso.value : 45);
     // norm — ręce z łokciem w normie i stopa w typowym ułożeniu (do decyzji); bez — jak na zdjęciu (wartości „po zmianach” do wglądu)
-    const model = (x, norm) => {
-      const o = {}, a0 = arm ? arm(...x) : null, a = norm && armN ? armN(...x) : a0;
+    const model = (x, norm, hand) => {
+      const o = {}, a0 = hand ? hand(...x) : arm ? arm(...x) : null, a = norm && armN ? armN(...x) : a0;
       if (a) Object.assign(o, a);
       if (legM) { const l = legAt(x[0], x[1]); o.kneeBottom = norm ? l.kneeBottomN : l.kneeBottom; o.kneeTop = l.kneeTop; o.kops = l.kops;
         const S = add(l.H, mul(dir(a ? a.torso : t0), 100)); o.hipTop = Math.min(...l.tops.map(K => angle(S, l.H, K))); }
@@ -942,7 +942,10 @@
     // łokieć prawie prosty, a model go nie zmienia (ugięcie to wybór zawodnika): rada — ugnij łokcie albo kierownica 10 mm bliżej
     const elbowTip = !!(arm && !st.aero && after.elbow != null && after.elbow >= elbowFull(by.elbow && by.elbow.range) && x[2] > -5), mv = q => ({ su: q[0], sb: q[1], bf: q[2], bu: q[3] });
     // list — ruch i podpowiedź jako liczby (mirror.js); geo — kąty po ruchu z samej geometrii (bez FP.RESP); reach — zapas rąk (mm), na którym stanęła kierownica
-    return { elbowTip, armsLock: R.armsLock, reach: R.atReach ? reach : null, move: mv(x), list: [x, R.hint || zero], now, after,
+    // moveTo — kąty po dowolnym ruchu [siodło w górę, do tyłu, kierownica do przodu, w górę] i przy ugięciu łokcia e (null — jak na zdjęciu): z tego liczy przymiarka strzałkami (play.js), tym samym wzorem co „po zmianie”
+    const moveTo = (q, e) => { const m = model(q, false, e != null && bend ? bend(e) : null), a = {}; for (const id of Object.keys(now)) if (m[id] != null && base[id] != null) a[id] = now[id] + resp(id) * (m[id] - base[id]);
+      if (by.kops && by.kops.value != null && m.kops != null) a.kops = by.kops.value + m.kops - base.kops; if (by.drop) a.drop = dropAt(q); return a; };
+    return { moveTo, seat: { x: seat.x, y: seat.y }, elbowTip, armsLock: R.armsLock, reach: R.atReach ? reach : null, move: mv(x), list: [x, R.hint || zero], now, after,
       near: near && (() => { const m = model(near.x), a = {}; for (const id of BAR_ANG) if (id in now && m[id] != null && base[id] != null) a[id] = now[id] + m[id] - base[id]; if (by.drop) a.drop = dropAt(near.x); return { move: mv([0, 0, near.x[2], near.x[3]]), out: near.out, after: a }; })(), geo: Object.fromEntries(terms.map(t => [t.id, value(t, x, true)])),
       penaltyNow: R.penaltyNow, penalty: R.penalty, terms: terms.map(t => t.id),
       norm: eNorm != null ? { elbow: eNorm, now: nowN, after: afterN } : null,
@@ -980,6 +983,6 @@
     return { w, h, pts, wheels: [px({ x: -404, y: 70 }), px({ x: 588, y: 70 })], wheelPx: R * o.scale, headPx: 62 * o.scale }; // koła są tylko do narysowania
   }
 
-  const FIT = { NAME, low, CAM, camSlack, camYaw, rangesFor, armAt, zoneOf, EV, EV_SAY, ELBOW_FULL, elbowFull, armReserve, WEIGHTS, weightOf, DEADBAND, LEG_ANG, BAR_ANG, excess, pedalCircle, POSE_ANKLE, POSE_SOLE, sole, STYLES, DEFAULTS, SIDE_PTS, FRONT_PTS, PHASES, fromPose, guessBike, saddleAt, pedalAt, legMm, sideMetrics, frontMetrics, analyze, demo, phaseOf, clock, angle, dist, median, N };
+  const FIT = { NAME, low, leg, footTilt, CAM, camSlack, camYaw, rangesFor, armAt, zoneOf, EV, EV_SAY, ELBOW_FULL, elbowFull, armReserve, WEIGHTS, weightOf, DEADBAND, LEG_ANG, BAR_ANG, excess, pedalCircle, POSE_ANKLE, POSE_SOLE, sole, STYLES, DEFAULTS, SIDE_PTS, FRONT_PTS, PHASES, fromPose, guessBike, saddleAt, pedalAt, legMm, sideMetrics, frontMetrics, analyze, demo, phaseOf, clock, angle, dist, median, N };
   if (typeof module !== 'undefined' && module.exports) module.exports = FIT; else root.FIT = FIT;
 })(typeof self !== 'undefined' ? self : this);
