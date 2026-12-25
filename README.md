@@ -137,7 +137,7 @@ Wszystko dzieje się w przeglądarce: zdjęcia nigdzie nie są wysyłane (CSP po
 ### Co robi strona, krok po kroku
 
 1. **Sylwetka.** Dwa modele pozy oglądają każde zdjęcie wprost i w odbiciu lustrzanym, a do wyniku idzie średnia: MediaPipe (bark i cała sylwetka) i RTMPose (łokieć, nadgarstek, kolano,
-   kostka, but — `limbs.js`). Biodro wychodzi z położeń kolana na wszystkich zdjęciach: udo jest sztywne, więc to miejsce, od którego kolano jest zawsze tak samo daleko.
+   kostka, but — `limbs.js`). Gdy zdjęcie i odbicie kłócą się o bark, rozstrzyga RTMPose (`settle` w `detect.js`). Biodro wychodzi z położeń kolana na wszystkich zdjęciach: udo jest sztywne, więc to miejsce, od którego kolano jest zawsze tak samo daleko.
 2. **Rower.** Suport ze środka tarczy albo jej osłony (`detect.js`; na zdjęciach z jednego miejsca — z mediany, na której znikają nogi), oś pedału i kąt stopy z buta dopasowanego jako jeden
    sztywny kształt do wszystkich zdjęć (`shoe.js`), mostek z krawędzi. Skala to długość korby, poziom — krawędź zdjęcia, więc aparat musi stać poziomo i prostopadle do roweru.
 3. **Wspólne dla serii.** Zdjęcia o tych samych wymiarach z tego samego miejsca mają jeden suport, jedną korbę i jedną długość nogi. Długość korby po wykryciu jest zablokowana — ręcznie zmienia
