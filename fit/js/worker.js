@@ -84,10 +84,10 @@ const OPS = {
     const m = MEM.get(id) || {}, b = bmp || m.bmp; if (!b) throw new Error('brak zdjęcia'); limbModel(); // rusza od razu, obok modelu sylwetki
     const P = await pose(), pts = im => { const r = P.detect(im); return r.landmarks && r.landmarks[0] ? r.landmarks[0].map(p => ({ x: p.x, y: p.y, v: p.visibility })) : null; };
     const [c, x] = canvas(b.width, b.height), a = pts(b); x.translate(c.width, 0); x.scale(-1, 1); x.drawImage(b, 0, 0);
-    const z = pts(c), lm0 = FITD.bothSides(a, z, c.width, c.height); let got2 = { arm: false, leg: false };
-    if (lm0) { const near = FITP.side(lm0), r = await limbs(b, lm0, near).catch(e => { console.warn('drugi model pozy:', e.message || e); return null; }); got2 = FITP.put(a, z, r, near); }
+    const z = pts(c), lm0 = FITD.bothSides(a, z, c.width, c.height); let got2 = { arm: false, leg: false }, voted = false;
+    if (lm0) { const near = FITP.side(lm0), r = await limbs(b, lm0, near).catch(e => { console.warn('drugi model pozy:', e.message || e); return null; }); voted = !!r && FITD.settle(a, z, r.shoulder, near, c.width, c.height); got2 = FITP.put(a, z, r, near); }
     b.close(); m.bmp = null;
-    return { lm: got2.arm || got2.leg ? FITD.bothSides(a, z, c.width, c.height) : lm0, two: FITD.looks(a, z), one: !a !== !z }; // średnia ze zdjęcia i jego odbicia, a obok oba spojrzenia osobno
+    return { lm: got2.arm || got2.leg || voted ? FITD.bothSides(a, z, c.width, c.height) : lm0, two: FITD.looks(a, z), one: !a !== !z }; // średnia ze zdjęcia i jego odbicia, a obok oba spojrzenia osobno
   },
   // zdjęcie otwarte przez poprzedni wątek albo przez stronę: krawędzie i szarość jego i jego odbicia
   prep: async ({ id, bmp }) => { const [c, x] = canvas(bmp.width, bmp.height); x.drawImage(bmp, 0, 0); bmp.close(); MEM.set(id, edgesFor(x.getImageData(0, 0, c.width, c.height), id, edgeK(c.width, c.height))); return true; },

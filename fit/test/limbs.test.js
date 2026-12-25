@@ -15,7 +15,7 @@ t('wejście: kolory znormalizowane, drugi obraz to odbicie pierwszego', () => {
   for (const x of [0, 7, 100, L.W - 1]) assert.strictEqual(f[3 * N + L.W + x], f[L.W + L.W - 1 - x]);
 });
 // udawany wynik modelu: szczyt w zadanym miejscu wycinka, w odbiciu — w miejscu odbitym, na punkcie przeciwnej strony
-const P = { elbow: { x: 0.655, y: 0.36 }, wrist: { x: 0.705, y: 0.44 }, hip: { x: 0.41, y: 0.46 }, knee: { x: 0.515, y: 0.61 }, ankle: { x: 0.475, y: 0.79 }, heel: { x: 0.45, y: 0.83 }, toe: { x: 0.515, y: 0.84 } };
+const P = { shoulder: { x: 0.605, y: 0.255 }, elbow: { x: 0.655, y: 0.36 }, wrist: { x: 0.705, y: 0.44 }, hip: { x: 0.41, y: 0.46 }, knee: { x: 0.515, y: 0.61 }, ankle: { x: 0.475, y: 0.79 }, heel: { x: 0.45, y: 0.83 }, toe: { x: 0.515, y: 0.84 } };
 // po odczycie: kostka przesunięta na kostkę boczną (L.ANKLE, wzdłuż i w poprzek linii pięta–palce), nadgarstek — wzdłuż przedramienia do dłoni (L.WRIST)
 const E = (() => { const ux = (P.toe.x - P.heel.x) * w, uy = (P.toe.y - P.heel.y) * h; return Object.assign({}, P, { wrist: { x: P.wrist.x + L.WRIST * (P.wrist.x - P.elbow.x), y: P.wrist.y + L.WRIST * (P.wrist.y - P.elbow.y) }, ankle: { x: P.ankle.x + (L.ANKLE[0] * ux + L.ANKLE[1] * uy) / w, y: P.ankle.y + (L.ANKLE[0] * uy - L.ANKLE[1] * ux) / h } }); })();
 function fake(b, near, dx = {}) {
@@ -60,5 +60,28 @@ const REF = [[1400.611, 493.619, 325.627], [1400.802, 499.330, 324.434]]; // z l
 t('to samo co w analizie filmu (limbs.py → hip_from_knee na tych samych liczbach)', () => {
   const K = [[1305.5, 813.4], [1090.2, 660.1], [1085.7, 560.3], [1245.8, 720.9]].map(([x, y]) => ({ x, y })), deg = [177, 98, 353, 278], M = { x: 1408, y: 486 }, near = (a, b) => assert(Math.abs(a - b) < 0.05, `${a} ≠ ${b}`);
   const a = L.hipFromKnee(K, deg, M, 316), b = L.hipFromKnee(K.slice(0, 3), deg.slice(0, 3), M, 316, [1, 0.5, 1]); REF.forEach(([x, y, th], i) => { const r = [a, b][i]; near(r.x, x); near(r.y, y); near(r.thigh, th); });
+});
+// spór o bark (detect.js settle; te same przypadki co pose.py settle)
+const LUSTRO = [0, 4, 5, 6, 1, 2, 3, 8, 7, 10, 9, 12, 11, 14, 13, 16, 15, 18, 17, 20, 19, 22, 21, 24, 23, 26, 25, 28, 27, 30, 29, 32, 31], odbij = A => LUSTRO.map(k => Object.assign({}, A[k], { x: 1 - A[k].x })); // to samo ciało widziane w odbiciu
+const spor = (zmien, near = 1, mir = null) => { // zmien(spojrzenie zwykłe) → to, co model widzi na zwykłym zdjęciu; odbite widzi dobrze (albo mir)
+  const dobre = near ? rider : odbij(rider), a = zmien(copy(dobre)), m = odbij((mir || (z => z))(copy(dobre)));
+  return { a, m, dobre, j: 11 + near, s: d => { const p = dobre[11 + near]; return [{ x: p.x + 0.004, y: p.y + 0.006 }, { x: p.x + 0.004, y: p.y + 0.006 }, d]; } };
+};
+t('spór o bark: zgubione spojrzenie odpada w całości, z której strony by nie stał kolarz', () => {
+  for (const near of [0, 1]) for (const zle of ['a', 'm']) {
+    const lost = A => A.map(p => ({ x: p.x, y: 1.1 - p.y * 0.8, v: 0.99 })), q = zle === 'a' ? spor(lost, near) : spor(z => z, near, lost), S = q.dobre[q.j];
+    assert.strictEqual(D.settle(q.a, q.m, q.s(0.003), near, w, h), true); const R = D.bothSides(q.a, q.m, w, h), L2 = D.looks(q.a, q.m);
+    for (const j of [0, 7, 11, 12, 15, 16, 23, 24]) assert(Math.hypot(R[j].x - q.dobre[j].x, R[j].y - q.dobre[j].y) < 1e-9, `${near}${zle}${j}`); assert(Math.hypot(L2[0][q.j].x - S.x, L2[1][q.j].y - S.y) < 1e-9, 'oba spojrzenia zgodne, więc strona nie pyta o bark');
+  }
+});
+t('spór o bark: bez sporu, bez drugiego modelu albo gdy on sam się waha — nic się nie zmienia', () => {
+  const lost = A => A.map(p => ({ x: p.x, y: 1.1 - p.y * 0.8, v: 0.99 })), bez = q => [JSON.stringify(q.a), JSON.stringify(q.m)];
+  let q = spor(A => A.map(p => ({ x: p.x + 0.01, y: p.y, v: p.v }))), p = bez(q); assert.strictEqual(D.settle(q.a, q.m, q.s(0.003), 1, w, h), false); assert.deepStrictEqual(bez(q), p); // 20 px z 2000: średnia jak dotąd
+  q = spor(lost); p = bez(q); for (const s of [null, undefined, q.s(0.04)]) assert.strictEqual(D.settle(q.a, q.m, s, 1, w, h), false); assert.strictEqual(D.settle(q.a, null, q.s(0.003), 1, w, h), false); assert.deepStrictEqual(bez(q), p);
+});
+t('spór o bark: mały spór zmienia tylko bark, a gdy oba spojrzenia są daleko, bark daje drugi model', () => {
+  let q = spor(A => { A[12] = { x: A[12].x, y: A[12].y + 0.06, v: 0.99 }; A[0] = { x: 0.71, y: 0.16, v: 0.5 }; return A; }), S = q.dobre[12]; assert.strictEqual(D.settle(q.a, q.m, q.s(0.003), 1, w, h), true); assert(Math.abs(q.a[12].y - S.y) < 1e-9 && q.a[0].x === 0.71, 'bliższy bark, reszta spojrzenia zostaje');
+  const lost = d => A => A.map(p => ({ x: p.x + d, y: 1.1 - p.y * 0.8, v: 0.9 })); q = spor(lost(0), 1, lost(0.08)); S = q.dobre[12]; const nos = q.a[0].y; assert.strictEqual(D.settle(q.a, q.m, q.s(0.003), 1, w, h), true);
+  assert(Math.abs(q.a[12].x - S.x - 0.004) < 1e-9 && Math.abs(q.a[12].y - S.y - 0.006) < 1e-9 && Math.abs(1 - q.m[11].x - q.a[12].x) < 1e-9 && q.a[0].y === nos);
 });
 console.log(`${n} testów OK`);
