@@ -13,6 +13,10 @@ Wiersz „Punkty:” na wydruku mówi, co zadziałało.
 Dokładność (ocena w ciemno na filmach 4, 5 i 7; oceniały cztery agenty AI, nie ludzie): punkty leżą średnio 5–9 mm od stawów, największe pojedyncze błędy to
 ok. 2 cm (biodro, bark). Ten sam film w Full HD i w małej kopii z komunikatora różni się o najwyżej 1°.
 
+Biodro i kostka sprawdzone jeszcze raz 25.12.2026 (biodro pięcioma sposobami na 19 obcych kolarzach i na filmach 7 i 8, kostka na ostrych zbliżeniach z filmów 7 i 8):
+biodro leży średnio w stawie (0 ± 7 mm w przód–tył, 1 ± 6 mm w pionie), a u jednej osoby myli się o ok. 1 cm, czyli o 1–2° w kolanie na dole; kostka stoi ok. 6 mm od
+środka guzka. Punktów nie przesuwać, także gdy pojedyncza ocena „na oko” mówi co innego.
+
 ## „UWAGI DO NAGRANIA” — co wtedy
 
 | na wydruku | co to znaczy | co zrobić |
