@@ -135,6 +135,7 @@ t('propozycja punktów roweru z sylwetki trafia w pobliże prawdziwych; wymiary 
   }
   // siodło: jeden wzór dla propozycji i dla strony; na czasówce rura podsiodłowa jest bardziej pionowa, więc siodło stoi bardziej z przodu
   const at = style => F.saddleAt({ x: 0, y: 700 }, { x: -200, y: 0 }, 1, v => v, style); assert(at('tt').saddleNose.x > at('race').saddleNose.x + 20 && F.saddleAt({ x: 0, y: 300 }, { x: 0, y: 0 }, 1, v => v, 'race') === null);
+  assert(at('race').saddleNose.y === 75, 'siodło 75 mm pod stawem biodrowym');
   // sylwetka, która nie wygląda na kolarza z boku (tułów pionowo), nie dostaje zgadywanego roweru
   const up = F.demo({}).pts, st = { shoulder: { x: up.hip.x + 10, y: up.hip.y - 500 } };
   assert.deepStrictEqual(F.guessBike(Object.assign({}, up, st, { bb: undefined, pedal: undefined }), { style: 'endurance' }), {});
