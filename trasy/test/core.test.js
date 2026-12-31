@@ -117,6 +117,31 @@ t('kara za skręt: bez krótkich worków przez równoległą uliczkę', () => {
   near(G.route(A, B, {}).dist, 1000, 5, 'z karą: prosto główną');
 });
 
+t('zęby: krótki zjazd z głównej i powrót na nią znika, sensowny objazd zostaje', () => {
+  // główna na wschód (co 100 m), już przejechana; od from do to równoległa uliczka 100 m obok, z dwoma łącznikami
+  const dLon = 100 / (111320 * Math.cos(51.2 * Math.PI / 180)), B = n => [51.2, 15.5 + n * dLon];
+  const mk1 = ({ n = 10, from = 3, to = 7, main = {}, mid = {}, side = {}, P = {} }) => {
+    let id = 1; const el = [], node = (x, y) => { el.push({ type: 'node', id, lat: 51.2 + y * 100 / 111320, lon: 15.5 + x * dLon }); return id++; };
+    const way = (tags, ids) => el.push({ type: 'way', id: id++, nodes: ids, tags });
+    const m = []; for (let x = 0; x <= n; x++) m.push(node(x, 0));
+    const M = Object.assign({ highway: 'primary', surface: 'asphalt' }, main), S = Object.assign({ highway: 'residential', surface: 'asphalt' }, side);
+    way(M, m.slice(0, from + 1)); way(Object.assign({}, M, mid), m.slice(from, to + 1)); way(M, m.slice(to));
+    const p = node(from, 1), q = node(to, 1);
+    way(S, [m[from], p]); way(S, [p, q]); way(S, [q, m[to]]);
+    const G = TR.createGraph(); G.setProfile(Object.assign({ mode: 'bike', surf: 0, traffic: 0.75 }, P)); G.addCompact(TR.parseOverpass({ elements: el }));
+    G.setTracks([{ g: 0, pts: Int32Array.from(m.flatMap((_, x) => [51.2e6, (15.5 + x * dLon) * 1e6])) }]);
+    const o = { nov: 0.5 }, raw = G.route({ lat: 51.2, lon: 15.5 }, { lat: 51.2, lon: B(n)[1] }, o), r = G.routeMany([[51.2, 15.5], B(n)], o)[0];
+    assert.strictEqual(r.edges.length, r.pts.length / 2 - 1); assert.strictEqual(r.cls.length, r.edges.length); assert.strictEqual(r.surf.length, r.edges.length);
+    return [Math.round(raw.dist / 10) * 10, Math.round(r.dist / 10) * 10];
+  };
+  const eq = (o, want, why) => assert.deepStrictEqual(mk1(o), want, why);
+  eq({}, [1200, 1000], 'ząb 600 m zamiast 400 m: prosto główną');
+  eq({ n: 30, from: 3, to: 27 }, [3200, 3200], 'objazd 2,4 km głównej zostaje');
+  eq({ mid: { surface: 'sett' } }, [1200, 1200], 'objazd bruku zostaje');
+  eq({ side: { highway: 'cycleway' } }, [1200, 1200], 'droga rowerowa obok głównej zostaje');
+  eq({ mid: { oneway: '-1' } }, [1200, 1200], 'pod prąd nie prostuję');
+});
+
 t('trasa po siatce: długość manhattańska, punkty na krawędziach', () => {
   const G = mk(road);
   const r = G.route(C.at(0, 0), C.at(3, 4), {});

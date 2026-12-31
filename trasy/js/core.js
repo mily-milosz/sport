@@ -195,6 +195,15 @@
     if (P.mSurf) f *= P.mSurf[shownSurf(a) & 15] || 1; // jak w statystyce „jak jeżdżę" — nawierzchnia z tagu albo przyjęta z klasy
     return f;
   };
+  // koszt drogi bez oglądania się na jej rodzaj (krajowa liczona jak gminna): nawierzchnia, stan, prowadzenie roweru.
+  // Tym mierzę „zęby" na trasie. 0 = tędy ich nie prostuję: ekspresowa, a w biegu główna bez chodnika
+  const plainFactor = (a, P, f) => {
+    const cls = a & 31;
+    if (cls === 1 || (P.mode === 'run' && (cls === 2 || cls === 3) && !((a >> 25) & 1))) return 0;
+    if (cls < 2 || cls > 8) return f;
+    const s = shownSurf(a) & 15; // klasa się zmienia, więc przyjętą z niej nawierzchnię wpisuję na stałe
+    return baseFactor((a & ~(31 | 15 << 5)) | 5 | s << 5, P);
+  };
   // czy w tym trybie wolno jechać / biec pod prąd jednokierunkowej
   const directed = (a, P) => {
     const ow = (a >> 12) & 3;
@@ -274,7 +283,7 @@
     // teren: wysokość węzłów (eleK: znana) i mnożnik kosztu krawędzi wg nachylenia (eT ≥ 1, więc heurystyka zostaje dopuszczalna)
     let nEle = new Float32Array(1 << 16), eleK = new Uint8Array(1 << 16), eT = new Float32Array(0), tDirty = true;
     let wOsm = new Float64Array(1 << 14), blocked = new Set(); // id drogi w OSM; drogi, które użytkownik kazał omijać
-    let wAttr = new Int32Array(1 << 14), wF = new Float32Array(1 << 14), wB = new Float32Array(1 << 14);
+    let wAttr = new Int32Array(1 << 14), wF = new Float32Array(1 << 14), wB = new Float32Array(1 << 14), wT = new Float32Array(1 << 14);
     let adjOff = new Uint32Array(1), adjE = new Int32Array(0);
     let g = new Float64Array(0), prev = new Int32Array(0), seen = new Uint32Array(0), closed = new Uint32Array(0), stamp = 0;
     let comp = new Int32Array(0), csize = new Int32Array(0), mark = new Uint32Array(0), markStamp = 0;
@@ -333,12 +342,13 @@
     };
 
     const applyProfile = from => {
-      wF = cap(wF, nW); wB = cap(wB, nW);
+      wF = cap(wF, nW); wB = cap(wB, nW); wT = cap(wT, nW);
       if (!from) minF = 1;
       for (let w = from; w < nW; w++) {
         const a = wAttr[w], f = blocked.has(wOsm[w]) ? 0 : baseFactor(a, P), d = f ? directed(a, P) : 0;
         wF[w] = d === 2 ? 0 : f; wB[w] = d === 1 ? 0 : f;
         if (f && f < minF) minF = f;
+        wT[w] = f ? plainFactor(a, P, f) : 0;
       }
       factDone = nW;
     };
@@ -577,12 +587,115 @@
       return { ok: true, pts, cls: sc, surf: ss, edges, dist: len, fresh, cost: best, a: [sa.lat, sa.lon], b: [sb.lat, sb.lon] };
     };
 
+    // ── bez „zębów" ──
+    // Ząb: trasa zjeżdża z drogi w boczną i zaraz na nią wraca, bo główna (albo już przejechana) jest droższa — kilkaset metrów
+    // zysku na papierze, a w terenie cztery skręty po nic. Kara za skręt tego nie załatwia: im droższa główna, tym łatwiej ją przebić.
+    // Dlatego po ułożeniu trasy sprawdzam każdy zjazd: jeśli wprost do dalszego punktu trasy jest najwyżej TOOTH_D, wyraźnie krócej
+    // (≥ 15%), z mniejszą liczbą zakrętów (powyżej 1 km: o co najmniej 3;
+    // przy objeździe dłuższym o 40% wystarczy nie większa) i po nie gorszej nawierzchni — jadę wprost.
+    // Rodzaj drogi i „nowe / znane" się tu nie liczą.
+    // Zostają: objazdy dłuższych odcinków, zjazdy na drogę rowerową / chodnik (w teren także na ścieżkę) i omijanie powtórek.
+    // taken(e) — droga użyta gdzie indziej; marks — numery punktów trasy, które mają przetrwać (punkty pośrednie pętli).
+    const TOOTH_D = 1500, TOOTH_P = 2600;
+    let tLen = new Float32Array(0);
+    // zakręty > 50° na łamanej [lat, lon, …]: kierunek 25 m przed i 25 m za, łagodny łuk to nie zakręt
+    const corners = ll => {
+      const cl = Math.cos(ll[0] * RAD) * MPD, X = [], Y = [];
+      let left = 0;
+      for (let i = 0; i + 3 < ll.length; i += 2) {
+        const x = ll[i + 1] * cl, y = ll[i] * MPD, dx = ll[i + 3] * cl - x, dy = ll[i + 2] * MPD - y, l = Math.hypot(dx, dy);
+        for (; left < l; left += 5) { X.push(x + dx * left / l); Y.push(y + dy * left / l); }
+        left -= l;
+      }
+      let n = 0, on = false;
+      for (let i = 5; i + 5 < X.length; i++) {
+        const ax = X[i] - X[i - 5], ay = Y[i] - Y[i - 5], bx = X[i + 5] - X[i], by = Y[i + 5] - Y[i];
+        const c = (ax * bx + ay * by) / ((Math.hypot(ax, ay) || 1) * (Math.hypot(bx, by) || 1)), sharp = c < 0.643;
+        if (sharp && !on) n++;
+        on = sharp;
+      }
+      return n;
+    };
+    const noTeeth = (leg, grp, taken, marks) => {
+      const bit = 1 << grp, soft = c => c === 10 || (P.mode === 'run' ? c >= 11 && c <= 13 : P.surf >= 2 && c === 11);
+      if (tLen.length < nN) tLen = new Float32Array(nN);
+      let from = 0;
+      for (let guard = 0; guard < 200; guard++) {
+        const E = leg.edges, p = leg.pts, n = E.length;
+        if (n < 3) return leg;
+        // węzły pod punktami trasy (−1: punkt w środku krawędzi), długość i koszt narastająco, gdzie trasa używa której krawędzi
+        const N = new Int32Array(n + 1), L = new Float64Array(n + 1), C = new Float64Array(n + 1), at = new Map();
+        for (let i = 0; i <= n; i++) {
+          const e = E[Math.min(i, n - 1)], a = eA[e], b = eB[e], la = p[2 * i], lo = p[2 * i + 1];
+          N[i] = nLat[a] === la && nLon[a] === lo ? a : nLat[b] === la && nLon[b] === lo ? b : -1;
+          if (i < n) { const l = dist(la, lo, p[2 * i + 2], p[2 * i + 3]); L[i + 1] = L[i] + l; C[i + 1] = C[i] + l * (wT[eW[e]] || wF[eW[e]] || wB[eW[e]] || 1) * eT[e]; const k = at.get(e); if (k) k.push(i); else at.set(e, [i]); }
+        }
+        let cut = null;
+        for (let i = from; i < n - 1 && !cut; i++) {
+          const u0 = N[i];
+          if (u0 < 0 || adjOff[u0 + 1] - adjOff[u0] < 3 || (i && eW[E[i - 1]] === eW[E[i]])) continue;
+          let jm = i + 1;
+          while (jm < n && L[jm + 1] - L[i] <= TOOTH_P) jm++;
+          // od zjazdu wszędzie, gdzie się da wprost w TOOTH_D
+          const most = C[jm] - C[i];
+          heap.clear();
+          if (++stamp > 4e9) { seen.fill(0); closed.fill(0); stamp = 1; }
+          g[u0] = 0; tLen[u0] = 0; seen[u0] = stamp; prev[u0] = -1; heap.push(0, u0);
+          while (heap.size()) {
+            const u = heap.pop();
+            if (closed[u] === stamp) continue;
+            closed[u] = stamp;
+            if (g[u] > most) break;
+            for (let q = adjOff[u], end = adjOff[u + 1]; q < end; q++) {
+              const ad = adjE[q], e = ad >> 1, dir = ad & 1, w = eW[e];
+              if (!wT[w] || !(dir ? wB[w] : wF[w]) || (i && e === E[i - 1]) || (taken && taken(e))) continue;
+              const v = dir ? eA[e] : eB[e], ln = tLen[u] + eLen[e], ng = g[u] + eLen[e] * wT[w] * eT[e];
+              if (closed[v] === stamp || ln > TOOTH_D || (seen[v] === stamp && ng >= g[v])) continue;
+              g[v] = ng; tLen[v] = ln; seen[v] = stamp; prev[v] = ad; heap.push(ng, v);
+            }
+          }
+          for (let j = i + 2; j <= jm; j++) {
+            const v = N[j];
+            if (v < 0 || v === u0 || closed[v] !== stamp) continue;
+            const lp = L[j] - L[i], save = lp - tLen[v];
+            if (save < 30 || lp < 1.15 * tLen[v] || g[v] > C[j] - C[i] || (cut && save <= cut.save)) continue;
+            const via = [], nd = [v];
+            for (let x = v; prev[x] >= 0;) { const ad = prev[x]; via.push(ad >> 1); x = ad & 1 ? eB[ad >> 1] : eA[ad >> 1]; nd.push(x); }
+            via.reverse(); nd.reverse();
+            if ((j < n && via[via.length - 1] === E[j]) || via.some(e => (at.get(e) || []).some(k => k < i || k >= j))) continue;
+            // zjazd na drogę rowerową, chodnik albo (w teren) ścieżkę to nie ząb
+            let sp = 0, sd = 0;
+            for (let k = i; k < j; k++) if (soft(leg.cls[k])) sp += L[k + 1] - L[k];
+            for (const e of via) if (soft(wAttr[eW[e]] & 31)) sd += eLen[e];
+            if (sp > 0.5 * lp && sd < sp / 2) continue;
+            let i0 = i, j0 = j;
+            while (i0 > 0 && L[i] - L[i0] < 40) i0--;
+            while (j0 < n && L[j0] - L[j] < 40) j0++;
+            const direct = [...p.subarray(2 * i0, 2 * i), ...nd.flatMap(x => [nLat[x], nLon[x]]), ...p.subarray(2 * j + 2, 2 * j0 + 2)];
+            if (corners(p.subarray(2 * i0, 2 * j0 + 2)) - corners(direct) < (tLen[v] > 1000 ? 3 : lp > 1.4 * tLen[v] ? 0 : 1)) continue;
+            cut = { i, j, via, nd, save };
+          }
+        }
+        if (!cut) return leg;
+        const { i, j, via, nd } = cut, m = via.length, k = n - (j - i) + m;
+        const pts = new Float64Array(2 * k + 2), surf = new Uint8Array(k), cls = new Uint8Array(k), edges = new Int32Array(k);
+        pts.set(p.subarray(0, 2 * i)); nd.forEach((x, q) => { pts[2 * (i + q)] = nLat[x]; pts[2 * (i + q) + 1] = nLon[x]; }); pts.set(p.subarray(2 * j + 2), 2 * (i + m) + 2);
+        for (const [to, src] of [[surf, leg.surf], [cls, leg.cls], [edges, E]]) { to.set(src.subarray(0, i)); to.set(src.subarray(j), i + m); }
+        via.forEach((e, q) => { const a = wAttr[eW[e]]; edges[i + q] = e; cls[i + q] = a & 31; surf[i + q] = shownSurf(a) | (eRid[e] & bit ? 32 : 0); });
+        if (marks) for (let q = 0; q < marks.length; q++) if (marks[q] >= j) marks[q] += m - (j - i); else if (marks[q] > i) marks[q] = i + Math.round((marks[q] - i) / (j - i) * m);
+        leg = sliceLeg(Object.assign({}, leg, { pts, surf, cls, edges }), 0, k);
+        from = Math.max(0, i - 1); // wyprostowany kawałek może otworzyć kolejny
+      }
+      return leg;
+    };
+
     // kolejne odcinki przez punkty; każdy następny zna drogi użyte przez poprzednie (bez powtórek)
     const routeMany = (wps, o, keep) => {
       if (!keep) setUsed(o.avoid);
       const legs = [];
       for (let i = 0; i + 1 < wps.length; i++) {
-        const r = route({ lat: wps[i][0], lon: wps[i][1] }, { lat: wps[i + 1][0], lon: wps[i + 1][1] }, o);
+        let r = route({ lat: wps[i][0], lon: wps[i][1] }, { lat: wps[i + 1][0], lon: wps[i + 1][1] }, o);
+        if (r.ok && !(o && o.teeth)) r = noTeeth(r, o && o.grp || 0, o && o.rep ? e => used[e] > 0 : null);
         legs.push(r);
         if (r.ok) addUsed(r.edges);
       }
@@ -743,6 +856,14 @@
         for (let j = 0; j < legs.length; j++) legs[j] = dropUturns(legs[j]);
         trimPockets(wps, legs);
         for (let j = 0; j < legs.length; j++) legs[j] = dropUturns(legs[j]);
+        if (!q.teeth) { // zęby szukam na całej pętli naraz — bywają też w punktach pośrednich, które tu można przesunąć
+          const marks = [0];
+          let all = legs[0];
+          for (let j = 1; j < legs.length; j++) { marks.push(all.edges.length); all = joinLegs(all, legs[j]); }
+          marks.push(all.edges.length);
+          all = noTeeth(all, grp, null, marks);
+          if (marks.every((m, j) => !j || m > marks[j - 1])) for (let j = 0; j < legs.length; j++) { legs[j] = sliceLeg(all, marks[j], marks[j + 1]); if (j) wps[j] = legs[j].a.slice(); }
+        }
         len = 0; fresh = 0; rep = 0;
         const cnt = new Map();
         for (const leg of legs) { len += leg.dist; fresh += leg.fresh; for (let j = 0; j < leg.edges.length; j++) { const e = leg.edges[j]; if (cnt.has(e)) rep += eLen[e]; else cnt.set(e, 1); } }
